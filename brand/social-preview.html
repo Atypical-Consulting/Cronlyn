@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Cronlyn social preview (1280x640)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@500&display=block">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1280px; height: 640px; overflow: hidden; }
+  body {
+    background: var(--cr-color-bg); color: var(--cr-color-text);
+    font-family: var(--cr-font-body);
+    position: relative;
+  }
+  /* Schedule grid: rows of slots, a few of them holding jobs in their state colours. */
+  .grid { position: absolute; inset: 0; }
+  .card {
+    position: absolute; left: 88px; top: 0; bottom: 0; width: 700px;
+    display: flex; flex-direction: column; justify-content: center; gap: 28px;
+  }
+  .lockup { width: 360px; height: auto; display: block; margin-bottom: 8px; }
+  h1 {
+    font-family: var(--cr-font-display); font-weight: 600;
+    font-size: 64px; line-height: 1.05; letter-spacing: -0.025em;
+  }
+  h1 em { font-style: normal; color: var(--cr-color-primary); }
+  p.value { font-size: 24px; line-height: 1.45; color: var(--cr-color-text-muted); max-width: 600px; }
+  .meta { display: flex; gap: 14px; align-items: center; margin-top: 10px; font-size: 18px; color: var(--cr-color-text-muted); }
+  code {
+    font-family: var(--cr-font-mono); font-size: 19px; font-weight: 500;
+    color: var(--cr-color-text); background: var(--cr-color-surface-raised);
+    border: 1px solid var(--cr-color-border); border-radius: var(--cr-radius-md); padding: 8px 14px;
+  }
+  code b { color: var(--cr-color-accent); font-weight: 500; }
+  .dot { width: 4px; height: 4px; border-radius: 2px; background: var(--cr-color-border-strong); }
+</style>
+</head>
+<body>
+<svg class="grid" viewBox="0 0 1280 640" aria-hidden="true">
+  <defs>
+    <linearGradient id="fade" x1="0" x2="1">
+      <stop offset="0.5" stop-color="#0B1018" stop-opacity="1"/>
+      <stop offset="0.7" stop-color="#0B1018" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <g id="slots"></g>
+  <rect width="1280" height="640" fill="url(#fade)"/>
+</svg>
+
+<main class="card">
+  <img class="lockup" src="logo/cronlyn-lockup-dark.svg" alt="Cronlyn">
+  <h1>The <em>AI-first</em> job scheduler for .NET.</h1>
+  <p class="value">LLM calls as first-class jobs, with token budgets and cost limits. An MCP server so agents can operate it. A real-time dashboard. All MIT.</p>
+  <div class="meta"><code><b>dotnet add package</b> Cronlyn</code><span class="dot"></span><span>Atypical-Consulting/Cronlyn</span></div>
+</main>
+
+<script>
+  // Deterministic pattern: 14 rows of 1/64-grid cells, same proportions as the logo's dispatched cell (3:2, r=3/10).
+  const s = getComputedStyle(document.documentElement);
+  const v = n => s.getPropertyValue(n).trim();
+  const states = ['scheduled', 'enqueued', 'running', 'succeeded', 'succeeded', 'succeeded', 'skipped', 'expired', 'cancelled', 'dead-lettered'];
+  const g = document.getElementById('slots');
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const W = 45, H = 30, GAP = 14;
+  for (let row = 0; row < 15; row++) {
+    const y = 8 + row * (H + GAP) - 6;
+    for (let x = 600 + (row % 2) * 22; x < 1300; x += W + GAP) {
+      const r = rnd();
+      const el = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      Object.entries({ x, y, width: W, height: H, rx: 9 }).forEach(([k, val]) => el.setAttribute(k, val));
+      if (r < 0.13) { el.setAttribute('fill', v('--cr-state-' + states[Math.floor(rnd() * states.length)])); el.setAttribute('opacity', 0.9); }
+      else { el.setAttribute('fill', 'none'); el.setAttribute('stroke', v('--cr-color-border')); el.setAttribute('stroke-width', 1.5); }
+      g.appendChild(el);
+    }
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cronlyn brand board</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=block">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--cr-color-surface); color: var(--cr-color-text);
+    font: var(--cr-weight-regular) var(--cr-text-base)/var(--cr-leading-normal) var(--cr-font-body);
+    -webkit-font-smoothing: antialiased;
+  }
+  .page { max-width: 1440px; margin: 0 auto; padding: var(--cr-space-16) var(--cr-space-16) var(--cr-space-24); }
+  header.top { display: flex; justify-content: space-between; align-items: end; padding-bottom: var(--cr-space-10); border-bottom: 1px solid var(--cr-color-border); }
+  header.top img { height: 56px; display: block; }
+  header.top .meta { text-align: right; color: var(--cr-color-text-muted); font-size: var(--cr-text-sm); }
+  header.top .meta strong { display: block; font-family: var(--cr-font-display); font-size: var(--cr-text-xl); color: var(--cr-color-text); font-weight: 600; letter-spacing: var(--cr-tracking-tight); }
+
+  section { padding-top: var(--cr-space-16); }
+  .label { font-family: var(--cr-font-mono); font-size: var(--cr-text-xs); letter-spacing: var(--cr-tracking-wide); text-transform: uppercase; color: var(--cr-color-text-muted); }
+  h2 { font-family: var(--cr-font-display); font-weight: 600; font-size: var(--cr-text-3xl); line-height: var(--cr-leading-tight); letter-spacing: var(--cr-tracking-tight); margin: var(--cr-space-2) 0 var(--cr-space-6); }
+  h3 { font-family: var(--cr-font-display); font-weight: 600; font-size: var(--cr-text-lg); margin-bottom: var(--cr-space-3); }
+  p.lede { max-width: 72ch; color: var(--cr-color-text-muted); margin-bottom: var(--cr-space-8); }
+  code, .mono { font-family: var(--cr-font-mono); font-size: 0.86em; }
+
+  .grid { display: grid; gap: var(--cr-space-4); }
+  .tile {
+    border-radius: var(--cr-radius-xl); border: 1px solid var(--cr-color-border);
+    background: var(--cr-color-bg); padding: var(--cr-space-6);
+    display: flex; flex-direction: column; justify-content: space-between; gap: var(--cr-space-6); min-height: 200px;
+  }
+  .tile .art { flex: 1; display: grid; place-items: center; }
+  .tile .cap { font-size: var(--cr-text-xs); color: var(--cr-color-text-muted); font-family: var(--cr-font-mono); }
+  .on-ink { background: var(--cr-ink-950); border-color: var(--cr-ink-950); }
+  .on-ink .cap { color: var(--cr-ink-300); }
+  .on-spruce { background: var(--cr-spruce-600); border-color: var(--cr-spruce-600); }
+  .on-spruce .cap { color: var(--cr-spruce-100); }
+  .on-paper { background: var(--cr-ink-50); }
+
+  /* Logo */
+  .logo-grid { grid-template-columns: repeat(6, 1fr); }
+  .span2 { grid-column: span 2; } .span3 { grid-column: span 3; } .span4 { grid-column: span 4; } .span6 { grid-column: span 6; }
+  .lockup-xl { width: 78%; max-width: 520px; }
+  .mark-l { width: 112px; }
+  .sizes { display: flex; align-items: end; gap: var(--cr-space-8); }
+  .sizes figure { display: flex; flex-direction: column; align-items: center; gap: var(--cr-space-2); font: var(--cr-text-xs) var(--cr-font-mono); color: var(--cr-color-text-muted); }
+
+  .why { display: grid; grid-template-columns: 1.1fr 1fr; gap: var(--cr-space-10); align-items: center; }
+  .why p { margin-bottom: var(--cr-space-4); max-width: 62ch; }
+  .why p.muted { color: var(--cr-color-text-muted); font-size: var(--cr-text-sm); }
+
+  /* Colour */
+  .scale { display: grid; grid-template-columns: 120px repeat(11, 1fr); gap: 4px; margin-bottom: var(--cr-space-3); align-items: stretch; }
+  .scale .name { font-family: var(--cr-font-display); font-weight: 600; align-self: center; }
+  .sw { height: 76px; border-radius: var(--cr-radius-md); padding: 8px; display: flex; flex-direction: column; justify-content: end; font: 10.5px/1.3 var(--cr-font-mono); }
+  .sw.brand { outline: 2px solid var(--cr-color-text); outline-offset: 2px; }
+
+  .themes { grid-template-columns: 1fr 1fr; margin-top: var(--cr-space-8); }
+  .panel { border-radius: var(--cr-radius-xl); border: 1px solid var(--cr-color-border); background: var(--cr-color-bg); color: var(--cr-color-text); padding: var(--cr-space-6); box-shadow: var(--cr-shadow-sm); }
+  .panel h3 { display: flex; justify-content: space-between; align-items: baseline; }
+  .panel h3 span { font: var(--cr-text-xs) var(--cr-font-mono); color: var(--cr-color-text-muted); font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; font-size: var(--cr-text-sm); }
+  td, th { padding: 7px 6px; border-top: 1px solid var(--cr-color-border); text-align: left; vertical-align: middle; }
+  th { font: 500 var(--cr-text-xs) var(--cr-font-mono); color: var(--cr-color-text-muted); border-top: 0; text-transform: uppercase; letter-spacing: var(--cr-tracking-wide); }
+  td.hex, td.ratio { font-family: var(--cr-font-mono); font-size: var(--cr-text-xs); white-space: nowrap; }
+  td.ratio b { font-weight: 500; }
+  .pass { color: var(--cr-color-success); } .fail { color: var(--cr-color-error); }
+  .chipsw { width: 26px; height: 26px; border-radius: var(--cr-radius-sm); border: 1px solid var(--cr-color-border); display: inline-block; vertical-align: middle; }
+
+  /* Job states */
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 7px;
+    border-radius: var(--cr-radius-full); font: 500 var(--cr-text-sm)/1.4 var(--cr-font-body);
+    color: var(--fg); background: var(--bg); white-space: nowrap;
+  }
+  .chip.outline { background: transparent; box-shadow: inset 0 0 0 1px var(--fg); }
+  .chip svg { width: 15px; height: 15px; flex: none; }
+  .timeline { display: flex; gap: 4px; margin: var(--cr-space-2) 0 var(--cr-space-5); }
+  .timeline i { flex: 1; height: 10px; border-radius: 3px; background: var(--c); }
+
+  /* Type */
+  .type { grid-template-columns: 1.35fr 1fr; gap: var(--cr-space-8); }
+  .spec { display: grid; grid-template-columns: 110px 1fr; gap: var(--cr-space-2) var(--cr-space-6); align-items: baseline; padding: var(--cr-space-3) 0; border-top: 1px solid var(--cr-color-border); }
+  .spec .k { font: var(--cr-text-xs)/1.5 var(--cr-font-mono); color: var(--cr-color-text-muted); }
+  .display { font-family: var(--cr-font-display); font-weight: 600; letter-spacing: var(--cr-tracking-tight); line-height: var(--cr-leading-tight); }
+  .fontcard { margin-bottom: var(--cr-space-4); }
+  .fontcard .big { font-size: 56px; line-height: 1; margin: var(--cr-space-3) 0; }
+  pre { font: var(--cr-text-sm)/var(--cr-leading-code) var(--cr-font-mono); background: var(--cr-ink-950); color: var(--cr-ink-100); border-radius: var(--cr-radius-lg); padding: var(--cr-space-5); overflow: hidden; }
+  pre .k { color: #FAC85C; } pre .t { color: #6FD3C1; } pre .s { color: #A6E6D9; } pre .c { color: var(--cr-ink-400); } pre .n { color: #A3A8F5; }
+
+  /* Space, radius, elevation */
+  .sre { grid-template-columns: 1.2fr 1fr 1fr; gap: var(--cr-space-8); }
+  .spacerow { display: grid; grid-template-columns: 28px 72px 1fr; align-items: center; gap: var(--cr-space-3); font: var(--cr-text-xs) var(--cr-font-mono); color: var(--cr-color-text-muted); margin-bottom: 6px; }
+  .spacerow i { display: block; height: 12px; background: var(--cr-color-primary); border-radius: 2px; }
+  .radii { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--cr-space-4); }
+  .radii div, .shadows div { aspect-ratio: 1.4; background: var(--cr-color-bg); border: 1.5px solid var(--cr-color-border-strong); display: grid; place-items: center; padding: 8px; font: var(--cr-text-xs) var(--cr-font-mono); color: var(--cr-color-text-muted); }
+  .shadows { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--cr-space-4); }
+  .shadows div { border: 1px solid var(--cr-color-border); border-radius: var(--cr-radius-lg); }
+
+  /* Do / don't */
+  .dd { grid-template-columns: repeat(4, 1fr); }
+  .dd .tile { min-height: 190px; }
+  .dd .verdict { display: flex; gap: 8px; align-items: start; font-size: var(--cr-text-sm); }
+  .dd .verdict b { font: 600 var(--cr-text-xs)/1.7 var(--cr-font-mono); letter-spacing: var(--cr-tracking-wide); text-transform: uppercase; }
+  .dd .do b { color: var(--cr-color-success); } .dd .dont b { color: var(--cr-color-error); }
+  .dd img, .dd svg.logo { width: 200px; }
+  .busy { background: repeating-linear-gradient(45deg, #F5A524 0 14px, #0C7266 14px 28px, #4A50C8 28px 42px); }
+
+  footer { margin-top: var(--cr-space-16); padding-top: var(--cr-space-6); border-top: 1px solid var(--cr-color-border); display: flex; justify-content: space-between; color: var(--cr-color-text-muted); font-size: var(--cr-text-sm); }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="top">
+  <img src="logo/cronlyn-lockup-light.svg" alt="Cronlyn">
+  <div class="meta"><strong>The AI-first job scheduler for .NET.</strong>Brand board, v1. Tokens: <code>brand/tokens.css</code>, <code>brand/tokens.json</code></div>
+</header>
+
+<!-- ============================================================ LOGO -->
+<section>
+  <div class="label">01 · Logo</div>
+  <h2>Mark and wordmark</h2>
+  <div class="grid logo-grid">
+    <div class="tile span3"><div class="art"><img class="lockup-xl" src="logo/cronlyn-lockup-light.svg" alt="Cronlyn lockup, light background"></div><div class="cap">cronlyn-lockup-light.svg</div></div>
+    <div class="tile span3 on-ink"><div class="art"><img class="lockup-xl" src="logo/cronlyn-lockup-dark.svg" alt="Cronlyn lockup, dark background"></div><div class="cap">cronlyn-lockup-dark.svg</div></div>
+
+    <div class="tile"><div class="art"><img class="mark-l" src="logo/cronlyn-mark-light.svg" alt=""></div><div class="cap">mark-light</div></div>
+    <div class="tile on-ink"><div class="art"><img class="mark-l" src="logo/cronlyn-mark-dark.svg" alt=""></div><div class="cap">mark-dark</div></div>
+    <div class="tile on-paper"><div class="art"><img class="mark-l" src="logo/cronlyn-mark-mono-black.svg" alt=""></div><div class="cap">mark-mono-black</div></div>
+    <div class="tile on-spruce"><div class="art"><img class="mark-l" src="logo/cronlyn-mark-mono-white.svg" alt=""></div><div class="cap">mark-mono-white</div></div>
+    <div class="tile span2 on-paper"><div class="art"><img style="width:88%" src="logo/cronlyn-lockup-mono-black.svg" alt=""></div><div class="cap">lockup-mono-black</div></div>
+
+    <div class="tile span4">
+      <div class="art">
+        <div class="sizes">
+          <figure><img src="favicon.svg" width="16" height="16" alt="">16</figure>
+          <figure><img src="favicon.svg" width="24" height="24" alt="">24</figure>
+          <figure><img src="favicon.svg" width="32" height="32" alt="">32</figure>
+          <figure><img src="logo/cronlyn-mark-light.svg" width="64" height="64" alt="">64</figure>
+          <figure><img src="icon-128.png" width="128" height="128" alt="">128 · NuGet</figure>
+          <figure><img src="logo/cronlyn-lockup-light.svg" style="width:112px" alt="">lockup · min 96 px wide</figure>
+        </div>
+      </div>
+      <div class="cap">Scales down to 16 px: two shapes, no hairlines, no detail that collapses.</div>
+    </div>
+    <div class="tile span2 on-ink">
+      <div class="art">
+        <!-- Construction: 64-unit grid, stroke 10, outer radius 17, the cell is 15 × 10, r 3. -->
+        <svg viewBox="0 0 64 64" width="200" height="200" aria-label="Mark construction">
+          <defs><pattern id="g" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M4 0H0V4" fill="none" stroke="#333D4D" stroke-width=".25"/></pattern></defs>
+          <rect width="64" height="64" fill="url(#g)"/>
+          <rect x="9" y="9" width="46" height="46" fill="none" stroke="#5E6B7D" stroke-width=".3" stroke-dasharray="1 1"/>
+          <path fill="#3BBBA7" fill-opacity=".9" d="M34 9h-8A17 17 0 0 0 9 26v12a17 17 0 0 0 17 17h29V45H26a7 7 0 0 1-7-7V26a7 7 0 0 1 7-7h8z"/>
+          <path fill="#F7B23B" d="M43 9h9a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3z"/>
+          <path d="M34 23.5h6M34 22.5v2M40 22.5v2" stroke="#F1F4F7" stroke-width=".4"/>
+          <path d="M57.5 45v10M56.5 45h2M56.5 55h2" stroke="#F1F4F7" stroke-width=".4"/>
+        </svg>
+      </div>
+      <div class="cap">Construction · 64 grid · stroke 10 · radius 17/7 · gap 6 · cell 15×10 r3</div>
+    </div>
+  </div>
+</section>
+
+<section class="why">
+  <div>
+    <div class="label">02 · Concept</div>
+    <h2>Dispatch</h2>
+    <p>The mark is a rounded-square <strong>C</strong>: the loop of a recurring schedule. Its top stroke breaks, and the piece that breaks off is the next run, dispatched on time. The saffron cell is the one moment the product exists for: a job leaving the schedule and doing its work. It is also a token, a slot in a budget, a row in a queue.</p>
+    <p>The wordmark is drawn on the same geometry: monoline, stroke 8, corners that turn on a 14-unit radius, so the two read as one piece of engineering. It is set in lowercase; in running text the name is always <strong>Cronlyn</strong>.</p>
+    <p class="muted">Rejected: <em>Lanes</em> (read as a menu icon) and <em>Fields</em> (read as an audio equaliser). See <code>brand/explorations/</code>.</p>
+  </div>
+  <div class="grid" style="grid-template-columns: repeat(3,1fr)">
+    <div class="tile" style="min-height:160px"><div class="art"><img style="width:84px" src="explorations/a-dispatch.svg" alt=""></div><div class="cap">A · Dispatch ✓</div></div>
+    <div class="tile" style="min-height:160px"><div class="art"><img style="width:84px" src="explorations/b-lanes.svg" alt=""></div><div class="cap">B · Lanes</div></div>
+    <div class="tile" style="min-height:160px"><div class="art"><img style="width:84px" src="explorations/c-fields.svg" alt=""></div><div class="cap">C · Fields</div></div>
+  </div>
+</section>
+
+<!-- ============================================================ COLOUR -->
+<section>
+  <div class="label">03 · Colour</div>
+  <h2>Spruce, Saffron, Ink</h2>
+  <p class="lede">Spruce is the brand colour: links, primary actions, the mark. Saffron is the accent and appears sparingly: the dispatched cell, a highlight, the focus ring in dark mode. It is never body text on white; use <code>accent-text</code> for that. Ink is a cool blue-grey for text and surfaces. Outlined swatches are the brand values.</p>
+  <div id="scales"></div>
+
+  <div class="grid themes">
+    <div class="panel" data-theme="light"><h3>Light theme <span>ratio against --cr-color-bg</span></h3><table data-tokens></table></div>
+    <div class="panel" data-theme="dark"><h3>Dark theme <span>ratio against --cr-color-bg</span></h3><table data-tokens></table></div>
+  </div>
+</section>
+
+<!-- ============================================================ STATES -->
+<section>
+  <div class="label">04 · Job states</div>
+  <h2>Eight states, never colour alone</h2>
+  <p class="lede">Each state has a colour, a tinted chip background and a Lucide glyph, so it reads for colour-blind users and in monochrome. <code>Skipped</code> uses an outline chip to keep it apart from <code>Cancelled</code>. <code>Running</code> borrows the brand Spruce and may pulse; nothing else animates. Every text colour passes AA on the page, the surface and its own chip.</p>
+  <div class="grid themes">
+    <div class="panel" data-theme="light"><h3>Light <span>ratio vs bg · vs chip</span></h3><div class="timeline" data-timeline></div><table data-states></table></div>
+    <div class="panel" data-theme="dark"><h3>Dark <span>ratio vs bg · vs chip</span></h3><div class="timeline" data-timeline></div><table data-states></table></div>
+  </div>
+</section>
+
+<!-- ============================================================ TYPE -->
+<section>
+  <div class="label">05 · Typography</div>
+  <h2>Three open-licensed families</h2>
+  <div class="grid type">
+    <div id="typescale"></div>
+    <div>
+      <div class="fontcard"><div class="label">Display · Instrument Sans · OFL</div><div class="display big">Dispatch on time</div></div>
+      <div class="fontcard"><div class="label">Body · Inter · OFL</div><p style="margin-top:var(--cr-space-3)">A job that crashes in the middle of an LLM call is not billed twice: the call is recorded before the job continues, and the retry reads the recorded answer.</p></div>
+      <div class="fontcard"><div class="label">Code · JetBrains Mono · OFL</div>
+<pre style="margin-top:var(--cr-space-3)"><span class="c">// LLM calls are jobs</span>
+cronlyn.<span class="n">AddSummarizeTicketJob</span>(job =&gt;
+{
+    job.Queue = <span class="s">"ai"</span>;
+    job.TokenBudget = <span class="t">4_000</span>;
+});
+<span class="k">await</span> scheduler.<span class="n">ScheduleAsync</span>(<span class="s">"0 6 * * MON"</span>);</pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ SPACE -->
+<section>
+  <div class="label">06 · Space, radius, elevation</div>
+  <h2>A 4 px base</h2>
+  <div class="grid sre">
+    <div><h3>Spacing <span class="mono" style="color:var(--cr-color-text-muted);font-weight:400">--cr-space-*</span></h3><div id="spaces"></div></div>
+    <div><h3>Radius <span class="mono" style="color:var(--cr-color-text-muted);font-weight:400">--cr-radius-*</span></h3><div class="radii" id="radii"></div></div>
+    <div><h3>Elevation <span class="mono" style="color:var(--cr-color-text-muted);font-weight:400">--cr-shadow-*</span></h3><div class="shadows" id="shadows"></div>
+      <p style="margin-top:var(--cr-space-4);font-size:var(--cr-text-sm);color:var(--cr-color-text-muted)">Prefer a 1 px border over a shadow. Shadows are for things that float: menus, dialogs, toasts.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ DO / DON'T -->
+<section>
+  <div class="label">07 · Logo use</div>
+  <h2>Do and don't</h2>
+  <div class="grid dd">
+    <div class="tile"><div class="art"><img src="logo/cronlyn-lockup-light.svg" alt="" style="outline:1px dashed var(--cr-color-border-strong);outline-offset:18px"></div><div class="verdict do"><b>Do</b>Keep clear space equal to the cell's width on every side.</div></div>
+    <div class="tile on-ink" data-theme="dark"><div class="art"><img src="logo/cronlyn-lockup-dark.svg" alt=""></div><div class="verdict do"><b>Do</b><span style="color:var(--cr-ink-200)">Use the dark version on dark backgrounds, mono where colour is not available.</span></div></div>
+    <div class="tile"><div class="art"><img src="logo/cronlyn-lockup-light.svg" alt="" style="transform:scaleX(1.35);width:160px"></div><div class="verdict dont"><b>Don't</b>Stretch, condense or rotate the logo.</div></div>
+    <div class="tile"><div class="art"><svg class="logo" viewBox="0 8 308 66" aria-hidden="true"><g transform="matrix(1.1304 0 0 1.1304 -10.174 -2.174)"><path fill="#4A50C8" d="M34 9h-8A17 17 0 0 0 9 26v12a17 17 0 0 0 17 17h29V45H26a7 7 0 0 1-7-7V26a7 7 0 0 1 7-7h8z"/><path fill="#BE2532" d="M43 9h9a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3z"/></g><text x="72" y="60" font-family="Georgia, serif" font-size="46" fill="#0B1018">Cronlyn</text></svg></div><div class="verdict dont"><b>Don't</b>Recolour the mark or retype the wordmark in a font.</div></div>
+    <div class="tile"><div class="art"><img src="logo/cronlyn-lockup-light.svg" alt="" style="filter:drop-shadow(0 0 6px #F5A524) drop-shadow(3px 3px 0 #4A50C8)"></div><div class="verdict dont"><b>Don't</b>Add glows, shadows, gradients or outlines.</div></div>
+    <div class="tile busy"><div class="art"><img src="logo/cronlyn-lockup-light.svg" alt=""></div><div class="verdict dont" style="background:var(--cr-color-bg);padding:6px 8px;border-radius:6px"><b>Don't</b>Place it on busy imagery or low-contrast colour.</div></div>
+    <div class="tile"><div class="art"><img src="logo/cronlyn-mark-light.svg" alt="" style="width:64px"></div><div class="verdict do"><b>Do</b>Use the mark alone for icons, favicons and avatars, from 16 px.</div></div>
+    <div class="tile"><div class="art"><svg viewBox="0 0 64 64" width="72" aria-hidden="true"><path fill="#0C7266" d="M34 9h-8A17 17 0 0 0 9 26v12a17 17 0 0 0 17 17h29V45H26a7 7 0 0 1-7-7V26a7 7 0 0 1 7-7h8z"/><path fill="#F5A524" d="M43 9h9a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3z" transform="rotate(35 47 14)"/><path d="M55 30l4 2-4 2" fill="none" stroke="#5E6B7D"/></svg></div><div class="verdict dont"><b>Don't</b>Move, rotate or animate the cell outside the motion spec.</div></div>
+  </div>
+</section>
+
+<footer><span>Cronlyn · MIT · Atypical-Consulting/Cronlyn</span><span>Generated tokens: <code>node brand/build.mjs</code></span></footer>
+</div>
+
+<script>
+// Everything below reads the live values from tokens.css, so the board cannot drift from the tokens.
+const css = (el, n) => getComputedStyle(el).getPropertyValue(n).trim();
+const root = document.documentElement;
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const lum = h => { const [r, g, b] = rgb(h).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+const fmt = (r, min = 4.5) => `<b class="${r >= min ? 'pass' : 'fail'}">${(Math.floor(r * 100) / 100).toFixed(2)}</b>`;
+
+// Scales
+const scales = { spruce: [50,100,200,300,400,500,600,700,800,900,950], saffron: [50,100,200,300,400,500,600,700,800,900], ink: [25,50,100,200,300,400,500,600,700,800,950] };
+const brand = { 'spruce-600': 1, 'spruce-400': 1, 'saffron-500': 1, 'saffron-400': 1, 'ink-950': 1 };
+document.getElementById('scales').innerHTML = Object.entries(scales).map(([n, steps]) =>
+  `<div class="scale"><div class="name">${n[0].toUpperCase() + n.slice(1)}</div>` + steps.map(s => {
+    const hex = css(root, `--cr-${n}-${s}`); const dark = lum(hex) < 0.18;
+    return `<div class="sw ${brand[n + '-' + s] ? 'brand' : ''}" style="background:${hex};color:${dark ? '#fff' : '#0B1018'}"><span>${s}</span><span>${hex}</span></div>`;
+  }).join('') + '</div>').join('');
+
+// Semantic tokens
+const tokens = ['text', 'text-muted', 'primary', 'accent-text', 'accent', 'border-strong', 'focus', 'surface', 'surface-raised', 'border'];
+const nontext = { 'border-strong': 3, focus: 3, accent: 0, surface: 0, 'surface-raised': 0, border: 0 };
+document.querySelectorAll('[data-tokens]').forEach(t => {
+  const bg = css(t, '--cr-color-bg');
+  t.innerHTML = '<tr><th></th><th>Token</th><th>Hex</th><th>Ratio</th><th>Use</th></tr>' + tokens.map(k => {
+    const v = css(t, '--cr-color-' + k); const min = k in nontext ? nontext[k] : 4.5;
+    const use = { text: 'Body text', 'text-muted': 'Secondary text', primary: 'Links, primary buttons', 'accent-text': 'Accent as text', accent: 'Mark cell, highlights (not text)', 'border-strong': 'Input borders (3:1)', focus: 'Focus ring (3:1)', surface: 'Page sections', 'surface-raised': 'Cards, menus', border: 'Dividers (decorative)' }[k];
+    return `<tr><td><span class="chipsw" style="background:${v}"></span></td><td class="hex">--cr-color-${k}</td><td class="hex">${v}</td><td class="ratio">${min ? fmt(ratio(v, bg), min) + (min === 3 ? ' <span style="opacity:.6">UI</span>' : '') : '<span style="opacity:.6">surface</span>'}</td><td>${use}</td></tr>`;
+  }).join('');
+});
+
+// States
+const icons = {
+  scheduled: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M12 13v3l2 1"/>',
+  enqueued: '<path d="M10 6h11M10 12h11M10 18h11M4 6h1M4 12h1M4 18h1"/>',
+  running: '<path d="M21 12a9 9 0 1 1-6.2-8.56"/>',
+  succeeded: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+  skipped: '<path d="m5 4 10 8-10 8zM19 5v14"/>',
+  expired: '<path d="M6 2h12M6 22h12M7 2v4l5 6 5-6V2M7 22v-4l5-6 5 6v4"/>',
+  cancelled: '<circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/>',
+  'dead-lettered': '<path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z"/><path d="m15 9-6 6M9 9l6 6"/>',
+};
+const states = ['Scheduled', 'Enqueued', 'Running', 'Succeeded', 'Skipped', 'Expired', 'Cancelled', 'DeadLettered'];
+const kebab = s => s.replace(/[A-Z]/g, (c, i) => (i ? '-' : '') + c.toLowerCase());
+const chip = (el, s) => { const k = kebab(s);
+  return `<span class="chip ${s === 'Skipped' ? 'outline' : ''}" style="--fg:var(--cr-state-${k});--bg:var(--cr-state-${k}-bg)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">${icons[k]}</svg>${s}</span>`; };
+document.querySelectorAll('[data-states]').forEach(t => {
+  const bg = css(t, '--cr-color-bg');
+  t.innerHTML = '<tr><th>State</th><th>Fg</th><th>Chip bg</th><th>vs bg</th><th>vs chip</th></tr>' + states.map(s => {
+    const k = kebab(s), fg = css(t, `--cr-state-${k}`), cb = css(t, `--cr-state-${k}-bg`);
+    return `<tr><td>${chip(t, s)}</td><td class="hex">${fg}</td><td class="hex">${cb}</td><td class="ratio">${fmt(ratio(fg, bg))}</td><td class="ratio">${fmt(ratio(fg, s === 'Skipped' ? bg : cb))}</td></tr>`;
+  }).join('');
+});
+document.querySelectorAll('[data-timeline]').forEach(t => {
+  const run = ['succeeded','succeeded','succeeded','skipped','succeeded','expired','succeeded','dead-lettered','cancelled','succeeded','succeeded','running','enqueued','enqueued','scheduled','scheduled','scheduled'];
+  t.innerHTML = run.map(k => `<i style="--c:var(--cr-state-${k})"></i>`).join('');
+});
+
+// Type scale
+const ts = [['5xl', 'display', 600], ['4xl', 'display', 600], ['3xl', 'display', 600], ['2xl', 'display', 600], ['xl', 'display', 600], ['lg', 'body', 500], ['base', 'body', 400], ['sm', 'body', 400], ['xs', 'mono', 400]];
+const sample = { '5xl': 'Run it on time', '4xl': 'Jobs, with budgets', '3xl': 'Token budgets per job', '2xl': 'Agents operate it through MCP', xl: 'No double billing after a crash', lg: 'A real-time Blazor dashboard', base: 'Jobs live in the database your application already uses.', sm: 'Retry policy: 5 attempts, exponential back-off.', xs: 'CRN-BUDGET-EXCEEDED · job 0193f2' };
+document.getElementById('typescale').innerHTML = ts.map(([k, f, w]) => {
+  const size = css(root, '--cr-text-' + k); const px = parseFloat(size) * 16;
+  return `<div class="spec"><div class="k">text-${k}<br>${px}px · ${f}</div><div style="font-family:var(--cr-font-${f});font-size:${size};font-weight:${w};line-height:${f === 'display' ? 1.1 : 1.45};letter-spacing:${f === 'display' ? '-0.02em' : 0}">${sample[k]}</div></div>`;
+}).join('');
+
+// Space, radius, shadow
+document.getElementById('spaces').innerHTML = [1,2,3,4,5,6,8,10,12,16].map(n => { const v = css(root, '--cr-space-' + n);
+  return `<div class="spacerow"><span>${n}</span><i style="width:${v}"></i><span>${parseFloat(v) * 16}px</span></div>`; }).join('');
+document.getElementById('radii').innerHTML = ['xs','sm','md','lg','xl','full'].map(k => `<div style="border-radius:${k === 'full' ? '9999px' : css(root, '--cr-radius-' + k)}">${k} ${k === 'full' ? '' : css(root, '--cr-radius-' + k)}</div>`).join('');
+document.getElementById('shadows').innerHTML = ['sm','md','lg'].map(k => `<div style="box-shadow:var(--cr-shadow-${k})">${k}</div>`).join('');
+</script>
+</body>
+</html>

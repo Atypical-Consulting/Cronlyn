@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <title>Exploration A: Dispatch</title>
+  <!-- A rounded-square C (the recurring schedule) whose top stroke breaks: the detached cell is the next run, leaving on time. -->
+  <path fill="#0F766E" d="M36 9H26A17 17 0 0 0 9 26v12a17 17 0 0 0 17 17h20V45H26a7 7 0 0 1-7-7V26a7 7 0 0 1 7-7h10z"/>
+  <rect x="42" y="9" width="13" height="10" rx="3" fill="#F5A524"/>
+</svg>

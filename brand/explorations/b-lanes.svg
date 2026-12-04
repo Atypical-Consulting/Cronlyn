@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <title>Exploration B: Lanes</title>
+  <!-- Three queue lanes stacked into a C; the middle lane holds the running job, offset and half done. -->
+  <rect x="8" y="10" width="48" height="11" rx="5.5" fill="#0F766E"/>
+  <rect x="8" y="26.5" width="11" height="11" rx="5.5" fill="#0F766E"/>
+  <rect x="24" y="26.5" width="20" height="11" rx="5.5" fill="#F5A524"/>
+  <rect x="8" y="43" width="48" height="11" rx="5.5" fill="#0F766E"/>
+</svg>

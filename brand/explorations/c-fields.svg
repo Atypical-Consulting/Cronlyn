@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <title>Exploration C: Fields</title>
+  <!-- The five cron fields (minute, hour, day, month, weekday) as bars in a tile; one field fires. -->
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="#0B1220"/>
+  <rect x="12" y="30" width="6" height="20" rx="3" fill="#5EEAD4"/>
+  <rect x="21" y="22" width="6" height="28" rx="3" fill="#5EEAD4"/>
+  <rect x="30" y="14" width="6" height="36" rx="3" fill="#F5A524"/>
+  <rect x="39" y="26" width="6" height="24" rx="3" fill="#5EEAD4"/>
+  <rect x="48" y="34" width="6" height="16" rx="3" fill="#5EEAD4"/>
+</svg>
