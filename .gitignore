@@ -8,3 +8,4 @@ TestResults/
 *.feature.cs
 _site/
 site/node_modules/
+*.browser-check.json

@@ -36,10 +36,21 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - A breaking change to the public API adds `!` after the type (`feat(core)!: ...`) and a `BREAKING CHANGE:` footer.
 - Example: `feat(mcp): add dry runs to schedule_job`.
 
+## Writing code
+
+- All time goes through `TimeProvider`. Tests use `FakeTimeProvider`; no real waits outside `tests/Cronlyn.E2E` and `tests/Cronlyn.Chaos`.
+- The `Cronlyn` package stays NativeAOT and trim compatible: no reflection-based discovery, System.Text.Json source generation for payloads.
+- Warnings are errors in `src/`.
+- Every new public member goes into its project's `PublicAPI.Unshipped.txt` (PublicApiAnalyzers).
+- Package versions live only in `Directory.Packages.props`. Do not add a package for what a few lines do.
+
 ## Writing tests
 
 - Assertions use [Shouldly](https://github.com/shouldly/shouldly) (`value.ShouldBe(expected)`, `action.ShouldThrow<T>()`, `items.ShouldContain(...)`), never xUnit's `Assert.*`. Shouldly's messages name the expression that failed, which makes a red scenario readable without a debugger.
 - Assert the exact value a scenario states (`ShouldBe(5)`, not `ShouldBeGreaterThan(0)`), and every item it lists.
+- Never assume the order of items created at the same instant: under `FakeTimeProvider` their timestamps tie and the storage order is arbitrary.
+- A bug fixed in `src/` comes with the test that proves it.
+- Live LLM tests use synthetic prompts. No API key or secret is ever committed.
 
 ## Running the specs
 
@@ -52,6 +63,18 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - `dotnet test --project tests/Cronlyn.Chaos`: only the chaos suite. Set `CRONLYN_CHAOS_PROVIDERS=PostgreSQL,Redis` to run it on some providers only; measurements are appended to `$TMPDIR/cronlyn-chaos-results.txt`.
 - Gherkin tags become xUnit `Category` traits (`v1`, `v2`, `ai`, `infra`, and `slow` for the chaos suite). A scenario tag overrides its feature's tag.
 - A scenario with no step definitions fails, by design: red until implemented.
+
+## Site and marketing
+
+- The site (`site/`) renders `docs/*.md` at build time; never copy docs into it by hand. When `docs/` changes, `npm run build` in `site/` must still pass (it fails on a broken link or anchor).
+- Every competitor cell on the compare page links to a source and carries the date it was checked.
+- Never publish a benchmark number that was not measured; placeholder data is labelled as such on the page.
+- The site, the dashboard and the demo take colours, fonts and spacing from `brand/tokens.css`, never hard-coded values.
+
+## Release and generated files
+
+- release-please alone writes versions and `CHANGELOG.md`; never edit them by hand.
+- Do not commit machine-specific generated files (absolute paths, local evidence), such as Archify's `*.browser-check.json`.
 
 ## Continuous integration
 
