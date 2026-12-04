@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
 
   <PropertyGroup>
-    <Description>Cronlyn real-time Blazor dashboard.</Description>
+    <Description>Cronlyn real-time Blazor dashboard, open source: operators see every job, retry or cancel it, and follow executions live.</Description>
+    <PackageTags>$(PackageTags);dashboard;blazor;monitoring</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <!-- wwwroot/cronlyn.css is committed, compiled from Styles/main.css (Tailwind + daisyUI). After changing classes in the markup, regenerate it:
          dotnet build src/Cronlyn.Dashboard -p:DaisyBlazorBuildCss=true   (add -p:DaisyBlazorTailwindPath=... to use a local Tailwind binary).

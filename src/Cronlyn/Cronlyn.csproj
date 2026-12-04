@@ -4,6 +4,7 @@
     <IsAotCompatible>true</IsAotCompatible>
     <RootNamespace>Cronlyn</RootNamespace>
     <Description>Cronlyn: an AI-first job scheduler for .NET. Core scheduler, source generator, analyzers, in-memory storage, observability and health checks.</Description>
+    <PackageTags>$(PackageTags);source-generator;analyzers;opentelemetry;health-checks;aot</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
