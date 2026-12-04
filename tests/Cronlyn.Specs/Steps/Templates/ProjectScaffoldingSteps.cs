@@ -14,7 +14,7 @@ namespace Cronlyn.Specs.Steps.Templates;
 /// other packages), so a stale Cronlyn in the NuGet cache never hides the current source. Then it builds or runs the project.
 /// </summary>
 [Binding]
-public sealed class ProjectScaffoldingSteps : IDisposable
+public sealed partial class ProjectScaffoldingSteps : IDisposable
 {
     private const string ProjectName = "SampleWorker";
     private const string HeartbeatRegistration = """cronlyn.AddHeartbeatJob(job => job.RunOn("* * * * *"));""";
@@ -72,7 +72,7 @@ public sealed class ProjectScaffoldingSteps : IDisposable
     [Then(@"^the project references the Cronlyn packages at the version of the ""Cronlyn.Templates"" package$")]
     public void ThenTheCronlynPackagesHaveTheTemplatesVersion()
     {
-        var versions = Regex.Matches(ProjectFile(), @"Include=""(Cronlyn[^""]*)"" Version=""([^""]*)""")
+        var versions = CronlynPackageReference().Matches(ProjectFile())
             .ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
         versions.Keys.ShouldBe(["Cronlyn", "Cronlyn.EntityFrameworkCore", "Cronlyn.Dashboard", "Cronlyn.Mcp"], ignoreOrder: true);
         versions.Values.ShouldAllBe(v => v == _installation.TemplatesVersion);
@@ -312,4 +312,7 @@ public sealed class ProjectScaffoldingSteps : IDisposable
             // Best effort: the OS cleans the temp folder.
         }
     }
+
+    [GeneratedRegex(@"Include=""(Cronlyn[^""]*)"" Version=""([^""]*)""")]
+    private static partial Regex CronlynPackageReference();
 }

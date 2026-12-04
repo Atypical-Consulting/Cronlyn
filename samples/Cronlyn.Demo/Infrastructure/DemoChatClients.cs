@@ -48,7 +48,7 @@ public static class DemoChatClients
 /// prompt, reports token usage (about 4 characters per token, like real tokenizers on English text), honours <c>MaxOutputTokens</c> by
 /// cutting the answer short (as a real model does), and calls a tool when it is offered one. Everything Cronlyn does with its answers is real.
 /// </summary>
-public sealed class ScriptedChatClient : IChatClient
+public sealed partial class ScriptedChatClient : IChatClient
 {
     public const string ModelId = "scripted-demo-model";
 
@@ -155,18 +155,27 @@ public sealed class ScriptedChatClient : IChatClient
 
     private static string FirstSentence(string text)
     {
-        var clean = Regex.Replace(text, @"\s+", " ").Trim();
+        var clean = Whitespace().Replace(text, " ").Trim();
         var end = clean.IndexOfAny(['.', '!', '?']);
         var sentence = end > 0 ? clean[..end] : clean;
         return sentence.Length > 80 ? sentence[..80] : sentence;
     }
 
     private static string Category(string text)
-        => Regex.IsMatch(text, "invoice|charged|refund|payment", RegexOptions.IgnoreCase) ? "billing"
-            : Regex.IsMatch(text, "error|crash|broken|fails", RegexOptions.IgnoreCase) ? "bug"
+        => BillingWords().IsMatch(text) ? "billing"
+            : BugWords().IsMatch(text) ? "bug"
             : "question";
 
     private static string Json<T>(T value) => JsonSerializer.Serialize(value, JsonSerializerOptions.Web);
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Whitespace();
+
+    [GeneratedRegex("invoice|charged|refund|payment", RegexOptions.IgnoreCase)]
+    private static partial Regex BillingWords();
+
+    [GeneratedRegex("error|crash|broken|fails", RegexOptions.IgnoreCase)]
+    private static partial Regex BugWords();
 }
 
 /// <summary>

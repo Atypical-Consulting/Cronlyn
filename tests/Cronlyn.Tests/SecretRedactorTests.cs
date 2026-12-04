@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Cronlyn.Tests;
 
 /// <summary>docs/mcp.md "Secret redaction": secrets never leave Cronlyn in logs sent to an LLM or an agent.</summary>
-public class SecretRedactorTests
+public partial class SecretRedactorTests
 {
     private static readonly SecretRedactor Redactor = new([]);
 
@@ -40,9 +40,15 @@ public class SecretRedactorTests
     [Fact]
     public void Extra_patterns_from_the_builder_are_applied_after_the_built_in_ones()
     {
-        var redactor = new SecretRedactor([new Regex(@"iban=\w+"), new Regex(@"\b\d{4}-\d{4}\b")]);
+        var redactor = new SecretRedactor([Iban(), CardPair()]);
         (redactor.Redact("pay iban=BE71096123456769 card 1234-5678 pwd=hunter22")).ShouldBe("pay [REDACTED] card [REDACTED] pwd=[REDACTED]");
         redactor.ExtraPatterns.Count.ShouldBe(2);
         Should.Throw<ArgumentNullException>(() => redactor.Redact(null!));
     }
+
+    [GeneratedRegex(@"iban=\w+")]
+    private static partial Regex Iban();
+
+    [GeneratedRegex(@"\b\d{4}-\d{4}\b")]
+    private static partial Regex CardPair();
 }
