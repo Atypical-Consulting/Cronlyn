@@ -88,7 +88,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
             };
 
             var now = time.GetUtcNow();
-            ChatResponse? response = call == 0 && batches is not null
+            var response = call == 0 && batches is not null
                 ? await FromBatchAsync(batches, storage, scope, context, job, messages, options, cancellationToken)
                 : null;
 

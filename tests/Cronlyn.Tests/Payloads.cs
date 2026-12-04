@@ -1,10 +1,6 @@
 // The payload shapes the source generator supports (docs/jobs.md). Compiled into this project, where the generator runs at build time,
 // and compiled again in-process by PayloadJsonTests (embedded resource), so mutation testing reaches the generator code.
-using System;
-using System.Collections.Generic;
 using System.Text.Json.Serialization;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace Cronlyn.Tests.Payloads;
 

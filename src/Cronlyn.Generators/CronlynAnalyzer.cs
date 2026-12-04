@@ -17,10 +17,7 @@ public sealed class CronlynAnalyzer : DiagnosticAnalyzer
     /// <summary>Diagnostic property: the parameter to name in the added argument, when it cannot be passed positionally.</summary>
     public const string ParameterProperty = "Parameter";
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(
-        CronlynDiagnostics.InvalidCron,
-        CronlynDiagnostics.PassCancellationToken,
-        CronlynDiagnostics.PayloadMismatch);
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [CronlynDiagnostics.InvalidCron, CronlynDiagnostics.PassCancellationToken, CronlynDiagnostics.PayloadMismatch];
 
     public override void Initialize(AnalysisContext context)
     {

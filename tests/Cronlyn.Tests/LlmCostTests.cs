@@ -1,8 +1,6 @@
 using System.Text.Json;
 using Cronlyn.AI;
-using Cronlyn.Storage;
 using Cronlyn.Tests.Payloads;
-using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Cronlyn.Tests;

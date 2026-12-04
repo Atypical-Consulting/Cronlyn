@@ -10,7 +10,7 @@ namespace Cronlyn.Engine;
 /// </summary>
 internal static class AttemptMetadata
 {
-    private static readonly ConditionalWeakTable<JobContext, ConcurrentDictionary<string, string>> Values = new();
+    private static readonly ConditionalWeakTable<JobContext, ConcurrentDictionary<string, string>> Values = [];
 
     public static void Set(JobContext context, string key, string value) => Values.GetOrCreateValue(context)[key] = value;
 

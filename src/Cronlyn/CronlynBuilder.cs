@@ -41,7 +41,7 @@ public sealed class CronlynBuilder
     public NodeOptions Node { get; } = new();
 
     /// <summary>Extra secret patterns, replaced by <c>[REDACTED]</c> whenever logs leave Cronlyn for an LLM or an agent.</summary>
-    public IList<Regex> Redaction { get; } = new List<Regex>();
+    public IList<Regex> Redaction { get; } = [];
 
     /// <summary>The jobs registered so far.</summary>
     public IReadOnlyList<JobDefinition> Jobs => _jobs;
@@ -166,7 +166,7 @@ public sealed class CronlynBuilder
 
     private static string SerializePayload<TPayload>(string jobName, object? payload, JsonTypeInfo<TPayload> typeInfo)
     {
-        if (payload is not TPayload typed && !(payload is null && default(TPayload) is null))
+        if (payload is not TPayload && !(payload is null && default(TPayload) is null))
         {
             throw new ArgumentException(
                 $"CRN031: Payload type {payload?.GetType().Name ?? "null"} does not match job '{jobName}', which expects {typeof(TPayload).Name}.",

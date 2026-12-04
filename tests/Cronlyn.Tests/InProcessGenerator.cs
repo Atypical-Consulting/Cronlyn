@@ -18,11 +18,10 @@ internal static class InProcessGenerator
 
     private static readonly CSharpCompilationOptions CompilationOptions = new(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable);
 
-    private static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+    private static readonly MetadataReference[] References = [.. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
         .Split(Path.PathSeparator)
         .Where(path => path != typeof(InProcessGenerator).Assembly.Location)
-        .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
-        .ToArray();
+        .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))];
 
     private static readonly Lazy<Assembly> PayloadsAssembly = new(() =>
     {

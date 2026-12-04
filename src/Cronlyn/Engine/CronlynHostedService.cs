@@ -334,13 +334,13 @@ internal sealed class CronlynHostedService(
             {
                 // Fenced on node and attempt: a job that finished since the query is left as it is.
                 if (await storage.CompleteAttemptAsync(new JobLease(job, NodeId, job.Attempt), new AttemptCompletion
-                    {
-                        Outcome = AttemptOutcome.Released,
-                        NewState = JobState.Enqueued,
-                        NextDueAt = now,
-                        FinishedAt = now,
-                        CountsTowardRetries = false,
-                    }, cancellationToken))
+                {
+                    Outcome = AttemptOutcome.Released,
+                    NewState = JobState.Enqueued,
+                    NextDueAt = now,
+                    FinishedAt = now,
+                    CountsTowardRetries = false,
+                }, cancellationToken))
                 {
                     logger.LogWarning("Job {JobId} was claimed by node {NodeId}, which never received the claim; released.", job.Id, NodeId);
                 }
@@ -481,7 +481,7 @@ internal sealed class CronlynHostedService(
         var started = timeProvider.GetTimestamp();
         using var timeout = definition.Options.Timeout is { } limit ? new CancellationTokenSource(limit, timeProvider) : null;
         using var token = CancellationTokenSource.CreateLinkedTokenSource(running.Cancel.Token, running.Shutdown.Token, timeout?.Token ?? CancellationToken.None);
-        string? payload = job.Payload;
+        var payload = job.Payload;
         AttemptCompletion completion;
         JobContext? context = null;
         try

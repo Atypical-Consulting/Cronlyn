@@ -50,7 +50,7 @@ public sealed class JobRegistrationGenerator : IIncrementalGenerator
         {
             var built = PayloadJson.Build(root!, compilation);
             serializable &= built is not null;
-            jsonTypes = jsonTypes.AddRange(built ?? ImmutableArray<JsonTypeModel>.Empty);
+            jsonTypes = jsonTypes.AddRange(built ?? []);
         }
 
         // A generic, abstract or inaccessible class cannot be registered from generated code.

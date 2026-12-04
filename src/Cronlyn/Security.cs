@@ -150,10 +150,10 @@ public sealed class CronlynSecurityBuilder
         return this;
     }
 
-    private static readonly HashSet<string> ScopeClaimTypes = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "scope", "scp", "http://schemas.microsoft.com/identity/claims/scope",
-    };
+    private static readonly HashSet<string> ScopeClaimTypes =
+    [
+with(StringComparer.OrdinalIgnoreCase),         "scope", "scp", "http://schemas.microsoft.com/identity/claims/scope",
+    ];
 }
 
 /// <summary>

@@ -189,9 +189,9 @@ internal static class PayloadJson
 
             pending.Enqueue(property.Type);
             var propertyType = property.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(TypeFormat);
-            var jsonName = property.GetAttributes()
+            var jsonNameArgument = property.GetAttributes()
                 .FirstOrDefault(a => FullName(a.AttributeClass) == "System.Text.Json.Serialization.JsonPropertyNameAttribute")
-                ?.ConstructorArguments.FirstOrDefault().Value as string;
+                ?.ConstructorArguments.FirstOrDefault().Value;
 
             string setter;
             if (property.SetMethod is not { DeclaredAccessibility: Accessibility.Public } set)
@@ -221,7 +221,7 @@ internal static class PayloadJson
                 $"IsProperty = true, IsPublic = true, DeclaringType = typeof({property.ContainingType.ToDisplayString(TypeFormat)}), " +
                 $"Getter = static obj => (({name})obj).{property.Name}, Setter = {setter}, " +
                 (condition is { } c && c != 1 ? $"IgnoreCondition = (global::System.Text.Json.Serialization.JsonIgnoreCondition){c}, " : "") +
-                $"PropertyName = \"{property.Name}\", JsonPropertyName = {(jsonName is null ? "null" : Literal(jsonName))} }})");
+                $"PropertyName = \"{property.Name}\", JsonPropertyName = {(jsonNameArgument is string jsonName ? Literal(jsonName) : "null")} }})");
         }
 
         code.Append($"{Services}CreateObjectInfo<{name}>(options, new {Metadata}JsonObjectInfoValues<{name}> {{ ");

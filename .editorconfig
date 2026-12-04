@@ -32,8 +32,9 @@ csharp_new_line_before_open_brace = all
 csharp_new_line_before_else = true
 csharp_new_line_before_catch = true
 csharp_new_line_before_finally = true
-csharp_new_line_before_members_in_object_initializers = true
-csharp_new_line_before_members_in_anonymous_types = true
+# Short initializers put several members on one line (`JobName = ..., Queue = ...,`); the formatter keeps existing line breaks.
+csharp_new_line_before_members_in_object_initializers = false
+csharp_new_line_before_members_in_anonymous_types = false
 csharp_new_line_between_query_expression_clauses = true
 csharp_indent_case_contents = true
 csharp_indent_switch_labels = true
@@ -177,7 +178,7 @@ csharp_prefer_system_threading_lock = true:warning
 
 #### Naming ####
 
-# Types, members, constants and static readonly fields: PascalCase. Interfaces: IPascalCase. Type parameters: TPascalCase.
+# Types, members, constant and static readonly fields, local functions: PascalCase. Local constants are camelCase like other locals. Interfaces: IPascalCase. Type parameters: TPascalCase.
 # Private and internal instance fields, and mutable static fields: _camelCase. Locals and parameters: camelCase.
 dotnet_naming_rule.interfaces.symbols = interfaces
 dotnet_naming_rule.interfaces.style = i_pascal
@@ -196,7 +197,7 @@ dotnet_naming_style.t_pascal.capitalization = pascal_case
 dotnet_naming_rule.constants.symbols = constants
 dotnet_naming_rule.constants.style = pascal
 dotnet_naming_rule.constants.severity = warning
-dotnet_naming_symbols.constants.applicable_kinds = field, local
+dotnet_naming_symbols.constants.applicable_kinds = field
 dotnet_naming_symbols.constants.required_modifiers = const
 
 dotnet_naming_rule.static_readonly_fields.symbols = static_readonly_fields

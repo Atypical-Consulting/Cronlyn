@@ -142,7 +142,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
     /// <summary>The jobs matching the query in page order: read from the state, name or global index (by creation time), filtered in memory.</summary>
     private async IAsyncEnumerable<(JobExecution Job, double Score)> ScanAsync(JobQuery query, (double Score, string Id)? cursor)
     {
-        IEnumerable<RedisKey> keys = query.States is { } states ? states.Distinct().Select(StateKey)
+        var keys = query.States is { } states ? states.Distinct().Select(StateKey)
             : query.JobName is { } name ? [P + "jobs:name:" + name]
             : [P + "jobs"];
         var desc = !query.OldestFirst;
@@ -220,8 +220,8 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
     /// <summary>A sorted set in score order, then member order, strictly after <paramref name="cursor"/>.</summary>
     private async IAsyncEnumerable<(string Id, double Score)> SortedSetAsync(RedisKey key, bool desc, (double Score, string Id)? cursor)
     {
-        double start = cursor?.Score ?? (desc ? double.PositiveInfinity : double.NegativeInfinity);
-        double stop = desc ? double.NegativeInfinity : double.PositiveInfinity;
+        var start = cursor?.Score ?? (desc ? double.PositiveInfinity : double.NegativeInfinity);
+        var stop = desc ? double.NegativeInfinity : double.PositiveInfinity;
         const int size = 200;
         for (long skip = 0; ; skip += size)
         {
@@ -612,7 +612,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         ExceptionMessage = h.GetValueOrDefault("exmsg"),
         ExceptionDetails = h.GetValueOrDefault("exdet"),
         ErrorCode = h.GetValueOrDefault("err"),
-        Metadata = h.TryGetValue("meta", out var meta) && meta != "{}" ? JsonSerializer.Deserialize<Dictionary<string, string>>(meta)! : new Dictionary<string, string>(),
+        Metadata = h.TryGetValue("meta", out var meta) && meta != "{}" ? JsonSerializer.Deserialize<Dictionary<string, string>>(meta)! : [],
     };
 
     private static RecurringJob ToRecurring(Dictionary<string, string> h) => new()

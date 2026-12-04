@@ -247,7 +247,7 @@ public sealed class Node
         Name = name;
         Process = process;
         var log = new StreamWriter(logFile) { AutoFlush = true };
-        DataReceivedEventHandler append = (_, e) =>
+        void Append(object _, DataReceivedEventArgs e)
         {
             if (e.Data is null)
             {
@@ -259,9 +259,9 @@ public sealed class Node
                 _output.AppendLine(e.Data);
                 log.WriteLine(e.Data);
             }
-        };
-        process.OutputDataReceived += append;
-        process.ErrorDataReceived += append;
+        }
+        process.OutputDataReceived += Append;
+        process.ErrorDataReceived += Append;
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
     }

@@ -235,7 +235,7 @@ internal static class LoadHarness
 
         var process = Process.Start(info)!;
         var output = new System.Text.StringBuilder();
-        DataReceivedEventHandler append = (_, e) =>
+        void Append(object _, DataReceivedEventArgs e)
         {
             if (e.Data is not null)
             {
@@ -244,9 +244,9 @@ internal static class LoadHarness
                     output.AppendLine(e.Data);
                 }
             }
-        };
-        process.OutputDataReceived += append;
-        process.ErrorDataReceived += append;
+        }
+        process.OutputDataReceived += Append;
+        process.ErrorDataReceived += Append;
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         return (options.FirstOrDefault(a => a.StartsWith("node=", StringComparison.Ordinal))?[5..] ?? command, process, output);

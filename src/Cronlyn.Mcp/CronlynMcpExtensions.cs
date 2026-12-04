@@ -4,7 +4,6 @@ using System.Text.Json.Nodes;
 using Cronlyn.Mcp;
 using Cronlyn.Storage;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
