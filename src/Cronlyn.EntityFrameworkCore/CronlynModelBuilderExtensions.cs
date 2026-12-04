@@ -1,10 +1,111 @@
+using Cronlyn;
+using Cronlyn.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
 namespace Microsoft.EntityFrameworkCore;
 
 public static class CronlynModelBuilderExtensions
 {
+    internal const string Schema = "cronlyn";
+    internal const string Prefix = "cronlyn_";
+    internal const string AcquireLock = "acquire";
+
     /// <summary>
     /// Adds the Cronlyn tables to the model: in the <c>cronlyn</c> schema, or with the <c>cronlyn_</c> prefix on providers without schemas
     /// (SQLite, MySQL). Your next migration creates them.
     /// </summary>
-    public static ModelBuilder ApplyCronlynConfiguration(this ModelBuilder modelBuilder) => throw new NotImplementedException();
+    public static ModelBuilder ApplyCronlynConfiguration(this ModelBuilder modelBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(modelBuilder);
+
+        // ponytail: the provider is recognized by the annotations its conventions put on the model before OnModelCreating
+        // (SQL Server and Npgsql support schemas; SQLite and MySQL do not, and MySQL would read a schema as another database).
+        var schemas = modelBuilder.Model.GetAnnotations().Any(a => a.Name.StartsWith("SqlServer:", StringComparison.Ordinal) || a.Name.StartsWith("Npgsql:", StringComparison.Ordinal));
+        var schema = schemas ? Schema : null;
+        var prefix = schemas ? "" : Prefix;
+
+        EntityTypeBuilder<T> Table<T>(string name) where T : class
+        {
+            var entity = modelBuilder.Entity<T>();
+            entity.ToTable(prefix + name, schema);
+            return entity;
+        }
+
+        var jobs = Table<JobRow>("jobs");
+        jobs.HasKey(j => j.Id);
+        jobs.Property(j => j.Id).HasMaxLength(32);
+        jobs.Property(j => j.JobName).HasMaxLength(200);
+        jobs.Property(j => j.Queue).HasMaxLength(100);
+        jobs.Property(j => j.NodeId).HasMaxLength(200);
+        jobs.Property(j => j.IdempotencyKey).HasMaxLength(200);
+        jobs.Property(j => j.OccurrenceKey).HasMaxLength(400);
+        jobs.Property(j => j.RecurringJobName).HasMaxLength(200);
+        jobs.Property(j => j.ConcurrencyKey).HasMaxLength(200);
+        jobs.Property(j => j.ErrorCode).HasMaxLength(100);
+        jobs.HasIndex(j => j.OccurrenceKey).IsUnique();
+        jobs.HasIndex(j => new { j.State, j.Queue, j.DueAt });
+        jobs.HasIndex(j => new { j.State, j.FinishedAt });
+        jobs.HasIndex(j => new { j.NodeId, j.State });
+        jobs.HasIndex(j => new { j.JobName, j.CreatedAt });
+        jobs.HasIndex(j => new { j.RecurringJobName, j.State });
+        jobs.HasIndex(j => j.CreatedAt);
+
+        var attempts = Table<AttemptRow>("attempts");
+        attempts.HasKey(a => new { a.JobId, a.Number });
+        attempts.Property(a => a.JobId).HasMaxLength(32);
+        attempts.Property(a => a.NodeId).HasMaxLength(200);
+        attempts.Property(a => a.ErrorCode).HasMaxLength(100);
+
+        var idempotency = Table<IdempotencyRow>("idempotency_keys");
+        idempotency.HasKey(i => new { i.JobName, i.Key });
+        idempotency.Property(i => i.JobName).HasMaxLength(200);
+        idempotency.Property(i => i.Key).HasMaxLength(200);
+        idempotency.Property(i => i.JobId).HasMaxLength(32);
+        idempotency.HasIndex(i => i.JobId);
+
+        var nodes = Table<NodeRow>("nodes");
+        nodes.HasKey(n => n.NodeId);
+        nodes.Property(n => n.NodeId).HasMaxLength(200);
+
+        var recurring = Table<RecurringJobRow>("recurring_jobs");
+        recurring.HasKey(r => r.Name);
+        recurring.Property(r => r.Name).HasMaxLength(200);
+        recurring.Property(r => r.Cron).HasMaxLength(200);
+        recurring.Property(r => r.CodeCron).HasMaxLength(200);
+        recurring.Property(r => r.TimeZone).HasMaxLength(100);
+        recurring.Property(r => r.CodeTimeZone).HasMaxLength(100);
+        recurring.Property(r => r.UpdatedBy).HasMaxLength(200);
+
+        var logs = Table<LogRow>("logs");
+        logs.HasKey(l => l.Id);
+        logs.Property(l => l.JobId).HasMaxLength(32);
+        logs.Property(l => l.Category).HasMaxLength(400);
+        logs.HasIndex(l => new { l.JobId, l.Attempt });
+
+        var audit = Table<AuditRow>("audit");
+        audit.HasKey(a => a.Id);
+        audit.Property(a => a.Id).HasMaxLength(32);
+        audit.Property(a => a.Actor).HasMaxLength(200);
+        audit.Property(a => a.Source).HasMaxLength(50);
+        audit.Property(a => a.Action).HasMaxLength(200);
+        audit.Property(a => a.Target).HasMaxLength(200);
+        audit.HasIndex(a => a.Timestamp);
+        audit.HasIndex(a => new { a.Target, a.Timestamp });
+
+        var values = Table<ValueRow>("values");
+        values.HasKey(v => new { v.Scope, v.Key });
+        values.Property(v => v.Scope).HasMaxLength(200);
+        values.Property(v => v.Key).HasMaxLength(200);
+
+        var counters = Table<CounterRow>("counters");
+        counters.HasKey(c => c.Key);
+        counters.Property(c => c.Key).HasMaxLength(400);
+
+        var locks = Table<LockRow>("locks");
+        locks.HasKey(l => l.Name);
+        locks.Property(l => l.Name).HasMaxLength(100);
+        locks.HasData(new LockRow { Name = AcquireLock });
+
+        return modelBuilder;
+    }
 }

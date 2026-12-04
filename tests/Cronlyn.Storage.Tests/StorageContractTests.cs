@@ -1,0 +1,771 @@
+namespace Cronlyn.Storage.Tests;
+
+/// <summary>
+/// The <see cref="IJobStorage"/> contract (see its XML docs), run against every provider. Each test starts from an empty storage; tests that
+/// talk about several nodes use one storage client per node, concurrently.
+/// </summary>
+public abstract class StorageContractTests
+{
+    protected static readonly DateTimeOffset T0 = new(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
+    private static readonly string[] Names = ["job", "other", "pdf", "sync"];
+
+    protected abstract Task<StorageHarness> CreateAsync();
+
+    /// <summary>False for single-node providers whose concurrency is not part of the contract (none so far: SQLite serializes writers).</summary>
+    protected virtual bool SupportsConcurrentNodes => true;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    protected static NewJob Job(string name = "job", JobState state = JobState.Enqueued, DateTimeOffset? due = null, DateTimeOffset? created = null) => new()
+    {
+        Id = new JobId(Guid.CreateVersion7(created ?? T0)),
+        JobName = name,
+        State = state,
+        CreatedAt = created ?? T0,
+        DueAt = due ?? created ?? T0,
+    };
+
+    protected static AcquireRequest Acquire(string node = "node-1", DateTimeOffset? now = null, IReadOnlyList<string>? queues = null,
+        IReadOnlyList<string>? roles = null, IReadOnlyDictionary<string, ConcurrencyLimit>? limits = null, IReadOnlyCollection<string>? names = null) => new()
+    {
+        NodeId = node,
+        Now = now ?? T0,
+        Queues = queues ?? ["default"],
+        JobNames = names ?? Names,
+        Roles = roles ?? [],
+        Limits = limits ?? new Dictionary<string, ConcurrencyLimit>(),
+    };
+
+    private static AttemptCompletion Completion(JobState state, DateTimeOffset? at = null, AttemptOutcome? outcome = null) => new()
+    {
+        Outcome = outcome ?? (state == JobState.Succeeded ? AttemptOutcome.Succeeded : AttemptOutcome.Failed),
+        NewState = state,
+        FinishedAt = at ?? T0,
+    };
+
+    /// <summary>Inserts a job and drives it to <paramref name="state"/> (through one attempt for final states).</summary>
+    private static async Task<JobId> JobInStateAsync(IJobStorage storage, JobState state, DateTimeOffset at, string name = "job")
+    {
+        var job = Job(name, created: at);
+        await storage.EnqueueAsync(job, Ct);
+        if (state is JobState.Enqueued)
+        {
+            return job.Id;
+        }
+
+        var lease = await AcquireAsync(storage, job.Id, at);
+        if (state is not JobState.Running)
+        {
+            Assert.True(await storage.CompleteAttemptAsync(lease, Completion(state, at), Ct));
+        }
+
+        return job.Id;
+    }
+
+    private static async Task<JobLease> AcquireAsync(IJobStorage storage, JobId id, DateTimeOffset at, string node = "node-1")
+    {
+        var lease = await storage.TryAcquireAsync(Acquire(node, at), Ct);
+        Assert.NotNull(lease);
+        Assert.Equal(id, lease.Job.Id);
+        return lease;
+    }
+
+    // ---------------------------------------------------------------- jobs
+
+    [Fact]
+    public async Task Ping_succeeds()
+    {
+        await using var h = await CreateAsync();
+        await h.Storage.PingAsync(Ct);
+    }
+
+    [Fact]
+    public async Task A_job_round_trips_with_every_field()
+    {
+        await using var h = await CreateAsync();
+        var job = Job() with
+        {
+            Queue = "critical",
+            Payload = """{"orderId":42}""",
+            PayloadVersion = 3,
+            DueAt = T0.AddMinutes(5),
+            State = JobState.Scheduled,
+            ExpiresAt = T0.AddHours(1),
+            IdempotencyKey = "order-42",
+            IdempotencyWindowStart = T0.AddDays(-1),
+            OccurrenceKey = "job@2026-12-04T10:00:00Z",
+            RecurringJobName = "job",
+            ConcurrencyKey = "customer-7",
+            RequiredRoles = ["worker", "pdf"],
+            Metadata = new Dictionary<string, string> { ["traceparent"] = "00-abc-01" },
+        };
+
+        var result = await h.Storage.EnqueueAsync(job, Ct);
+        var stored = await h.Storage.GetJobAsync(job.Id, Ct);
+
+        Assert.Equal(new EnqueueResult(job.Id, true), result);
+        Assert.NotNull(stored);
+        Assert.Equal(JobState.Scheduled, stored.State);
+        Assert.Equal("critical", stored.Queue);
+        Assert.Equal(job.Payload, stored.Payload);
+        Assert.Equal(3, stored.PayloadVersion);
+        Assert.Equal(T0, stored.CreatedAt);
+        Assert.Equal(T0.AddMinutes(5), stored.DueAt);
+        Assert.Equal(T0.AddHours(1), stored.ExpiresAt);
+        Assert.Equal("order-42", stored.IdempotencyKey);
+        Assert.Equal(job.OccurrenceKey, stored.OccurrenceKey);
+        Assert.Equal("job", stored.RecurringJobName);
+        Assert.Equal("customer-7", stored.ConcurrencyKey);
+        Assert.Equal(["worker", "pdf"], stored.RequiredRoles);
+        Assert.Equal("00-abc-01", stored.Metadata["traceparent"]);
+        Assert.Equal(0, stored.Attempt);
+        Assert.Null(stored.StartedAt);
+        Assert.Null(stored.FinishedAt);
+        Assert.Null(await h.Storage.GetJobAsync(new JobId(Guid.NewGuid()), Ct));
+    }
+
+    [Fact]
+    public async Task An_idempotency_key_deduplicates_within_the_window_and_per_job_name()
+    {
+        await using var h = await CreateAsync();
+        var first = Job() with { IdempotencyKey = "order-981", IdempotencyWindowStart = T0.AddDays(-1) };
+        await h.Storage.EnqueueAsync(first, Ct);
+
+        // Same name and key, created within the window: the existing job, whatever its state.
+        await h.Storage.RequestCancellationAsync(first.Id, T0, Ct);
+        var again = await h.Storage.EnqueueAsync(Job(created: T0.AddHours(23)) with { IdempotencyKey = "order-981", IdempotencyWindowStart = T0.AddHours(-1) }, Ct);
+        Assert.Equal(new EnqueueResult(first.Id, false), again);
+
+        // Another job name: not deduplicated.
+        var other = Job("other") with { IdempotencyKey = "order-981", IdempotencyWindowStart = T0.AddDays(-1) };
+        Assert.True((await h.Storage.EnqueueAsync(other, Ct)).Created);
+
+        // The first job was created before the window: a new job, which now holds the key.
+        var later = Job(created: T0.AddHours(25)) with { IdempotencyKey = "order-981", IdempotencyWindowStart = T0.AddHours(1) };
+        Assert.Equal(new EnqueueResult(later.Id, true), await h.Storage.EnqueueAsync(later, Ct));
+        var latest = await h.Storage.EnqueueAsync(Job(created: T0.AddHours(26)) with { IdempotencyKey = "order-981", IdempotencyWindowStart = T0.AddHours(2) }, Ct);
+        Assert.Equal(new EnqueueResult(later.Id, false), latest);
+        Assert.Equal(2, await h.Storage.CountJobsAsync(new JobQuery { JobName = "job" }, Ct));
+    }
+
+    [Fact]
+    public async Task Concurrent_enqueues_with_the_same_idempotency_key_insert_one_job()
+    {
+        await using var h = await CreateAsync();
+        var nodes = Enumerable.Range(0, 8).Select(_ => h.NewNode()).ToList();
+
+        var results = await Task.WhenAll(nodes.Select(n => n.EnqueueAsync(Job() with { IdempotencyKey = "k", IdempotencyWindowStart = T0.AddDays(-1) }, Ct)));
+
+        Assert.Single(results, r => r.Created);
+        Assert.Single(results.Select(r => r.Id).Distinct());
+        Assert.Equal(1, await h.Storage.CountJobsAsync(new JobQuery(), Ct));
+    }
+
+    [Fact]
+    public async Task Concurrent_enqueues_of_one_occurrence_insert_one_job()
+    {
+        await using var h = await CreateAsync();
+        var nodes = Enumerable.Range(0, 8).Select(_ => h.NewNode()).ToList();
+
+        var results = await Task.WhenAll(nodes.Select(n => n.EnqueueAsync(Job() with { OccurrenceKey = "nightly@2026-12-05T01:00:00Z", RecurringJobName = "job" }, Ct)));
+
+        Assert.Single(results, r => r.Created);
+        Assert.Single(results.Select(r => r.Id).Distinct());
+
+        // Still deduplicated after the execution finished.
+        var lease = await AcquireAsync(h.Storage, results[0].Id, T0);
+        await h.Storage.CompleteAttemptAsync(lease, Completion(JobState.Succeeded), Ct);
+        Assert.False((await h.Storage.EnqueueAsync(Job() with { OccurrenceKey = "nightly@2026-12-05T01:00:00Z" }, Ct)).Created);
+    }
+
+    [Fact]
+    public async Task An_overlapping_occurrence_is_inserted_as_skipped_while_its_recurring_job_runs()
+    {
+        await using var h = await CreateAsync();
+        var running = Job() with { RecurringJobName = "job", OccurrenceKey = "job@1" };
+        await h.Storage.EnqueueAsync(running, Ct);
+        await AcquireAsync(h.Storage, running.Id, T0);
+
+        var overlapping = Job() with { RecurringJobName = "job", OccurrenceKey = "job@2", SkipIfRecurringJobRunning = true };
+        var allowed = Job() with { RecurringJobName = "job", OccurrenceKey = "job@3" };
+        await h.Storage.EnqueueAsync(overlapping, Ct);
+        await h.Storage.EnqueueAsync(allowed, Ct);
+
+        Assert.Equal(JobState.Skipped, (await h.Storage.GetJobAsync(overlapping.Id, Ct))!.State);
+        Assert.Equal(JobState.Enqueued, (await h.Storage.GetJobAsync(allowed.Id, Ct))!.State);
+    }
+
+    [Fact]
+    public async Task Jobs_are_paged_newest_first_with_a_cursor_that_is_stable_under_inserts()
+    {
+        await using var h = await CreateAsync();
+        var ids = new List<JobId>();
+        for (var i = 0; i < 25; i++)
+        {
+            var job = Job(i % 2 == 0 ? "job" : "other", created: T0.AddSeconds(i / 3)); // inserted in creation order, with ties
+            ids.Add(job.Id);
+            await h.Storage.EnqueueAsync(job, Ct);
+        }
+
+        var seen = new List<JobExecution>();
+        string? cursor = null;
+        var pages = 0;
+        do
+        {
+            var page = await h.Storage.QueryJobsAsync(new JobQuery { Limit = 10, Cursor = cursor }, Ct);
+            seen.AddRange(page.Items);
+            cursor = page.NextCursor;
+            pages++;
+            await h.Storage.EnqueueAsync(Job(created: T0.AddHours(1)), Ct); // newer jobs do not shift the next pages
+        }
+        while (cursor is not null);
+
+        Assert.Equal(3, pages);
+        Assert.Equal(ids.Select(i => i.Value).Order(), seen.Select(j => j.Id.Value).Order());
+        Assert.Equal(seen.Select(j => j.CreatedAt).OrderDescending(), seen.Select(j => j.CreatedAt));
+
+        var oldest = await h.Storage.QueryJobsAsync(new JobQuery { OldestFirst = true, Limit = 30 }, Ct);
+        Assert.Equal(oldest.Items.Select(j => j.CreatedAt).Order(), oldest.Items.Select(j => j.CreatedAt));
+        Assert.Null(oldest.NextCursor);
+
+        var oldestPaged = new List<JobId>();
+        cursor = null;
+        do
+        {
+            var page = await h.Storage.QueryJobsAsync(new JobQuery { OldestFirst = true, Limit = 7, Cursor = cursor }, Ct);
+            oldestPaged.AddRange(page.Items.Select(j => j.Id));
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+
+        Assert.Equal(oldest.Items.Select(j => j.Id), oldestPaged);
+    }
+
+    [Fact]
+    public async Task Jobs_are_filtered_and_counted()
+    {
+        await using var h = await CreateAsync();
+        await JobInStateAsync(h.Storage, JobState.Succeeded, T0, "other");
+        await h.Storage.EnqueueAsync(Job("job") with { Queue = "critical" }, Ct);
+        await h.Storage.EnqueueAsync(Job("job", JobState.Scheduled, due: T0.AddHours(1)), Ct);
+        await h.Storage.EnqueueAsync(Job("other") with { RecurringJobName = "other" }, Ct);
+
+        Assert.Equal(4, await h.Storage.CountJobsAsync(new JobQuery(), Ct));
+        Assert.Equal(2, await h.Storage.CountJobsAsync(new JobQuery { JobName = "job" }, Ct));
+        Assert.Equal(3, await h.Storage.CountJobsAsync(new JobQuery { States = [JobState.Enqueued, JobState.Scheduled] }, Ct));
+        Assert.Equal(1, await h.Storage.CountJobsAsync(new JobQuery { JobName = "job", States = [JobState.Scheduled] }, Ct));
+        Assert.Equal(1, await h.Storage.CountJobsAsync(new JobQuery { Queue = "critical" }, Ct));
+        Assert.Equal(1, await h.Storage.CountJobsAsync(new JobQuery { RecurringJobName = "other" }, Ct));
+        Assert.Equal(3, await h.Storage.CountJobsAsync(new JobQuery { DueAtOrBefore = T0 }, Ct));
+        var scheduled = await h.Storage.QueryJobsAsync(new JobQuery { States = [JobState.Scheduled] }, Ct);
+        Assert.Equal(T0.AddHours(1), Assert.Single(scheduled.Items).DueAt);
+    }
+
+    [Fact]
+    public async Task Deleting_a_job_deletes_its_attempts_logs_and_values()
+    {
+        await using var h = await CreateAsync();
+        var id = await JobInStateAsync(h.Storage, JobState.Running, T0);
+        await h.Storage.AppendLogsAsync([new ExecutionLogEntry { JobId = id, Attempt = 1, Timestamp = T0, Message = "hello" }], Ct);
+        await h.Storage.SetValueAsync($"job:{id}", "llm-output", "{}", cancellationToken: Ct);
+
+        Assert.True(await h.Storage.DeleteJobAsync(id, Ct));
+
+        Assert.Null(await h.Storage.GetJobAsync(id, Ct));
+        Assert.Empty(await h.Storage.GetAttemptsAsync(id, Ct));
+        Assert.Empty(await h.Storage.GetLogsAsync(id, cancellationToken: Ct));
+        Assert.Null(await h.Storage.GetValueAsync($"job:{id}", "llm-output", Ct));
+        Assert.False(await h.Storage.DeleteJobAsync(id, Ct));
+        Assert.Null(await h.Storage.TryAcquireAsync(Acquire(), Ct));
+    }
+
+    [Fact]
+    public async Task Due_scheduled_jobs_are_promoted_and_waiting_jobs_expire()
+    {
+        await using var h = await CreateAsync();
+        var due = Job(state: JobState.Scheduled, due: T0.AddMinutes(1));
+        var later = Job(state: JobState.Scheduled, due: T0.AddMinutes(10));
+        var expiring = Job() with { ExpiresAt = T0.AddMinutes(5) };
+        var running = Job(due: T0.AddSeconds(-1)) with { ExpiresAt = T0.AddMinutes(5) };
+        foreach (var job in new[] { running, due, later, expiring })
+        {
+            await h.Storage.EnqueueAsync(job, Ct);
+        }
+
+        await AcquireAsync(h.Storage, running.Id, T0);
+
+        Assert.Equal(1, await h.Storage.PromoteDueJobsAsync(T0.AddMinutes(2), Ct));
+        Assert.Equal(JobState.Enqueued, (await h.Storage.GetJobAsync(due.Id, Ct))!.State);
+        Assert.Equal(JobState.Scheduled, (await h.Storage.GetJobAsync(later.Id, Ct))!.State);
+
+        Assert.Empty(await h.Storage.ExpireJobsAsync(T0.AddMinutes(4), Ct));
+        Assert.Equal([expiring.Id], await h.Storage.ExpireJobsAsync(T0.AddMinutes(5), Ct));
+        var expired = await h.Storage.GetJobAsync(expiring.Id, Ct);
+        Assert.Equal(JobState.Expired, expired!.State);
+        Assert.Equal(T0.AddMinutes(5), expired.FinishedAt);
+        Assert.Equal(JobState.Running, (await h.Storage.GetJobAsync(running.Id, Ct))!.State);
+    }
+
+    // ---------------------------------------------------------------- leasing
+
+    [Fact]
+    public async Task Acquire_claims_a_job_and_starts_an_attempt()
+    {
+        await using var h = await CreateAsync();
+        var job = Job();
+        await h.Storage.EnqueueAsync(job, Ct);
+
+        var lease = await h.Storage.TryAcquireAsync(Acquire("node-1", T0.AddSeconds(1)), Ct);
+
+        Assert.NotNull(lease);
+        Assert.Equal("node-1", lease.NodeId);
+        Assert.Equal(1, lease.Attempt);
+        Assert.Equal(JobState.Running, lease.Job.State);
+        Assert.Equal(T0.AddSeconds(1), lease.Job.StartedAt);
+        var stored = await h.Storage.GetJobAsync(job.Id, Ct);
+        Assert.Equal((JobState.Running, "node-1", 1), (stored!.State, stored.NodeId, stored.Attempt));
+        var attempt = Assert.Single(await h.Storage.GetAttemptsAsync(job.Id, Ct));
+        Assert.Equal((1, "node-1", T0.AddSeconds(1), (AttemptOutcome?)null), (attempt.Number, attempt.NodeId, attempt.StartedAt, attempt.Outcome));
+        Assert.Null(await h.Storage.TryAcquireAsync(Acquire("node-2", T0.AddSeconds(1)), Ct));
+    }
+
+    [Fact]
+    public async Task Acquire_takes_queues_in_priority_order_then_by_due_time()
+    {
+        await using var h = await CreateAsync();
+        var defaultEarly = Job(due: T0.AddMinutes(-10)) with { Queue = "default" };
+        var criticalLate = Job(due: T0.AddMinutes(-1)) with { Queue = "critical" };
+        var criticalEarly = Job(due: T0.AddMinutes(-5)) with { Queue = "critical", State = JobState.Scheduled };
+        var ignored = Job(due: T0.AddMinutes(-20)) with { Queue = "reports" };
+        foreach (var job in new[] { defaultEarly, criticalLate, criticalEarly, ignored })
+        {
+            await h.Storage.EnqueueAsync(job, Ct);
+        }
+
+        var order = new List<JobId>();
+        while (await h.Storage.TryAcquireAsync(Acquire(queues: ["critical", "default"]), Ct) is { } lease)
+        {
+            order.Add(lease.Job.Id);
+        }
+
+        Assert.Equal([criticalEarly.Id, criticalLate.Id, defaultEarly.Id], order);
+    }
+
+    [Fact]
+    public async Task Acquire_skips_future_expired_unknown_and_role_restricted_jobs()
+    {
+        await using var h = await CreateAsync();
+        await h.Storage.EnqueueAsync(Job(state: JobState.Scheduled, due: T0.AddMinutes(1)), Ct);
+        await h.Storage.EnqueueAsync(Job() with { ExpiresAt = T0 }, Ct);
+        await h.Storage.EnqueueAsync(Job("unknown-to-this-node"), Ct);
+        var pdf = Job("pdf") with { RequiredRoles = ["worker"] };
+        await h.Storage.EnqueueAsync(pdf, Ct);
+
+        Assert.Null(await h.Storage.TryAcquireAsync(Acquire("web-1", roles: ["web"]), Ct));
+        var lease = await h.Storage.TryAcquireAsync(Acquire("worker-1", roles: ["worker", "web"]), Ct);
+        Assert.Equal(pdf.Id, lease?.Job.Id);
+        Assert.NotNull(await h.Storage.TryAcquireAsync(Acquire(now: T0.AddMinutes(1)), Ct));
+    }
+
+    [Fact]
+    public async Task Concurrent_acquirers_claim_each_job_exactly_once()
+    {
+        Assert.SkipUnless(SupportsConcurrentNodes, "Single-node provider.");
+        await using var h = await CreateAsync();
+        var ids = new List<JobId>();
+        for (var i = 0; i < 40; i++)
+        {
+            var job = Job(due: T0.AddMilliseconds(i));
+            ids.Add(job.Id);
+            await h.Storage.EnqueueAsync(job, Ct);
+        }
+
+        var nodes = Enumerable.Range(1, 5).Select(i => (Name: $"node-{i}", Storage: h.NewNode())).ToList();
+        var claims = await Task.WhenAll(nodes.Select(async node =>
+        {
+            var mine = new List<JobId>();
+            while (await node.Storage.TryAcquireAsync(Acquire(node.Name, T0.AddSeconds(1)), Ct) is { } lease)
+            {
+                mine.Add(lease.Job.Id);
+            }
+
+            return mine;
+        }));
+
+        Assert.Equal(ids.Select(i => i.Value).Order(), claims.SelectMany(c => c).Select(i => i.Value).Order());
+    }
+
+    [Fact]
+    public async Task Concurrency_limits_per_job_name_and_per_key_hold_across_concurrent_acquirers()
+    {
+        Assert.SkipUnless(SupportsConcurrentNodes, "Single-node provider.");
+        await using var h = await CreateAsync();
+        for (var i = 0; i < 10; i++)
+        {
+            await h.Storage.EnqueueAsync(Job("pdf"), Ct);
+            await h.Storage.EnqueueAsync(Job("sync") with { ConcurrencyKey = i % 2 == 0 ? "customer-42" : "customer-7" }, Ct);
+        }
+
+        var limits = new Dictionary<string, ConcurrencyLimit> { ["pdf"] = new(2, null), ["sync"] = new(null, 1) };
+        var nodes = Enumerable.Range(1, 8).Select(i => (Name: $"node-{i}", Storage: h.NewNode())).ToList();
+        var leases = await Task.WhenAll(nodes.Select(async node =>
+        {
+            var mine = new List<JobLease>();
+            for (var i = 0; i < 3; i++)
+            {
+                if (await node.Storage.TryAcquireAsync(Acquire(node.Name, limits: limits, names: ["pdf", "sync"]), Ct) is { } lease)
+                {
+                    mine.Add(lease);
+                }
+            }
+
+            return mine;
+        }));
+
+        var all = leases.SelectMany(l => l).ToList();
+        Assert.Equal(2, all.Count(l => l.Job.JobName == "pdf"));
+        Assert.Equal(["customer-42", "customer-7"], all.Where(l => l.Job.JobName == "sync").Select(l => l.Job.ConcurrencyKey).Order());
+
+        // A finished job frees its slot.
+        var pdf = all.First(l => l.Job.JobName == "pdf");
+        await h.Storage.CompleteAttemptAsync(pdf, Completion(JobState.Succeeded), Ct);
+        var next = await h.Storage.TryAcquireAsync(Acquire(limits: limits, names: ["pdf"]), Ct);
+        Assert.Equal("pdf", next?.Job.JobName);
+        Assert.Null(await h.Storage.TryAcquireAsync(Acquire(limits: limits, names: ["pdf"]), Ct));
+    }
+
+    [Fact]
+    public async Task Completing_an_attempt_is_fenced_and_inserts_follow_up_jobs()
+    {
+        await using var h = await CreateAsync();
+        var job = Job();
+        await h.Storage.EnqueueAsync(job, Ct);
+        var lease = await AcquireAsync(h.Storage, job.Id, T0);
+        var followUp = Job("other") with { Payload = "\"continuation\"" };
+
+        Assert.False(await h.Storage.CompleteAttemptAsync(lease with { NodeId = "node-2" }, Completion(JobState.Succeeded), Ct));
+        Assert.False(await h.Storage.CompleteAttemptAsync(lease with { Attempt = 2 }, Completion(JobState.Succeeded), Ct));
+        Assert.True(await h.Storage.CompleteAttemptAsync(lease, Completion(JobState.Succeeded, T0.AddSeconds(3)) with
+        {
+            Result = """{"pages":3}""",
+            AttemptMetadata = new Dictionary<string, string> { ["model"] = "gpt" },
+            FollowUpJobs = [followUp],
+        }, Ct));
+        Assert.False(await h.Storage.CompleteAttemptAsync(lease, Completion(JobState.Succeeded), Ct));
+
+        var stored = await h.Storage.GetJobAsync(job.Id, Ct);
+        Assert.Equal((JobState.Succeeded, T0.AddSeconds(3), """{"pages":3}"""), (stored!.State, stored.FinishedAt, stored.Result));
+        var attempt = Assert.Single(await h.Storage.GetAttemptsAsync(job.Id, Ct));
+        Assert.Equal((AttemptOutcome.Succeeded, T0.AddSeconds(3), "gpt"), (attempt.Outcome, attempt.FinishedAt, attempt.Metadata["model"]));
+        Assert.Equal("\"continuation\"", (await h.Storage.GetJobAsync(followUp.Id, Ct))?.Payload);
+    }
+
+    [Fact]
+    public async Task A_failed_attempt_is_retried_at_its_next_due_time_with_the_next_attempt_number()
+    {
+        await using var h = await CreateAsync();
+        var job = Job();
+        await h.Storage.EnqueueAsync(job, Ct);
+        var lease = await AcquireAsync(h.Storage, job.Id, T0);
+
+        await h.Storage.CompleteAttemptAsync(lease, Completion(JobState.Scheduled) with
+        {
+            NextDueAt = T0.AddSeconds(2),
+            ExceptionType = "System.Net.Http.HttpRequestException",
+            ExceptionMessage = "503",
+            ExceptionDetails = "at Sync()",
+            ErrorCode = "CRN-X",
+        }, Ct);
+
+        var failed = Assert.Single(await h.Storage.GetAttemptsAsync(job.Id, Ct));
+        Assert.Equal((AttemptOutcome.Failed, true, "System.Net.Http.HttpRequestException", "503", "at Sync()", "CRN-X"),
+            (failed.Outcome!.Value, failed.CountsTowardRetries, failed.ExceptionType, failed.ExceptionMessage, failed.ExceptionDetails, failed.ErrorCode));
+        var stored = await h.Storage.GetJobAsync(job.Id, Ct);
+        Assert.Equal((JobState.Scheduled, T0.AddSeconds(2), (DateTimeOffset?)null, "CRN-X"), (stored!.State, stored.DueAt, stored.FinishedAt, stored.ErrorCode));
+        Assert.Null(await h.Storage.TryAcquireAsync(Acquire(now: T0.AddSeconds(1)), Ct));
+        var retry = await h.Storage.TryAcquireAsync(Acquire(now: T0.AddSeconds(2)), Ct);
+        Assert.Equal(2, retry?.Attempt);
+        Assert.Equal([1, 2], (await h.Storage.GetAttemptsAsync(job.Id, Ct)).Select(a => a.Number));
+    }
+
+    [Fact]
+    public async Task Cancellation_depends_on_the_state()
+    {
+        await using var h = await CreateAsync();
+        var waiting = Job(state: JobState.Scheduled, due: T0.AddMinutes(1));
+        await h.Storage.EnqueueAsync(waiting, Ct);
+        var running = await JobInStateAsync(h.Storage, JobState.Running, T0);
+        var finished = await JobInStateAsync(h.Storage, JobState.Succeeded, T0);
+
+        Assert.Equal(CancelResult.Cancelled, await h.Storage.RequestCancellationAsync(waiting.Id, T0, Ct));
+        Assert.Equal(CancelResult.Requested, await h.Storage.RequestCancellationAsync(running, T0, Ct));
+        Assert.Equal(CancelResult.AlreadyFinished, await h.Storage.RequestCancellationAsync(finished, T0, Ct));
+        Assert.Equal(CancelResult.NotFound, await h.Storage.RequestCancellationAsync(new JobId(Guid.NewGuid()), T0, Ct));
+
+        var cancelled = await h.Storage.GetJobAsync(waiting.Id, Ct);
+        Assert.Equal((JobState.Cancelled, T0), (cancelled!.State, cancelled.FinishedAt));
+        Assert.Null(await h.Storage.TryAcquireAsync(Acquire(now: T0.AddMinutes(2)), Ct));
+        Assert.True((await h.Storage.GetJobAsync(running, Ct))!.CancelRequested);
+        Assert.Equal([running], await h.Storage.HeartbeatAsync(new NodeInfo { NodeId = "node-1" }, T0, Ct));
+    }
+
+    [Fact]
+    public async Task A_dead_lettered_job_is_replayed_with_a_fresh_retry_budget()
+    {
+        await using var h = await CreateAsync();
+        var id = await JobInStateAsync(h.Storage, JobState.Running, T0);
+        var lease = (await h.Storage.GetJobAsync(id, Ct))!;
+        await h.Storage.CompleteAttemptAsync(new JobLease(lease, "node-1", 1), Completion(JobState.DeadLettered) with { ErrorCode = "CRN-PAYLOAD-NO-MIGRATION" }, Ct);
+        var other = await JobInStateAsync(h.Storage, JobState.Succeeded, T0);
+
+        Assert.True(await h.Storage.ReplayAsync(id, T0.AddHours(1), Ct));
+        Assert.False(await h.Storage.ReplayAsync(id, T0.AddHours(1), Ct));
+        Assert.False(await h.Storage.ReplayAsync(other, T0.AddHours(1), Ct));
+
+        var replayed = await h.Storage.GetJobAsync(id, Ct);
+        Assert.Equal((JobState.Enqueued, T0.AddHours(1), 1, 1, (string?)null, (DateTimeOffset?)null),
+            (replayed!.State, replayed.DueAt, replayed.Attempt, replayed.RetryBudgetStart, replayed.ErrorCode, replayed.FinishedAt));
+        Assert.Equal(2, (await h.Storage.TryAcquireAsync(Acquire(now: T0.AddHours(1)), Ct))?.Attempt);
+    }
+
+    // ---------------------------------------------------------------- nodes
+
+    [Fact]
+    public async Task A_silent_node_is_marked_dead_once_and_its_jobs_are_released()
+    {
+        await using var h = await CreateAsync();
+        await h.Storage.HeartbeatAsync(new NodeInfo { NodeId = "api-2", Roles = ["web"], StartedAt = T0 }, T0, Ct);
+        await h.Storage.HeartbeatAsync(new NodeInfo { NodeId = "api-1" }, T0.AddSeconds(50), Ct);
+        var job = Job("job");
+        await h.Storage.EnqueueAsync(job, Ct);
+        var lease = await AcquireAsync(h.Storage, job.Id, T0, "api-2");
+
+        var callers = Enumerable.Range(0, SupportsConcurrentNodes ? 4 : 1).Select(_ => h.NewNode()).ToList();
+        var released = await Task.WhenAll(callers.Select(c => c.MarkDeadNodesAsync(T0.AddSeconds(30), T0.AddSeconds(60), Ct)));
+
+        Assert.Equal([job.Id], released.SelectMany(r => r));
+        var nodes = (await h.Storage.GetNodesAsync(Ct)).ToDictionary(n => n.NodeId);
+        Assert.Equal((NodeStatus.Dead, NodeStatus.Active), (nodes["api-2"].Status, nodes["api-1"].Status));
+        Assert.Equal(["web"], nodes["api-2"].Roles);
+        Assert.Equal((T0, T0), (nodes["api-2"].StartedAt, nodes["api-2"].LastHeartbeatAt));
+        var stored = await h.Storage.GetJobAsync(job.Id, Ct);
+        Assert.Equal((JobState.Enqueued, T0.AddSeconds(60)), (stored!.State, stored.DueAt));
+        var attempt = Assert.Single(await h.Storage.GetAttemptsAsync(job.Id, Ct));
+        Assert.Equal((AttemptOutcome.Released, false), (attempt.Outcome!.Value, attempt.CountsTowardRetries));
+
+        // The dead node's late completion is fenced out; it comes back active without its job.
+        Assert.False(await h.Storage.CompleteAttemptAsync(lease, Completion(JobState.Succeeded), Ct));
+        await h.Storage.RequestCancellationAsync(job.Id, T0.AddSeconds(61), Ct);
+        Assert.Empty(await h.Storage.HeartbeatAsync(new NodeInfo { NodeId = "api-2" }, T0.AddSeconds(61), Ct));
+        Assert.Equal(NodeStatus.Active, (await h.Storage.GetNodesAsync(Ct)).Single(n => n.NodeId == "api-2").Status);
+    }
+
+    [Fact]
+    public async Task A_released_job_is_picked_up_by_another_node()
+    {
+        await using var h = await CreateAsync();
+        await h.Storage.HeartbeatAsync(new NodeInfo { NodeId = "api-2" }, T0, Ct);
+        var job = Job();
+        await h.Storage.EnqueueAsync(job, Ct);
+        await AcquireAsync(h.Storage, job.Id, T0, "api-2");
+        await h.Storage.MarkDeadNodesAsync(T0.AddSeconds(1), T0.AddSeconds(61), Ct);
+
+        var lease = await h.NewNode().TryAcquireAsync(Acquire("api-1", T0.AddSeconds(61)), Ct);
+
+        Assert.Equal((job.Id, 2, "api-1"), (lease!.Job.Id, lease.Attempt, lease.Job.NodeId));
+    }
+
+    [Fact]
+    public async Task A_stopped_node_is_listed_as_stopped()
+    {
+        await using var h = await CreateAsync();
+        await h.Storage.HeartbeatAsync(new NodeInfo { NodeId = "worker-1", Roles = ["worker"], StartedAt = T0 }, T0, Ct);
+        await h.Storage.StopNodeAsync("worker-1", T0.AddSeconds(5), Ct);
+
+        var node = Assert.Single(await h.Storage.GetNodesAsync(Ct));
+        Assert.Equal(("worker-1", NodeStatus.Stopped, T0), (node.NodeId, node.Status, node.StartedAt));
+        Assert.Empty(await h.Storage.MarkDeadNodesAsync(T0.AddHours(1), T0.AddHours(1), Ct));
+    }
+
+    // ---------------------------------------------------------------- recurring jobs
+
+    [Fact]
+    public async Task Recurring_jobs_are_seeded_from_code_and_keep_runtime_changes_until_the_code_changes()
+    {
+        await using var h = await CreateAsync();
+        var seeded = await h.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "nightly", Cron = "0 1 * * *", Now = T0 }, Ct);
+        Assert.Equal(("0 1 * * *", "0 1 * * *", (string?)null, false, T0, (DateTimeOffset?)null),
+            (seeded.Cron, seeded.CodeCron, seeded.TimeZone, seeded.IsPaused, seeded.CreatedAt, seeded.LastOccurrence));
+
+        Assert.True(await h.Storage.UpdateRecurringJobAsync(new RecurringJobUpdate { Name = "nightly", Cron = "0 2 * * *", TimeZone = "Europe/Brussels", IsPaused = true, Now = T0.AddHours(1), UpdatedBy = "alice" }, Ct));
+        Assert.False(await h.Storage.UpdateRecurringJobAsync(new RecurringJobUpdate { Name = "missing", IsPaused = true, Now = T0 }, Ct));
+
+        var restarted = await h.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "nightly", Cron = "0 1 * * *", Now = T0.AddHours(2) }, Ct);
+        Assert.Equal(("0 2 * * *", "Europe/Brussels", true, "alice", T0.AddHours(1)), (restarted.Cron, restarted.TimeZone, restarted.IsPaused, restarted.UpdatedBy, restarted.UpdatedAt));
+
+        var changed = await h.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "nightly", Cron = "0 3 * * *", Now = T0.AddHours(3) }, Ct);
+        Assert.Equal(("0 3 * * *", "0 3 * * *", (string?)null, true), (changed.Cron, changed.CodeCron, changed.TimeZone, changed.IsPaused));
+        Assert.Equal(changed, await h.Storage.GetRecurringJobAsync("nightly", Ct));
+        Assert.Null(await h.Storage.GetRecurringJobAsync("missing", Ct));
+    }
+
+    [Fact]
+    public async Task Advancing_a_recurring_job_is_a_compare_and_set()
+    {
+        await using var h = await CreateAsync();
+        await h.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "nightly", Cron = "0 1 * * *", Now = T0 }, Ct);
+        var occurrence = T0.AddHours(15);
+
+        var nodes = Enumerable.Range(0, SupportsConcurrentNodes ? 6 : 1).Select(_ => h.NewNode()).ToList();
+        var wins = await Task.WhenAll(nodes.Select(n => n.TryAdvanceRecurringJobAsync("nightly", null, occurrence, Ct)));
+
+        Assert.Single(wins, w => w);
+        Assert.False(await h.Storage.TryAdvanceRecurringJobAsync("nightly", null, occurrence.AddDays(1), Ct));
+        Assert.True(await h.Storage.TryAdvanceRecurringJobAsync("nightly", occurrence, occurrence.AddDays(1), Ct));
+        Assert.Equal(occurrence.AddDays(1), (await h.Storage.GetRecurringJobAsync("nightly", Ct))!.LastOccurrence);
+        Assert.False(await h.Storage.TryAdvanceRecurringJobAsync("missing", null, occurrence, Ct));
+
+        Assert.True(await h.Storage.UpdateRecurringJobAsync(new RecurringJobUpdate { Name = "nightly", IsPaused = false, LastOccurrence = T0.AddDays(5), Now = T0.AddDays(5) }, Ct));
+        Assert.Equal(T0.AddDays(5), (await h.Storage.GetRecurringJobAsync("nightly", Ct))!.LastOccurrence);
+    }
+
+    [Fact]
+    public async Task Recurring_jobs_removed_from_the_code_are_removed()
+    {
+        await using var h = await CreateAsync();
+        foreach (var name in new[] { "a", "b", "c" })
+        {
+            await h.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = name, Cron = "* * * * *", Now = T0 }, Ct);
+        }
+
+        var removed = await h.Storage.RemoveRecurringJobsExceptAsync(["b"], Ct);
+
+        Assert.Equal(["a", "c"], removed.Order());
+        Assert.Equal(["b"], (await h.Storage.GetRecurringJobsAsync(Ct)).Select(r => r.Name));
+    }
+
+    // ---------------------------------------------------------------- logs, progress, audit
+
+    [Fact]
+    public async Task Logs_are_read_back_in_order_per_job_and_attempt()
+    {
+        await using var h = await CreateAsync();
+        var id = await JobInStateAsync(h.Storage, JobState.Running, T0);
+        var other = await JobInStateAsync(h.Storage, JobState.Enqueued, T0);
+        await h.Storage.AppendLogsAsync(
+        [
+            new ExecutionLogEntry { JobId = id, Attempt = 1, Timestamp = T0, Message = "first", Category = "Sync" },
+            new ExecutionLogEntry { JobId = id, Attempt = 1, Timestamp = T0, Message = "second", Level = Microsoft.Extensions.Logging.LogLevel.Error, Exception = "boom" },
+            new ExecutionLogEntry { JobId = other, Attempt = 1, Timestamp = T0, Message = "elsewhere" },
+        ], Ct);
+        await h.Storage.AppendLogsAsync([new ExecutionLogEntry { JobId = id, Attempt = 2, Timestamp = T0.AddSeconds(1), Message = "third" }], Ct);
+
+        Assert.Equal(["first", "second", "third"], (await h.Storage.GetLogsAsync(id, cancellationToken: Ct)).Select(l => l.Message));
+        var attempt1 = await h.Storage.GetLogsAsync(id, 1, Ct);
+        Assert.Equal(["first", "second"], attempt1.Select(l => l.Message));
+        Assert.Equal((Microsoft.Extensions.Logging.LogLevel.Error, "boom", "Sync"), (attempt1[1].Level, attempt1[1].Exception, attempt1[0].Category));
+    }
+
+    [Fact]
+    public async Task Progress_is_stored_on_the_job()
+    {
+        await using var h = await CreateAsync();
+        var id = await JobInStateAsync(h.Storage, JobState.Running, T0);
+
+        await h.Storage.SetProgressAsync(id, 40, Ct);
+
+        Assert.Equal(40, (await h.Storage.GetJobAsync(id, Ct))!.Progress);
+    }
+
+    [Fact]
+    public async Task The_audit_log_is_paged_newest_first_and_filtered_by_target()
+    {
+        await using var h = await CreateAsync();
+        for (var i = 0; i < 12; i++)
+        {
+            await h.Storage.AppendAuditAsync(new AuditEntry
+            {
+                Timestamp = T0.AddMinutes(i / 2), Actor = "alice", Source = "dashboard", Action = "retry",
+                Target = i % 3 == 0 ? "nightly" : $"job-{i}", Arguments = "{}", Result = "ok", Succeeded = i != 5,
+            }, Ct);
+        }
+
+        var all = new List<AuditEntry>();
+        string? cursor = null;
+        do
+        {
+            var page = await h.Storage.QueryAuditAsync(new AuditQuery { Limit = 5, Cursor = cursor }, Ct);
+            all.AddRange(page.Items);
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+
+        Assert.Equal(12, all.Select(a => a.Id).Distinct().Count());
+        Assert.Equal(all.Select(a => a.Timestamp).OrderDescending(), all.Select(a => a.Timestamp));
+        Assert.Single(all, a => !a.Succeeded);
+        var nightly = await h.Storage.QueryAuditAsync(new AuditQuery { Target = "nightly" }, Ct);
+        Assert.Equal(4, nightly.Items.Count);
+        Assert.All(nightly.Items, a => Assert.Equal(("alice", "dashboard", "retry", "{}", "ok"), (a.Actor, a.Source, a.Action, a.Arguments, a.Result)));
+    }
+
+    // ---------------------------------------------------------------- key-value and counters
+
+    [Fact]
+    public async Task Values_are_upserted_per_scope()
+    {
+        await using var h = await CreateAsync();
+        Assert.Null(await h.Storage.GetValueAsync("workflow:1", "step", Ct));
+
+        await h.Storage.SetValueAsync("workflow:1", "step", "a", cancellationToken: Ct);
+        await h.Storage.SetValueAsync("workflow:1", "step", "b", T0.AddDays(1), Ct);
+        await h.Storage.SetValueAsync("workflow:2", "step", "c", cancellationToken: Ct);
+
+        Assert.Equal("b", await h.Storage.GetValueAsync("workflow:1", "step", Ct));
+        Assert.Equal("c", await h.Storage.GetValueAsync("workflow:2", "step", Ct));
+    }
+
+    [Fact]
+    public async Task Counters_add_atomically_across_nodes()
+    {
+        await using var h = await CreateAsync();
+        var nodes = Enumerable.Range(0, SupportsConcurrentNodes ? 5 : 1).Select(_ => h.NewNode()).ToList();
+
+        await Task.WhenAll(nodes.Select(async n =>
+        {
+            for (var i = 0; i < 10; i++)
+            {
+                await n.IncrementCounterAsync("tokens:gpt:10:00", 3, T0.AddMinutes(1), Ct);
+            }
+        }));
+
+        Assert.Equal(nodes.Count * 30 + 1, await h.Storage.IncrementCounterAsync("tokens:gpt:10:00", 1, T0.AddMinutes(1), Ct));
+        Assert.Equal(-2, await h.Storage.IncrementCounterAsync("cost:default:2026-12-04", -2, T0.AddDays(1), Ct));
+    }
+
+    // ---------------------------------------------------------------- retention
+
+    [Fact]
+    public async Task Purging_deletes_old_finished_executions_in_the_given_states_only()
+    {
+        await using var h = await CreateAsync();
+        var old = T0.AddDays(-40);
+        var succeeded = await JobInStateAsync(h.Storage, JobState.Succeeded, old);
+        var cancelled = await JobInStateAsync(h.Storage, JobState.Cancelled, old);
+        var deadLettered = await JobInStateAsync(h.Storage, JobState.DeadLettered, old);
+        var recent = await JobInStateAsync(h.Storage, JobState.Succeeded, T0.AddDays(-1));
+        var waiting = await JobInStateAsync(h.Storage, JobState.Enqueued, old);
+        await h.Storage.SetValueAsync($"job:{succeeded}", "output", "x", cancellationToken: Ct);
+
+        var purged = await h.Storage.PurgeFinishedJobsAsync(T0.AddDays(-30),
+            [JobState.Succeeded, JobState.Skipped, JobState.Expired, JobState.Cancelled], Ct);
+
+        Assert.Equal(2, purged);
+        Assert.Null(await h.Storage.GetJobAsync(succeeded, Ct));
+        Assert.Null(await h.Storage.GetJobAsync(cancelled, Ct));
+        Assert.Empty(await h.Storage.GetAttemptsAsync(succeeded, Ct));
+        Assert.Null(await h.Storage.GetValueAsync($"job:{succeeded}", "output", Ct));
+        Assert.NotNull(await h.Storage.GetJobAsync(deadLettered, Ct));
+        Assert.NotNull(await h.Storage.GetJobAsync(recent, Ct));
+        Assert.NotNull(await h.Storage.GetJobAsync(waiting, Ct));
+    }
+}

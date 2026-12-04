@@ -9,7 +9,7 @@ Cronlyn stores jobs in the database your application already uses. Several insta
 | PostgreSQL | `Cronlyn.EntityFrameworkCore` | `cronlyn.UseEntityFrameworkCore<AppDbContext>()` with a DbContext on Npgsql |
 | SQL Server | `Cronlyn.EntityFrameworkCore` | same, with a DbContext on SQL Server |
 | SQLite | `Cronlyn.EntityFrameworkCore` | same, with a DbContext on SQLite |
-| MySQL | `Cronlyn.EntityFrameworkCore` | same, with a DbContext on MySQL |
+| MySQL | `Cronlyn.EntityFrameworkCore` | same, with a DbContext on MySQL through Oracle's `MySql.EntityFrameworkCore` (Pomelo has no EF Core 11 release yet) |
 | Redis | `Cronlyn.Redis` | `cronlyn.UseRedis("localhost:6379")` |
 | In memory | `Cronlyn` | `cronlyn.UseInMemory()` |
 

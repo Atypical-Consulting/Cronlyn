@@ -1,0 +1,255 @@
+using System.Reflection;
+using Cronlyn.Storage;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+namespace Cronlyn.Specs.Steps.Storage;
+
+/// <summary>STORAGE work package: MultiNodeCoordination.feature, on PostgreSQL (SQLite and in-memory storage are single-node). See STEPS.md.</summary>
+[Binding]
+[Scope(Feature = "Multi-node coordination")]
+public sealed class MultiNodeSteps(CronlynTestContext context)
+{
+    private readonly HashSet<string> _partitioned = [];
+    private readonly Dictionary<int, (string Name, string[] Roles)> _nodes = [];
+    private List<JobId> _enqueued = [];
+
+    [BeforeScenario]
+    public async Task UsePostgreSqlAsync()
+    {
+        await StorageSteps.UseProviderAsync(context, "PostgreSQL");
+
+        // Node names and roles by index, and a storage that a test can cut off from one node (a network partition).
+        context.NodeConfiguration.Add((index, cronlyn) =>
+        {
+            if (_nodes.TryGetValue(index, out var node))
+            {
+                cronlyn.Node.Name = node.Name;
+                cronlyn.Node.Roles = node.Roles;
+                cronlyn.Services.AddSingleton(new TestNodeInfo(node.Name));
+            }
+        });
+        context.ServiceConfiguration.Add(services =>
+        {
+            var inner = services.Last(d => d.ServiceType == typeof(IJobStorage));
+            services.Remove(inner);
+            services.Add(new ServiceDescriptor(typeof(IJobStorage), sp => PartitionableStorage.Wrap(Create(inner, sp), sp.GetRequiredService<TestNodeInfo>().Name, _partitioned), inner.Lifetime));
+        });
+    }
+
+    private static IJobStorage Create(ServiceDescriptor descriptor, IServiceProvider services)
+        => (IJobStorage)(descriptor.ImplementationInstance
+                         ?? descriptor.ImplementationFactory?.Invoke(services)
+                         ?? ActivatorUtilities.CreateInstance(services, descriptor.ImplementationType!));
+
+    // ---------------------------------------------------------------- distribution
+
+    [When(@"^(\d+) jobs are enqueued$")]
+    public async Task WhenJobsAreEnqueued(int count)
+    {
+        context.EnsureJobRegistered(CronlynTestContext.DefaultJobName);
+        await context.EnsureStartedAsync();
+        _enqueued = [];
+        for (var i = 0; i < count; i++)
+        {
+            // Every node enqueues its share.
+            _enqueued.Add(await context.Nodes[i % context.Nodes.Count].Scheduler.EnqueueAsync(CronlynTestContext.DefaultJobName));
+        }
+
+        await context.WaitUntilIdleAsync();
+    }
+
+    [Then(@"^every job runs exactly once$")]
+    public async Task ThenEveryJobRunsExactlyOnce()
+    {
+        var runs = context.Runs.Of(CronlynTestContext.DefaultJobName);
+        Assert.Equal(_enqueued.Select(id => id.Value).Order(), runs.Select(r => r.JobId.Value).Order());
+        Assert.Equal(_enqueued.Count, await context.JobStorage.CountJobsAsync(new JobQuery { States = [JobState.Succeeded] }));
+    }
+
+    // ---------------------------------------------------------------- dead node
+
+    /// <summary>Starts <paramref name="node"/> alone, lets it pick up the job (which runs until cancelled there), then starts a second node.</summary>
+    [Given(@"^node ""([^""]+)"" is running job ""([^""]+)""$")]
+    public async Task GivenNodeIsRunningJob(string node, string jobName)
+    {
+        _nodes[0] = (node, []);
+        _nodes[1] = ("api-1", []);
+        context.NodeCount = 1;
+        context.ServiceConfiguration.Add(services => services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(1)));
+        context.EnsureJobRegistered(jobName);
+        context.Runs.SetBehaviour(jobName, run => run.Node == node ? Task.Delay(Timeout.Infinite, run.CancellationToken) : Task.CompletedTask);
+
+        var first = await context.EnsureStartedAsync();
+        var id = await context.EnqueueAsync(jobName);
+        using (var kick = new CancellationTokenSource())
+        {
+            // WaitUntilIdleAsync makes the engine pick the job up at once; it never returns while the job runs, so it is cancelled after.
+            var idle = first.Scheduler.WaitUntilIdleAsync(kick.Token);
+            await WaitForAsync(() => context.Runs.Of(jobName).Any(r => r.JobId == id && r.Node == node), $"'{jobName}' did not start on {node}.");
+            await kick.CancelAsync();
+            await Task.WhenAny(idle);
+        }
+
+        context.Nodes.Add(await context.StartNodeAsync(1));
+    }
+
+    /// <summary>The node is cut off from the storage and its process ends (its shutdown cannot release the job), then the clock runs until the cluster notices.</summary>
+    [When(@"^""([^""]+)"" stops sending heartbeats for (\d+) seconds$")]
+    public async Task WhenNodeStopsSendingHeartbeats(string node, int seconds)
+    {
+        lock (_partitioned)
+        {
+            _partitioned.Add(node);
+        }
+
+        var crashed = context.Nodes.Single(n => n.Services.GetRequiredService<TestNodeInfo>().Name == node);
+        context.Nodes.Remove(crashed);
+        try
+        {
+            await crashed.DisposeAsync();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // A crashed node does not stop cleanly.
+        }
+
+        for (var i = 0; i < seconds; i++)
+        {
+            await context.AdvanceAsync(TimeSpan.FromSeconds(1));
+        }
+
+        // The node timeout is measured from its last heartbeat, a little before the partition: run on until the cluster notices (bounded).
+        for (var i = 0; i < seconds && await StatusOfAsync(node) != NodeStatus.Dead; i++)
+        {
+            await context.AdvanceAsync(TimeSpan.FromSeconds(1));
+        }
+    }
+
+    [Then(@"^""([^""]+)"" is marked ""([^""]+)""$")]
+    public async Task ThenNodeIsMarked(string node, string status)
+        => Assert.Equal(Enum.Parse<NodeStatus>(status), await StatusOfAsync(node));
+
+    [Then(@"^""([^""]+)"" is released and picked up by another node$")]
+    public async Task ThenJobIsReleasedAndPickedUpByAnotherNode(string jobName)
+    {
+        await context.WaitUntilIdleAsync();
+        var id = context.LastJobId!.Value;
+        var attempts = await context.JobStorage.GetAttemptsAsync(id);
+        Assert.Equal(AttemptOutcome.Released, attempts[0].Outcome);
+        Assert.False(attempts[0].CountsTowardRetries);
+        Assert.Contains(context.Runs.Of(jobName), r => r.JobId == id && r.Node == "api-1" && r.Exception is null);
+        Assert.Equal(JobState.Succeeded, (await context.JobStorage.GetJobAsync(id))?.State);
+    }
+
+    private async Task<NodeStatus?> StatusOfAsync(string node)
+        => (await context.JobStorage.GetNodesAsync()).FirstOrDefault(n => n.NodeId == node)?.Status;
+
+    private static async Task WaitForAsync(Func<bool> condition, string failure)
+    {
+        // Real time: the job runs on the engine's own threads. Bounded, and polled rather than slept.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        while (!condition())
+        {
+            try
+            {
+                await Task.Delay(20, timeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                Assert.Fail(failure);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- roles
+
+    [Given(@"^""([^""]+)"" requires the role ""([^""]+)""$")]
+    public void GivenJobRequiresTheRole(string jobName, string role) => context.RegisterJob(jobName, job => job.RequireRole(role));
+
+    [Given(@"^node ""([^""]+)"" has role ""([^""]+)"" and node ""([^""]+)"" has role ""([^""]+)""$")]
+    public void GivenNodesHaveRoles(string node1, string role1, string node2, string role2)
+    {
+        _nodes[0] = (node1, [role1]);
+        _nodes[1] = (node2, [role2]);
+        context.NodeCount = 2;
+    }
+
+    [Then(@"^it only runs on ""([^""]+)""$")]
+    public void ThenItOnlyRunsOn(string node)
+    {
+        var runs = context.Runs.All.Where(r => r.JobId == context.LastJobId).ToList();
+        Assert.NotEmpty(runs);
+        Assert.All(runs, r => Assert.Equal(node, r.Node));
+    }
+
+    // ---------------------------------------------------------------- client mode
+
+    [Given(@"^an application configured with Cronlyn in client mode$")]
+    public void GivenAnApplicationConfiguredWithCronlynInClientMode()
+    {
+        context.ClientMode = true;
+        context.EnsureJobRegistered(CronlynTestContext.DefaultJobName);
+    }
+
+    [When(@"^it enqueues a job$")]
+    public Task WhenItEnqueuesAJob() => context.EnqueueAsync(CronlynTestContext.DefaultJobName);
+
+    [Then(@"^the job is stored$")]
+    public async Task ThenTheJobIsStored()
+        => Assert.Equal(JobState.Enqueued, (await context.JobStorage.GetJobAsync(context.LastJobId!.Value))?.State);
+
+    [Then(@"^the client never executes jobs itself$")]
+    public async Task ThenTheClientNeverExecutesJobsItself()
+    {
+        // No Cronlyn background service is registered, so nothing can pick the job up, however much time passes.
+        var hosted = context.FirstNode.Host.Services.GetServices<IHostedService>();
+        Assert.DoesNotContain(hosted, s => s.GetType().Assembly == typeof(IJobScheduler).Assembly);
+        context.Clock.Advance(TimeSpan.FromHours(1));
+        Assert.Empty(context.Runs.Of(CronlynTestContext.DefaultJobName));
+        Assert.Equal(JobState.Enqueued, (await context.JobStorage.GetJobAsync(context.LastJobId!.Value))?.State);
+    }
+}
+
+/// <summary>Forwards to the node's storage until the node is partitioned, then every call fails as if the database were unreachable.</summary>
+public class PartitionableStorage : DispatchProxy
+{
+    private IJobStorage _inner = null!;
+    private string _node = "";
+    private HashSet<string> _partitioned = null!;
+
+    public static IJobStorage Wrap(IJobStorage inner, string node, HashSet<string> partitioned)
+    {
+        var proxy = Create<IJobStorage, PartitionableStorage>();
+        var self = (PartitionableStorage)(object)proxy;
+        (self._inner, self._node, self._partitioned) = (inner, node, partitioned);
+        return proxy;
+    }
+
+    protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+    {
+        bool cut;
+        lock (_partitioned)
+        {
+            cut = _partitioned.Contains(_node);
+        }
+
+        if (cut)
+        {
+            var failure = new IOException($"Node {_node} is partitioned from the storage (test).");
+            return targetMethod!.ReturnType == typeof(Task) ? Task.FromException(failure)
+                : typeof(Task).IsAssignableFrom(targetMethod.ReturnType)
+                    ? typeof(Task).GetMethod(nameof(Task.FromException), 1, [typeof(Exception)])!.MakeGenericMethod(targetMethod.ReturnType.GetGenericArguments()[0]).Invoke(null, [failure])
+                    : throw failure;
+        }
+
+        try
+        {
+            return targetMethod!.Invoke(_inner, args);
+        }
+        catch (TargetInvocationException exception) when (exception.InnerException is not null)
+        {
+            throw exception.InnerException;
+        }
+    }
+}

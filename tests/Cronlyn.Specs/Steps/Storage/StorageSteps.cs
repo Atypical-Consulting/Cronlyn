@@ -1,8 +1,233 @@
+using Cronlyn.Storage;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
+
 namespace Cronlyn.Specs.Steps.Storage;
 
-/// <summary>STORAGE work package: Persistence, MultiNodeCoordination. Add more files in this folder as needed. See STEPS.md.</summary>
+/// <summary>STORAGE work package: Persistence.feature. Multi-node coordination is in <see cref="MultiNodeSteps"/>. See STEPS.md.</summary>
 [Binding]
 public sealed class StorageSteps(CronlynTestContext context)
 {
+    /// <summary>The tables <c>ApplyCronlynConfiguration</c> adds, without schema or prefix.</summary>
+    private static readonly string[] CronlynTables = ["jobs", "attempts", "idempotency_keys", "nodes", "recurring_jobs", "logs", "audit", "values", "counters", "locks"];
+
+    private const string OrderConfirmation = "send-order-confirmation";
+
+    private DbContextOptions<CronlynTestDbContext>? _designOptions;
+    private IReadOnlyList<MigrationOperation> _migration = [];
+    private AsyncServiceScope? _scope;
+    private IDbContextTransaction? _transaction;
+
     public CronlynTestContext Context { get; } = context;
+
+    /// <summary>Stores the scenario's jobs in a new database of <paramref name="provider"/> (a container for the database servers).</summary>
+    public static async Task UseProviderAsync(CronlynTestContext context, string provider)
+    {
+        if (provider == "Redis")
+        {
+            var configuration = await TestDatabases.RedisAsync();
+            context.Storage = c => c.UseRedis(configuration);
+            return;
+        }
+
+        var configure = await TestDatabases.ConfigureAsync(provider);
+        await TestDatabases.CreateTablesAsync(configure);
+        context.Storage = c => c.UseEntityFrameworkCore<CronlynTestDbContext>();
+        context.ServiceConfiguration.Add(services => services.AddDbContext<CronlynTestDbContext>(configure));
+    }
+
+    [AfterScenario(Order = 100)]
+    public async Task DisposeTransactionAsync()
+    {
+        if (_transaction is not null)
+        {
+            await _transaction.DisposeAsync();
+        }
+
+        if (_scope is { } scope)
+        {
+            await scope.DisposeAsync();
+        }
+    }
+
+    // ---------------------------------------------------------------- restart
+
+    [Given(@"^Cronlyn is configured with the ""([^""]+)"" provider$")]
+    public async Task GivenCronlynIsConfiguredWithTheProvider(string provider)
+    {
+        await UseProviderAsync(Context, provider);
+        Context.EnsureJobRegistered(CronlynTestContext.DefaultJobName);
+    }
+
+    /// <summary>The job is due a minute later, so that it is still pending when the nodes stop (the clock does not move until the Then step).</summary>
+    [When(@"^a job is enqueued and the application restarts$")]
+    public async Task WhenAJobIsEnqueuedAndTheApplicationRestarts()
+    {
+        await Context.EnsureStartedAsync();
+        Context.LastJobId = await Context.Scheduler.ScheduleAsync(CronlynTestContext.DefaultJobName, null, Context.Clock.GetUtcNow().AddMinutes(1));
+        await Context.RestartAsync();
+    }
+
+    [Then(@"^the job is still pending and runs after restart$")]
+    public async Task ThenTheJobIsStillPendingAndRunsAfterRestart()
+    {
+        var id = Context.LastJobId!.Value;
+        Assert.Equal(JobState.Scheduled, (await Context.JobStorage.GetJobAsync(id))?.State);
+
+        await Context.AdvanceAsync(TimeSpan.FromMinutes(1));
+
+        Assert.Single(Context.Runs.Of(CronlynTestContext.DefaultJobName), r => r.JobId == id);
+        Assert.Equal(JobState.Succeeded, (await Context.JobStorage.GetJobAsync(id))?.State);
+    }
+
+    // ---------------------------------------------------------------- migrations
+
+    [Given(@"^an application DbContext on (PostgreSQL|SQL Server|SQLite|MySQL)$")]
+    public void GivenAnApplicationDbContextOn(string provider)
+    {
+        // Design time only: no server is contacted.
+        var options = new DbContextOptionsBuilder<CronlynTestDbContext>();
+        _ = provider switch
+        {
+            "PostgreSQL" => options.UseNpgsql("Host=localhost;Database=app"),
+            "SQL Server" => options.UseSqlServer("Server=localhost;Database=app"),
+            "SQLite" => options.UseSqlite("Data Source=app.db"),
+            _ => options.UseMySQL("Server=localhost;Database=app"),
+        };
+        _designOptions = options.Options;
+    }
+
+    /// <summary>The test DbContext calls it in <c>OnModelCreating</c>; this computes what the next migration contains, as <c>dotnet ef migrations add</c> does.</summary>
+    [When(@"^I call modelBuilder\.ApplyCronlynConfiguration\(\)$")]
+    public void WhenICallApplyCronlynConfiguration()
+    {
+        using var db = new CronlynTestDbContext(_designOptions!);
+        var model = db.GetService<IDesignTimeModel>().Model;
+        _migration = db.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel());
+    }
+
+    [Then(@"^the next EF Core migration creates the Cronlyn tables in schema ""([^""]+)""$")]
+    public void ThenTheNextMigrationCreatesTheTablesInSchema(string schema)
+    {
+        Assert.Contains(_migration.OfType<EnsureSchemaOperation>(), o => o.Name == schema);
+        var tables = _migration.OfType<CreateTableOperation>().Where(t => t.Schema == schema).Select(t => t.Name);
+        Assert.Equal(CronlynTables.Order(), tables.Order());
+    }
+
+    [Then(@"^the next EF Core migration creates the Cronlyn tables with the prefix ""([^""]+)""$")]
+    public void ThenTheNextMigrationCreatesTheTablesWithThePrefix(string prefix)
+    {
+        Assert.Empty(_migration.OfType<EnsureSchemaOperation>());
+        var tables = _migration.OfType<CreateTableOperation>().Where(t => t.Name.StartsWith(prefix, StringComparison.Ordinal));
+        Assert.All(tables, t => Assert.Null(t.Schema));
+        Assert.Equal(CronlynTables.Select(t => prefix + t).Order(), tables.Select(t => t.Name).Order());
+    }
+
+    // ---------------------------------------------------------------- transaction
+
+    [Given(@"^an open EF Core transaction that inserts an order$")]
+    public async Task GivenAnOpenTransactionThatInsertsAnOrder()
+    {
+        await UseProviderAsync(Context, "SQLite");
+        Context.ClientMode = true; // enqueueing is the subject: no engine needed
+        Context.EnsureJobRegistered(OrderConfirmation);
+        var node = await Context.EnsureStartedAsync();
+
+        var scope = node.Host.Services.CreateAsyncScope();
+        _scope = scope;
+        var db = scope.ServiceProvider.GetRequiredService<CronlynTestDbContext>();
+        _transaction = await db.Database.BeginTransactionAsync();
+        db.Orders.Add(new TestOrder { Customer = "ACME" });
+        await db.SaveChangesAsync();
+    }
+
+    [When(@"^I enqueue ""([^""]+)"" in that transaction$")]
+    public async Task WhenIEnqueueInThatTransaction(string jobName)
+        => Context.LastJobId = await _scope!.Value.ServiceProvider.GetRequiredService<IJobScheduler>().EnqueueAsync(jobName);
+
+    [When(@"^the transaction is rolled back$")]
+    public Task WhenTheTransactionIsRolledBack() => _transaction!.RollbackAsync();
+
+    [Then(@"^no job exists$")]
+    public async Task ThenNoJobExists()
+    {
+        await using var scope = Context.FirstNode.Host.Services.CreateAsyncScope();
+        var storage = scope.ServiceProvider.GetRequiredService<IJobStorage>();
+        Assert.Null(await storage.GetJobAsync(Context.LastJobId!.Value));
+        Assert.Equal(0, await storage.CountJobsAsync(new JobQuery()));
+        Assert.Empty(await scope.ServiceProvider.GetRequiredService<CronlynTestDbContext>().Orders.ToListAsync());
+    }
+
+    // ---------------------------------------------------------------- retention
+
+    private readonly Dictionary<JobState, JobId> _old = [];
+    private JobId _recent;
+
+    /// <summary>Also seeds executions finished 40 days ago in every final state, and one succeeded yesterday.</summary>
+    [Given(@"^a retention of (\d+) days for finished executions$")]
+    public async Task GivenARetentionOfDaysForFinishedExecutions(int days)
+    {
+        Context.CronlynConfiguration.Add(c => c.Retention.Finished = TimeSpan.FromDays(days));
+        var storage = Context.SharedInMemoryStorage; // the default storage of the scenario, filled before the nodes start
+        var now = Context.Clock.GetUtcNow();
+        foreach (var state in new[] { JobState.Succeeded, JobState.Skipped, JobState.Expired, JobState.Cancelled, JobState.DeadLettered })
+        {
+            _old[state] = await SeedFinishedAsync(storage, state, now.AddDays(-days - 10));
+        }
+
+        _recent = await SeedFinishedAsync(storage, JobState.Succeeded, now.AddDays(-1));
+    }
+
+    private static async Task<JobId> SeedFinishedAsync(IJobStorage storage, JobState state, DateTimeOffset at)
+    {
+        const string name = "retention-sample";
+        var job = new NewJob
+        {
+            Id = new JobId(Guid.CreateVersion7(at)), JobName = name, State = JobState.Enqueued, CreatedAt = at, DueAt = at,
+            ExpiresAt = state == JobState.Expired ? at : null,
+        };
+        await storage.EnqueueAsync(job);
+        switch (state)
+        {
+            case JobState.Expired:
+                await storage.ExpireJobsAsync(at);
+                break;
+            case JobState.Cancelled:
+                await storage.RequestCancellationAsync(job.Id, at);
+                break;
+            default:
+                var lease = await storage.TryAcquireAsync(new AcquireRequest { NodeId = "seed", Queues = ["default"], JobNames = [name], Now = at })
+                            ?? throw new InvalidOperationException("The seeded job was not acquired.");
+                var outcome = state switch { JobState.Succeeded => AttemptOutcome.Succeeded, JobState.Skipped => AttemptOutcome.Skipped, _ => AttemptOutcome.Failed };
+                await storage.CompleteAttemptAsync(lease, new AttemptCompletion { Outcome = outcome, NewState = state, FinishedAt = at });
+                break;
+        }
+
+        return job.Id;
+    }
+
+    /// <summary>The engine runs the cleanup once a day: a day of (fake) time passes.</summary>
+    [When(@"^the daily cleanup runs$")]
+    public Task WhenTheDailyCleanupRuns() => Context.AdvanceAsync(TimeSpan.FromDays(1));
+
+    [Then(@"^succeeded, skipped, expired and cancelled executions that finished more than (\d+) days ago are deleted$")]
+    public async Task ThenOldFinishedExecutionsAreDeleted(int days)
+    {
+        _ = days; // seeded by the Given, 10 days past its retention
+        foreach (var state in new[] { JobState.Succeeded, JobState.Skipped, JobState.Expired, JobState.Cancelled })
+        {
+            Assert.True(await Context.JobStorage.GetJobAsync(_old[state]) is null, $"The {state} execution was not deleted.");
+        }
+
+        Assert.NotNull(await Context.JobStorage.GetJobAsync(_recent));
+    }
+
+    [Then(@"^dead-lettered executions are kept$")]
+    public async Task ThenDeadLetteredExecutionsAreKept()
+        => Assert.Equal(JobState.DeadLettered, (await Context.JobStorage.GetJobAsync(_old[JobState.DeadLettered]))?.State);
 }

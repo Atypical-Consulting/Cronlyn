@@ -1,0 +1,136 @@
+using Microsoft.Extensions.Logging;
+
+namespace Cronlyn.EntityFrameworkCore;
+
+// The Cronlyn tables. Instants are stored as UTC ticks (bigint): every provider compares and orders them the same way
+// (SQLite cannot compare DateTimeOffset, Npgsql only takes UTC offsets, MySQL truncates precision).
+
+internal sealed class JobRow
+{
+    /// <summary><see cref="JobId"/> in "N" format: 32 lowercase hex digits, time-ordered (Guid v7).</summary>
+    public string Id { get; set; } = "";
+    public string JobName { get; set; } = "";
+    public JobState State { get; set; }
+    public string Queue { get; set; } = "default";
+    public string? Payload { get; set; }
+    public int PayloadVersion { get; set; }
+    public long CreatedAt { get; set; }
+    public long DueAt { get; set; }
+    public long? ExpiresAt { get; set; }
+    public long? StartedAt { get; set; }
+    public long? FinishedAt { get; set; }
+    public int Attempt { get; set; }
+    public int RetryBudgetStart { get; set; }
+    public string? NodeId { get; set; }
+    public bool CancelRequested { get; set; }
+    public string? IdempotencyKey { get; set; }
+    public string? OccurrenceKey { get; set; }
+    public string? RecurringJobName { get; set; }
+    public string? ConcurrencyKey { get; set; }
+
+    /// <summary>JSON array.</summary>
+    public string RequiredRoles { get; set; } = "[]";
+    public string? Result { get; set; }
+    public string? ErrorCode { get; set; }
+    public int? Progress { get; set; }
+
+    /// <summary>JSON object.</summary>
+    public string Metadata { get; set; } = "{}";
+}
+
+internal sealed class AttemptRow
+{
+    public string JobId { get; set; } = "";
+    public int Number { get; set; }
+    public string? NodeId { get; set; }
+    public long StartedAt { get; set; }
+    public long? FinishedAt { get; set; }
+    public AttemptOutcome? Outcome { get; set; }
+    public bool CountsTowardRetries { get; set; } = true;
+    public string? ExceptionType { get; set; }
+    public string? ExceptionMessage { get; set; }
+    public string? ExceptionDetails { get; set; }
+    public string? ErrorCode { get; set; }
+    public string Metadata { get; set; } = "{}";
+}
+
+/// <summary>One row per (job name, idempotency key): the job that currently owns the key. Its primary key serializes concurrent enqueues.</summary>
+internal sealed class IdempotencyRow
+{
+    public string JobName { get; set; } = "";
+    public string Key { get; set; } = "";
+    public string JobId { get; set; } = "";
+    public long CreatedAt { get; set; }
+}
+
+internal sealed class NodeRow
+{
+    public string NodeId { get; set; } = "";
+    public string Roles { get; set; } = "[]";
+    public NodeStatus Status { get; set; }
+    public long StartedAt { get; set; }
+    public long LastHeartbeatAt { get; set; }
+}
+
+internal sealed class RecurringJobRow
+{
+    public string Name { get; set; } = "";
+    public string Cron { get; set; } = "";
+    public string? TimeZone { get; set; }
+    public string? Payload { get; set; }
+    public string? CodeCron { get; set; }
+    public string? CodeTimeZone { get; set; }
+    public bool IsPaused { get; set; }
+    public long CreatedAt { get; set; }
+    public long? LastOccurrence { get; set; }
+    public long UpdatedAt { get; set; }
+    public string? UpdatedBy { get; set; }
+}
+
+internal sealed class LogRow
+{
+    /// <summary>Identity: the insertion order, which is the order logs are read back in.</summary>
+    public long Id { get; set; }
+    public string JobId { get; set; } = "";
+    public int Attempt { get; set; }
+    public long Timestamp { get; set; }
+    public LogLevel Level { get; set; }
+    public string? Category { get; set; }
+    public string Message { get; set; } = "";
+    public string? Exception { get; set; }
+}
+
+internal sealed class AuditRow
+{
+    public string Id { get; set; } = "";
+    public long Timestamp { get; set; }
+    public string Actor { get; set; } = "";
+    public string Source { get; set; } = "";
+    public string Action { get; set; } = "";
+    public string? Target { get; set; }
+    public string? Arguments { get; set; }
+    public string? Result { get; set; }
+    public bool Succeeded { get; set; }
+}
+
+internal sealed class ValueRow
+{
+    public string Scope { get; set; } = "";
+    public string Key { get; set; } = "";
+    public string Value { get; set; } = "";
+    public long? ExpiresAt { get; set; }
+}
+
+internal sealed class CounterRow
+{
+    public string Key { get; set; } = "";
+    public long Value { get; set; }
+    public long ExpiresAt { get; set; }
+}
+
+/// <summary>A row locked with an UPDATE to serialize the acquisitions that check concurrency limits across nodes.</summary>
+internal sealed class LockRow
+{
+    public string Name { get; set; } = "";
+    public long Version { get; set; }
+}

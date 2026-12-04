@@ -1,0 +1,75 @@
+using Cronlyn.Specs.Steps.Storage;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Cronlyn.Storage.Tests;
+
+/// <summary>
+/// One empty storage, registered through the public API. <see cref="NewNode"/> returns another client of the same storage, as another
+/// node would have (its own DI scope and DbContext, or its own Redis connection).
+/// </summary>
+public sealed class StorageHarness : IAsyncDisposable
+{
+    private readonly Func<IJobStorage> _newNode;
+    private readonly List<IAsyncDisposable> _owned = [];
+
+    private StorageHarness(Func<StorageHarness, IJobStorage> newNode)
+    {
+        _newNode = () => newNode(this);
+        Storage = NewNode();
+    }
+
+    public IJobStorage Storage { get; }
+
+    public IJobStorage NewNode() => _newNode();
+
+    private T Own<T>(T disposable) where T : IAsyncDisposable
+    {
+        lock (_owned)
+        {
+            _owned.Add(disposable);
+        }
+
+        return disposable;
+    }
+
+    public static StorageHarness InMemory()
+    {
+        var storage = new InMemoryJobStorage();
+        return new StorageHarness(_ => storage);
+    }
+
+    public static async Task<StorageHarness> EntityFrameworkCoreAsync(string provider)
+    {
+        var configure = await TestDatabases.ConfigureAsync(provider);
+        await TestDatabases.CreateTablesAsync(configure);
+        var services = new ServiceCollection();
+        services.AddDbContext<CronlynTestDbContext>(configure);
+        services.AddCronlyn(c => c.UseEntityFrameworkCore<CronlynTestDbContext>());
+        ServiceProvider? root = null;
+        return new StorageHarness(h =>
+        {
+            root ??= h.Own(services.BuildServiceProvider());
+            return h.Own(root.CreateAsyncScope()).ServiceProvider.GetRequiredService<IJobStorage>();
+        });
+    }
+
+    public static async Task<StorageHarness> RedisAsync()
+    {
+        var configuration = await TestDatabases.RedisAsync();
+        return new StorageHarness(h =>
+        {
+            var services = new ServiceCollection();
+            services.AddCronlyn(c => c.UseRedis(configuration));
+            return h.Own(services.BuildServiceProvider()).GetRequiredService<IJobStorage>();
+        });
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        // Scopes before their root provider.
+        for (var i = _owned.Count - 1; i >= 0; i--)
+        {
+            await _owned[i].DisposeAsync();
+        }
+    }
+}
