@@ -69,7 +69,7 @@ public interface IJobMiddleware
 [JsonConverter(typeof(JobIdJsonConverter))]
 public readonly record struct JobId(Guid Value) : IParsable<JobId>
 {
-    public static JobId New(TimeProvider timeProvider) => new(Guid.CreateVersion7(timeProvider.GetUtcNow()));
+    internal static JobId New(TimeProvider timeProvider) => new(Guid.CreateVersion7(timeProvider.GetUtcNow()));
 
     public override string ToString() => Value.ToString("N");
 

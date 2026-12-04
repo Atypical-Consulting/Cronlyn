@@ -5,7 +5,7 @@ namespace Cronlyn.Redis;
 /// All keys share the <c>{cronlyn}</c> hash tag, so they live in one slot and the scripts also run on Redis Cluster.
 /// </summary>
 /// <remarks>
-/// Layout: <c>job:{id}</c> hash; indexes <c>jobs</c>, <c>jobs:name:{name}</c>, <c>state:{state}</c> (by creation), <c>ready:{queue}</c>,
+/// Layout: <c>job:{id}</c> hash; indexes <c>jobs</c>, <c>jobs:name:{name}</c>, <c>state:{state}</c> (by creation, scored with <c>cs</c>, see <c>RedisJobStorage.CreatedScore</c>), <c>ready:{queue}</c>,
 /// <c>sched:{queue}</c>, <c>sched</c> (by due time), <c>expiring</c>, <c>finished</c>; running sets per name, per name and key, per recurring job
 /// and per node; <c>occ:{key}</c>, <c>idem:{name}\n{key}</c>; <c>attempt:{id}:{n}</c> hashes; <c>logs:{id}</c> lists; <c>node:{id}</c>,
 /// <c>rec:{name}</c> hashes. Instants are UTC ticks, stored as strings (exact) and compared as Lua numbers (to about 13 µs).
@@ -51,7 +51,7 @@ internal static class RedisScripts
         end
         local function index(id, j)
           local s = j.state
-          redis.call('ZADD', P .. 'state:' .. s, j.created, id)
+          redis.call('ZADD', P .. 'state:' .. s, j.cs, id)
           if s == '0' or s == '1' then
             if s == '0' then
               redis.call('ZADD', P .. 'sched:' .. j.queue, j.due, id)
@@ -92,15 +92,15 @@ internal static class RedisScripts
             redis.call('HSET', key, 'id', job.id, 'created', job.created)
           end
           local j = { id = job.id, name = job.name, state = job.state, queue = job.queue, payload = nn(job.payload), pv = job.pv,
-            created = job.created, due = job.due, expires = nn(job.expires), attempt = '0', budget = '0', cancel = '0',
+            created = job.created, cs = job.cs, due = job.due, expires = nn(job.expires), attempt = '0', budget = '0', cancel = '0',
             idem = idem, occ = occ, rec = nn(job.rec), ckey = nn(job.ckey), roles = job.roles, meta = job.meta }
           if j.state ~= '4' and job.skip and j.rec and redis.call('SCARD', P .. 'running:rec:' .. j.rec) > 0 then j.state = '4' end
           if j.state == '4' then j.finished = j.created end
           local fields = {}
           for k, v in pairs(j) do fields[#fields + 1] = k; fields[#fields + 1] = v end
           redis.call('HSET', P .. 'job:' .. j.id, unpack(fields))
-          redis.call('ZADD', P .. 'jobs', j.created, j.id)
-          redis.call('ZADD', P .. 'jobs:name:' .. j.name, j.created, j.id)
+          redis.call('ZADD', P .. 'jobs', j.cs, j.id)
+          redis.call('ZADD', P .. 'jobs:name:' .. j.name, j.cs, j.id)
           if occ then redis.call('SET', P .. 'occ:' .. occ, j.id) end
           index(j.id, j)
           return { j.id, 1 }

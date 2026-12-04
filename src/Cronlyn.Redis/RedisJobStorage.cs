@@ -55,6 +55,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         ["payload"] = job.Payload,
         ["pv"] = Int(job.PayloadVersion),
         ["created"] = Ticks(job.CreatedAt),
+        ["cs"] = CreatedScore(job.CreatedAt),
         ["due"] = Ticks(job.DueAt),
         ["expires"] = Ticks(job.ExpiresAt),
         ["idem"] = job.IdempotencyKey,
@@ -578,4 +579,14 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         UpdatedAt = Time(h["updated"]),
         UpdatedBy = h.GetValueOrDefault("by"),
     };
+
+    private static readonly DateTimeOffset ScoreEpoch = new(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>
+    /// The score of the creation-ordered indexes (<c>jobs</c>, <c>jobs:name:*</c>, <c>state:*</c>): ticks since 2020-01-01 UTC. A sorted-set score
+    /// is a double, exact up to 2^53: raw ticks (about 6.4e17) would round to 128 ticks and break the <see cref="IJobStorage.QueryJobsAsync"/> order.
+    /// </summary>
+    // ponytail: exact for creation times within about 28 years of 2020 (until 2048); past that, order by a lexicographic member instead.
+    private static string CreatedScore(DateTimeOffset createdAt)
+        => (createdAt.UtcTicks - ScoreEpoch.UtcTicks).ToString(CultureInfo.InvariantCulture);
 }

@@ -12,7 +12,7 @@ public class JobBuilder
     }
 
     /// <summary>The cron schedule declared in code, if any.</summary>
-    public RecurringSchedule? Schedule { get; protected set; }
+    internal RecurringSchedule? Schedule { get; private protected set; }
 
     public MisfirePolicy MisfirePolicy { get; private set; } = MisfirePolicy.RunOnce;
 
@@ -30,10 +30,10 @@ public class JobBuilder
     public int? MaxConcurrency { get; set; }
 
     /// <summary>At most this many executions at a time per concurrency key, across all nodes.</summary>
-    public int? MaxConcurrencyPerKey { get; protected set; }
+    internal int? MaxConcurrencyPerKey { get; private protected set; }
 
     /// <summary>Computes the concurrency key from the payload object.</summary>
-    public Func<object?, string>? ConcurrencyKeySelector { get; protected set; }
+    internal Func<object?, string>? ConcurrencyKeySelector { get; private protected set; }
 
     /// <summary>A job still waiting after this long is <see cref="JobState.Expired"/>.</summary>
     public TimeSpan? TimeToLive { get; set; }
@@ -43,7 +43,7 @@ public class JobBuilder
     /// <summary>The current payload schema version. A payload stored without a version is version 1.</summary>
     public int PayloadVersion { get; set; } = 1;
 
-    public List<PayloadMigration> PayloadMigrations { get; } = [];
+    internal List<PayloadMigration> PayloadMigrations { get; } = [];
 
     /// <summary>Options owned by other packages (for example <c>Cronlyn.AI</c>'s token budget), set through their extension members.</summary>
     public IDictionary<string, object?> Properties { get; } = new Dictionary<string, object?>();
@@ -99,6 +99,6 @@ public sealed class JobBuilder<TPayload> : JobBuilder
     }
 }
 
-public sealed record RecurringSchedule(string Cron, string? TimeZone, object? Payload);
+internal sealed record RecurringSchedule(string Cron, string? TimeZone, object? Payload);
 
-public sealed record PayloadMigration(int From, int To, Func<JsonObject, JsonObject> Migrate);
+internal sealed record PayloadMigration(int From, int To, Func<JsonObject, JsonObject> Migrate);

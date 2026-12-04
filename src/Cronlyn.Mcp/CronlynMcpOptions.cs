@@ -6,11 +6,11 @@ public sealed class CronlynMcpOptions
     private readonly HashSet<string> _exposedJobs = [];
 
     /// <summary>The job types <c>schedule_job</c> accepts. Agents can still read every job.</summary>
-    public IReadOnlyCollection<string> ExposedJobs => _exposedJobs;
+    internal IReadOnlyCollection<string> ExposedJobs => _exposedJobs;
 
-    public string? WritePolicy { get; private set; }
+    internal string? WritePolicy { get; private set; }
 
-    public string? DeletePolicy { get; private set; }
+    internal string? DeletePolicy { get; private set; }
 
     public CronlynMcpOptions ExposeJobs(params string[] jobNames)
     {
@@ -35,7 +35,7 @@ public sealed class CronlynMcpOptions
     private readonly HashSet<string> _approvalRequiredTools = [];
 
     /// <summary>The tools whose calls need a human approval first (v2).</summary>
-    public IReadOnlyCollection<string> ApprovalRequiredTools => _approvalRequiredTools;
+    internal IReadOnlyCollection<string> ApprovalRequiredTools => _approvalRequiredTools;
 
     /// <summary>The role a user needs to decide the approval requests of agents. <c>CronlynApprover</c> by default.</summary>
     public string ApproverRole { get; set; } = ApprovalService.DefaultApproverRole;

@@ -39,7 +39,12 @@ public interface IJobStorage
     /// <summary>The attempts of a job, in order.</summary>
     Task<IReadOnlyList<JobAttempt>> GetAttemptsAsync(JobId jobId, CancellationToken cancellationToken = default);
 
-    /// <summary>A page of jobs matching the query, newest first unless <see cref="JobQuery.OldestFirst"/>. The cursor is opaque and stable under inserts.</summary>
+    /// <summary>
+    /// A page of jobs matching the query, newest first: by <see cref="JobExecution.CreatedAt"/> descending, to the tick, then, for jobs created at
+    /// the same instant, by <see cref="JobExecution.Id"/> descending, comparing the ids' 32-hex-digit <c>"N"</c> strings ordinally. With
+    /// <see cref="JobQuery.OldestFirst"/> the order is exactly reversed. Insertion order plays no part: every provider returns the same order.
+    /// The cursor is opaque and stable under inserts: a job created after the first page never shifts the next ones.
+    /// </summary>
     Task<Page<JobExecution>> QueryJobsAsync(JobQuery query, CancellationToken cancellationToken = default);
 
     /// <summary>Counts the jobs matching the query's filters (cursor and limit ignored).</summary>

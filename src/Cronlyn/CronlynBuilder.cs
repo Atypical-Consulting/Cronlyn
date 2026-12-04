@@ -22,7 +22,7 @@ public sealed class CronlynBuilder
     public IServiceCollection Services { get; }
 
     /// <summary>True in client mode: the application stores jobs and never runs them.</summary>
-    public bool IsClient { get; }
+    internal bool IsClient { get; }
 
     /// <summary>Queues by priority: a free worker always takes the next job from the first queue that has one.</summary>
     public IReadOnlyList<string> Queues { get; set; } = ["default"];
@@ -209,7 +209,7 @@ public sealed class JobDefinition
     }
 
     public string Name { get; }
-    public Type JobType { get; }
+    internal Type JobType { get; }
     public Type? PayloadType { get; }
     public Type? ResultType { get; }
 
@@ -227,7 +227,7 @@ public sealed class JobDefinition
     internal Func<object?, string>? SerializePayloadCore { get; }
 
     /// <summary>Serializes a payload, checking its type at runtime (the CRN031 check).</summary>
-    public string? SerializePayload(object? payload) => SerializePayloadCore?.Invoke(payload)
+    internal string? SerializePayload(object? payload) => SerializePayloadCore?.Invoke(payload)
         ?? (payload is null ? null : throw new ArgumentException($"Job '{Name}' takes no payload.", nameof(payload)));
 }
 

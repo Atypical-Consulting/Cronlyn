@@ -6,6 +6,8 @@
          dotnet build src/Cronlyn.Dashboard -p:DaisyBlazorBuildCss=true   (add -p:DaisyBlazorTailwindPath=... to use a local Tailwind binary).
          Not on every build: it downloads the Tailwind CLI, which an offline or locked-down machine cannot run. -->
     <DaisyBlazorCssOutput>wwwroot/cronlyn.css</DaisyBlazorCssOutput>
+    <!-- Razor generates the components public, with a nullable-oblivious BuildRenderTree: they stay in the API baseline, without RS0041. -->
+    <NoWarn>$(NoWarn);RS0041</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

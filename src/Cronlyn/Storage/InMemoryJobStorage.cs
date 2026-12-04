@@ -55,18 +55,28 @@ public sealed class InMemoryJobStorage : IJobStorage
     {
         lock (_lock)
         {
-            var matches = Filter(query);
-            IEnumerable<StoredJob> ordered = query.OldestFirst ? matches.OrderBy(j => j.Sequence) : matches.OrderByDescending(j => j.Sequence);
+            // The IJobStorage order: CreatedAt, then the id's "N" string, both descending unless OldestFirst. The cursor is the last item's (CreatedAt, id).
+            var sign = query.OldestFirst ? 1 : -1;
+            IEnumerable<(JobExecution Job, string Id)> ordered = Filter(query)
+                .Select(j => (j.Job, Id: j.Job.Id.ToString()))
+                .Order(Comparer<(JobExecution Job, string Id)>.Create((a, b) => sign * Compare(a.Job.CreatedAt.UtcTicks, a.Id, b.Job.CreatedAt.UtcTicks, b.Id)));
             if (query.Cursor is { } cursor)
             {
-                var after = long.Parse(cursor, CultureInfo.InvariantCulture);
-                ordered = ordered.Where(j => query.OldestFirst ? j.Sequence > after : j.Sequence < after);
+                var separator = cursor.IndexOf('_', StringComparison.Ordinal);
+                var ticks = long.Parse(cursor.AsSpan(0, separator), CultureInfo.InvariantCulture);
+                var id = cursor[(separator + 1)..];
+                ordered = ordered.Where(j => sign * Compare(j.Job.CreatedAt.UtcTicks, j.Id, ticks, id) > 0);
             }
 
             var page = ordered.Take(query.Limit + 1).ToList();
-            var next = page.Count > query.Limit ? page[query.Limit - 1].Sequence.ToString(CultureInfo.InvariantCulture) : null;
+            var next = page.Count > query.Limit
+                ? string.Create(CultureInfo.InvariantCulture, $"{page[query.Limit - 1].Job.CreatedAt.UtcTicks}_{page[query.Limit - 1].Id}")
+                : null;
             return Task.FromResult(new Page<JobExecution>([.. page.Take(query.Limit).Select(j => j.Job)], next));
         }
+
+        static int Compare(long ticksA, string idA, long ticksB, string idB)
+            => ticksA != ticksB ? ticksA.CompareTo(ticksB) : string.CompareOrdinal(idA, idB);
     }
 
     public Task<long> CountJobsAsync(JobQuery query, CancellationToken cancellationToken = default)

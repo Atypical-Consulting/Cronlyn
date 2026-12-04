@@ -12,7 +12,7 @@ public sealed class CronlynAIBuilder
 
     public IReadOnlyDictionary<string, LlmModelOptions> Models => _models;
 
-    public IReadOnlyList<QueueCostLimit> CostLimits => _costLimits;
+    internal IReadOnlyList<QueueCostLimit> CostLimits => _costLimits;
 
     /// <summary>Records prompt and response content in LLM spans. Off by default.</summary>
     public bool RecordContent { get; set; }
@@ -53,4 +53,4 @@ public sealed class LlmModelOptions(string alias, object? chatClientKey)
 
 public sealed record ModelPrice(decimal InputPerMillionTokens, decimal OutputPerMillionTokens, string Currency);
 
-public sealed record QueueCostLimit(string Queue, decimal PerUtcDay, string Currency);
+internal sealed record QueueCostLimit(string Queue, decimal PerUtcDay, string Currency);

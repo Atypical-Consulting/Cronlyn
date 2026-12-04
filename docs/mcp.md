@@ -29,9 +29,9 @@ The MCP endpoint always requires an authenticated caller, through your applicati
 
 | Tool | Permission | Does |
 | --- | --- | --- |
-| `list_jobs` | `jobs:read` | Lists jobs, at most 50 per page, with a cursor for the next page; each item has only the job id, name, state and next run time |
+| `list_jobs` | `jobs:read` | Lists jobs, newest first (by creation time, then job id), at most 50 per page, with a cursor for the next page; each item has only the job id, name, state and next run time |
 | `get_job` | `jobs:read` | One job in full: state, attempts, schedule, result |
-| `get_execution_logs` | `jobs:read` | The log lines of an execution, [secrets redacted](#secret-redaction) |
+| `get_execution_logs` | `jobs:read` | The log lines of a job, oldest first, at most 50 per page, with a cursor for the next page; [secrets redacted](#secret-redaction) |
 | `explain_failure` | `jobs:read` | A short explanation of why a job failed; see [Failure diagnosis](#failure-diagnosis) |
 | `schedule_job` | `jobs:write` | Enqueues, delays or schedules an exposed job type |
 | `retry_job` | `jobs:write` | Replays a dead-lettered job |

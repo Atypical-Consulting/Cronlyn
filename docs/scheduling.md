@@ -52,7 +52,7 @@ This table applies to schedules at fixed times. A schedule with `*`, a range or 
 
 ### Misfires
 
-An occurrence is misfired when it should have run while no node was up: a node finds it more than 1 minute late. When a node starts again, the job's misfire policy decides how many catch-up executions to create:
+An occurrence is misfired when it should have run while no node was up: a node finds it more than 1 minute late. One found up to 1 minute late, for example at 11:01:00 for an 11:00 occurrence, is not misfired and runs normally, whatever the policy. When a node starts again, the job's misfire policy decides how many catch-up executions to create:
 
 | Policy | Catch-up runs | After downtime from 10:05 to 13:05, for a job at minute 0 of every hour |
 | --- | --- | --- |
