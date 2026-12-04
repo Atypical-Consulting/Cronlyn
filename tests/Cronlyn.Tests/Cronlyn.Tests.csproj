@@ -28,4 +28,9 @@
     <EmbeddedResource Include="Payloads.cs" LogicalName="Payloads.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The demo's trust switch for container visitors (DemoVisitorsTests), without referencing the whole demo app. -->
+    <Compile Include="..\..\samples\Cronlyn.Demo\Infrastructure\DemoVisitors.cs" Link="Demo\DemoVisitors.cs" />
+  </ItemGroup>
+
 </Project>

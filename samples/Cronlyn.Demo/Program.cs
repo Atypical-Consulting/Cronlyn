@@ -71,9 +71,20 @@ foreach (var demo in demos)
     demo.Map(app);
 }
 
+// Off by default. The container image and the dev container turn it on: through port publishing no request is local.
+var trustNonLocalVisitors = app.Configuration.GetValue<bool>(DemoVisitors.TrustNonLocalVisitorsKey);
+
 app.Lifetime.ApplicationStarted.Register(() =>
 {
-    var url = app.Urls.FirstOrDefault() ?? "http://localhost:5080";
+    if (trustNonLocalVisitors)
+    {
+        app.Logger.LogWarning(
+            "Demo:TrustNonLocalVisitors is ON: every visitor is signed in as demo-operator and the MCP demo token is accepted from any address. "
+            + "Anyone who can reach this port can retry, trigger and delete jobs; for local containers only, never on a host others can reach.");
+    }
+
+    // In a container the app listens on http://[::]:8080: print an address a browser opens.
+    var url = (app.Urls.FirstOrDefault() ?? "http://localhost:5080").Replace("[::]", "localhost", StringComparison.Ordinal);
     Console.WriteLine($"""
 
         Cronlyn demo is running.
@@ -81,7 +92,7 @@ app.Lifetime.ApplicationStarted.Register(() =>
           Dashboard:   {url}/cronlyn
           Health:      {url}/health
           MCP server:  {url}/cronlyn/mcp
-          MCP token:   {DemoAuth.Token(app.Configuration)}   (DEV ONLY, accepted from this machine only; Demo:Mcp:Token)
+          MCP token:   {DemoAuth.Token(app.Configuration)}   (DEV ONLY, accepted {(trustNonLocalVisitors ? "FROM ANY ADDRESS" : "from this machine only")}; Demo:Mcp:Token)
           LLM:         {(DemoChatClients.UsesRealModel(app.Configuration) ? $"{app.Configuration["Llm:Model"]} at {app.Configuration["Llm:Endpoint"]}" : "scripted demo model (set Llm:Endpoint and Llm:Model for a real one)")}
 
         """);
