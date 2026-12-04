@@ -52,6 +52,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 ## Writing tests
 
 - Assertions use [Shouldly](https://github.com/shouldly/shouldly) (`value.ShouldBe(expected)`, `action.ShouldThrow<T>()`, `items.ShouldContain(...)`), never xUnit's `Assert.*`. Shouldly's messages name the expression that failed, which makes a red scenario readable without a debugger.
+- `Xunit.Assert` is banned in every test project (BannedApiAnalyzers, `tests/BannedSymbols.txt`): a test skipped at run time throws `SkipException.ForSkip(reason)`.
 - Assert the exact value a scenario states (`ShouldBe(5)`, not `ShouldBeGreaterThan(0)`), and every item it lists.
 - Never assume the order of items created at the same instant: under `FakeTimeProvider` their timestamps tie and the storage order is arbitrary.
 - A bug fixed in `src/` comes with the test that proves it.
