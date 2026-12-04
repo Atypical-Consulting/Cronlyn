@@ -294,4 +294,46 @@ internal sealed class JobScheduler(
         JsonSerializer.Deserialize(json, definition.PayloadTypeInfo); // throws JsonException when the payload does not match the job's type
         return json;
     }
+
+    public async Task<int> RetryManyAsync(RetryFilter filter, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        var query = ToQuery(filter);
+        var ids = new List<JobId>();
+        string? cursor = null;
+        do
+        {
+            var page = await storage.QueryJobsAsync(query with { Cursor = cursor, Limit = 500 }, cancellationToken);
+            ids.AddRange(page.Items.Select(j => j.Id));
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+
+        var replayed = 0;
+        foreach (var id in ids)
+        {
+            if (await storage.ReplayAsync(id, timeProvider.GetUtcNow(), cancellationToken))
+            {
+                replayed++;
+                await AuditAsync("retry", id.ToString(), null, cancellationToken, "replayed");
+            }
+        }
+
+        if (replayed > 0)
+        {
+            engine.Wake();
+        }
+
+        return replayed;
+    }
+
+    internal static JobQuery ToQuery(RetryFilter filter) => new()
+    {
+        JobName = filter.JobName,
+        Queue = filter.Queue,
+        States = [JobState.DeadLettered],
+        CreatedAtOrAfter = filter.CreatedAtOrAfter,
+        CreatedBefore = filter.CreatedBefore,
+        OldestFirst = true,
+    };
 }

@@ -4,6 +4,7 @@ using Cronlyn.Storage;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -42,7 +43,28 @@ public static class CronlynServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>Registers the <c>cronlyn-storage</c> health check, <c>Unhealthy</c> when the storage provider is unreachable.</summary>
+    /// <summary>
+    /// Registers the <c>cronlyn-storage</c> health check, <c>Unhealthy</c> when the storage provider is unreachable, and a
+    /// <c>cronlyn-job:&lt;name&gt;</c> check per job declared with <see cref="JobBuilder.RequireSuccessWithin"/>. All carry the tag <c>cronlyn</c>.
+    /// </summary>
     public static IHealthChecksBuilder AddCronlyn(this IHealthChecksBuilder builder)
-        => builder.AddCheck<CronlynStorageHealthCheck>(CronlynTelemetry.HealthCheckName, HealthStatus.Unhealthy);
+    {
+        // The jobs are read when the health check options are built, so AddCronlyn and AddHealthChecks can come in any order.
+        builder.Services.AddSingleton<IConfigureOptions<HealthCheckServiceOptions>>(services => new ConfigureOptions<HealthCheckServiceOptions>(options =>
+        {
+            foreach (var job in services.GetService<JobRegistry>()?.All ?? [])
+            {
+                if (job.Options.SuccessWindow is { } window)
+                {
+                    var name = job.Name;
+                    options.Registrations.Add(new HealthCheckRegistration(
+                        CronlynTelemetry.JobHealthCheckPrefix + name,
+                        sp => new CronlynJobHealthCheck(sp.GetRequiredService<IJobStorage>(), sp.GetRequiredService<TimeProvider>(), name, window),
+                        HealthStatus.Unhealthy,
+                        [CronlynTelemetry.HealthCheckTag]));
+                }
+            }
+        }));
+        return builder.AddCheck<CronlynStorageHealthCheck>(CronlynTelemetry.HealthCheckName, HealthStatus.Unhealthy, [CronlynTelemetry.HealthCheckTag]);
+    }
 }

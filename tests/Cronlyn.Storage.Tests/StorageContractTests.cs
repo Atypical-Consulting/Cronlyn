@@ -262,6 +262,25 @@ public abstract class StorageContractTests
     }
 
     [Fact]
+    public async Task Jobs_are_filtered_and_counted_by_creation_time_range()
+    {
+        await using var h = await CreateAsync();
+        var ids = new List<JobId>();
+        for (var i = 0; i < 4; i++)
+        {
+            var job = Job("job", created: T0.AddHours(i));
+            await h.Storage.EnqueueAsync(job, Ct);
+            ids.Add(job.Id);
+        }
+
+        var range = new JobQuery { CreatedAtOrAfter = T0.AddHours(1), CreatedBefore = T0.AddHours(3) };
+        (await h.Storage.CountJobsAsync(range, Ct)).ShouldBe(2);
+        (await h.Storage.QueryJobsAsync(range with { OldestFirst = true }, Ct)).Items.Select(j => j.Id).ShouldBe([ids[1], ids[2]]);
+        (await h.Storage.CountJobsAsync(new JobQuery { CreatedAtOrAfter = T0.AddHours(3) }, Ct)).ShouldBe(1);
+        (await h.Storage.CountJobsAsync(new JobQuery { CreatedBefore = T0, JobName = "job" }, Ct)).ShouldBe(0);
+    }
+
+    [Fact]
     public async Task Deleting_a_job_deletes_its_attempts_logs_and_values()
     {
         await using var h = await CreateAsync();
@@ -706,6 +725,40 @@ public abstract class StorageContractTests
         var nightly = await h.Storage.QueryAuditAsync(new AuditQuery { Target = "nightly" }, Ct);
         Assert.Equal(4, nightly.Items.Count);
         Assert.All(nightly.Items, a => Assert.Equal(("alice", "dashboard", "retry", "{}", "ok"), (a.Actor, a.Source, a.Action, a.Arguments, a.Result)));
+    }
+
+    [Fact]
+    public async Task The_audit_log_is_filtered_by_actor_source_action_and_time_range()
+    {
+        await using var h = await CreateAsync();
+        for (var i = 0; i < 9; i++)
+        {
+            await h.Storage.AppendAuditAsync(new AuditEntry
+            {
+                Timestamp = T0.AddMinutes(i), Actor = i % 3 == 0 ? "agent" : "alice", Source = i % 3 == 0 ? "mcp" : "dashboard",
+                Action = i % 2 == 0 ? "retry" : "pause_job", Target = $"job-{i}", Result = "ok",
+            }, Ct);
+        }
+
+        async Task<IEnumerable<string?>> TargetsAsync(AuditQuery query) => (await h.Storage.QueryAuditAsync(query, Ct)).Items.Select(a => a.Target);
+
+        (await TargetsAsync(new AuditQuery { Actor = "agent" })).ShouldBe(["job-6", "job-3", "job-0"]);
+        (await TargetsAsync(new AuditQuery { Source = "dashboard", Action = "retry" })).ShouldBe(["job-8", "job-4", "job-2"]);
+        (await TargetsAsync(new AuditQuery { AtOrAfter = T0.AddMinutes(2), Before = T0.AddMinutes(5) })).ShouldBe(["job-4", "job-3", "job-2"]);
+        (await TargetsAsync(new AuditQuery { Actor = "alice", Before = T0.AddMinutes(3) })).ShouldBe(["job-2", "job-1"]);
+
+        // Paging keeps the filter.
+        var seen = new List<string?>();
+        string? cursor = null;
+        do
+        {
+            var page = await h.Storage.QueryAuditAsync(new AuditQuery { Actor = "alice", Limit = 2, Cursor = cursor }, Ct);
+            seen.AddRange(page.Items.Select(a => a.Target));
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+
+        seen.ShouldBe(["job-8", "job-7", "job-5", "job-4", "job-2", "job-1"]);
     }
 
     // ---------------------------------------------------------------- key-value and counters

@@ -480,15 +480,23 @@ public sealed class InMemoryJobStorage : IJobStorage
             var index = start;
             for (; index >= 0 && items.Count < query.Limit; index--)
             {
-                if (query.Target is null || _audit[index].Target == query.Target)
+                if (Matches(_audit[index], query))
                 {
                     items.Add(_audit[index]);
                 }
             }
 
-            var hasMore = Enumerable.Range(0, index + 1).Any(i => query.Target is null || _audit[i].Target == query.Target);
+            var hasMore = Enumerable.Range(0, index + 1).Any(i => Matches(_audit[i], query));
             return Task.FromResult(new Page<AuditEntry>(items, hasMore ? (index + 1).ToString(CultureInfo.InvariantCulture) : null));
         }
+
+        static bool Matches(AuditEntry entry, AuditQuery query)
+            => (query.Target is null || entry.Target == query.Target)
+               && (query.Actor is null || entry.Actor == query.Actor)
+               && (query.Source is null || entry.Source == query.Source)
+               && (query.Action is null || entry.Action == query.Action)
+               && (query.AtOrAfter is null || entry.Timestamp >= query.AtOrAfter)
+               && (query.Before is null || entry.Timestamp < query.Before);
     }
 
     // ---------------------------------------------------------------- key-value and counters
@@ -613,7 +621,9 @@ public sealed class InMemoryJobStorage : IJobStorage
         && (query.States is null || query.States.Contains(s.Job.State))
         && (query.Queue is null || s.Job.Queue == query.Queue)
         && (query.RecurringJobName is null || s.Job.RecurringJobName == query.RecurringJobName)
-        && (query.DueAtOrBefore is null || s.Job.DueAt <= query.DueAtOrBefore));
+        && (query.DueAtOrBefore is null || s.Job.DueAt <= query.DueAtOrBefore)
+        && (query.CreatedAtOrAfter is null || s.Job.CreatedAt >= query.CreatedAtOrAfter)
+        && (query.CreatedBefore is null || s.Job.CreatedAt < query.CreatedBefore));
 
     private List<JobAttempt> AttemptsOf(JobId jobId)
     {

@@ -36,3 +36,23 @@ builder.Services.AddHealthChecks().AddCronlyn();
 ```
 
 This registers the `cronlyn-storage` check, which reports `Unhealthy` when the storage provider is unreachable.
+
+### Per-job health
+
+A job that must succeed regularly says so with `RequireSuccessWithin`, and `AddCronlyn()` registers a `cronlyn-job:<name>` check for it:
+
+```csharp
+cronlyn.AddNightlyReportJob(job => job
+    .RunOn("0 2 * * *")
+    .RequireSuccessWithin(TimeSpan.FromHours(25)));
+
+builder.Services.AddHealthChecks().AddCronlyn();
+```
+
+| Status | When |
+| --- | --- |
+| `Unhealthy` | The job's last success is older than the window, or it never succeeded and the window has passed since it was registered (or since its first execution, for a job without a schedule) |
+| `Degraded` | Within the window, but the recurring job's last occurrence was skipped or expired, or an occurrence is more than the misfire threshold (1 minute) overdue: the job is missing runs |
+| `Healthy` | Otherwise. A paused recurring job is only judged on its window |
+
+Every Cronlyn check carries the `cronlyn` tag, so `app.MapHealthChecks("/health/cronlyn", new() { Predicate = c => c.Tags.Contains("cronlyn") })` exposes them on their own.

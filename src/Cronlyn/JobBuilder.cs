@@ -67,6 +67,20 @@ public class JobBuilder
         _roles.Add(role);
         return this;
     }
+
+    /// <summary>The longest the job may go without a success before its <c>cronlyn-job:&lt;name&gt;</c> health check reports <c>Unhealthy</c>. Null: no health check.</summary>
+    public TimeSpan? SuccessWindow { get; private set; }
+
+    /// <summary>
+    /// Gives the job a <c>cronlyn-job:&lt;name&gt;</c> health check (registered by <c>AddHealthChecks().AddCronlyn()</c>): <c>Unhealthy</c> when its last
+    /// success is older than <paramref name="window"/>, <c>Degraded</c> when the last occurrence of a recurring job did not run.
+    /// </summary>
+    public JobBuilder RequireSuccessWithin(TimeSpan window)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(window, TimeSpan.Zero);
+        SuccessWindow = window;
+        return this;
+    }
 }
 
 /// <summary>The options of a job that takes a <typeparamref name="TPayload"/>.</summary>

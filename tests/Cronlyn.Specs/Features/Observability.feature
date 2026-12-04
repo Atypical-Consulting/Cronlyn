@@ -19,6 +19,31 @@ Feature: Observability
     When the storage provider is unreachable
     Then the "cronlyn-storage" health check reports "Unhealthy"
 
+  Scenario: Report a job that has not succeeded within its window
+    Given the current time is 2026-12-04T01:00:00Z
+    And "nightly-report" runs with cron "0 2 * * *"
+    And "nightly-report" must succeed within 25 hours
+    And "nightly-report" throws an HttpRequestException on every attempt
+    And Cronlyn health checks are registered
+    When the clock advances to 2026-12-05T02:30:00Z
+    Then the "cronlyn-job:nightly-report" health check reports "Unhealthy"
+
+  Scenario: Report a job that keeps succeeding within its window as healthy
+    Given the current time is 2026-12-04T01:00:00Z
+    And "nightly-report" runs with cron "0 2 * * *"
+    And "nightly-report" must succeed within 25 hours
+    And Cronlyn health checks are registered
+    When the clock advances to 2026-12-06T02:30:00Z
+    Then the "cronlyn-job:nightly-report" health check reports "Healthy"
+
+  Scenario: Report a missed occurrence as degraded
+    Given "hourly-sync" runs with cron "0 * * * *"
+    And "hourly-sync" must succeed within 3 hours
+    And Cronlyn health checks are registered
+    And the 10:00 run is still running at 11:00
+    When the 11:00 occurrence is due
+    Then the "cronlyn-job:hourly-sync" health check reports "Degraded"
+
   Scenario: Structured logs per execution
     When a job logs through ILogger
     Then each log entry includes the job id, job name and attempt number

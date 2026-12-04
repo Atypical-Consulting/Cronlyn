@@ -26,6 +26,18 @@ Feature: Execution and reliability
     And "sync-invoices" has a fresh budget of 5 attempts
     And the action is recorded in the audit log
 
+  Scenario: Replay every dead-lettered job that matches a filter
+    Given these dead-lettered jobs:
+      | job                   | dead-lettered at     |
+      | sync-invoices         | 2026-12-04T10:00:00Z |
+      | sync-invoices         | 2026-12-04T12:00:00Z |
+      | send-invoice-reminder | 2026-12-04T12:10:00Z |
+      | sync-invoices         | 2026-12-04T12:30:00Z |
+    When I retry the dead-lettered "sync-invoices" jobs created between 11:00 and 13:00 through IJobScheduler
+    Then 2 jobs are replayed with a fresh retry budget
+    And the other dead-lettered jobs are left as they are
+    And each replay is recorded in the audit log
+
   Scenario: Deduplicate with an idempotency key
     Given the current time is 2026-12-04T10:00:00Z
     And "charge-order" was enqueued with idempotency key "order-981"

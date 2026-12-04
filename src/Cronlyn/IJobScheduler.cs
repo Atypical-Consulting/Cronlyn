@@ -55,6 +55,12 @@ public interface IJobScheduler
     /// <summary>Replays a dead-lettered job with a fresh retry budget. <see cref="JobContext.Attempt"/> keeps counting.</summary>
     Task RetryAsync(JobId jobId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Replays every dead-lettered job that matches <paramref name="filter"/>, each as <see cref="RetryAsync"/> does (a fresh retry budget, one
+    /// <c>retry</c> audit entry per job). Returns how many were replayed; a job replayed meanwhile by someone else is skipped.
+    /// </summary>
+    Task<int> RetryManyAsync(RetryFilter filter, CancellationToken cancellationToken = default);
+
     /// <summary>Deletes a job and its attempts, logs and stored values.</summary>
     Task<bool> DeleteAsync(JobId jobId, CancellationToken cancellationToken = default);
 
@@ -80,6 +86,20 @@ public sealed class EnqueueOptions
 
     /// <summary>A job still waiting when this runs out is <see cref="JobState.Expired"/> and never runs.</summary>
     public TimeSpan? TimeToLive { get; init; }
+}
+
+/// <summary>Which dead-lettered jobs <see cref="IJobScheduler.RetryManyAsync"/> replays. Every filter set must match; an empty filter matches every dead-lettered job.</summary>
+public sealed record RetryFilter
+{
+    public string? JobName { get; init; }
+
+    public string? Queue { get; init; }
+
+    /// <summary>Only jobs created at or after this instant.</summary>
+    public DateTimeOffset? CreatedAtOrAfter { get; init; }
+
+    /// <summary>Only jobs created strictly before this instant.</summary>
+    public DateTimeOffset? CreatedBefore { get; init; }
 }
 
 /// <summary>Who performs the actions of the current DI scope, for the audit log. The dashboard and the MCP server set it from the authenticated user.</summary>

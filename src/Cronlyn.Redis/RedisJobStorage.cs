@@ -102,7 +102,8 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
 
     public async Task<long> CountJobsAsync(JobQuery query, CancellationToken cancellationToken)
     {
-        var onlyStates = query is { JobName: null, Queue: null, RecurringJobName: null, DueAtOrBefore: null };
+        var indexed = query is { Queue: null, RecurringJobName: null, DueAtOrBefore: null, CreatedAtOrAfter: null, CreatedBefore: null };
+        var onlyStates = indexed && query.JobName is null;
         if (onlyStates)
         {
             if (query.States is null)
@@ -114,7 +115,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
             return lengths.Sum();
         }
 
-        if (query is { JobName: { } name, States: null, Queue: null, RecurringJobName: null, DueAtOrBefore: null })
+        if (indexed && query is { JobName: { } name, States: null })
         {
             return await Redis.SortedSetLengthAsync(P + "jobs:name:" + name);
         }
@@ -202,7 +203,9 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
            && (query.States is null || query.States.Contains(job.State))
            && (query.Queue is null || job.Queue == query.Queue)
            && (query.RecurringJobName is null || job.RecurringJobName == query.RecurringJobName)
-           && (query.DueAtOrBefore is null || job.DueAt <= query.DueAtOrBefore);
+           && (query.DueAtOrBefore is null || job.DueAt <= query.DueAtOrBefore)
+           && (query.CreatedAtOrAfter is null || job.CreatedAt >= query.CreatedAtOrAfter)
+           && (query.CreatedBefore is null || job.CreatedAt < query.CreatedBefore);
 
     /// <summary>A sorted set in score order, then member order, strictly after <paramref name="cursor"/>.</summary>
     private async IAsyncEnumerable<(string Id, double Score)> SortedSetAsync(RedisKey key, bool desc, (double Score, string Id)? cursor)
@@ -415,21 +418,39 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         var limit = Math.Max(1, query.Limit);
         var cursor = query.Cursor is { } c ? ParseCursor(c) : ((double, string)?)null;
         var key = query.Target is { } target ? P + "audit:t:" + target : P + "audit";
-        var ids = new List<(string Id, double Score)>();
-        await foreach (var entry in SortedSetAsync(key, desc: true, cursor).WithCancellation(cancellationToken))
+
+        // ponytail: filters other than the target are applied in memory while scanning the index, newest first; add indexes if audit logs grow huge.
+        var matches = new List<(AuditEntry Entry, double Score, string Id)>();
+        await foreach (var (id, score) in SortedSetAsync(key, desc: true, cursor).WithCancellation(cancellationToken))
         {
-            ids.Add(entry);
-            if (ids.Count > limit)
+            if (query.Before is { } before && score >= before.UtcTicks)
+            {
+                continue;
+            }
+
+            if (query.AtOrAfter is { } from && score < from.UtcTicks)
             {
                 break;
+            }
+
+            var value = await Redis.StringGetAsync(P + "audit:" + id);
+            if (value.HasValue && JsonSerializer.Deserialize<AuditEntry>((string)value!)! is var entry
+                && (query.Actor is null || entry.Actor == query.Actor)
+                && (query.Source is null || entry.Source == query.Source)
+                && (query.Action is null || entry.Action == query.Action))
+            {
+                matches.Add((entry, score, id));
+                if (matches.Count > limit)
+                {
+                    break;
+                }
             }
         }
 
         // Ties in the page come in descending member order already; keep the page as the cursor sees it.
-        var page = ids.Take(limit).ToList();
-        var values = await Task.WhenAll(page.Select(e => Redis.StringGetAsync(P + "audit:" + e.Id)));
-        var next = ids.Count > limit ? Cursor(page[^1].Score, page[^1].Id) : null;
-        return new Page<AuditEntry>([.. values.Where(v => v.HasValue).Select(v => JsonSerializer.Deserialize<AuditEntry>((string)v!)!)], next);
+        var page = matches.Take(limit).ToList();
+        var next = matches.Count > limit ? Cursor(page[^1].Score, page[^1].Id) : null;
+        return new Page<AuditEntry>([.. page.Select(m => m.Entry)], next);
     }
 
     // ---------------------------------------------------------------- key-value and counters

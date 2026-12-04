@@ -121,15 +121,35 @@ public sealed record JobQuery
     /// <summary>Only jobs due at or before this instant.</summary>
     public DateTimeOffset? DueAtOrBefore { get; init; }
 
+    /// <summary>Only jobs created at or after this instant.</summary>
+    public DateTimeOffset? CreatedAtOrAfter { get; init; }
+
+    /// <summary>Only jobs created strictly before this instant.</summary>
+    public DateTimeOffset? CreatedBefore { get; init; }
+
     /// <summary>Reverses the <see cref="IJobStorage.QueryJobsAsync"/> order: <see cref="JobExecution.CreatedAt"/> ascending, then id ascending.</summary>
     public bool OldestFirst { get; init; }
     public string? Cursor { get; init; }
     public int Limit { get; init; } = 50;
 }
 
+/// <summary>Filters for <see cref="IJobStorage.QueryAuditAsync"/>; every filter set must match (exact, case-sensitive).</summary>
 public sealed record AuditQuery
 {
     public string? Target { get; init; }
+    public string? Actor { get; init; }
+
+    /// <summary><c>code</c>, <c>dashboard</c> or <c>mcp</c>.</summary>
+    public string? Source { get; init; }
+
+    public string? Action { get; init; }
+
+    /// <summary>Only entries at or after this instant.</summary>
+    public DateTimeOffset? AtOrAfter { get; init; }
+
+    /// <summary>Only entries strictly before this instant.</summary>
+    public DateTimeOffset? Before { get; init; }
+
     public string? Cursor { get; init; }
     public int Limit { get; init; } = 50;
 }
