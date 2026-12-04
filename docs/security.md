@@ -40,7 +40,7 @@ Each action needs one permission:
 | `Schedule` | `jobs:write` | | `schedule_job` | |
 | `Retry` | `jobs:write` | Retry, Retry all | `retry_job`, `retry_jobs` | |
 | `Cancel` | `jobs:write` | Cancel | | |
-| `Trigger` | `jobs:write` | Trigger | | |
+| `Trigger` | `jobs:write` | Trigger, Backfill | `backfill_job` | |
 | `Pause`, `Resume` | `jobs:write` | Pause, Resume (a recurring job or a queue) | `pause_job`, `pause_queue` (`resume: true`) | |
 | `ChangeSchedule` | `jobs:write` | Change schedule | | |
 | `Delete` | `jobs:delete` | Delete | `delete_job` | |

@@ -177,4 +177,54 @@ public sealed class OperationsSteps(CronlynTestContext context, CoreState state)
             }
         });
     }
+
+    // ------------------------------------------------------------ backfill
+
+    [Given(@"^""([^""]+)"" already has an execution for the occurrence of (\S+)$")]
+    public async Task GivenAlreadyHasAnExecution(string name, string occurrence)
+    {
+        var at = CronlynTestContext.ParseTime(occurrence);
+        await (await context.EnsureStartedAsync()).Scheduler.BackfillAsync(name, at, at);
+        await context.WaitUntilIdleAsync();
+    }
+
+    [When(@"^I (backfill|preview a backfill of) ""([^""]+)"" from (\S+) to (\S+)$")]
+    public async Task WhenIBackfill(string mode, string name, string first, string last)
+    {
+        var scheduler = (await context.EnsureStartedAsync()).Scheduler;
+        try
+        {
+            context.LastResult = await scheduler.BackfillAsync(
+                name, CronlynTestContext.ParseTime(first), CronlynTestContext.ParseTime(last), dryRun: mode != "backfill");
+        }
+        catch (CronlynException exception)
+        {
+            context.LastResult = exception;
+        }
+
+        await context.WaitUntilIdleAsync();
+    }
+
+    [Then(@"^the backfill lists (\d+) occurrences and creates (\d+) executions$")]
+    public void ThenTheBackfillLists(int occurrences, int created)
+    {
+        var result = context.ResultAs<BackfillResult>();
+        (result.Occurrences.Count, result.Created).ShouldBe((occurrences, created));
+    }
+
+    [Then(@"^the backfill is refused with code ""([^""]+)""$")]
+    public void ThenTheBackfillIsRefused(string code) => context.ResultAs<CronlynException>().Code.ShouldBe(code);
+
+    [Then(@"^""([^""]+)"" has one execution for each occurrence: (\d\d:\d\d), (\d\d:\d\d), (\d\d:\d\d) and (\d\d:\d\d)$")]
+    public async Task ThenHasOneExecutionPerOccurrence(string name, string first, string second, string third, string fourth)
+    {
+        var day = context.Clock.GetUtcNow().UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var expected = new[] { first, second, third, fourth }.Select(t => $"{name}@{day}T{t}:00.0000000Z");
+        var executions = await (await context.EnsureStartedAsync()).Scheduler.GetExecutionsAsync(name);
+        executions.Select(e => e.OccurrenceKey).Order(StringComparer.Ordinal).ShouldBe(expected);
+    }
+
+    [Then(@"^""([^""]+)"" has no execution$")]
+    public async Task ThenHasNoExecution(string name)
+        => (await (await context.EnsureStartedAsync()).Scheduler.GetExecutionsAsync(name)).ShouldBeEmpty();
 }

@@ -85,7 +85,21 @@ builder.Services.AddCronlyn(cronlyn =>
 });
 ```
 
-A recurring job does not run on the dates it skips. The date is the occurrence's local date in the schedule's time zone: the 02:00 Brussels run of 25 December is skipped, whatever its UTC time. The skipped occurrence is still recorded, as a `Skipped` execution whose metadata `cronlyn.skip_reason` says why (`holiday 2026-12-25 in calendar 'be-holidays'`), shown on its dashboard page. The next occurrence runs as usual. A calendar is shared by every job that names it, and `AddCalendar` called again with the same name adds dates to it. A job that names a calendar never added fails the start of the application, with a message naming the calendar.
+A recurring job does not run on the dates it skips. The date is the occurrence's local date in the schedule's time zone: the 02:00 Brussels run of 25 December is skipped, whatever its UTC time. The skipped occurrence is still recorded, as a `Skipped` execution whose metadata `cronlyn.skip_reason` says why (`holiday 2026-12-25 in calendar 'be-holidays'`), shown on its dashboard page. The next occurrence runs as usual. A calendar is shared by every job that names it, and `AddCalendar` called again with the same name adds dates to it. A job that names a calendar never added fails the start of the application, with a message naming the calendar. [Backfills](#backfill-a-past-range) skip the same dates.
+
+### Backfill a past range
+
+```csharp
+var preview = await jobs.BackfillAsync("hourly-sync",
+    DateTimeOffset.Parse("2026-12-04T05:00:00Z"), DateTimeOffset.Parse("2026-12-04T08:00:00Z"), dryRun: true);
+var result = await jobs.BackfillAsync("hourly-sync",
+    DateTimeOffset.Parse("2026-12-04T05:00:00Z"), DateTimeOffset.Parse("2026-12-04T08:00:00Z"));
+// result.Occurrences: 05:00, 06:00, 07:00, 08:00; result.Created: those that had no execution yet
+```
+
+After an outage longer than the [misfire policy](#misfires) covers, or after fixing a bug in a job, `BackfillAsync` creates one execution per occurrence of a recurring job in a past range, both ends included, in its schedule's time zone. Each execution has the occurrence key of its slot, the key a node uses when it creates that occurrence, so an occurrence that already has an execution gets no second one: run the same backfill twice and the second creates nothing. The executions are due now and run like any other, under the job's concurrency and rate limits. The job's [holiday dates](#holidays-and-calendars) are skipped as usual.
+
+The range must end at or before now and hold at most 1000 occurrences; otherwise the call is refused with `CRN-BACKFILL-RANGE` and nothing is created. `dryRun: true` returns the occurrences without creating anything. Each backfill is recorded in the audit log (`backfill`, with the range and how many executions it created). The dashboard's job page has a **Backfill** form with **Preview**, and agents have the MCP tool [`backfill_job`](mcp.md#tools), with a dry run; all three need the `Trigger` permission (`jobs:write`).
 
 ## Manage recurring jobs at runtime
 

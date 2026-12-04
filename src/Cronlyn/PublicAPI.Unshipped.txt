@@ -153,3 +153,19 @@ Cronlyn.CronlynSecurityBuilder.PayloadPermission.set -> void
 Cronlyn.CronlynBuilder.AddCalendar(string! name, System.Collections.Generic.IEnumerable<System.DateOnly>! dates) -> Cronlyn.CronlynBuilder!
 Cronlyn.JobBuilder.SkipOn(params System.DateOnly[]! dates) -> Cronlyn.JobBuilder!
 Cronlyn.JobBuilder.SkipOn(string! calendar) -> Cronlyn.JobBuilder!
+const Cronlyn.CronlynErrorCodes.BackfillRange = "CRN-BACKFILL-RANGE" -> string!
+Cronlyn.IJobScheduler.BackfillAsync(string! name, System.DateTimeOffset first, System.DateTimeOffset last, bool dryRun = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.BackfillResult!>!
+Cronlyn.BackfillResult
+Cronlyn.BackfillResult.<Clone>$() -> Cronlyn.BackfillResult!
+Cronlyn.BackfillResult.BackfillResult(System.Collections.Generic.IReadOnlyList<System.DateTimeOffset>! Occurrences, int Created) -> void
+Cronlyn.BackfillResult.Created.get -> int
+Cronlyn.BackfillResult.Created.init -> void
+Cronlyn.BackfillResult.Deconstruct(out System.Collections.Generic.IReadOnlyList<System.DateTimeOffset>! Occurrences, out int Created) -> void
+Cronlyn.BackfillResult.Equals(Cronlyn.BackfillResult? other) -> bool
+Cronlyn.BackfillResult.Occurrences.get -> System.Collections.Generic.IReadOnlyList<System.DateTimeOffset>!
+Cronlyn.BackfillResult.Occurrences.init -> void
+override Cronlyn.BackfillResult.Equals(object? obj) -> bool
+override Cronlyn.BackfillResult.GetHashCode() -> int
+override Cronlyn.BackfillResult.ToString() -> string!
+static Cronlyn.BackfillResult.operator !=(Cronlyn.BackfillResult? left, Cronlyn.BackfillResult? right) -> bool
+static Cronlyn.BackfillResult.operator ==(Cronlyn.BackfillResult? left, Cronlyn.BackfillResult? right) -> bool

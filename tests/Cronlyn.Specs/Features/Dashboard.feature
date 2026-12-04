@@ -33,6 +33,13 @@ Feature: Dashboard
     Then the queue "emails" is paused
     And the dashboard lists the queue "emails" as paused
 
+  Scenario: Backfill a past range from the dashboard
+    Given the current time is 2026-12-04T10:00:00Z
+    And "hourly-sync" runs with cron "0 * * * *"
+    When an operator backfills "hourly-sync" from 2026-12-04T05:00:00Z to 2026-12-04T08:00:00Z on its page
+    Then the page reports "4 executions created for 4 occurrences."
+    And "hourly-sync" has one execution for each occurrence: 05:00, 06:00, 07:00 and 08:00
+
   Scenario: Explain a failed job from the dashboard
     Given "sync-invoices" is dead-lettered
     When an operator clicks "Explain"

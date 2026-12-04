@@ -179,6 +179,24 @@ internal sealed class CronlynMcpTools(
         return await ActAsync(job.Id.ToString(), errors, dryRun, () => scheduler.RetryAsync(job.Id, cancellationToken));
     }
 
+    [McpServerTool(Name = McpToolNames.BackfillJob, Idempotent = true, UseStructuredContent = true)]
+    [Description("Creates one execution per occurrence of a recurring job between from and to (both included, both in the past, at most 1000). An occurrence that already has an execution gets none, so calling it again creates nothing. dryRun=true lists the occurrences and creates nothing.")]
+    public async Task<BackfillJobResult> BackfillJobAsync(
+        [Description("The recurring job's name.")] string name,
+        [Description("The start of the range, ISO 8601, included.")] DateTimeOffset from,
+        [Description("The end of the range, ISO 8601, included; not in the future.")] DateTimeOffset to,
+        [Description("List the occurrences only; nothing is created.")] bool dryRun = false,
+        CancellationToken cancellationToken = default)
+    {
+        if (await storage.GetRecurringJobAsync(name, cancellationToken) is null)
+        {
+            throw new McpException($"No recurring job named '{name}'.");
+        }
+
+        var result = await scheduler.BackfillAsync(name, from, to, dryRun, cancellationToken);
+        return new BackfillJobResult(name, dryRun, result.Occurrences, result.Created);
+    }
+
     [McpServerTool(Name = McpToolNames.PauseQueue, Idempotent = true, UseStructuredContent = true)]
     [Description("Pauses a queue: none of its jobs starts until it is resumed with resume=true; running jobs finish. dryRun=true changes nothing and returns the validation result.")]
     [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "approvalRequestId is part of the tool schema; the approval filter reads it from the call arguments.")]
@@ -374,6 +392,9 @@ internal sealed class CronlynMcpTools(
 internal sealed record JobListPage(IReadOnlyList<JobSummary> Items, string? NextCursor);
 
 internal sealed record JobSummary(string Id, string Name, JobState State, DateTimeOffset? NextRunAt);
+
+/// <summary>The result of <c>backfill_job</c>: the range's occurrences and how many executions were created (0 for a dry run).</summary>
+internal sealed record BackfillJobResult(string Name, bool DryRun, IReadOnlyList<DateTimeOffset> Occurrences, int Created);
 
 internal sealed record JobDetails(
     string Id, string Name, JobState State, string Queue, string? Payload, DateTimeOffset CreatedAt, DateTimeOffset DueAt,

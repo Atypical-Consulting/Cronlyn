@@ -437,4 +437,27 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
 
     [GeneratedRegex(@"""([^""]+)""")]
     private static partial Regex QuotedPattern();
+
+    [When(@"^the agent calls ""backfill_job"" for ""([^""]+)"" from (\S+) to (\S+) with dryRun=(true|false)$")]
+    public async Task WhenTheAgentBackfills(string name, string first, string last, bool dryRun)
+    {
+        await context.EnsureStartedAsync(); // the nodes seed the recurring job
+        context.LastResult = await context.CallMcpToolAsync(
+            McpToolNames.BackfillJob, new Dictionary<string, object?> { ["name"] = name, ["from"] = first, ["to"] = last, ["dryRun"] = dryRun });
+        await context.WaitUntilIdleAsync();
+    }
+
+    [Then(@"^the response lists (\d+) occurrences and (\d+) created$")]
+    public void ThenTheResponseListsOccurrences(int occurrences, int created)
+    {
+        var result = Structured(context.ResultAs<CallToolResult>());
+        (result["occurrences"]!.AsArray().Count, (int)result["created"]!).ShouldBe((occurrences, created));
+    }
+
+    [Then(@"^the audit log records the backfill of ""([^""]+)"" by the agent$")]
+    public async Task ThenTheAuditLogRecordsTheBackfill(string name)
+    {
+        var entry = (await Storage.QueryAuditAsync(new AuditQuery { Target = name, Action = "backfill" })).Items.ShouldHaveSingleItem();
+        (entry.Actor, entry.Source, entry.Succeeded).ShouldBe((CronlynTestContext.McpAgentName, "mcp", true));
+    }
 }

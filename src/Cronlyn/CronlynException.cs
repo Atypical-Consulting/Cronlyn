@@ -47,6 +47,9 @@ public static class CronlynErrorCodes
     /// <summary>The provider throttled a job for more than 1 hour in total; the job moves to <see cref="JobState.DeadLettered"/>.</summary>
     public const string LlmRateLimited = "CRN-LLM-RATE-LIMITED";
 
+    /// <summary>A backfill's range is not in the past, ends before it starts, or holds more than 1000 occurrences; nothing was created.</summary>
+    public const string BackfillRange = "CRN-BACKFILL-RANGE";
+
     /// <summary>An agent called an MCP tool without the permission; the error names it.</summary>
     public const string McpForbidden = "CRN-MCP-FORBIDDEN";
 

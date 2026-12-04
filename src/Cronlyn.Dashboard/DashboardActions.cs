@@ -118,6 +118,14 @@ internal sealed class DashboardActions(
 
     public async Task ResumeAsync(string name) => await ActAsync(CronlynAction.Resume, await TargetAsync(name), "resume", () => scheduler.ResumeRecurringAsync(name));
 
+    /// <summary>Backfills a past range of a recurring job (a dry run with <paramref name="dryRun"/>), with the Trigger permission and rules.</summary>
+    public async Task<BackfillResult> BackfillAsync(string name, DateTimeOffset first, DateTimeOffset last, bool dryRun)
+    {
+        BackfillResult? result = null;
+        await ActAsync(CronlynAction.Trigger, await TargetAsync(name), "backfill", async () => result = await scheduler.BackfillAsync(name, first, last, dryRun));
+        return result!;
+    }
+
     /// <summary>The target of an action on a whole queue, for the <c>Authorize</c> rules.</summary>
     public static JobTarget QueueTarget(string queue) => new(JobTargets.AnyJob, queue);
 

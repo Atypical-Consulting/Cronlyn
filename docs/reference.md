@@ -20,6 +20,7 @@ Every Cronlyn error is a `CronlynException` with:
 | `CRN-LLM-BUDGET-EXCEEDED` | An execution used its whole token budget; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#token-budget-per-execution) |
 | `CRN-LLM-RATE-LIMITED` | A job was throttled by the provider for more than 1 hour in total; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#provider-rate-limits-http-429) |
 | `CRN-LLM-TOOL-NOT-ALLOWED` | `AsAIFunction` was called on a job type not allowed as a tool (`job.AllowAsTool`) | [LLM jobs](llm-jobs.md#jobs-as-tools-for-an-llm) |
+| `CRN-BACKFILL-RANGE` | A backfill's range ends in the future or before it starts, or holds more than 1000 occurrences; nothing is created | [Scheduling](scheduling.md#backfill-a-past-range) |
 | `CRN-MCP-FORBIDDEN` | An agent called a tool without the permission (the error names it), or on a job an `Authorize` rule refuses; audited | [MCP server](mcp.md#permissions) |
 | `CRN-MCP-RATE-LIMITED` | An agent made more changes this minute than `MaxChangesPerMinute` allows; nothing changes; audited | [MCP server](mcp.md#cap-changes-per-caller) |
 | `CRN-MCP-JOB-NOT-EXPOSED` | An agent tried to schedule a job type not exposed to MCP | [MCP server](mcp.md#exposed-job-types) |
@@ -66,6 +67,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Workers per node (`cronlyn.Node.Workers`) | 5 per processor, at most 20 |
 | Node polling and heartbeat interval | 1 second |
 | Overlap policy | `Skip` |
+| Backfill (`BackfillAsync`, `backfill_job`) | Both ends included, in the past, at most 1000 occurrences, deduplicated by occurrence key |
 | Holidays (`job.SkipOn`) | None; dates in the schedule's time zone; a skipped occurrence is `Skipped` with `cronlyn.skip_reason` in its metadata |
 | Rate limit (`job.RateLimit`) | None; fixed windows aligned on the UTC clock, one counter per rate-limit key (`*` without a key) |
 | Queue | `default` |

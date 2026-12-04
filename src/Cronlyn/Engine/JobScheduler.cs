@@ -116,6 +116,53 @@ internal sealed class JobScheduler(
         return CronSchedule.Parse(recurring.Cron, recurring.TimeZone).NextOccurrences(from, count);
     }
 
+    public async Task<BackfillResult> BackfillAsync(string name, DateTimeOffset first, DateTimeOffset last, bool dryRun = false, CancellationToken cancellationToken = default)
+    {
+        var recurring = await storage.GetRecurringJobAsync(name, cancellationToken)
+            ?? throw new InvalidOperationException($"No recurring job is named '{name}'.");
+        var definition = Find(name);
+        var now = timeProvider.GetUtcNow();
+        if (last > now || first > last)
+        {
+            throw new CronlynException(
+                CronlynErrorCodes.BackfillRange,
+                $"Cannot backfill '{name}' from {first:O} to {last:O}: the range must end at or before now ({now:O}) and start at or before its end.",
+                "Pass a range in the past, its first occurrence before its last.");
+        }
+
+        var occurrences = CronSchedule.Parse(recurring.Cron, recurring.TimeZone).Between(first.AddTicks(-1), last, MaxBackfill + 1);
+        if (occurrences.Count > MaxBackfill)
+        {
+            throw new CronlynException(
+                CronlynErrorCodes.BackfillRange,
+                $"Cannot backfill '{name}' from {first:O} to {last:O}: the range has more than {MaxBackfill} occurrences.",
+                $"Split the range into backfills of at most {MaxBackfill} occurrences.");
+        }
+
+        if (dryRun)
+        {
+            return new BackfillResult(occurrences, 0);
+        }
+
+        var created = 0;
+        foreach (var occurrence in occurrences)
+        {
+            if ((await storage.EnqueueAsync(CreateOccurrence(definition, recurring, occurrence, options, timeProvider), cancellationToken)).Created)
+            {
+                created++;
+            }
+        }
+
+        engine.Wake();
+        await AuditAsync(
+            "backfill", name, new JsonObject { ["from"] = first.ToString("O", System.Globalization.CultureInfo.InvariantCulture), ["to"] = last.ToString("O", System.Globalization.CultureInfo.InvariantCulture) },
+            cancellationToken, $"{created} of {occurrences.Count} occurrences created");
+        return new BackfillResult(occurrences, created);
+    }
+
+    /// <summary>The most occurrences one backfill creates.</summary>
+    internal const int MaxBackfill = 1000;
+
     public async Task PauseQueueAsync(string queue, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(queue);

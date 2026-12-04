@@ -93,6 +93,17 @@ Feature: MCP server
     And the agent calls "pause_queue" for the queue "emails"
     Then the call succeeds
 
+  Scenario: Backfill a past range, after a dry run
+    Given the current time is 2026-12-04T10:00:00Z
+    And "hourly-sync" runs with cron "0 * * * *"
+    And the agent has the permission "jobs:write"
+    When the agent calls "backfill_job" for "hourly-sync" from 2026-12-04T05:00:00Z to 2026-12-04T08:00:00Z with dryRun=true
+    Then the response lists 4 occurrences and 0 created
+    And "hourly-sync" has no execution
+    When the agent calls "backfill_job" for "hourly-sync" from 2026-12-04T05:00:00Z to 2026-12-04T08:00:00Z with dryRun=false
+    Then the response lists 4 occurrences and 4 created
+    And the audit log records the backfill of "hourly-sync" by the agent
+
   Scenario: Require human approval for destructive actions
     Given the policy requires approval for "delete_job"
     And the agent has the permission "jobs:delete"

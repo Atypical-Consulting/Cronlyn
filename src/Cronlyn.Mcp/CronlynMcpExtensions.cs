@@ -119,6 +119,7 @@ namespace Cronlyn
         {
             McpToolNames.ScheduleJob => CronlynAction.Schedule,
             McpToolNames.RetryJob or McpToolNames.RetryJobs => CronlynAction.Retry,
+            McpToolNames.BackfillJob => CronlynAction.Trigger,
             McpToolNames.PauseJob or McpToolNames.PauseQueue => Argument(arguments, "resume") is { ValueKind: JsonValueKind.True }
                 ? CronlynAction.Resume
                 : CronlynAction.Pause,

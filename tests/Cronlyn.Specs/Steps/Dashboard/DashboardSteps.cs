@@ -327,4 +327,26 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
         var page = dashboard.Page!;
         page.WaitForAssertion(() => page.Find($"[data-queue='{queue}'] .tag").TextContent.Trim().ShouldBe("Paused"));
     }
+
+    [When(@"^an operator backfills ""([^""]+)"" from (\S+) to (\S+) on its page$")]
+    public async Task WhenAnOperatorBackfills(string name, string first, string last)
+    {
+        var page = await dashboard.RenderAsync<JobPage>((nameof(JobPage.Name), name));
+        var form = page.Find("form[aria-label='Backfill a past range']");
+        form.QuerySelector("input[name='backfillFrom']")!.Change(Local(first));
+        form.QuerySelector("input[name='backfillTo']")!.Change(Local(last));
+        await form.SubmitAsync();
+        await context.WaitUntilIdleAsync();
+
+        // What a datetime-local input sends: the UTC time the operator typed, without an offset.
+        static string Local(string time) => CronlynTestContext.ParseTime(time).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    [Then(@"^the page reports ""([^""]+)""$")]
+    public void ThenThePageReports(string message)
+    {
+        var page = dashboard.Page!;
+        page.FindAll(".alert").Select(a => a.TextContent).ShouldBeEmpty();
+        page.WaitForAssertion(() => page.Find("[data-backfill-result]").TextContent.Trim().ShouldBe(message));
+    }
 }

@@ -107,6 +107,30 @@ Feature: Scheduling
     When the application tries to start
     Then the start fails with a message naming the calendar "be-holidays"
 
+  Scenario: Backfill a past range
+    Given the current time is 2026-12-04T10:00:00Z
+    And "hourly-sync" runs with cron "0 * * * *"
+    And "hourly-sync" already has an execution for the occurrence of 2026-12-04T07:00:00Z
+    When I backfill "hourly-sync" from 2026-12-04T05:00:00Z to 2026-12-04T08:00:00Z
+    Then the backfill lists 4 occurrences and creates 3 executions
+    And "hourly-sync" has one execution for each occurrence: 05:00, 06:00, 07:00 and 08:00
+    When I backfill "hourly-sync" from 2026-12-04T05:00:00Z to 2026-12-04T08:00:00Z
+    Then the backfill lists 4 occurrences and creates 0 executions
+
+  Scenario: Preview a backfill
+    Given the current time is 2026-12-04T10:00:00Z
+    And "hourly-sync" runs with cron "0 * * * *"
+    When I preview a backfill of "hourly-sync" from 2026-12-04T05:00:00Z to 2026-12-04T08:00:00Z
+    Then the backfill lists 4 occurrences and creates 0 executions
+    And "hourly-sync" has no execution
+
+  Scenario: A backfill cannot reach into the future
+    Given the current time is 2026-12-04T10:00:00Z
+    And "hourly-sync" runs with cron "0 * * * *"
+    When I backfill "hourly-sync" from 2026-12-04T09:00:00Z to 2026-12-04T11:00:00Z
+    Then the backfill is refused with code "CRN-BACKFILL-RANGE"
+    And "hourly-sync" has no execution
+
   Scenario: Trigger a recurring job now
     Given the current time is 2026-12-04T10:00:00Z
     And "nightly-report" runs with cron "0 2 * * *"

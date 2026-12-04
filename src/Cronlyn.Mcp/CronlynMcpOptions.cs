@@ -69,6 +69,8 @@ public static class McpToolNames
     public const string RetryJobs = "retry_jobs";
     /// <summary>Pauses or resumes a recurring job (<c>jobs:write</c>).</summary>
     public const string PauseJob = "pause_job";
+    /// <summary>Creates one execution per missed occurrence of a recurring job over a past range, with a dry run (<c>jobs:write</c>).</summary>
+    public const string BackfillJob = "backfill_job";
     /// <summary>Pauses or resumes a whole queue (<c>jobs:write</c>).</summary>
     public const string PauseQueue = "pause_queue";
     /// <summary>Deletes a job (<c>jobs:delete</c>).</summary>
