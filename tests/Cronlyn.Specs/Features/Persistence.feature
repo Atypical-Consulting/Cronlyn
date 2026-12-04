@@ -17,11 +17,13 @@ Feature: Persistence
     Then the job is still pending and runs after restart
 
     Examples:
-      | provider   |
-      | PostgreSQL |
-      | SQL Server |
-      | MySQL      |
-      | Redis      |
+      | provider       |
+      | PostgreSQL     |
+      | SQL Server     |
+      | MySQL          |
+      | Redis          |
+      | Redis Cluster  |
+      | Redis with TLS |
 
   Scenario: Add Cronlyn tables through EF Core migrations
     Given an application DbContext on PostgreSQL

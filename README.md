@@ -131,7 +131,7 @@ dotnet new cronlyn-job -n SendReport
 | --- | --- | --- |
 | [`Cronlyn`](src/Cronlyn) | Core scheduler, source generator, Roslyn analyzers, in-memory storage, natural-language schedules, OpenTelemetry instrumentation, health checks | v1 |
 | [`Cronlyn.EntityFrameworkCore`](src/Cronlyn.EntityFrameworkCore) | Storage in your DbContext: PostgreSQL, SQL Server, SQLite, MySQL | v1 |
-| [`Cronlyn.Redis`](src/Cronlyn.Redis) | Storage in Redis | v1 |
+| [`Cronlyn.Redis`](src/Cronlyn.Redis) | Storage in Redis: one server, Sentinel or Cluster, TLS | v1 |
 | [`Cronlyn.Dashboard`](src/Cronlyn.Dashboard) | Real-time Blazor dashboard | v1 |
 | [`Cronlyn.AI`](src/Cronlyn.AI) | LLM jobs on `Microsoft.Extensions.AI`, LLM fallback for schedules and failure diagnosis | v1 |
 | [`Cronlyn.Mcp`](src/Cronlyn.Mcp) | MCP server for agents | v1 |
@@ -146,7 +146,7 @@ dotnet new cronlyn-job -n SendReport
 | Scheduling | Enqueue, delay, cron with time zones and DST, misfire policies, runtime pause/resume/update, plain-English schedules | [Scheduling](https://atypical-consulting.github.io/Cronlyn/docs/scheduling.html) |
 | Reliability | Retries with back-off, dead letter and replay, idempotency keys, timeouts, cancellation, concurrency limits, queues, middleware | [Execution](https://atypical-consulting.github.io/Cronlyn/docs/execution.html) |
 | Chaining | Typed continuations and compensation (v1); fan-out/fan-in and durable workflows (v2) | [Workflows](https://atypical-consulting.github.io/Cronlyn/docs/workflows.html) |
-| Storage | EF Core (PostgreSQL, SQL Server, SQLite, MySQL) inside your transaction, Redis, in-memory; multi-node with no extra server | [Storage and clustering](https://atypical-consulting.github.io/Cronlyn/docs/storage-and-clustering.html) |
+| Storage | EF Core (PostgreSQL, SQL Server, SQLite, MySQL) inside your transaction, Redis (Cluster, Sentinel, TLS), in-memory; multi-node with no extra server | [Storage and clustering](https://atypical-consulting.github.io/Cronlyn/docs/storage-and-clustering.html) |
 | LLM jobs | `LlmJob<TPayload, TOutput>`, token budget per execution, tokens per minute, HTTP 429, daily cost limit, model fallback | [LLM jobs](https://atypical-consulting.github.io/Cronlyn/docs/llm-jobs.html) |
 | MCP server | List, schedule, retry and diagnose jobs from an agent, with permissions, dry runs, audit log and secret redaction | [MCP server](https://atypical-consulting.github.io/Cronlyn/docs/mcp.html) |
 | Dashboard | Live activity, logs and progress, retry and cancel, one permission model shared with the MCP server | [Dashboard](https://atypical-consulting.github.io/Cronlyn/docs/dashboard.html) |

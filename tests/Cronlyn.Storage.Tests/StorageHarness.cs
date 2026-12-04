@@ -53,16 +53,18 @@ public sealed class StorageHarness : IAsyncDisposable
         });
     }
 
-    public static async Task<StorageHarness> RedisAsync()
+    public static async Task<StorageHarness> RedisAsync() => Redis(await TestDatabases.RedisAsync());
+
+    public static StorageHarness Redis(string configuration) => Redis(c => c.UseRedis(configuration));
+
+    public static StorageHarness Redis(StackExchange.Redis.ConfigurationOptions options) => Redis(c => c.UseRedis(options));
+
+    private static StorageHarness Redis(Action<CronlynBuilder> useRedis) => new(h =>
     {
-        var configuration = await TestDatabases.RedisAsync();
-        return new StorageHarness(h =>
-        {
-            var services = new ServiceCollection();
-            services.AddCronlyn(c => c.UseRedis(configuration));
-            return h.Own(services.BuildServiceProvider()).GetRequiredService<IJobStorage>();
-        });
-    }
+        var services = new ServiceCollection();
+        services.AddCronlyn(useRedis);
+        return h.Own(services.BuildServiceProvider()).GetRequiredService<IJobStorage>();
+    });
 
     public async ValueTask DisposeAsync()
     {

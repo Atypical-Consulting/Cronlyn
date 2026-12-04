@@ -44,7 +44,7 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | --- | --- | --- |
 | `Cronlyn` | Core scheduler, source generator, Roslyn analyzers, rule-based natural-language schedules, OpenTelemetry instrumentation, health checks | v1 |
 | `Cronlyn.EntityFrameworkCore` | Storage in your DbContext: PostgreSQL, SQL Server, SQLite, MySQL | v1 |
-| `Cronlyn.Redis` | Storage in Redis | v1 |
+| `Cronlyn.Redis` | Storage in Redis: one server, Sentinel or Cluster, TLS | v1 |
 | `Cronlyn.Dashboard` | Real-time Blazor dashboard | v1 |
 | `Cronlyn.AI` | LLM jobs, LLM fallback for natural-language schedules and failure diagnosis | v1 |
 | `Cronlyn.Mcp` | MCP server for agents | v1 |

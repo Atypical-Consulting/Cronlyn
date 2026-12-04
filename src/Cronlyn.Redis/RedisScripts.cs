@@ -2,7 +2,8 @@ namespace Cronlyn.Redis;
 
 /// <summary>
 /// The Lua scripts behind every atomic operation: Redis runs a script as one indivisible command, so no other node sees a half-done change.
-/// All keys share the <c>{cronlyn}</c> hash tag, so they live in one slot and the scripts also run on Redis Cluster.
+/// All keys share the <c>{cronlyn}</c> hash tag, so they live in one slot and the scripts also run on Redis Cluster. Every script gets the
+/// prefix <c>{cronlyn}:</c> as <c>KEYS[1]</c> and builds its keys from it: the client routes the script to the node that owns that slot.
 /// </summary>
 /// <remarks>
 /// Layout: <c>job:{id}</c> hash; indexes <c>jobs</c>, <c>jobs:name:{name}</c>, <c>state:{state}</c> (by creation, scored with <c>cs</c>, see <c>RedisJobStorage.CreatedScore</c>), <c>ready:{queue}</c>,
@@ -17,7 +18,7 @@ internal static class RedisScripts
 
     // Job states and outcomes as stored (the enum values).
     private const string Prelude = """
-        local P = '{cronlyn}:'
+        local P = KEYS[1]
         local function nn(v) if v == nil or v == false or v == cjson.null then return nil end return v end
         local function load(id)
           local flat = redis.call('HGETALL', P .. 'job:' .. id)
@@ -346,7 +347,7 @@ internal static class RedisScripts
 
     /// <summary>ARGV: node id.</summary>
     public const string StopNode = """
-        local key = '{cronlyn}:node:' .. ARGV[1]
+        local key = KEYS[1] .. 'node:' .. ARGV[1]
         if redis.call('EXISTS', key) == 1 then redis.call('HSET', key, 'status', '1') end
         return 0
         """;
@@ -390,7 +391,7 @@ internal static class RedisScripts
 
     /// <summary>ARGV: name, expected last occurrence (empty: none), occurrence. Returns 1 when advanced.</summary>
     public const string Advance = """
-        local key = '{cronlyn}:rec:' .. ARGV[1]
+        local key = KEYS[1] .. 'rec:' .. ARGV[1]
         if redis.call('EXISTS', key) == 0 then return 0 end
         local last = redis.call('HGET', key, 'last')
         if (ARGV[2] == '' and not last) or last == ARGV[2] then redis.call('HSET', key, 'last', ARGV[3]); return 1 end
@@ -399,14 +400,14 @@ internal static class RedisScripts
 
     /// <summary>ARGV: key, delta, expires. Returns the new value.</summary>
     public const string Increment = """
-        local value = redis.call('INCRBY', '{cronlyn}:counter:' .. ARGV[1], ARGV[2])
-        redis.call('ZADD', '{cronlyn}:counterexp', ARGV[3], ARGV[1])
+        local value = redis.call('INCRBY', KEYS[1] .. 'counter:' .. ARGV[1], ARGV[2])
+        redis.call('ZADD', KEYS[1] .. 'counterexp', ARGV[3], ARGV[1])
         return value
         """;
 
     /// <summary>ARGV: id, percent.</summary>
     public const string Progress = """
-        local key = '{cronlyn}:job:' .. ARGV[1]
+        local key = KEYS[1] .. 'job:' .. ARGV[1]
         if redis.call('EXISTS', key) == 1 then redis.call('HSET', key, 'progress', ARGV[2]) end
         return 0
         """;

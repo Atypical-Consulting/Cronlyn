@@ -10,10 +10,37 @@ Cronlyn stores jobs in the database your application already uses. Several insta
 | SQL Server | `Cronlyn.EntityFrameworkCore` | same, with a DbContext on SQL Server |
 | SQLite | `Cronlyn.EntityFrameworkCore` | same, with a DbContext on SQLite |
 | MySQL | `Cronlyn.EntityFrameworkCore` | same, with a DbContext on MySQL through Oracle's `MySql.EntityFrameworkCore` (Pomelo has no EF Core 11 release yet) |
-| Redis | `Cronlyn.Redis` | `cronlyn.UseRedis("localhost:6379")` |
+| Redis | `Cronlyn.Redis` | `cronlyn.UseRedis("localhost:6379")`; a cluster, Sentinel and TLS too, see [below](#redis-cluster-sentinel-and-tls) |
 | In memory | `Cronlyn` | `cronlyn.UseInMemory()` |
 
 With every provider except in-memory, a job enqueued before a restart is still pending afterwards and runs. In-memory storage loses everything on restart: use it for tests and single-process tools.
+
+## Redis Cluster, Sentinel and TLS
+
+`UseRedis` takes a [StackExchange.Redis configuration string](https://stackexchange.github.io/StackExchange.Redis/Configuration), so every topology it supports works:
+
+```csharp
+// Redis Cluster: list some of its nodes, the client discovers the others.
+cronlyn.UseRedis("redis-1:6379,redis-2:6379,redis-3:6379");
+
+// Sentinel: list the Sentinels and name the monitored primary; failovers are followed.
+cronlyn.UseRedis("sentinel-1:26379,sentinel-2:26379,serviceName=mymaster");
+
+// TLS with a password (managed services such as Azure Cache for Redis or Amazon ElastiCache).
+cronlyn.UseRedis("cache.example.com:6380,ssl=true,password=" + builder.Configuration["Redis:Password"]);
+```
+
+For what a string cannot hold, pass `ConfigurationOptions` built in code, for example to trust the private certificate authority that signed the server's certificate:
+
+```csharp
+var options = StackExchange.Redis.ConfigurationOptions.Parse("redis.internal:6380,ssl=true,password=" + builder.Configuration["Redis:Password"]);
+options.TrustIssuer("/etc/ssl/redis-ca.crt");
+cronlyn.UseRedis(options);
+```
+
+Every Cronlyn key starts with `{cronlyn}:`. The braces are a Redis hash tag: on a cluster all the keys live in one hash slot, so the Lua scripts behind each atomic operation (enqueue, claim, complete, cancel), which touch several keys, run on one node as one command. Cronlyn passes that prefix as each script's key, so the client sends the script to the node that owns the slot, and follows it when the slot moves.
+
+The trade-off: on a cluster, Cronlyn's data sits on one primary and its replicas. The cluster gives Cronlyn failover, not more capacity; share the cluster with your other data, or give Cronlyn a small primary of its own. A Redis Cluster has a single database, so do not use `defaultDatabase` with it.
 
 ## EF Core migrations
 

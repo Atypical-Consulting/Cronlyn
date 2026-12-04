@@ -28,11 +28,20 @@ public sealed class StorageSteps(CronlynTestContext context)
     /// <summary>Stores the scenario's jobs in a new database of <paramref name="provider"/> (a container for the database servers).</summary>
     public static async Task UseProviderAsync(CronlynTestContext context, string provider)
     {
-        if (provider == "Redis")
+        switch (provider)
         {
-            var configuration = await TestDatabases.RedisAsync();
-            context.Storage = c => c.UseRedis(configuration);
-            return;
+            case "Redis":
+                var configuration = await TestDatabases.RedisAsync();
+                context.Storage = c => c.UseRedis(configuration);
+                return;
+            case "Redis Cluster":
+                var cluster = await TestDatabases.RedisClusterAsync();
+                context.Storage = c => c.UseRedis(cluster);
+                return;
+            case "Redis with TLS":
+                var tls = await TestDatabases.RedisTlsAsync();
+                context.Storage = c => c.UseRedis(tls);
+                return;
         }
 
         var configure = await TestDatabases.ConfigureAsync(provider);

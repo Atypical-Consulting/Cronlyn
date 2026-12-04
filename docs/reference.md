@@ -67,6 +67,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Queue | `default` |
 | Cron time zone | UTC |
 | Idempotency window | 24 hours |
+| Redis keys | Prefixed `{cronlyn}:`, one hash slot of a Redis Cluster; every Lua script declares the prefix as its key |
 | Finished execution retention | 30 days, every final state except `DeadLettered` |
 | Dead node delay | 60 seconds without a heartbeat |
 | Lost-claim check | Every half `NodeTimeout` (30 seconds): a node releases the jobs `Running` under its name that it is not running |
