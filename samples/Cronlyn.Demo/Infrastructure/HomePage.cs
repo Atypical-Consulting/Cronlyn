@@ -173,7 +173,7 @@ public static class HomePage
             <footer class="foot">
               <div class="wrap foot-in">
                 <p>Everything on this page is read from Cronlyn's storage, refreshed every 5 seconds while the tab is open. The approver
-                  sign-in and the MCP token are for local development only: never deploy this sample.</p>
+                  sign-in, the MCP token and the dashboard's local <code>demo-operator</code> sign-in are for local development only: never deploy this sample.</p>
                 <p class="foot-links"><a href="/health">/health</a><a href="/demo/status">/demo/status</a><span>samples/Cronlyn.Demo/README.md</span></p>
               </div>
             </footer>
@@ -237,7 +237,7 @@ public static class HomePage
             <li class="try-row" id="try-approve" data-live>
               <div class="try-copy">
                 <h3>Approve a workflow step</h3>
-                <p><code>publish-article</code> stops and waits for someone with the <code>CronlynApprover</code> role. Approve it and the
+                <p><code>publish-article</code> stops and waits for someone with <code>approvals:decide</code> (the role <code>CronlynApprover</code> here). Approve it and the
                   workflow publishes; reject it and it tells the author.</p>
               </div>
               <div class="try-side">

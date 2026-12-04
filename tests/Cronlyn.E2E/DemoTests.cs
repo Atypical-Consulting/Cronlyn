@@ -48,6 +48,18 @@ public sealed class DemoTests(DemoApp demo) : IClassFixture<DemoApp>
         // The home page's "Enqueue a failing job" button lands on the new job's execution page in the dashboard.
         using var failure = await demo.Http.PostAsync("/demo/try/failure", new FormUrlEncodedContent([]), Cancellation);
         failure.RequestMessage!.RequestUri!.AbsolutePath.ShouldStartWith("/cronlyn/executions/");
+        failure.StatusCode.ShouldBe(HttpStatusCode.OK); // a local visitor opens the dashboard without signing in (demo-operator)
+
+        // A local visitor sees the workflow's approval request but cannot decide; the demo approver can.
+        var status = await demo.Http.GetFromJsonAsync<JsonElement>("/demo/status", Cancellation);
+        var link = status.GetProperty("pendingApprovals").EnumerateArray().First(a => a.GetProperty("source").GetString() == "workflow").GetProperty("link").GetString()!;
+        (await demo.Http.GetStringAsync(link, Cancellation)).ShouldContain("Only a user with the permission");
+        using var approver = new HttpClient { BaseAddress = new Uri(demo.Url) };
+        using var signIn = await approver.PostAsync("/demo/sign-in", new FormUrlEncodedContent([new("returnUrl", link)]), Cancellation);
+        signIn.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var page = await signIn.Content.ReadAsStringAsync(Cancellation);
+        page.ShouldNotContain("Only a user with the permission");
+        page.ShouldContain(">Approve<");
     }
 
     [Fact]

@@ -41,6 +41,7 @@ builder.Services.AddCronlyn(cronlyn =>
     cronlyn.UseEntityFrameworkCore<DemoDbContext>();
     cronlyn.Queues = ["critical", "default", "ai", "ai-capped", "bulk"];
     cronlyn.Node.Workers = builder.Configuration.GetValue("Demo:Workers", 8);
+    cronlyn.Security(DemoAuth.Permissions); // the demo's roles → permissions, for the dashboard, MCP and approvals
     foreach (var demo in demos)
     {
         demo.Register(cronlyn);
@@ -59,7 +60,7 @@ using (var scope = app.Services.CreateScope())
     scope.ServiceProvider.GetRequiredService<DemoDbContext>().Database.EnsureCreated();
 }
 
-// No dashboard policy: it answers local requests only (see docs/dashboard.md). Approving still needs the CronlynApprover role.
+// Local visitors are signed in as demo-operator (DemoAuth, dev only); approving needs the demo approver sign-in.
 app.MapCronlynDashboard();
 app.MapDemoSignIn();
 // The home page's stylesheet, script, fonts (SIL OFL) and favicon, from wwwroot/.
