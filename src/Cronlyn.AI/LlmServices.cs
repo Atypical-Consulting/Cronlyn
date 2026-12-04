@@ -180,7 +180,7 @@ internal sealed class CostLimitMiddleware(CronlynAIBuilder ai, IJobStorage stora
 internal sealed class JobFunction<TJob>(IJobScheduler jobs, JobDefinition job, string description) : AIFunction
     where TJob : class
 {
-    private static readonly JsonElement NoPayloadSchema = JsonDocument.Parse("""{"type":"object","properties":{}}""").RootElement;
+    private static readonly JsonElement NoPayloadSchema = JsonElement.Parse("""{"type":"object","properties":{}}""");
 
     public override string Name => job.Name;
 
@@ -197,7 +197,7 @@ internal sealed class JobFunction<TJob>(IJobScheduler jobs, JobDefinition job, s
             return (await jobs.EnqueueAsync(job.Name, null, null, cancellationToken)).ToString();
         }
 
-        var json = JsonSerializer.SerializeToElement(new Dictionary<string, object?>(arguments), AIJsonUtilities.DefaultOptions);
+        var json = JsonSerializer.SerializeToElement(new Dictionary<string, object?>(arguments, StringComparer.Ordinal), AIJsonUtilities.DefaultOptions);
         var payload = json.Deserialize(payloadTypeInfo) ?? throw new ArgumentException($"The arguments are not a valid payload for '{job.Name}'.", nameof(arguments));
         return (await jobs.EnqueueAsync<TJob>(payload, null, cancellationToken)).ToString();
     }

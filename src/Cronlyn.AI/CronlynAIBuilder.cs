@@ -3,7 +3,7 @@ namespace Cronlyn.AI;
 /// <summary>Configures <c>Cronlyn.AI</c> inside <c>cronlyn.AddAI(ai => ...)</c>.</summary>
 public sealed class CronlynAIBuilder
 {
-    private readonly Dictionary<string, LlmModelOptions> _models = [];
+    private readonly Dictionary<string, LlmModelOptions> _models = [with(StringComparer.Ordinal)];
     private readonly List<QueueCostLimit> _costLimits = [];
 
     internal CronlynAIBuilder()
