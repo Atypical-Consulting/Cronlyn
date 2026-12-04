@@ -52,3 +52,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - `dotnet test --project tests/Cronlyn.Chaos`: only the chaos suite. Set `CRONLYN_CHAOS_PROVIDERS=PostgreSQL,Redis` to run it on some providers only; measurements are appended to `$TMPDIR/cronlyn-chaos-results.txt`.
 - Gherkin tags become xUnit `Category` traits (`v1`, `v2`, `ai`, `infra`, and `slow` for the chaos suite). A scenario tag overrides its feature's tag.
 - A scenario with no step definitions fails, by design: red until implemented.
+
+## Continuous integration
+
+- Mutation testing (Stryker.NET) never runs in CI, not even on a schedule or by hand: it is extremely expensive. Run it locally only.
