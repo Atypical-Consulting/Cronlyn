@@ -31,7 +31,7 @@
       "label": "Source generator + analyzers",
       "sublabel": "compile time, in Cronlyn",
       "tag": "NativeAOT",
-      "explanation": "Generates Add<Job>Job registration and executors at compile time, so nothing is discovered by reflection. Analyzers report CRN001 duplicate names, CRN010 invalid cron, CRN020 missing CancellationToken, CRN030 non-serializable payloads."
+      "explanation": "Generates Add<Job>Job registration and executors at compile time, so nothing is discovered by reflection. Analyzers report CRN001 duplicate names, CRN010 invalid cron, CRN020 missing CancellationToken, CRN030 non-serializable payloads, CRN031 a payload that does not match its job."
     },
     {
       "id": "storage",

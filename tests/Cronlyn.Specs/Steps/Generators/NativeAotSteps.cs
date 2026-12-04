@@ -86,8 +86,10 @@ public sealed partial class NativeAotSteps(CronlynTestContext context)
     {
         var (exitCode, log) = await RunProcessAsync(executable, [], TimeSpan.FromMinutes(1));
         Assert.True(exitCode == 0, $"The NativeAOT application failed:\n{log}");
-        var result = log.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Last().Split(' ');
-        return (JobId.Parse(result[0]), Enum.Parse<JobState>(result[1]));
+        // The host logs around it: find the "<job id> <state>" line the sample prints.
+        var result = ResultLine().Match(log);
+        Assert.True(result.Success, $"The NativeAOT application printed no job result:\n{log}");
+        return (JobId.Parse(result.Groups[1].Value), Enum.Parse<JobState>(result.Groups[2].Value));
     }
 
     private static async Task<(int ExitCode, string Output)> RunProcessAsync(string fileName, IEnumerable<string> arguments, TimeSpan timeout)
@@ -131,6 +133,9 @@ public sealed partial class NativeAotSteps(CronlynTestContext context)
     /// <summary>Trimming (IL2xxx) and AOT (IL3xxx) warnings.</summary>
     [GeneratedRegex(@"warning IL[23]\d{3}")]
     private static partial Regex AotWarning();
+
+    [GeneratedRegex(@"^([0-9a-f]{32}) (\w+)\r?$", RegexOptions.Multiline)]
+    private static partial Regex ResultLine();
 
     [GeneratedRegex(@"\s*\[[^\]]+\.csproj[^\]]*\]$")]
     private static partial Regex ProjectSuffix();
