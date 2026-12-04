@@ -39,11 +39,20 @@ Every action a user may not do (retry, cancel, delete, trigger, pause, resume, c
 
 ## Live activity
 
-When a job starts, succeeds or fails, the dashboard shows the new state without a page reload. An open page reads the storage again every second, so it also shows jobs run by other nodes or by another app.
+When a job starts, succeeds or fails, the dashboard shows the new state without a page reload. An open page reads the storage again every second, so it also shows jobs run by other nodes or by another app. A refresh keeps the scroll position, the focus and what you are typing in a form. The top bar shows **Live** while the page is connected, and the number of pending approval requests you may see next to **Approvals**.
+
+## Reading the pages
+
+- Each of the 8 states has its colour, its icon and a plain name: Scheduled, Enqueued, Running, Succeeded, Skipped, Expired, Cancelled, Dead-lettered. Running is the only one that moves, and it stops moving when the system asks for reduced motion.
+- Times are relative ("2 min ago", "in 4 h 32 min"); hover one to see the exact UTC time. Log lines keep their UTC clock time. Every execution shows how long it ran, or has been running.
+- Every page below the jobs list has a breadcrumb (**Jobs › job › Execution**, **Approvals › Request #3**), and the browser tab names the page.
+- A stack trace is folded under **Stack trace**, with redacted secrets and file paths cut to their last folder (`…/Billing/Invoices.cs:line 42`). **Show full file paths** reveals the paths as the exception recorded them.
+- The dashboard follows the system's light or dark setting. The button at the right of the top bar switches theme; the choice is kept in the browser (`localStorage`).
+- The pages work on a phone: tables become one card per row, and buttons and fields are large enough to tap.
 
 ## Search and filter
 
-The executions list has a search form: job name, state, queue and a creation time range (`from` inclusive, `to` exclusive). The criteria combine, and the name and queue match exactly. The filter is the page's query string, for example `/cronlyn?name=import-catalog&state=Enqueued&queue=bulk&from=2026-12-04T09:00&to=2026-12-04T10:00`, so a filtered list is a link you can share: a viewer who opens it sees the same executions. Times without an offset are UTC. The list shows 50 executions a page, with an **Older** link to the next page.
+Above the executions list, one link per state shows how many executions are in it (left out when [rules for single jobs](security.md#rules-for-single-jobs) are set, since a count would reveal the jobs a rule hides); **Dead-lettered** is the link `/cronlyn?state=DeadLettered`. The list has a search form: job name, state, queue and a creation time range (`from` inclusive, `to` exclusive). The criteria combine, and the name and queue match exactly. The filter is the page's query string, for example `/cronlyn?name=import-catalog&state=Enqueued&queue=bulk&from=2026-12-04T09:00&to=2026-12-04T10:00`, so a filtered list is a link you can share: a viewer who opens it sees the same executions. Times without an offset are UTC. The list shows 50 executions a page, with an **Older** link to the next page.
 
 When the filter's state is `DeadLettered`, a user with `jobs:write` also sees **Retry all** and how many jobs it would replay (only the jobs the [rules](security.md#rules-for-single-jobs) let the user retry are counted): it replays every dead-lettered job that matches the filter, not only the page shown, through `IJobScheduler.RetryManyAsync` (see [Execution](execution.md#replay-dead-lettered-jobs-in-bulk)). Each replay is recorded in the audit log with the operator's identity.
 
@@ -65,12 +74,23 @@ Secrets in log lines, logged exceptions and attempt errors (passwords, keys and 
 
 - **Retry** a dead-lettered job: a new attempt is enqueued. **Retry all** replays every dead-lettered job that matches the filter; see [Search and filter](#search-and-filter).
 - **Cancel** a running or waiting job.
-- **Delete** a job.
+- **Delete** a job. Delete asks first, in the page: **Delete for good** or **Keep it** (Escape keeps it too).
 - **Trigger** a recurring job now, **pause** or **resume** it, or **change its schedule**; see [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime).
 - **Approve or reject** an approval request (v2): an agent's destructive call, see [MCP server](mcp.md#human-approval-for-destructive-actions-v2), or a workflow's approval step, see [Workflows](workflows.md#wait-for-human-approval). The approval list shows the pending requests, newest first, and each request has its page at `<dashboard path>/approvals/<id>`. Only a user with `approvals:decide` (without `cronlyn.Security`: a user in the role `CronlynApprover`) sees the **Approve** and **Reject** buttons, with an optional comment, and the server refuses anyone else with `CRN-APPROVAL-FORBIDDEN`.
 - **Explain** a failure, from a failed or dead-lettered execution's page: its summary, probable cause and suggested fixes, written by the registered `IFailureExplainer` (an LLM with `Cronlyn.AI`, rules otherwise, secrets redacted); see [Failure diagnosis](mcp.md#failure-diagnosis). It changes nothing, so `jobs:read` is enough.
 
 Every action that changes a job is recorded in the audit log with the operator's identity; see [Audit log](#audit-log).
+
+Retry and Trigger are the main actions of their page; an action that does not apply to an execution's state (Retry on a running job, Cancel on a finished one) stays visible, disabled, with the reason on hover. On a job's history, each execution's actions are behind its **…** button, so a list that moves every second never puts a button under the pointer by accident.
+
+## LLM cost
+
+For [LLM jobs](llm-jobs.md#cost-per-execution-and-per-day) whose model has a price, the dashboard shows what the calls cost:
+
+- the jobs page, today's estimated spend (UTC day) and the 6 days before, per currency;
+- an execution's page, the model, the input and output tokens and the estimated cost of all its attempts.
+
+The amounts are estimates, from the token counts the provider returns and the prices you configured: check your provider's invoice for the real figure.
 
 ## Hosting
 
