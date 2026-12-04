@@ -1,1 +1,37 @@
 #nullable enable
+Cronlyn.IJobScheduler.RetryManyAsync(Cronlyn.RetryFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Cronlyn.JobBuilder.RequireSuccessWithin(System.TimeSpan window) -> Cronlyn.JobBuilder!
+Cronlyn.JobBuilder.SuccessWindow.get -> System.TimeSpan?
+Cronlyn.RetryFilter
+Cronlyn.RetryFilter.<Clone>$() -> Cronlyn.RetryFilter!
+Cronlyn.RetryFilter.CreatedAtOrAfter.get -> System.DateTimeOffset?
+Cronlyn.RetryFilter.CreatedAtOrAfter.init -> void
+Cronlyn.RetryFilter.CreatedBefore.get -> System.DateTimeOffset?
+Cronlyn.RetryFilter.CreatedBefore.init -> void
+Cronlyn.RetryFilter.Equals(Cronlyn.RetryFilter? other) -> bool
+Cronlyn.RetryFilter.JobName.get -> string?
+Cronlyn.RetryFilter.JobName.init -> void
+Cronlyn.RetryFilter.Queue.get -> string?
+Cronlyn.RetryFilter.Queue.init -> void
+Cronlyn.RetryFilter.RetryFilter() -> void
+Cronlyn.Storage.AuditQuery.Action.get -> string?
+Cronlyn.Storage.AuditQuery.Action.init -> void
+Cronlyn.Storage.AuditQuery.Actor.get -> string?
+Cronlyn.Storage.AuditQuery.Actor.init -> void
+Cronlyn.Storage.AuditQuery.AtOrAfter.get -> System.DateTimeOffset?
+Cronlyn.Storage.AuditQuery.AtOrAfter.init -> void
+Cronlyn.Storage.AuditQuery.Before.get -> System.DateTimeOffset?
+Cronlyn.Storage.AuditQuery.Before.init -> void
+Cronlyn.Storage.AuditQuery.Source.get -> string?
+Cronlyn.Storage.AuditQuery.Source.init -> void
+Cronlyn.Storage.JobQuery.CreatedAtOrAfter.get -> System.DateTimeOffset?
+Cronlyn.Storage.JobQuery.CreatedAtOrAfter.init -> void
+Cronlyn.Storage.JobQuery.CreatedBefore.get -> System.DateTimeOffset?
+Cronlyn.Storage.JobQuery.CreatedBefore.init -> void
+const Cronlyn.CronlynTelemetry.HealthCheckTag = "cronlyn" -> string!
+const Cronlyn.CronlynTelemetry.JobHealthCheckPrefix = "cronlyn-job:" -> string!
+override Cronlyn.RetryFilter.Equals(object? obj) -> bool
+override Cronlyn.RetryFilter.GetHashCode() -> int
+override Cronlyn.RetryFilter.ToString() -> string!
+static Cronlyn.RetryFilter.operator !=(Cronlyn.RetryFilter? left, Cronlyn.RetryFilter? right) -> bool
+static Cronlyn.RetryFilter.operator ==(Cronlyn.RetryFilter? left, Cronlyn.RetryFilter? right) -> bool

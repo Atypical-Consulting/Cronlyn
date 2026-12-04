@@ -37,6 +37,21 @@ Without `job.Retry`, a job uses 5 attempts, exponential from 2 seconds, with 20%
 
 A dead-lettered job stays in storage, with every attempt and its exception. An operator replays it from the [dashboard](dashboard.md), an agent through the `retry_job` MCP tool, or code with `IJobScheduler.RetryAsync(jobId)`. A replay starts a fresh retry budget: the job gets the policy's attempts again, and `Attempt` keeps counting (after 5 attempts, the replay is attempt 6). Every replay is recorded in the audit log.
 
+### Replay dead-lettered jobs in bulk
+
+After an outage, many jobs can be dead-lettered at once. `IJobScheduler.RetryManyAsync` replays every dead-lettered job that matches a filter and returns how many it replayed:
+
+```csharp
+var replayed = await jobs.RetryManyAsync(new RetryFilter
+{
+    JobName = "sync-invoices",
+    CreatedAtOrAfter = DateTimeOffset.Parse("2026-12-04T11:00:00Z"),
+    CreatedBefore = DateTimeOffset.Parse("2026-12-04T13:00:00Z"),
+});
+```
+
+Every criterion is optional and they combine; the name and queue match exactly, the time range is on the job's creation time, `CreatedBefore` excluded. Each job gets a fresh retry budget, as with `RetryAsync`, and its own `retry` entry in the audit log, so the log answers "who replayed this job" for every job. A job that another caller replays at the same time is skipped and not counted. The dashboard's **Retry all** and the MCP tool `retry_jobs` replay through the same rules.
+
 ## Idempotency keys
 
 ```csharp

@@ -92,6 +92,10 @@ public sealed class ObservabilitySteps(CronlynTestContext context, CoreState sta
         Assert.Contains(ours, m => m.Instrument == CronlynTelemetry.JobsFailed && (string?)m.Tags[CronlynTelemetry.JobNameTag] == MetricJobs[1]);
     }
 
+    [Given(@"^""([^""]+)"" must succeed within (\d+) hours$")]
+    public void GivenMustSucceedWithin(string name, int hours)
+        => context.RegisterJob(name, job => job.RequireSuccessWithin(TimeSpan.FromHours(hours)));
+
     [Given(@"^Cronlyn health checks are registered$")]
     public void GivenHealthChecksAreRegistered() => context.ServiceConfiguration.Add(services => services.AddHealthChecks().AddCronlyn());
 

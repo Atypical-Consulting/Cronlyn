@@ -65,8 +65,8 @@ public sealed class StorageSteps(CronlynTestContext context)
     }
 
     /// <summary>The job is due a minute later, so that it is still pending when the nodes stop (the clock does not move until the Then step).</summary>
-    [When(@"^a job is enqueued and the application restarts$")]
-    public async Task WhenAJobIsEnqueuedAndTheApplicationRestarts()
+    [When(@"^a job is scheduled for later and the application restarts$")]
+    public async Task WhenAJobIsScheduledForLaterAndTheApplicationRestarts()
     {
         await Context.EnsureStartedAsync();
         Context.LastJobId = await Context.Scheduler.ScheduleAsync(CronlynTestContext.DefaultJobName, null, Context.Clock.GetUtcNow().AddMinutes(1));

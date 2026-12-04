@@ -69,7 +69,7 @@ Feature: LLM jobs
     And the fallback is recorded on the execution
 
   Scenario: Do not pay twice for a completed call
-    Given the model output of "summarize-ticket" was stored
+    Given "summarize-ticket" fails after the model's output arrives
     When the job fails before it completes
     And the job is retried
     Then the stored output is reused

@@ -23,6 +23,12 @@ public static class CronlynTelemetry
 
     public const string HealthCheckName = "cronlyn-storage";
 
+    /// <summary>The prefix of the per-job health checks: <c>cronlyn-job:&lt;job name&gt;</c>, one per job with <see cref="JobBuilder.RequireSuccessWithin"/>.</summary>
+    public const string JobHealthCheckPrefix = "cronlyn-job:";
+
+    /// <summary>The tag every Cronlyn health check carries, to filter them in <c>MapHealthChecks</c>.</summary>
+    public const string HealthCheckTag = "cronlyn";
+
     internal static readonly ActivitySource ActivitySource = new(ActivitySourceName);
     internal static readonly Meter Meter = new(MeterName);
 
@@ -55,6 +61,59 @@ internal sealed class CronlynStorageHealthCheck(IJobStorage storage) : IHealthCh
             return new HealthCheckResult(context.Registration.FailureStatus, "The Cronlyn storage provider is unreachable.", exception);
         }
     }
+}
+
+/// <summary>
+/// A <c>cronlyn-job:&lt;name&gt;</c> health check: the registration's failure status (<c>Unhealthy</c>) when the job's last success is older than its
+/// success window (or, with no success yet, when the job was first seeded or enqueued that long ago); <c>Degraded</c> when the last occurrence of a
+/// recurring job did not run (skipped or expired), or an occurrence is more than a minute overdue with no execution (no node up); <c>Healthy</c> otherwise.
+/// </summary>
+internal sealed class CronlynJobHealthCheck(IJobStorage storage, TimeProvider clock, string jobName, TimeSpan window) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        var now = clock.GetUtcNow();
+        var lastSuccess = await FirstAsync(new JobQuery { JobName = jobName, States = [JobState.Succeeded], Limit = 1 }, cancellationToken);
+        var recurring = await storage.GetRecurringJobAsync(jobName, cancellationToken);
+        var since = lastSuccess?.FinishedAt
+            ?? recurring?.CreatedAt
+            ?? (await FirstAsync(new JobQuery { JobName = jobName, OldestFirst = true, Limit = 1 }, cancellationToken))?.CreatedAt;
+        var data = new Dictionary<string, object> { ["window"] = window };
+        if (lastSuccess?.FinishedAt is { } succeededAt)
+        {
+            data["lastSuccess"] = succeededAt;
+        }
+
+        if (since is { } start && now - start > window)
+        {
+            return new HealthCheckResult(
+                context.Registration.FailureStatus,
+                lastSuccess is null
+                    ? $"'{jobName}' has not succeeded since {start:O}, longer than its success window of {window}."
+                    : $"'{jobName}' last succeeded at {start:O}, longer ago than its success window of {window}.",
+                data: data);
+        }
+
+        if (recurring is { IsPaused: false })
+        {
+            var last = await FirstAsync(new JobQuery { RecurringJobName = jobName, Limit = 1 }, cancellationToken);
+            if (last is { State: JobState.Skipped or JobState.Expired })
+            {
+                return HealthCheckResult.Degraded($"The last occurrence of '{jobName}' did not run: it is {last.State}.", data: data);
+            }
+
+            var next = Engine.CronSchedule.Parse(recurring.Cron, recurring.TimeZone).NextOccurrences(recurring.LastOccurrence ?? recurring.CreatedAt, 1);
+            if (next.Count > 0 && now - next[0] > Engine.CronlynHostedService.MisfireThreshold)
+            {
+                return HealthCheckResult.Degraded($"The occurrence of '{jobName}' due at {next[0]:O} was missed: no node created it.", data: data);
+            }
+        }
+
+        return HealthCheckResult.Healthy(data: data);
+    }
+
+    private async Task<JobExecution?> FirstAsync(JobQuery query, CancellationToken cancellationToken)
+        => (await storage.QueryJobsAsync(query, cancellationToken)).Items.FirstOrDefault();
 }
 
 /// <summary>Explains why a job failed. Rule-based in <c>Cronlyn</c>; <c>Cronlyn.AI</c> replaces it with an LLM that writes from the same facts.</summary>

@@ -75,6 +75,7 @@ public static class McpToolNames
     public const string ExplainFailure = "explain_failure";
     public const string ScheduleJob = "schedule_job";
     public const string RetryJob = "retry_job";
+    public const string RetryJobs = "retry_jobs";
     public const string PauseJob = "pause_job";
     public const string DeleteJob = "delete_job";
     public const string ListApprovals = "list_approvals";

@@ -198,6 +198,18 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             q = q.Where(j => j.DueAt <= t);
         }
 
+        if (query.CreatedAtOrAfter is { } from)
+        {
+            var t = Ticks(from);
+            q = q.Where(j => j.CreatedAt >= t);
+        }
+
+        if (query.CreatedBefore is { } before)
+        {
+            var t = Ticks(before);
+            q = q.Where(j => j.CreatedAt < t);
+        }
+
         return q;
     }
 
@@ -705,6 +717,33 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         if (query.Target is { } target)
         {
             q = q.Where(a => a.Target == target);
+        }
+
+        if (query.Actor is { } actor)
+        {
+            q = q.Where(a => a.Actor == actor);
+        }
+
+        if (query.Source is { } source)
+        {
+            q = q.Where(a => a.Source == source);
+        }
+
+        if (query.Action is { } action)
+        {
+            q = q.Where(a => a.Action == action);
+        }
+
+        if (query.AtOrAfter is { } from)
+        {
+            var t = Ticks(from);
+            q = q.Where(a => a.Timestamp >= t);
+        }
+
+        if (query.Before is { } before)
+        {
+            var t = Ticks(before);
+            q = q.Where(a => a.Timestamp < t);
         }
 
         if (query.Cursor is { } cursor)

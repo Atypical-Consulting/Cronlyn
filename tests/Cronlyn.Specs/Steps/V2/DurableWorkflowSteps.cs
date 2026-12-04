@@ -159,6 +159,23 @@ public sealed partial class DurableWorkflowSteps(CronlynTestContext context, V2S
         Assert.Equal("OK to publish", decision.Comment);
     }
 
+    [When(@"^an authorized user rejects with the comment ""([^""]+)""$")]
+    public async Task WhenAnAuthorizedUserRejects(string comment)
+    {
+        var instance = await scenario.GetWorkflowAsync();
+        var request = await scenario.Approvals.RejectAsync(instance.ApprovalRequestId!.Value, V2Scenario.User("alice", ApprovalService.DefaultApproverRole), comment);
+        request.State.ShouldBe(ApprovalState.Rejected);
+        await context.WaitUntilIdleAsync();
+    }
+
+    [Then(@"^the next step receives the rejection and comment$")]
+    public void ThenTheNextStepReceivesTheRejectionAndComment()
+    {
+        var run = scenario.Recorder.Of("publish").ShouldHaveSingleItem();
+        var decision = JsonSerializer.Deserialize<ApprovalDecision>(run.Input!, WorkflowStepRecorder.Json).ShouldNotBeNull();
+        (decision.State, decision.IsApproved, decision.DecidedBy, decision.Comment).ShouldBe((ApprovalState.Rejected, false, "alice", "Not this week"));
+    }
+
     [When(@"^a user without the approval permission approves$")]
     public async Task WhenAUserWithoutTheApprovalPermissionApproves()
     {

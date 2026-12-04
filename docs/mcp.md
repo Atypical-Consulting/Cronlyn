@@ -35,6 +35,7 @@ The MCP endpoint always requires an authenticated caller, through your applicati
 | `explain_failure` | `jobs:read` | A short explanation of why a job failed; see [Failure diagnosis](#failure-diagnosis) |
 | `schedule_job` | `jobs:write` | Enqueues, delays or schedules an exposed job type |
 | `retry_job` | `jobs:write` | Replays a dead-lettered job |
+| `retry_jobs` | `jobs:write` | Replays the dead-lettered jobs that match a filter (job name, queue, creation time range), oldest first, at most 50 per call; the response lists the replayed job ids and how many more match; see [Bulk replay](#bulk-replay) |
 | `pause_job` | `jobs:write` | Pauses or resumes a recurring job |
 | `delete_job` | `jobs:delete` | Deletes a job |
 | `list_approvals` | `jobs:read` | Approval requests waiting for a human, with a link to each one's dashboard page (v2); see [Human approval](#human-approval-for-destructive-actions-v2) |
@@ -59,9 +60,13 @@ A refused or failed call comes back as a tool result with `isError: true`, carry
 
 Every tool that changes something accepts `dryRun: true`. Nothing changes; the response gives the validation result, and for `schedule_job` with a cron schedule the next 5 occurrences.
 
+## Bulk replay
+
+`retry_jobs` replays dead-lettered jobs in bulk, one page per call: at most 50 (or its `limit`, if lower), oldest first. With `dryRun: true` it lists the jobs it would replay and changes nothing. The response's `remaining` says how many matching jobs are left; call it again until it is 0. Each replay is recorded in the audit log as a `retry` of its job, with the agent's identity, on top of the `retry_jobs` call itself.
+
 ## Audit log
 
-Every call to a tool that changes something is recorded with the caller's authenticated identity, the tool, its arguments and its result. The audit log is visible in the dashboard.
+Every call to a tool that changes something is recorded with the caller's authenticated identity, the tool, its arguments and its result. The audit log is visible in the dashboard's [audit page](dashboard.md#audit-log).
 
 ## Human approval for destructive actions (v2)
 

@@ -31,6 +31,9 @@ public sealed partial class CronlynTestContext
     /// <summary>The arguments of the last <see cref="CallMcpToolAsync"/>, as JSON.</summary>
     public JsonObject? LastMcpArguments { get; private set; }
 
+    /// <summary>The tool of the last <see cref="CallMcpToolAsync"/>.</summary>
+    public string? LastMcpTool { get; private set; }
+
     /// <summary>The path <c>MapCronlynMcp</c> maps.</summary>
     public string McpPattern { get; set; } = "/cronlyn/mcp";
 
@@ -149,6 +152,7 @@ public sealed partial class CronlynTestContext
     public async Task<CallToolResult> CallMcpToolAsync(string tool, IReadOnlyDictionary<string, object?>? arguments = null)
     {
         var client = await GetMcpClientAsync();
+        LastMcpTool = tool;
         LastMcpArguments = JsonSerializer.SerializeToNode(arguments ?? new Dictionary<string, object?>())!.AsObject();
         return await client.CallToolAsync(tool, arguments);
     }
