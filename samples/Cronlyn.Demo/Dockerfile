@@ -1,7 +1,7 @@
 # The Cronlyn demo as a container image, built from this repository's source (the packages are not on nuget.org yet).
 #
 #   docker build -f samples/Cronlyn.Demo/Dockerfile -t cronlyn-demo .     (build context: the repository root)
-#   docker run --rm -p 8080:8080 cronlyn-demo                             then open http://localhost:8080/
+#   docker run --rm -p 127.0.0.1:8080:8080 cronlyn-demo                   then open http://localhost:8080/
 #
 # FOR YOUR OWN MACHINE ONLY. The image sets Demo__TrustNonLocalVisitors=true: anyone who can reach the port is signed in as
 # demo-operator and the MCP demo token works from any address, so they can retry, trigger and delete jobs. Never publish the
