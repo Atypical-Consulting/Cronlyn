@@ -99,7 +99,7 @@
     var axis = $('retry-axis'); if (!axis) return;
     var html = '';
     RETRY_AT.forEach(function (rel, i) {
-      if (i) { var prev = RETRY_AT[i - 1], d = rel - prev; html += '<span class="tick__band" style="left:' + ((prev + 0.8 * d) / SPAN * 100) + '%;width:' + (0.4 * d / SPAN * 100) + '%"></span>'; }
+      if (i) { var prev = RETRY_AT[i - 1], d = rel - prev; html += '<span class="tick__band" style="left:' + ((prev + 0.8 * d) / SPAN * 100) + '%;width:' + (Math.min(0.4 * d, SPAN - prev - 0.8 * d) / SPAN * 100) + '%"></span>'; }
       html += '<span class="tick" data-i="' + i + '" style="left:' + (rel / SPAN * 100) + '%"><span class="tick__dot"></span>' + (i + 1) + '</span>';
       html += '<span class="axis__lbl" style="left:calc(' + (rel / SPAN * 100) + '% - 0.6rem)">' + (rel ? '+' + rel + 's' : '0s') + '</span>';
     });
@@ -231,7 +231,7 @@
     var rel = t - L0; if (rel >= 27) exec++; if (rel >= 30) exec++;
     var u = llmUsage(t), heroDone = th >= 74;
     var d = at(t);
-    $('clock').textContent = d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' + hms(t);
+    setHTML($('clock'), '<span class="status__date">' + d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' </span>' + hms(t));
     $('clock').setAttribute('datetime', iso(d));
     $('s-exec').textContent = exec;
     $('s-dead').textContent = retryState(t) === 'dead' ? 1 : 0;
@@ -260,6 +260,8 @@
   var heroAct = document.getElementById('overview');
   function renderPlanes() {
     if (reduce || !heroAct) return;
+    // Phones stack the planes in one column: drifting them would slide the slot grid over the copy.
+    if (mobile.matches) { planes.forEach(function (el) { el.style.transform = ''; }); return; }
     var p = progress(heroAct);
     planes.forEach(function (el) { el.style.transform = 'translate3d(0,' + (-p * parseFloat(el.getAttribute('data-plane')) * 110).toFixed(1) + 'px,0)'; });
   }

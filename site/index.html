@@ -1,13 +1,14 @@
 <!doctype html>
-<html lang="en" data-theme="dark" class="no-js">
+<html lang="en" class="no-js">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cronlyn: the AI-first job scheduler for .NET</title>
 <meta name="description" content="Open-source background jobs for .NET 11. LLM calls as first-class jobs with token budgets and cost limits, an MCP server so agents can operate it, and a real-time dashboard. MIT.">
 <link rel="canonical" href="https://atypical-consulting.github.io/Cronlyn/">
-<meta name="theme-color" content="#0B1018">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B1018" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
 
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Cronlyn">
@@ -53,8 +54,8 @@
   <header class="side">
     <a class="side__brand" href="#overview" aria-label="Cronlyn, back to the top">
       <svg class="lockup" viewBox="0 8 308 66" width="132" height="28" aria-hidden="true" focusable="false">
-        <g transform="matrix(1.1304 0 0 1.1304 -10.174 -2.174)"><path fill="#3BBBA7" d="M34 9h-8A17 17 0 0 0 9 26v12a17 17 0 0 0 17 17h29V45H26a7 7 0 0 1-7-7V26a7 7 0 0 1 7-7h8z"/><path class="lockup__cell" fill="#F7B23B" d="M43 9h9a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3z"/></g>
-        <path fill="#F1F4F7" fill-rule="evenodd" transform="translate(72)" d="M28 24H14A14 14 0 0 0 0 38v8a14 14 0 0 0 14 14h14v-8H14a6 6 0 0 1-6-6v-8a6 6 0 0 1 6-6h14zM35 60V24h12a12 12 0 0 1 12 12h-8a4 4 0 0 0-4-4h-4v28zM78 24h4a14 14 0 0 1 14 14v8a14 14 0 0 1-14 14h-4a14 14 0 0 1-14-14v-8a14 14 0 0 1 14-14zm0 8a6 6 0 0 0-6 6v8a6 6 0 0 0 6 6h4a6 6 0 0 0 6-6v-8a6 6 0 0 0-6-6zM103 60V24h18a14 14 0 0 1 14 14v22h-8V38a6 6 0 0 0-6-6h-10v28zM142 8h8v38a6 6 0 0 0 6 6h4v8h-4a14 14 0 0 1-14-14zM165 24h8v22a6 6 0 0 0 6 6h10V24h8v36a14 14 0 0 1-14 14h-14v-8h14a6 6 0 0 0 6-6h-10a14 14 0 0 1-14-14zM204 60V24h18a14 14 0 0 1 14 14v22h-8V38a6 6 0 0 0-6-6h-10v28z"/>
+        <g transform="matrix(1.1304 0 0 1.1304 -10.174 -2.174)"><path style="fill:var(--cr-color-logo-mark)" d="M34 9h-8A17 17 0 0 0 9 26v12a17 17 0 0 0 17 17h29V45H26a7 7 0 0 1-7-7V26a7 7 0 0 1 7-7h8z"/><path class="lockup__cell" style="fill:var(--cr-color-accent)" d="M43 9h9a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3z"/></g>
+        <path style="fill:var(--cr-color-logo-word)" fill-rule="evenodd" transform="translate(72)" d="M28 24H14A14 14 0 0 0 0 38v8a14 14 0 0 0 14 14h14v-8H14a6 6 0 0 1-6-6v-8a6 6 0 0 1 6-6h14zM35 60V24h12a12 12 0 0 1 12 12h-8a4 4 0 0 0-4-4h-4v28zM78 24h4a14 14 0 0 1 14 14v8a14 14 0 0 1-14 14h-4a14 14 0 0 1-14-14v-8a14 14 0 0 1 14-14zm0 8a6 6 0 0 0-6 6v8a6 6 0 0 0 6 6h4a6 6 0 0 0 6-6v-8a6 6 0 0 0-6-6zM103 60V24h18a14 14 0 0 1 14 14v22h-8V38a6 6 0 0 0-6-6h-10v28zM142 8h8v38a6 6 0 0 0 6 6h4v8h-4a14 14 0 0 1-14-14zM165 24h8v22a6 6 0 0 0 6 6h10V24h8v36a14 14 0 0 1-14 14h-14v-8h14a6 6 0 0 0 6-6h-10a14 14 0 0 1-14-14zM204 60V24h18a14 14 0 0 1 14 14v22h-8V38a6 6 0 0 0-6-6h-10v28z"/>
       </svg>
     </a>
     <nav class="side__nav" aria-label="Sections">
@@ -139,9 +140,13 @@
 <pre><code class="cs">public sealed record WelcomeEmailPayload(int UserId);
 
 [CronlynJob("send-welcome-email")]
-public sealed class SendWelcomeEmail(IEmailSender email) : IJob&lt;WelcomeEmailPayload&gt;
+public sealed class SendWelcomeEmail(IEmailSender email)
+    : IJob&lt;WelcomeEmailPayload&gt;
 {
-    public Task ExecuteAsync(WelcomeEmailPayload payload, JobContext context, CancellationToken cancellationToken)
+    public Task ExecuteAsync(
+        WelcomeEmailPayload payload,
+        JobContext context,
+        CancellationToken cancellationToken)
         =&gt; email.SendWelcomeAsync(payload.UserId, cancellationToken);
 }</code></pre>
           </details>
@@ -151,14 +156,17 @@ public sealed class SendWelcomeEmail(IEmailSender email) : IJob&lt;WelcomeEmailP
 {
     cronlyn.UseEntityFrameworkCore&lt;AppDbContext&gt;();
     cronlyn.AddSendWelcomeEmailJob();
-    cronlyn.AddNightlyReportJob(job =&gt; job.RunOn("0 2 * * *", timeZone: "Europe/Brussels"));
+    cronlyn.AddNightlyReportJob(job =&gt;
+        job.RunOn("0 2 * * *", timeZone: "Europe/Brussels"));
 });
 
-app.MapPost("/users/{id:int}/welcome", async (int id, IJobScheduler jobs) =&gt;
-{
-    JobId jobId = await jobs.EnqueueAsync&lt;SendWelcomeEmail&gt;(new WelcomeEmailPayload(id));
-    return Results.Accepted(value: jobId);
-});</code></pre>
+app.MapPost("/users/{id:int}/welcome",
+    async (int id, IJobScheduler jobs) =&gt;
+    {
+        JobId jobId = await jobs.EnqueueAsync&lt;SendWelcomeEmail&gt;(
+            new WelcomeEmailPayload(id));
+        return Results.Accepted(value: jobId);
+    });</code></pre>
           </details>
         </div>
       </div>
@@ -173,7 +181,10 @@ app.MapPost("/users/{id:int}/welcome", async (int id, IJobScheduler jobs) =&gt;
           <details class="file" open>
             <summary>Program.cs</summary>
 <pre><code class="cs">cronlyn.AddSyncInvoicesJob(job =&gt; job.Retry = RetryPolicy
-    .Exponential(attempts: 5, initialDelay: TimeSpan.FromSeconds(2), jitter: 0.2)
+    .Exponential(
+        attempts: 5,
+        initialDelay: TimeSpan.FromSeconds(2),
+        jitter: 0.2)
     .DoNotRetry&lt;ValidationException&gt;());</code></pre>
           </details>
           <p class="small">Delivery is at least once. For an exactly-once effect, make the job idempotent, for example with <code>JobContext.JobId</code> as a deduplication key.</p>
@@ -208,11 +219,11 @@ app.MapPost("/users/{id:int}/welcome", async (int id, IJobScheduler jobs) =&gt;
         </div>
         <!-- SCREENSHOT PLACEHOLDER: assets/dashboard-jobs.webp is the pre-redesign dashboard
              (captured 2026-12-04 from a local host built on src/). Replace it after the dashboard redesign,
-             keeping the 1600x900 size, and update the caption. -->
+             keeping the 1600x900 size (plus the 800px copy dashboard-jobs-800.webp), and update the caption. -->
         <figure class="shot" data-sc-reveal="up" data-sc-reveal-at="0.12 0.5">
-          <img src="assets/dashboard-jobs.webp" width="1600" height="900" loading="lazy" decoding="async"
+          <img src="assets/dashboard-jobs.webp" srcset="assets/dashboard-jobs-800.webp 800w, assets/dashboard-jobs.webp 1600w" sizes="(max-width: 860px) 100vw, min(72rem, 100vw - 18rem)" width="1600" height="900" loading="lazy" decoding="async"
                alt="The Cronlyn dashboard Jobs page: two recurring jobs, heartbeat and nightly-report, and recent executions where sync-invoices is DeadLettered after 3 attempts and six send-welcome-email jobs Succeeded.">
-          <figcaption>The dashboard today, from a local build. A redesign is in progress.</figcaption>
+          <figcaption>The Jobs page today, from a local build. A redesign is in progress; this screenshot will be replaced.</figcaption>
         </figure>
       </div>
     </section>
@@ -226,16 +237,23 @@ app.MapPost("/users/{id:int}/welcome", async (int id, IJobScheduler jobs) =&gt;
           <details class="file" open>
             <summary>SummarizeTicket.cs</summary>
 <pre><code class="cs">[CronlynJob("summarize-ticket")]
-public sealed class SummarizeTicket(TicketStore tickets) : LlmJob&lt;TicketPayload, TicketSummary&gt;
+public sealed class SummarizeTicket(TicketStore tickets)
+    : LlmJob&lt;TicketPayload, TicketSummary&gt;
 {
-    protected override IEnumerable&lt;ChatMessage&gt; BuildPrompt(TicketPayload payload) =&gt;
+    protected override IEnumerable&lt;ChatMessage&gt; BuildPrompt(
+        TicketPayload payload) =&gt;
     [
-        new(ChatRole.System, "Summarize the support ticket. Use one of: billing, bug, question."),
+        new(ChatRole.System,
+            "Summarize the ticket: billing, bug or question."),
         new(ChatRole.User, payload.Text),
     ];
 
-    protected override Task HandleOutputAsync(TicketPayload payload, TicketSummary output, CancellationToken cancellationToken)
-        =&gt; tickets.SaveSummaryAsync(payload.TicketId, output, cancellationToken);
+    protected override Task HandleOutputAsync(
+        TicketPayload payload,
+        TicketSummary output,
+        CancellationToken cancellationToken)
+        =&gt; tickets.SaveSummaryAsync(
+            payload.TicketId, output, cancellationToken);
 }
 
 cronlyn.AddSummarizeTicketJob(job =&gt;
@@ -254,12 +272,12 @@ cronlyn.AddSummarizeTicketJob(job =&gt;
               <span class="bar"><span class="bar__fill" id="m-tokens-bar"></span></span>
             </div>
             <div class="meter" id="m-calls-box">
-              <span class="meter__k">Provider calls billed</span>
+              <span class="meter__k"><span class="meter__long">Provider calls billed</span><span class="meter__short">Calls billed</span></span>
               <span class="meter__v"><b id="m-calls">0</b></span>
               <span class="flat" id="m-calls-flat">unchanged on retry</span>
             </div>
             <div class="meter" id="m-cost-box">
-              <span class="meter__k">Estimated cost</span>
+              <span class="meter__k"><span class="meter__long">Estimated cost</span><span class="meter__short">Cost</span></span>
               <span class="meter__v"><b id="m-cost">€0.0000</b></span>
               <span class="flat" id="m-cost-flat">unchanged on retry</span>
             </div>
@@ -281,11 +299,15 @@ cronlyn.AddSummarizeTicketJob(job =&gt;
         <div class="prose">
           <h2>Agents operate it, within limits you set.</h2>
           <p><code>Cronlyn.Mcp</code> exposes the scheduler as an MCP server. Every caller is authenticated. Reading is allowed; changing needs a permission; every change can be simulated with <code>dryRun</code> and lands in the audit log. Logs sent to an agent have secrets redacted.</p>
-<pre class="inline"><code class="cs">cronlyn.AddMcp(mcp =&gt; mcp.ExposeJobs("send-reminder", "generate-report"));
+<pre class="inline"><code class="cs">cronlyn.AddMcp(mcp =&gt;
+    mcp.ExposeJobs("send-reminder", "generate-report"));
 cronlyn.Security(s =&gt;
 {
-    s.MapScope("cronlyn.write", CronlynPermissions.JobsRead | CronlynPermissions.JobsWrite);
-    s.AddApiKeys(builder.Configuration.GetSection("Cronlyn:ApiKeys"));
+    s.MapScope("cronlyn.write",
+        CronlynPermissions.JobsRead
+        | CronlynPermissions.JobsWrite);
+    s.AddApiKeys(
+        builder.Configuration.GetSection("Cronlyn:ApiKeys"));
 });
 
 app.MapCronlynMcp(); // /cronlyn/mcp</code></pre>
@@ -386,7 +408,7 @@ dotnet add package Cronlyn.Dashboard</code></pre>
 
 <!-- Signature move: the status bar is the page's FakeTimeProvider. -->
 <div class="status" id="status" data-sc-verify-state="">
-  <span class="status__clock"><span class="status__k">FakeTimeProvider</span> <time id="clock" datetime="2026-12-04T10:00:00Z">2026-12-04 10:00:00</time> <span class="dim">UTC</span></span>
+  <span class="status__clock"><span class="status__k">FakeTimeProvider</span> <time id="clock" datetime="2026-12-04T10:00:00Z"><span class="status__date">2026-12-04 </span>10:00:00</time> <span class="dim">UTC</span></span>
   <span class="status__i"><span class="status__k">executions</span> <b id="s-exec">0</b></span>
   <span class="status__i"><span class="status__k">dead-lettered</span> <b id="s-dead">0</b></span>
   <span class="status__i status__i--wide"><span class="status__k">LLM tokens</span> <b id="s-tokens">0</b></span>
@@ -394,8 +416,8 @@ dotnet add package Cronlyn.Dashboard</code></pre>
   <span class="status__demo">Demo state. Your scroll is the clock.</span>
 </div>
 
-<script src="vendor/scrollcraft.js"></script>
-<script src="js/cron.js"></script>
-<script src="js/app.js"></script>
+<script src="vendor/scrollcraft.js" defer></script>
+<script src="js/cron.js" defer></script>
+<script src="js/app.js" defer></script>
 </body>
 </html>
