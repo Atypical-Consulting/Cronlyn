@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Cronlyn.Properties;
 
 /// <summary>docs/mcp.md "Secret redaction": secrets never leave Cronlyn in logs sent to an LLM or an agent.</summary>
-public class SecretRedactorProperties
+public partial class SecretRedactorProperties
 {
     private static readonly SecretRedactor Redactor = new([]);
 
@@ -40,7 +40,7 @@ public class SecretRedactorProperties
                 "Password", "password reset requested", "AKIA", "émoji ✓ ünïcode"),
             Gen.String[Gen.Char["abcdefghijklmnopqrstuvwxyz0123456789 .,;:=&/_-()[]{}\"'\n"], 0, 60])
         .Array[1, 4].Select(parts => string.Join(" ", parts))
-        .Where(text => !Regex.IsMatch(text, @"(?i)\b(password|pwd|passwd|secret|token|api[_-]?key|apikey|access[_-]?key|client[_-]?secret|auth[_-]?token|access[_-]?token|bearer)\b|\b(sk|pk|rk)-\w{16}|AKIA[0-9A-Z]{16}|://[^/\s@]*:[^@\s]*@"));
+        .Where(text => !SecretLike().IsMatch(text));
 
     [Fact]
     public void A_generated_password_never_survives_redaction() =>
@@ -82,4 +82,7 @@ public class SecretRedactorProperties
     public void Aws_access_key_ids_are_redacted() =>
         Gen.String[Gen.Char["ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"], 16, 16].Sample(id =>
             (Redactor.Redact($"key AKIA{id}.")).ShouldBe($"key {SecretRedactor.Replacement}."));
+
+    [GeneratedRegex(@"(?i)\b(password|pwd|passwd|secret|token|api[_-]?key|apikey|access[_-]?key|client[_-]?secret|auth[_-]?token|access[_-]?token|bearer)\b|\b(sk|pk|rk)-\w{16}|AKIA[0-9A-Z]{16}|://[^/\s@]*:[^@\s]*@")]
+    private static partial Regex SecretLike();
 }
