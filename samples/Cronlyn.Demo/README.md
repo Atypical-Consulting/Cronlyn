@@ -83,7 +83,7 @@ The SQLite database is `cronlyn-demo.db` in the project folder. Delete it to sta
 
 The demo token is **for local development only**: it is in `appsettings.json`, it is accepted only from the local machine, and it grants write and delete. Never reuse this authentication in a real app.
 
-**MCP Inspector**
+### MCP Inspector
 
 ```bash
 npx @modelcontextprotocol/inspector
@@ -91,7 +91,7 @@ npx @modelcontextprotocol/inspector
 
 Choose the transport *Streamable HTTP*, URL `http://localhost:5080/cronlyn/mcp`, and add the header `Authorization: Bearer cronlyn-demo-token`. Try `list_jobs`, `explain_failure` on a dead-lettered `charge-legacy-gateway` job, `schedule_job` with `dryRun: true`, or `delete_job`: it returns an `approvalRequestId` and the request appears in the dashboard's Approvals.
 
-**Claude Code**
+### Claude Code
 
 ```bash
 claude mcp add --transport http cronlyn-demo http://localhost:5080/cronlyn/mcp --header "Authorization: Bearer cronlyn-demo-token"
