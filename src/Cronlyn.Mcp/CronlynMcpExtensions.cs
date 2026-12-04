@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cronlyn.Mcp;
 using Cronlyn.Storage;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -46,14 +47,26 @@ namespace Cronlyn
             var actor = services.GetRequiredService<CronlynActor>();
             actor.Name = caller;
             actor.Source = "mcp";
+            actor.User = user;
 
-            var permission = RequiredPermission(tool);
+            var arguments = request.Params?.Arguments;
+            var action = ActionOf(tool, arguments);
+            var refused = false;
             CallToolResult result;
             try
             {
-                if (!await HasPermissionAsync(services, user, permission))
+                var authorization = services.GetRequiredService<CronlynAuthorization>();
+                var permission = CronlynAuthorization.RequiredPermission(action);
+                if (!authorization.GetPermissions(user).HasFlag(permission))
                 {
-                    throw CronlynMcpTools.Forbidden(tool, permission);
+                    refused = true;
+                    throw CronlynMcpTools.Forbidden(tool, permission, authorization.IsConfigured);
+                }
+
+                if (await TargetAsync(services, tool, arguments, cancellationToken) is { } target && !authorization.RulesAllow(user, action, target))
+                {
+                    refused = true;
+                    throw CronlynMcpTools.ForbiddenByRule(tool, target);
                 }
 
                 var options = services.GetRequiredService<CronlynMcpOptions>();
@@ -66,38 +79,51 @@ namespace Cronlyn
                 result = ErrorResult(e);
             }
 
-            if (permission != McpPermissions.Read)
+            // Every call that changes something, and every refusal, read tools included.
+            if (action != CronlynAction.Read || refused)
             {
-                await AuditAsync(services, caller, tool, request.Params?.Arguments, result, cancellationToken);
+                await AuditAsync(services, caller, tool, arguments, result, cancellationToken);
             }
 
             return result;
         }
 
-        private static string RequiredPermission(string tool) => tool switch
+        private static CronlynAction ActionOf(string tool, IDictionary<string, JsonElement>? arguments) => tool switch
         {
-            McpToolNames.ScheduleJob or McpToolNames.RetryJob or McpToolNames.RetryJobs or McpToolNames.PauseJob => McpPermissions.Write,
-            McpToolNames.DeleteJob => McpPermissions.Delete,
-            _ => McpPermissions.Read,
+            McpToolNames.ScheduleJob => CronlynAction.Schedule,
+            McpToolNames.RetryJob or McpToolNames.RetryJobs => CronlynAction.Retry,
+            McpToolNames.PauseJob => arguments is not null && arguments.TryGetValue("resume", out var resume) && resume.ValueKind == JsonValueKind.True
+                ? CronlynAction.Resume
+                : CronlynAction.Pause,
+            McpToolNames.DeleteJob => CronlynAction.Delete,
+            _ => CronlynAction.Read,
         };
 
-        private static async Task<bool> HasPermissionAsync(IServiceProvider services, ClaimsPrincipal user, string permission)
+        /// <summary>
+        /// The job a call names, for the <c>Authorize</c> rules: <c>jobId</c> (an execution), <c>jobName</c> (a job type) or <c>name</c> (a recurring job).
+        /// Null for the tools that work on many jobs (they filter each one) and for a job id that does not exist (the tool reports it).
+        /// </summary>
+        private static async Task<JobTarget?> TargetAsync(
+            IServiceProvider services, string tool, IDictionary<string, JsonElement>? arguments, CancellationToken cancellationToken)
         {
-            var options = services.GetRequiredService<CronlynMcpOptions>();
-            var policy = permission switch
+            if (tool is McpToolNames.ListJobs or McpToolNames.RetryJobs or McpToolNames.ListApprovals)
             {
-                McpPermissions.Read => null,
-                McpPermissions.Write => options.WritePolicy ?? "",
-                _ => options.DeletePolicy ?? "",
-            };
+                return null;
+            }
 
-            return policy switch
+            var storage = services.GetRequiredService<IJobStorage>();
+            if (String(arguments, "jobId") is { } jobId)
             {
-                null => true,
-                "" => false,
-                _ => (await services.GetRequiredService<IAuthorizationService>().AuthorizeAsync(user, policy)).Succeeded,
-            };
+                return JobId.TryParse(jobId, out var id) && await storage.GetJobAsync(id, cancellationToken) is { } job ? JobTargets.Of(job) : null;
+            }
+
+            return (String(arguments, "jobName") ?? String(arguments, "name")) is { } name
+                ? await JobTargets.OfNameAsync(name, storage, services.GetRequiredService<JobRegistry>(), cancellationToken)
+                : null;
         }
+
+        private static string? String(IDictionary<string, JsonElement>? arguments, string key)
+            => arguments is not null && arguments.TryGetValue(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
         private static string? Target(IDictionary<string, JsonElement>? arguments) => arguments is null ? null
             : new[] { "jobId", "jobName", "name" }.Select(k => arguments.TryGetValue(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null)
@@ -136,7 +162,6 @@ namespace Cronlyn
                 RequestedBy = caller,
                 Action = tool,
                 Target = target,
-                ApproverRole = options.ApproverRole,
             }, cancellationToken);
             var pending = new ActionResult(target ?? "", DryRun: false, Valid: true, [], approval.Id);
             return new CallToolResult
@@ -203,7 +228,13 @@ namespace Microsoft.AspNetCore.Builder
                 return Results.StatusCode(StatusCodes.Status405MethodNotAllowed);
             });
 
-            return group.RequireAuthorization(policy => policy.RequireAuthenticatedUser());
+            // The app's default scheme, plus Cronlyn's API keys when configured. An explicit scheme list replaces the default one, so it is added back.
+            var schemes = endpoints.ServiceProvider.GetService<Cronlyn.CronlynAuthorization>()?.McpSchemes ?? [];
+            var defaultScheme = schemes.Count == 0 ? null
+                : endpoints.ServiceProvider.GetRequiredService<IAuthenticationSchemeProvider>().GetDefaultAuthenticateSchemeAsync().GetAwaiter().GetResult()?.Name;
+            return group.RequireAuthorization(policy => policy
+                .AddAuthenticationSchemes([.. schemes, .. defaultScheme is null || schemes.Contains(defaultScheme) ? [] : new[] { defaultScheme }])
+                .RequireAuthenticatedUser());
         }
     }
 }

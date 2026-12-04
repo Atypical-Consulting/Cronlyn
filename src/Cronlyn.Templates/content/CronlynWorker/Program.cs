@@ -87,7 +87,7 @@ using (var scope = app.Services.CreateScope())
 #endif
 #if (Dashboard)
 
-// Answers local requests only until you set AdminPolicy or ViewerPolicy.
+// Answers local requests only until you configure cronlyn.Security(...): see the Security page of the docs.
 app.MapCronlynDashboard();
 #endif
 #if (Mcp)

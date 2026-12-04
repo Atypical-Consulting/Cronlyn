@@ -107,6 +107,33 @@ public sealed class McpTests(WorkerApp app)
     }
 
     [Fact]
+    public async Task An_API_key_signs_the_caller_in_and_the_audit_names_the_key()
+    {
+        await using var client = await app.McpWithApiKeyAsync();
+
+        (await client.CallAsync("list_jobs", new() { ["jobName"] = "heartbeat" })).IsError.ShouldNotBe(true);
+        var result = await client.CallAsync("schedule_job", new() { ["jobName"] = "heartbeat", ["dryRun"] = true });
+        result.IsError.ShouldNotBe(true, result.Text());
+
+        var audit = await app.AuditAsync();
+        audit.ShouldContain(e => e.Actor == "api-key:" + WorkerApp.ApiKeyName && e.Source == "mcp" && e.Action == "schedule_job");
+        audit.ShouldNotContain(e => e.Actor.Contains(app.ApiKey, StringComparison.Ordinal));
+        app.Output.ShouldNotContain(app.ApiKey);
+
+        // A wrong key gets a 401 that does not say what was wrong.
+        using var http = new HttpClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, app.McpEndpoint)
+        {
+            Content = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("Accept", "application/json, text/event-stream");
+        request.Headers.Add("X-Api-Key", app.ApiKey + "x");
+        using var refused = await http.SendAsync(request, Cancellation);
+        refused.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await refused.Content.ReadAsStringAsync(Cancellation)).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Without_credentials_the_endpoint_answers_401()
     {
         var transport = new HttpClientTransport(new HttpClientTransportOptions

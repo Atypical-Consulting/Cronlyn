@@ -1,1 +1,3 @@
 #nullable enable
+Cronlyn.Workflows.WorkflowContext.WaitForApprovalAsync(string! step, System.TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Workflows.ApprovalDecision!>!
+*REMOVED*Cronlyn.Workflows.WorkflowContext.WaitForApprovalAsync(string! step, System.TimeSpan? timeout = null, string? approverRole = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Workflows.ApprovalDecision!>!

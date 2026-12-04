@@ -39,14 +39,16 @@ namespace Microsoft.AspNetCore.Builder
     public static class CronlynDashboardEndpointExtensions
     {
         /// <summary>Maps the dashboard at <c>/cronlyn</c>.</summary>
-        public static IEndpointConventionBuilder MapCronlynDashboard(this IEndpointRouteBuilder endpoints, Action<CronlynDashboardOptions>? configure = null)
-            => endpoints.MapCronlynDashboard("/cronlyn", configure);
+        public static IEndpointConventionBuilder MapCronlynDashboard(this IEndpointRouteBuilder endpoints)
+            => endpoints.MapCronlynDashboard("/cronlyn");
 
-        /// <summary>Maps the dashboard at <paramref name="path"/>.</summary>
-        public static IEndpointConventionBuilder MapCronlynDashboard(this IEndpointRouteBuilder endpoints, string path, Action<CronlynDashboardOptions>? configure = null)
+        /// <summary>
+        /// Maps the dashboard at <paramref name="path"/>. With <c>cronlyn.Security(...)</c>, it needs an authenticated user with <c>jobs:read</c>;
+        /// without, it answers local requests only.
+        /// </summary>
+        public static IEndpointConventionBuilder MapCronlynDashboard(this IEndpointRouteBuilder endpoints, string path)
         {
             var options = endpoints.ServiceProvider.GetRequiredService<CronlynDashboardOptions>();
-            configure?.Invoke(options);
             options.Path = "/" + path.Trim('/');
 
             var group = endpoints.MapGroup(options.Path);
@@ -60,12 +62,18 @@ namespace Microsoft.AspNetCore.Builder
                 group.MapStaticAssets(manifest);
             }
 
-            // No forms post to the dashboard: every action goes through the interactive circuit.
+            // No forms post to the dashboard: every action goes through the interactive circuit, whose hub is authorized like the pages.
             group.MapRazorComponents<App>().AddInteractiveServerRenderMode().DisableAntiforgery();
 
-            if (options.HasPolicy)
+            var authorization = endpoints.ServiceProvider.GetRequiredService<CronlynAuthorization>();
+            if (authorization.IsConfigured)
             {
-                group.RequireAuthorization(new AuthorizationPolicyBuilder().RequireAssertion(context => MeetsAnyPolicyAsync(context, options)).Build());
+                // Never the local-only shortcut once Security is configured, whatever address the request comes from.
+                var policy = new AuthorizationPolicyBuilder([.. authorization.DashboardSchemes])
+                    .RequireAuthenticatedUser()
+                    .RequireAssertion(context => authorization.GetPermissions(context.User).HasFlag(CronlynPermissions.JobsRead))
+                    .Build();
+                group.RequireAuthorization(policy);
             }
             else
             {
@@ -79,26 +87,6 @@ namespace Microsoft.AspNetCore.Builder
             }
 
             return group;
-        }
-
-        /// <summary>Access needs <see cref="CronlynDashboardOptions.AdminPolicy"/> or <see cref="CronlynDashboardOptions.ViewerPolicy"/>.</summary>
-        private static async Task<bool> MeetsAnyPolicyAsync(AuthorizationHandlerContext context, CronlynDashboardOptions options)
-        {
-            if (context.Resource is not HttpContext http)
-            {
-                return false;
-            }
-
-            var authorization = http.RequestServices.GetRequiredService<IAuthorizationService>();
-            foreach (var policy in (string?[])[options.AdminPolicy, options.ViewerPolicy])
-            {
-                if (policy is not null && (await authorization.AuthorizeAsync(context.User, http, policy)).Succeeded)
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         /// <summary>A loopback address, or none at all (in-process, Unix socket, named pipe).</summary>

@@ -346,7 +346,7 @@
     delete_job: function () {
       var args = { jobId: 'demo-0001' };
       audit('delete_job', args, 'refused, CRN-MCP-FORBIDDEN');
-      return { args: args, error: true, result: { isError: true, code: 'CRN-MCP-FORBIDDEN', message: 'delete_job needs the jobs:delete permission.', fix: 'Grant jobs:delete to this caller with GrantDelete(policy).', helpLink: 'https://cronlyn.dev/errors/CRN-MCP-FORBIDDEN' } };
+      return { args: args, error: true, result: { isError: true, code: 'CRN-MCP-FORBIDDEN', message: 'delete_job needs the jobs:delete permission.', fix: 'Map one of this caller's roles, scopes or claims to jobs:delete in cronlyn.Security(...).', helpLink: 'https://cronlyn.dev/errors/CRN-MCP-FORBIDDEN' } };
     }
   };
   [].forEach.call(document.querySelectorAll('[data-tool]'), function (b) {

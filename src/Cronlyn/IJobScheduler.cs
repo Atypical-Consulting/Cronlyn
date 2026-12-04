@@ -109,6 +109,9 @@ public sealed class CronlynActor
 
     /// <summary>Where the action comes from: <c>code</c>, <c>dashboard</c>, <c>mcp</c>.</summary>
     public string Source { get; set; } = "code";
+
+    /// <summary>The authenticated user behind the actions (dashboard, MCP); null in code.</summary>
+    internal System.Security.Claims.ClaimsPrincipal? User { get; set; }
 }
 
 /// <summary>A chain of jobs: each child is enqueued when its parent succeeds, with the parent's result as payload.</summary>

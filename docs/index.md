@@ -32,6 +32,7 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | [Storage and clustering](storage-and-clustering.md) | Providers, migrations, transactions, retention, multi-node, roles, client mode |
 | [Observability](observability.md) | Traces, metrics, logs, health checks |
 | [Dashboard](dashboard.md) | Mapping, authorization, live activity, logs and progress |
+| [Security](security.md) | One permission model for the dashboard and the MCP server: roles, scopes, claims, API keys, OIDC sign-in, rules per job |
 | [LLM jobs](llm-jobs.md) | `LlmJob`, budgets, rate limits, costs, fallback, jobs as LLM tools |
 | [MCP server](mcp.md) | Tools, permissions, dry runs, failure diagnosis, secret redaction |
 | [Testing](testing.md) | Fake clock, in-memory storage |

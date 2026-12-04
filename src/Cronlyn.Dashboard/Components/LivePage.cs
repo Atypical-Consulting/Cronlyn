@@ -25,8 +25,19 @@ public abstract class LivePage : ComponentBase, IDisposable
 
     [Inject] internal NavigationManager Navigator { get; set; } = default!;
 
-    /// <summary>False for a viewer: every action that changes a job is hidden (and refused by <see cref="DashboardActions"/>).</summary>
-    protected bool CanChange { get; private set; }
+    /// <summary>False without <c>jobs:write</c>: every action that changes a job is hidden (and refused by <see cref="DashboardActions"/>).</summary>
+    protected bool CanChange => _access.Permissions.HasFlag(CronlynPermissions.JobsWrite);
+
+    private (System.Security.Claims.ClaimsPrincipal User, CronlynPermissions Permissions) _access = (new(), CronlynPermissions.None);
+
+    /// <summary>The current user's permissions, read again before every load.</summary>
+    private protected CronlynPermissions Permissions => _access.Permissions;
+
+    /// <summary>Whether the user may do <paramref name="action"/> on <paramref name="job"/> (permission and <c>Authorize</c> rules): shows or hides a control.</summary>
+    private protected bool Can(CronlynAction action, JobTarget job) => Actions.Allows(_access, action, job);
+
+    /// <summary>Whether the user may see <paramref name="job"/>; the pages leave the others out.</summary>
+    private protected bool CanSee(JobExecution job) => Can(CronlynAction.Read, new JobTarget(job.JobName, job.Queue, job.Id));
 
     /// <summary>The message of the last action that failed.</summary>
     protected string? Error { get; private set; }
@@ -41,7 +52,12 @@ public abstract class LivePage : ComponentBase, IDisposable
             _listening = true;
         }
 
-        CanChange = await Actions.CanChangeJobsAsync();
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _access = await Actions.AccessAsync();
         await LoadAsync();
     }
 
@@ -71,7 +87,7 @@ public abstract class LivePage : ComponentBase, IDisposable
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(async () =>
     {
-        await LoadAsync();
+        await ReloadAsync();
         StateHasChanged();
     });
 
@@ -84,7 +100,7 @@ public abstract class LivePage : ComponentBase, IDisposable
 
         try
         {
-            await LoadAsync();
+            await ReloadAsync();
             StateHasChanged();
         }
         finally
@@ -106,7 +122,7 @@ public abstract class LivePage : ComponentBase, IDisposable
             Error = exception.Message;
         }
 
-        await LoadAsync();
+        await ReloadAsync();
     }
 
     public void Dispose()

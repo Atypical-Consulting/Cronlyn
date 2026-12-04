@@ -2,6 +2,7 @@
 @inject IJobStorage Storage
 @inject NavigationManager Navigation
 @inject IServiceProvider Services
+@inject SecretRedactor Redactor
 
 @if (_job is not { } job)
 {
@@ -31,9 +32,9 @@ else
                     <span>@progress%</span>
                 </div>
             }
-            @if (CanChange)
+            @if (Can(CronlynAction.Retry, Target(job)))
             {
-                <ExecutionActions Job="job" OnAction="OnActionAsync" />
+                <ExecutionActions Job="job" CanDelete="@Can(CronlynAction.Delete, Target(job))" OnAction="OnActionAsync" />
             }
             @if (HasFailed)
             {
@@ -74,7 +75,7 @@ else
                             <td>@attempt.NodeId</td>
                             <td>@attempt.StartedAt.ToString("u", CultureInfo.InvariantCulture)</td>
                             <td>@attempt.FinishedAt?.ToString("u", CultureInfo.InvariantCulture)</td>
-                            <td>@attempt.ExceptionType @attempt.ExceptionMessage</td>
+                            <td>@attempt.ExceptionType @Redact(attempt.ExceptionMessage)</td>
                         </tr>
                     }
                 </tbody>
@@ -86,7 +87,7 @@ else
         <div class="card-body">
             <h2 class="card-title">Logs</h2>
             <pre class="bg-base-300 rounded p-2 text-xs overflow-x-auto" data-logs>@foreach (var line in _logs)
-{<span class="block">@line.Timestamp.ToString("HH:mm:ss", CultureInfo.InvariantCulture) [@line.Level] @line.Message @line.Exception</span>}</pre>
+{<span class="block">@line.Timestamp.ToString("HH:mm:ss", CultureInfo.InvariantCulture) [@line.Level] @Redact(line.Message) @Redact(line.Exception)</span>}</pre>
         </div>
     </section>
 }
@@ -117,9 +118,15 @@ else
         }
     }
 
+    private static JobTarget Target(JobExecution job) => new(job.JobName, job.Queue, job.Id);
+
+    /// <summary>Secrets (passwords, keys, tokens) are replaced by [REDACTED] on the server, before rendering, for every user.</summary>
+    private string? Redact(string? text) => text is null ? null : Redactor.Redact(text);
+
     protected override async Task LoadAsync()
     {
         _job = JobId.TryParse(Id, out var id) ? await Storage.GetJobAsync(id) : null;
+        _job = _job is not null && CanSee(_job) ? _job : null;
         _attempts = _job is null ? [] : await Storage.GetAttemptsAsync(id);
         _logs = _job is null ? [] : await Storage.GetLogsAsync(id);
     }

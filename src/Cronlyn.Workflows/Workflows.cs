@@ -118,11 +118,11 @@ public sealed class WorkflowContext
 
     /// <summary>
     /// Waits for a human decision: creates an approval request (visible from code, the dashboard and the MCP server) and suspends the
-    /// workflow in <see cref="WorkflowState.WaitingForApproval"/>, freeing the worker. Returns the decision once someone in
-    /// <paramref name="approverRole"/> approves or rejects, or an <see cref="ApprovalState.Expired"/> decision once <paramref name="timeout"/>
-    /// runs out (the workflow records <see cref="WorkflowEventKind.ApprovalExpired"/>).
+    /// workflow in <see cref="WorkflowState.WaitingForApproval"/>, freeing the worker. Returns the decision once a user allowed to decide
+    /// (<c>approvals:decide</c> and the <c>Authorize</c> rules, with the workflow as the job) approves or rejects, or an
+    /// <see cref="ApprovalState.Expired"/> decision once <paramref name="timeout"/> runs out (the workflow records <see cref="WorkflowEventKind.ApprovalExpired"/>).
     /// </summary>
-    public async Task<ApprovalDecision> WaitForApprovalAsync(string step, TimeSpan? timeout = null, string? approverRole = null, CancellationToken cancellationToken = default)
+    public async Task<ApprovalDecision> WaitForApprovalAsync(string step, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         if (await _store.GetStepAsync(step, cancellationToken) is { } stored)
         {
@@ -143,7 +143,6 @@ public sealed class WorkflowContext
                 RequestedBy = Name,
                 Action = step,
                 Target = Id,
-                ApproverRole = approverRole,
                 Timeout = timeout,
                 ResumeJobName = Name,
                 ResumePayload = WorkflowStore.ResumePayload(Id),

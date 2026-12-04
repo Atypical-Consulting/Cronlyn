@@ -113,7 +113,7 @@ It runs every night at 02:00 Brussels time, once per occurrence even with severa
 
 ## 6. Open the dashboard
 
-Browse to `/cronlyn`. Until you set an authorization policy, the dashboard only answers requests from the local machine. Protect it before you deploy; see [Dashboard](dashboard.md#authorization).
+Browse to `/cronlyn`. Until you configure `cronlyn.Security`, the dashboard only answers requests from the local machine. Protect it before you deploy; see [Security](security.md).
 
 ## Next steps
 
