@@ -88,9 +88,11 @@ Jobs must be registered before the nodes start: register in Given steps.
 
 **Waiting for the engine.** Never sleep. `context.WaitUntilIdleAsync()` calls `IJobScheduler.WaitUntilIdleAsync` on every node: the engine must
 pick up due work immediately when called and return once no job is due or running. Time only moves through `context.Clock` (`FakeTimeProvider`):
+
 - shared When steps never move the clock;
 - `AdvanceToAsync`/`AdvanceAsync` step through due jobs and recurring occurrences (`IJobScheduler.GetNextOccurrencesAsync`) and wait for idle at each stop, as `docs/testing.md` recommends;
 - `RunPendingAsync(max)` steps through scheduled jobs only (retries, delays): use it in Then steps that need the retries to have happened.
+
 The engine must stay correct when the clock jumps (several timer periods elapse in one `SetUtcNow`).
 
 **Jobs that wait on the scenario.** A behaviour that must stay running (a held job, a job "needing 60 more seconds") waits through
@@ -98,6 +100,7 @@ The engine must stay correct when the clock jumps (several timer periods elapse 
 token (cancellation, timeout, shutdown). While a run is blocked, `context.WaitUntilIdleAsync()` does not wait for it (the engine's internal
 `WaitUntilIdleAsync(isBlocked)`); once its task completes (clock moved, token cancelled) it waits for the run to end again. Blocked runs are
 released when the scenario ends. Then:
+
 - `await context.Runs.WaitForRunAsync(r => r.JobId == id)` waits until a run has started;
 - `CronlynTestContext.EventuallyAsync(condition, because)` waits (10 s real time at most) for something the engine does asynchronously after a
   direct clock move (`context.Clock.Advance`/`SetUtcNow`), for example a shutdown releasing a job.

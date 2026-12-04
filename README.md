@@ -33,7 +33,7 @@ Cronlyn is an open-source job scheduler for .NET 11.
 
 From [Getting started](https://atypical-consulting.github.io/Cronlyn/docs/getting-started.html): an ASP.NET Core app on .NET 11 with PostgreSQL storage.
 
-**1. Install**
+**1. Install.**
 
 ```bash
 dotnet add package Cronlyn --prerelease

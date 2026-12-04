@@ -7,7 +7,7 @@ Install once: `dotnet tool install -g dotnet-stryker` (5.x, the `mtp` runner is 
 ## Configs
 
 | Config | Mutates | Tests | Cost |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `cronlyn-fast.json` | `src/Cronlyn` | `Cronlyn.Tests` only (seconds per run) | the one to start with |
 | `cronlyn.json` | `src/Cronlyn` | Specs, Storage.Tests (Docker) and Cronlyn.Tests | hours for the whole project: always scope it |
 | `cronlyn-ai.json` | `src/Cronlyn.AI` | Specs and Cronlyn.Tests | about an hour |

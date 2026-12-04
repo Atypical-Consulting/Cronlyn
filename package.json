@@ -1,0 +1,23 @@
+{
+  "name": "cronlyn-lint",
+  "private": true,
+  "type": "module",
+  "description": "Linters for the files that are not C#: Markdown, Gherkin, JavaScript and CSS. The site keeps its own build dependencies in site/package.json.",
+  "scripts": {
+    "lint": "npm run lint:md && npm run lint:gherkin && npm run lint:js && npm run lint:css",
+    "lint:md": "markdownlint-cli2",
+    "lint:gherkin": "tsx node_modules/gherklin/bin/gherklin",
+    "lint:js": "eslint",
+    "lint:css": "stylelint \"site/css/**/*.css\" \"src/Cronlyn.Dashboard/wwwroot/**/*.css\" \"samples/Cronlyn.Demo/wwwroot/**/*.css\""
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.16.0",
+    "gherklin": "1.1.0",
+    "globals": "17.15.0",
+    "markdownlint-cli2": "0.24.2",
+    "stylelint": "18.2.0",
+    "stylelint-config-standard": "41.1.0",
+    "tsx": "4.23.15"
+  }
+}

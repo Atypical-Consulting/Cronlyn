@@ -2,7 +2,7 @@
    composes them. Light by default, dark with prefers-color-scheme. Fonts: SIL OFL, latin subset, self-hosted so the demo works offline. */
 
 @font-face { font-family: 'Instrument Sans'; src: url(/fonts/instrument-sans.woff2) format('woff2'); font-weight: 400 700; font-display: swap; }
-@font-face { font-family: 'Inter'; src: url(/fonts/inter.woff2) format('woff2'); font-weight: 400 600; font-display: swap; }
+@font-face { font-family: Inter; src: url(/fonts/inter.woff2) format('woff2'); font-weight: 400 600; font-display: swap; }
 @font-face { font-family: 'JetBrains Mono'; src: url(/fonts/jetbrains-mono.woff2) format('woff2'); font-weight: 400 500; font-display: swap; }
 
 /* Job states: one --st (text, glyph) and --st-bg (chip tint) per state. */
@@ -290,7 +290,7 @@ code, pre { font-family: var(--cr-font-mono); }
   .top-nav .btn-sm { padding-inline: 0.5rem; }
   .actions .btn { flex: 1 1 100%; }
   .try-row { padding: var(--cr-space-5); }
-  .demos-bar { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--cr-space-2); }
+  .demos-bar { flex-flow: column nowrap; align-items: stretch; gap: var(--cr-space-2); }
   .area-nav { mask-image: linear-gradient(to right, #000 85%, transparent); }
   .legend { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, #000 85%, transparent); }
   .legend li { flex: none; }

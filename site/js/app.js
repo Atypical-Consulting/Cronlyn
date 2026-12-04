@@ -2,6 +2,7 @@
    Signature move: scroll is the FakeTimeProvider. Each pinned act owns a window of the clock
    (data-clock="from to", seconds after 2026-12-04 10:00:00 UTC); every panel computes its state
    from that clock, so scrolling back rewinds the scheduler. All data is demo data, in this file. */
+/* global ScrollCraft, CronlynCron -- set by vendor/scrollcraft.js and js/cron.js, loaded before this file. */
 (function () {
   'use strict';
   var T0 = Date.UTC(2026, 11, 4, 10, 0, 0);
@@ -62,7 +63,7 @@
   }
   var slotsEl = $('slots'), slotCells = [];
   if (slotsEl) {
-    HERO.forEach(function (job, r) {
+    HERO.forEach(function (job) {
       for (var c = 0; c < 24; c++) { var s = document.createElement('span'); s.className = 'slot'; slotsEl.appendChild(s); slotCells.push({ el: s, job: job, b0: c * 5, b1: c * 5 + 5 }); }
     });
   }
