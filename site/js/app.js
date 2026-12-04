@@ -243,12 +243,14 @@
   function renderNav() {
     var mid = innerHeight * 0.4, cur = 0;
     sections.forEach(function (s, i) { if (s && s.getBoundingClientRect().top <= mid) cur = i; });
+    // At the bottom of the page nothing comes after the last section: it has finished, not still running.
+    var end = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
     navLinks.forEach(function (a, i) {
-      var st = i < cur ? 'succeeded' : i === cur ? 'running' : 'scheduled';
+      var st = i < cur || (end && i === cur) ? 'succeeded' : i === cur ? 'running' : 'scheduled';
       if (a._st === st) return;
       a._st = st; a.setAttribute('data-state', st);
       a.querySelector('use').setAttribute('href', '#g-' + st);
-      if (st === 'running') a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
+      if (i === cur) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
     });
     return cur;
   }
