@@ -70,6 +70,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - Every competitor cell on the compare page links to a source and carries the date it was checked.
 - Never publish a benchmark number that was not measured; placeholder data is labelled as such on the page.
 - The site, the dashboard and the demo take colours, fonts and spacing from `brand/tokens.css`, never hard-coded values.
+- A change to a web page (the site, the dashboard, the demo) is not done until the page has been opened in a real browser and its console checked: no error, no warning, no failed request, on every page the change touches. A clean build is not enough: a script error can leave a page inert while every build check passes.
 
 ## Release and generated files
 
