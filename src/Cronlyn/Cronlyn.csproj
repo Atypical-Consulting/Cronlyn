@@ -28,6 +28,7 @@
     <InternalsVisibleTo Include="Cronlyn.Properties" />
     <InternalsVisibleTo Include="Cronlyn.Mcp" />
     <InternalsVisibleTo Include="Cronlyn.Dashboard" />
+    <InternalsVisibleTo Include="Cronlyn.Benchmarks" />
   </ItemGroup>
 
   <ItemGroup>

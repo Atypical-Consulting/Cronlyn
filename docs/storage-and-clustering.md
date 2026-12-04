@@ -29,6 +29,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
 Your next EF Core migration creates the Cronlyn tables in the `cronlyn` schema. On SQLite and MySQL, whose EF Core providers do not support schemas, the tables get the prefix `cronlyn_` instead. Cronlyn upgrades come with their table changes, which you pick up with a new migration. This preview adds the `approvals` table (approval requests, queried by state and paged in storage): approval requests created by earlier previews are not carried over, so decide them before you upgrade.
 
+The migration also creates the indexes the nodes' queries need. The one that matters most is on `jobs (State, Queue, DueAt, Id)`: a node reads the jobs it can claim straight from it, already in claim order, so claiming stays fast however many jobs wait. The others serve the dashboard's lists (`CreatedAt`, `JobName`), retention (`State, FinishedAt`), dead-node release (`NodeId, State`) and overlap checks (`RecurringJobName, State`). Concurrency limits use one row per limited job name in the `locks` table, created by the first claim of that job.
+
 ## Enqueue in the same transaction as your data
 
 With the EF Core provider, `IJobScheduler` resolved from the same DI scope as your `DbContext` writes jobs on that DbContext's connection and joins its current transaction. Enqueueing never calls `SaveChanges`, so it does not save your pending changes:
@@ -60,6 +62,18 @@ Run as many instances as you need: they share the work through the storage. Mult
 - **Restart with the same name.** A node that starts with the `Node.Name` of a node that crashed (a pinned name, such as a pod's stable hostname) releases the jobs left `Running` under that name at once, without waiting for the node timeout: they run again. Give every running node its own name; two live nodes with the same name would release each other's jobs.
 - **Lost claims.** A claim can commit in the storage while its answer never reaches the node (a connection cut at commit), leaving the job `Running` on a node that never started it. Every half `NodeTimeout` (30 seconds by default), each node releases the jobs the storage shows `Running` under its name that it is not running; they run again, and the release does not count toward the retry limit.
 - **At least once.** A job released from a dead node can run a second time if the node was only slow. Make jobs idempotent; see [Execution and reliability](execution.md).
+- **Claims in batches.** A node claims as many due jobs as it has free workers in one transaction (one script on Redis), and nodes never wait for each other: each one locks the jobs it claims and skips those another node is claiming (`FOR UPDATE SKIP LOCKED` on PostgreSQL and MySQL, `UPDLOCK, READPAST` on SQL Server, one Lua script on Redis). Jobs with a concurrency limit are claimed by one node at a time per job name, so the limit holds across nodes.
+
+### Database settings for several nodes
+
+- **MySQL** 8.0 or later: claims use `SKIP LOCKED`.
+- **SQL Server**: turn on read committed snapshot isolation, so the dashboard and the nodes' other queries read the last committed version of a row instead of waiting for the claims and completions that are writing it. Claims lock their rows whatever this setting.
+
+  ```sql
+  ALTER DATABASE [YourDatabase] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;
+  ```
+
+- **PostgreSQL**: nothing to change. Size the connection pool for the workers: each running job's completion and each node's polling cycle take a connection for a few milliseconds.
 
 ### Node roles
 

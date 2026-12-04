@@ -202,6 +202,9 @@ public sealed record JobQuery
     /// <summary>Only executions of this recurring job.</summary>
     public string? RecurringJobName { get; init; }
 
+    /// <summary>Only jobs whose <see cref="JobExecution.NodeId"/> (the node that claimed them last) is this one.</summary>
+    public string? NodeId { get; init; }
+
     /// <summary>Only jobs due at or before this instant.</summary>
     public DateTimeOffset? DueAtOrBefore { get; init; }
 

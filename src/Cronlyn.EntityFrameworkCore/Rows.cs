@@ -136,7 +136,7 @@ internal sealed class CounterRow
     public long ExpiresAt { get; set; }
 }
 
-/// <summary>A row locked with an UPDATE to serialize the acquisitions that check concurrency limits across nodes.</summary>
+/// <summary>One row per job name with a concurrency limit (created by its first claim), locked by the node claiming jobs of that name.</summary>
 internal sealed class LockRow
 {
     public string Name { get; set; } = "";

@@ -698,6 +698,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         && (query.States is null || query.States.Contains(s.Job.State))
         && (query.Queue is null || s.Job.Queue == query.Queue)
         && (query.RecurringJobName is null || s.Job.RecurringJobName == query.RecurringJobName)
+        && (query.NodeId is null || s.Job.NodeId == query.NodeId)
         && (query.DueAtOrBefore is null || s.Job.DueAt <= query.DueAtOrBefore)
         && (query.CreatedAtOrAfter is null || s.Job.CreatedAt >= query.CreatedAtOrAfter)
         && (query.CreatedBefore is null || s.Job.CreatedAt < query.CreatedBefore));

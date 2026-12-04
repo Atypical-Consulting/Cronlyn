@@ -111,7 +111,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
 
     public async Task<long> CountJobsAsync(JobQuery query, CancellationToken cancellationToken)
     {
-        var indexed = query is { Queue: null, RecurringJobName: null, DueAtOrBefore: null, CreatedAtOrAfter: null, CreatedBefore: null };
+        var indexed = query is { Queue: null, RecurringJobName: null, NodeId: null, DueAtOrBefore: null, CreatedAtOrAfter: null, CreatedBefore: null };
         var onlyStates = indexed && query.JobName is null;
         if (onlyStates)
         {
@@ -212,6 +212,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
            && (query.States is null || query.States.Contains(job.State))
            && (query.Queue is null || job.Queue == query.Queue)
            && (query.RecurringJobName is null || job.RecurringJobName == query.RecurringJobName)
+           && (query.NodeId is null || job.NodeId == query.NodeId)
            && (query.DueAtOrBefore is null || job.DueAt <= query.DueAtOrBefore)
            && (query.CreatedAtOrAfter is null || job.CreatedAt >= query.CreatedAtOrAfter)
            && (query.CreatedBefore is null || job.CreatedAt < query.CreatedBefore);
@@ -251,25 +252,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
     // ---------------------------------------------------------------- leasing
 
     public async Task<JobLease?> TryAcquireAsync(AcquireRequest request, CancellationToken cancellationToken)
-    {
-        var args = new Dictionary<string, object?>
-        {
-            ["node"] = request.NodeId,
-            ["roles"] = request.Roles,
-            ["queues"] = request.Queues,
-            ["names"] = request.JobNames,
-            ["limits"] = request.Limits.ToDictionary(l => l.Key, l => new { max = l.Value.MaxConcurrency, perKey = l.Value.MaxPerKey }),
-            ["now"] = Ticks(request.Now),
-        };
-        var result = await Redis.ScriptEvaluateAsync(RedisScripts.Acquire, values: [Json(args)]);
-        if (result.IsNull)
-        {
-            return null;
-        }
-
-        var job = ToJob(ToDictionary((RedisResult[])result!));
-        return new JobLease(job, request.NodeId, job.Attempt);
-    }
+        => await AcquireBatchAsync(request, 1, cancellationToken) is [var lease, ..] ? lease : null;
 
     public async Task<bool> CompleteAttemptAsync(JobLease lease, AttemptCompletion completion, CancellationToken cancellationToken)
     {
@@ -656,4 +639,20 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
     // ponytail: exact for creation times within about 28 years of 2020 (until 2048); past that, order by a lexicographic member instead.
     private static string CreatedScore(DateTimeOffset createdAt)
         => (createdAt.UtcTicks - ScoreEpoch.UtcTicks).ToString(CultureInfo.InvariantCulture);
+
+    public async Task<IReadOnlyList<JobLease>> AcquireBatchAsync(AcquireRequest request, int maxJobs, CancellationToken cancellationToken)
+    {
+        var args = new Dictionary<string, object?>
+        {
+            ["node"] = request.NodeId,
+            ["roles"] = request.Roles,
+            ["queues"] = request.Queues,
+            ["names"] = request.JobNames,
+            ["limits"] = request.Limits.ToDictionary(l => l.Key, l => new { max = l.Value.MaxConcurrency, perKey = l.Value.MaxPerKey }),
+            ["now"] = Ticks(request.Now),
+            ["max"] = maxJobs,
+        };
+        var result = (RedisResult[])(await Redis.ScriptEvaluateAsync(RedisScripts.Acquire, values: [Json(args)]))!;
+        return [.. result.Select(hash => ToJob(ToDictionary((RedisResult[])hash!))).Select(job => new JobLease(job, request.NodeId, job.Attempt))];
+    }
 }

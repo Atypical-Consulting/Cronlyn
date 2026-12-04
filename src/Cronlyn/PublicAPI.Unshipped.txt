@@ -1,4 +1,7 @@
 #nullable enable
+Cronlyn.Storage.IJobStorage.AcquireBatchAsync(Cronlyn.Storage.AcquireRequest! request, int maxJobs, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.Storage.JobLease!>!>!
+Cronlyn.Storage.JobQuery.NodeId.get -> string?
+Cronlyn.Storage.JobQuery.NodeId.init -> void
 Cronlyn.IJobScheduler.RetryManyAsync(Cronlyn.RetryFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
 Cronlyn.JobBuilder.RequireSuccessWithin(System.TimeSpan window) -> Cronlyn.JobBuilder!
 Cronlyn.JobBuilder.SuccessWindow.get -> System.TimeSpan?

@@ -1,5 +1,5 @@
 // The chaos worker, started by Cronlyn.Chaos as separate OS processes on one shared storage, on the real clock.
-//   init     creates the Cronlyn tables (EF Core providers) or empties the Redis database
+//   init     creates the Cronlyn tables (EF Core providers) or empties the Redis database (rcsi=1: SQL Server read committed snapshot)
 //   enqueue  enqueues jobs in client mode (count, job, ms, keys, idem, idemkeys, parallel, startat)
 //   run      runs a node until SIGTERM or SIGKILL (node, workers, nodetimeout, shutdown, recurring, ledger)
 //   report   prints every job, the attempts of jobs attempted more than once, and the nodes
@@ -75,6 +75,11 @@ switch (command)
             ConfigureDb(options);
             await using var db = new ChaosDbContext(options.Options);
             await db.Database.EnsureCreatedAsync();
+            if (provider == "SQL Server" && Opt("rcsi", "0") == "1")
+            {
+                // Read committed snapshot isolation, as storage-and-clustering.md recommends for several nodes.
+                await db.Database.ExecuteSqlRawAsync("ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE");
+            }
         }
 
         Console.WriteLine("INIT");
@@ -276,12 +281,16 @@ public static class Ledger
     }
 }
 
-/// <summary>Times <see cref="IJobStorage.TryAcquireAsync"/> (lock contention, held-back scans) without touching the providers.</summary>
+/// <summary>
+/// Times <see cref="IJobStorage.TryAcquireAsync"/> and <see cref="IJobStorage.AcquireBatchAsync"/> (lock contention, held-back scans) without
+/// touching the providers: a hit is a call that claimed at least one job, <c>claimed</c> the jobs those calls claimed.
+/// </summary>
 public class TimedStorage : DispatchProxy
 {
     private static readonly ConcurrentBag<double> Hits = [];
     private static readonly ConcurrentBag<double> Misses = [];
     private static int _errors;
+    private static int _claimed;
     private IJobStorage _inner = null!;
 
     public static void Decorate(IServiceCollection services)
@@ -317,7 +326,7 @@ public class TimedStorage : DispatchProxy
                 : string.Create(CultureInfo.InvariantCulture, $"{name}={ms.Length} avg={ms.Average():F1} p50={ms[ms.Length / 2]:F1} p99={ms[(int)(ms.Length * 0.99)]:F1} max={ms[^1]:F1}");
         }
 
-        return $"STATS acquire {Stats("hit", [.. Hits])} {Stats("miss", [.. Misses])} errors={_errors}";
+        return $"STATS acquire {Stats("hit", [.. Hits])} {Stats("miss", [.. Misses])} claimed={_claimed} errors={_errors}";
     }
 
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
@@ -326,7 +335,12 @@ public class TimedStorage : DispatchProxy
         {
             var started = Stopwatch.GetTimestamp();
             var result = targetMethod!.Invoke(_inner, args);
-            return targetMethod.Name == nameof(IJobStorage.TryAcquireAsync) ? TrackAsync((Task<JobLease?>)result!, started) : result;
+            return targetMethod.Name switch
+            {
+                nameof(IJobStorage.TryAcquireAsync) => TrackAsync((Task<JobLease?>)result!, started),
+                nameof(IJobStorage.AcquireBatchAsync) => TrackBatchAsync((Task<IReadOnlyList<JobLease>>)result!, started),
+                _ => result,
+            };
         }
         catch (TargetInvocationException exception)
         {
@@ -336,12 +350,18 @@ public class TimedStorage : DispatchProxy
     }
 
     private static async Task<JobLease?> TrackAsync(Task<JobLease?> task, long started)
+        => (await TrackBatchAsync(OneAsync(task), started)) is [var one] ? one : null;
+
+    private static async Task<IReadOnlyList<JobLease>> OneAsync(Task<JobLease?> task) => await task is { } lease ? [lease] : [];
+
+    private static async Task<IReadOnlyList<JobLease>> TrackBatchAsync(Task<IReadOnlyList<JobLease>> task, long started)
     {
         try
         {
-            var lease = await task;
-            (lease is null ? Misses : Hits).Add(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-            return lease;
+            var leases = await task;
+            (leases.Count == 0 ? Misses : Hits).Add(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            Interlocked.Add(ref _claimed, leases.Count);
+            return leases;
         }
         catch
         {

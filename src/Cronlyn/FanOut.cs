@@ -178,9 +178,9 @@ internal sealed record FanInCheck(Guid FanOutId, JobId? Trigger, int TriggerAtte
 /// <summary>Checks a fan-out's branches; once all are final, fails the fan-out or enqueues the merge job once (idempotency key).</summary>
 internal sealed class FanInJob(IJobStorage storage, IJobScheduler jobs, FanOutScheduler fanOuts, TimeProvider clock) : IJob<FanInCheck>
 {
-    // ponytail: bridges the gap between a branch's middleware and the engine storing its outcome by re-checking every second, at most 60 times.
+    // ponytail: bridges the gap between a branch's middleware and the engine storing its outcome by re-checking with a doubling delay, at most 8 times.
     private static readonly TimeSpan RecheckDelay = TimeSpan.FromSeconds(1);
-    private const int MaxTries = 60;
+    private const int MaxTries = 8;
 
     public async Task ExecuteAsync(FanInCheck check, JobContext context, CancellationToken cancellationToken)
     {
@@ -236,12 +236,13 @@ internal sealed class FanInJob(IJobStorage storage, IJobScheduler jobs, FanOutSc
             : jobs.EnqueueAsync(FanOutScheduler.FanInJobName, payload);
     }
 
+    /// <summary>Checks again after 1 s, then 2, 4, 8, 16 and 32 s: about two minutes in 8 checks, where the gap is usually closed by the first.</summary>
     private Task RecheckAsync(FanInCheck check, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return check.Tries >= MaxTries
             ? Task.CompletedTask
-            : EnqueueCheckAsync(jobs, check with { Tries = check.Tries + 1 }, clock.GetUtcNow() + RecheckDelay);
+            : EnqueueCheckAsync(jobs, check with { Tries = check.Tries + 1 }, clock.GetUtcNow() + RecheckDelay * (1 << Math.Min(check.Tries, 5)));
     }
 }
 
