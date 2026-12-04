@@ -213,12 +213,12 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
 
     // ---------------------------------------------------------------- a claim whose answer was lost
 
+    /// <summary>The node starts in the next step, once that step has registered its job.</summary>
     [Given(@"^node ""([^""]+)"" is running$")]
-    public async Task GivenNodeIsRunning(string node)
+    public void GivenNodeIsRunning(string node)
     {
         _nodes[0] = (node, []);
         context.NodeCount = 1;
-        await context.EnsureStartedAsync();
     }
 
     /// <summary>
@@ -230,6 +230,7 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
     {
         context.EnsureJobRegistered(jobName);
         context.Runs.SetBehaviour(jobName, _ => Task.CompletedTask);
+        await context.EnsureStartedAsync();
         var due = context.Clock.GetUtcNow().AddHours(1);
         var id = await context.Scheduler.ScheduleAsync(jobName, null, due);
         context.LastJobId = id;
