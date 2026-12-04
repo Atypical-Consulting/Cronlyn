@@ -1,0 +1,28 @@
+# Cronlyn
+
+> Cronlyn is an open-source job scheduler for .NET 11, in the class of TickerQ, Hangfire and Quartz.NET. LLM calls run as first-class jobs, and AI agents can operate the scheduler through a built-in MCP server.
+
+## Start
+
+- [Overview](index.md): what Cronlyn is, its packages, roadmap and scope
+- [Getting started](getting-started.md): from an empty ASP.NET Core app to a running job, a recurring job and the dashboard
+
+## Guides
+
+- [Jobs](jobs.md): defining jobs, payloads, registration and dependency injection
+- [Scheduling](scheduling.md): running jobs now, later, on a cron schedule or from a natural-language schedule
+- [Execution and reliability](execution.md): job states, retries, dead letter, idempotency, timeouts and concurrency
+- [Chaining and workflows](workflows.md): continuations, compensation and durable workflows
+- [Storage and clustering](storage-and-clustering.md): storage providers, migrations, transactions, retention and multi-node coordination
+- [Observability](observability.md): traces, metrics, logs and health checks
+- [Dashboard](dashboard.md): the real-time web dashboard and its authorization
+- [Testing](testing.md): testing jobs and schedules with a fake clock
+
+## AI
+
+- [LLM jobs](llm-jobs.md): LLM calls as background jobs, with budgets, rate limits and costs
+- [MCP server](mcp.md): operating the scheduler from an AI agent, with permissions and dry runs
+
+## Reference
+
+- [Reference](reference.md): error codes, analyzers, telemetry names and defaults

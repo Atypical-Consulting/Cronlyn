@@ -1,0 +1,38 @@
+# Testing
+
+Cronlyn reads the time from the `TimeProvider` registered in DI (`TimeProvider.System` if there is none). Register a `FakeTimeProvider` and your tests control the clock: cron schedules, delays, misfires and daylight saving time become testable without real waiting.
+
+```bash
+dotnet add package Microsoft.Extensions.TimeProvider.Testing
+```
+
+```csharp
+var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 4, 10, 0, 0, TimeSpan.Zero));
+
+var builder = Host.CreateApplicationBuilder();
+builder.Services.AddSingleton<TimeProvider>(time);
+builder.Services.AddCronlyn(cronlyn =>
+{
+    cronlyn.UseInMemory();
+    cronlyn.AddHeartbeatJob(job => job.RunOn("*/30 * * * * *"));
+});
+
+using var host = builder.Build();
+
+await host.StartAsync();
+var jobs = host.Services.GetRequiredService<IJobScheduler>();
+
+// Advance one occurrence at a time, so each run finishes before the next one is due.
+for (var i = 0; i < 4; i++)
+{
+    time.Advance(TimeSpan.FromSeconds(30));
+    await jobs.WaitUntilIdleAsync();
+}
+
+var executions = await jobs.GetExecutionsAsync("heartbeat");
+Assert.Equal(4, executions.Count);
+```
+
+- `UseInMemory()` keeps tests fast and isolated.
+- `WaitUntilIdleAsync()` returns once no job is due or running, so assertions never race the workers.
+- The heartbeat runs at 10:00:30, 10:01:00, 10:01:30 and 10:02:00. 10:00:00 is not included: a new schedule starts with the first occurrence strictly after it is registered.

@@ -1,0 +1,106 @@
+@v1
+Feature: Execution and reliability
+  As an operator
+  I want failed jobs to be retried predictably and duplicates prevented
+  So that background work is safe in production
+
+  Scenario: Retry with exponential backoff and jitter
+    Given "sync-invoices" has a retry policy of 5 attempts with exponential backoff starting at 2 seconds and 20% jitter
+    And "sync-invoices" throws an HttpRequestException on every attempt
+    When "sync-invoices" is enqueued
+    Then "sync-invoices" was attempted 5 times
+    And the delays between attempts are 2, 4, 8 and 16 seconds, each within 20% either way
+    And each attempt is recorded with its exception
+    And the job state is "DeadLettered"
+
+  Scenario: Do not retry non-retryable errors
+    Given the retry policy of "sync-invoices" marks ValidationException as non-retryable
+    When "sync-invoices" throws a ValidationException
+    Then the job state is "DeadLettered"
+    And "sync-invoices" was attempted 1 time
+
+  Scenario: Replay a dead-lettered job
+    Given "sync-invoices" is dead-lettered after 5 attempts
+    When I retry "sync-invoices" through IJobScheduler
+    Then a new attempt is enqueued with attempt number 6
+    And "sync-invoices" has a fresh budget of 5 attempts
+    And the action is recorded in the audit log
+
+  Scenario: Deduplicate with an idempotency key
+    Given the current time is 2026-12-04T10:00:00Z
+    And "charge-order" was enqueued with idempotency key "order-981"
+    When "charge-order" is enqueued again with idempotency key "order-981" 23 hours later
+    Then no new job is created
+    And the call returns the id of the existing job
+
+  Scenario: Enforce an execution timeout
+    Given "generate-pdf" has a timeout of 30 seconds
+    When an execution of "generate-pdf" is still running after 30 seconds
+    Then its CancellationToken is cancelled
+    And the attempt is recorded as "TimedOut"
+
+  Scenario: Cancel a running job
+    Given "import-catalog" is running
+    When I cancel "import-catalog" through IJobScheduler
+    Then the job's CancellationToken is signalled within 1 second
+    And the job state is "Cancelled"
+
+  Scenario: Graceful shutdown
+    Given the host shutdown timeout is 30 seconds
+    And 2 jobs are running, one needing 10 more seconds and one needing 60 more seconds
+    When the host receives a shutdown signal
+    Then no new job is picked up
+    And the job needing 10 more seconds ends in state "Succeeded"
+    And the job needing 60 more seconds has its CancellationToken signalled after 30 seconds
+    And that job is released for another node without counting as a failed attempt
+
+  Scenario: Limit concurrency per job type
+    Given 3 nodes are running
+    And "generate-pdf" has a max concurrency of 2
+    When 10 "generate-pdf" jobs are enqueued
+    Then no more than 2 run at the same time across all nodes
+
+  Scenario: Limit concurrency per key
+    Given "sync-customer" has a max concurrency of 1 per key "customerId"
+    When 2 jobs for customer 42 and 1 job for customer 7 are enqueued
+    Then the jobs for customer 42 run one after the other
+    And the job for customer 7 runs in parallel with them
+
+  Scenario: Skip a cron occurrence while the previous run is still running
+    Given "hourly-sync" runs with cron "0 * * * *"
+    And "hourly-sync" has the overlap policy "Skip"
+    And the 10:00 run is still running at 11:00
+    When the 11:00 occurrence is due
+    Then the occurrence is recorded as "Skipped"
+    And no second run starts
+
+  Scenario: Process high-priority queues first
+    Given the queues are declared in the order "critical", "default"
+    And queues "critical" and "default" both have pending jobs
+    When a worker is free
+    Then it takes the next job from "critical" first
+
+  Scenario: Expire a job that waited too long in the queue
+    Given "send-otp" has a time-to-live of 5 minutes
+    And every worker is busy
+    When "send-otp" is enqueued
+    And the clock advances by 5 minutes
+    Then the job state is "Expired"
+    And "send-otp" has not run
+
+  Scenario: Never run a recurring job twice for the same occurrence
+    Given 3 nodes are running
+    And "nightly-report" runs with cron "0 2 * * *" on every node
+    When the 02:00 occurrence is due
+    Then exactly one execution is created for that occurrence
+
+  Scenario: Run middleware around every execution
+    Given a middleware is registered for all jobs
+    When a job runs
+    Then the middleware runs before and after the job, with the job context
+
+  Scenario: Skip an execution from a middleware
+    Given a middleware that does not call next is registered for all jobs
+    When a job is enqueued
+    Then the job does not run
+    And the job state is "Skipped"

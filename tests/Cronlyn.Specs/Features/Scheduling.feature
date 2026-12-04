@@ -1,0 +1,94 @@
+@v1
+Feature: Scheduling
+  As a developer
+  I want to run jobs now, later, on a cron schedule or on demand
+  So that every timing need is covered by one API
+
+  Scenario: Enqueue a job for immediate execution
+    Given the scheduler is running
+    When I enqueue "send-welcome-email" with payload { "userId": 42 }
+    Then the enqueue call returns a job id
+    And "send-welcome-email" has run 1 time
+
+  Scenario: Schedule a delayed job
+    Given the current time is 2026-12-04T10:00:00Z
+    When I schedule "send-reminder" to run in 2 hours
+    Then the job state is "Scheduled"
+    When the clock advances to 2026-12-04T11:59:59Z
+    Then "send-reminder" has not run
+    When the clock advances to 2026-12-04T12:00:00Z
+    Then "send-reminder" has run 1 time
+
+  Scenario: Register a recurring cron job
+    Given the current time is 2026-12-04T10:00:00Z
+    When I register "nightly-report" with cron "0 2 * * *" in time zone "Europe/Brussels"
+    Then the next 3 occurrences of "nightly-report" are 2026-12-05T02:00:00+01:00, 2026-12-06T02:00:00+01:00 and 2026-12-07T02:00:00+01:00
+
+  Scenario: Seconds-level cron expressions
+    Given the current time is 2026-12-04T10:00:00Z
+    When I register "heartbeat" with cron "*/30 * * * * *"
+    Then the next 3 occurrences of "heartbeat" are 2026-12-04T10:00:30Z, 2026-12-04T10:01:00Z and 2026-12-04T10:01:30Z
+
+  Scenario: Shift a run out of the missing hour when clocks go forward
+    Given "nightly-report" runs with cron "30 2 * * *" in time zone "Europe/Brussels"
+    When clocks go forward on 2027-03-28
+    Then "nightly-report" runs exactly once that day, at 03:00 local time
+
+  Scenario: Avoid a double run when clocks go back
+    Given "nightly-report" runs with cron "30 2 * * *" in time zone "Europe/Brussels"
+    When clocks go back on 2026-10-25
+    Then "nightly-report" runs exactly once that day, at the first 02:30 local time
+
+  Scenario: Interval schedules run in both offsets when clocks go back
+    Given "quarter-sync" runs with cron "*/15 * * * *" in time zone "Europe/Brussels"
+    When clocks go back on 2026-10-25
+    Then "quarter-sync" runs 8 times during the repeated hour from 02:00 to 03:00 local time
+
+  Scenario Outline: Misfire policy after downtime
+    Given "hourly-sync" runs with cron "0 * * * *"
+    And the application was down from 10:05 to 13:05
+    And the misfire policy is "<policy>"
+    When the application restarts
+    Then <runs> catch-up executions are created
+
+    Examples:
+      | policy     | runs |
+      | Skip       | 0    |
+      | RunOnce    | 1    |
+      | RunAll     | 3    |
+
+  Scenario: Pause and resume a recurring job
+    Given the current time is 2026-12-04T10:00:00Z
+    And "nightly-report" runs with cron "0 2 * * *"
+    When I pause "nightly-report"
+    And the clock advances by 2 days
+    Then "nightly-report" has not run
+    When I resume "nightly-report"
+    And the clock advances by 1 day
+    Then "nightly-report" has run 1 time
+
+  Scenario: Trigger a recurring job now
+    Given the current time is 2026-12-04T10:00:00Z
+    And "nightly-report" runs with cron "0 2 * * *"
+    When I trigger "nightly-report" now
+    Then "nightly-report" has run 1 time
+    And the next occurrence of "nightly-report" is 2026-12-05T02:00:00Z
+
+  Scenario: Change a recurring schedule at runtime
+    Given the current time is 2026-12-04T10:00:00Z
+    And "nightly-report" runs with cron "0 2 * * *"
+    When I update the cron of "nightly-report" to "0 3 * * *"
+    Then the next occurrence of "nightly-report" is 2026-12-05T03:00:00Z
+    And the change is recorded in the audit log
+
+  Scenario: Remove recurring jobs no longer declared in code
+    Given "legacy-export" is stored as a recurring job
+    And no job class declares "legacy-export" anymore
+    When the application starts
+    Then "legacy-export" is removed from the recurring jobs
+
+  Scenario: A client-mode application never removes recurring jobs
+    Given "nightly-report" is stored as a recurring job
+    And an application in client mode does not register "nightly-report"
+    When that application starts
+    Then "nightly-report" is still stored as a recurring job

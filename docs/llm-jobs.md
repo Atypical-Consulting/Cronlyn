@@ -1,0 +1,140 @@
+# LLM jobs
+
+An LLM call is not like other jobs. It costs money, the provider limits how fast you can call it, and its output is not deterministic. `Cronlyn.AI` makes it a dedicated job type built on `IChatClient` from `Microsoft.Extensions.AI`, so it works with any provider: OpenAI, Anthropic, Azure, Ollama, a local model.
+
+```bash
+dotnet add package Cronlyn.AI
+```
+
+## Register models
+
+Register your chat clients the usual `Microsoft.Extensions.AI` way, then give Cronlyn a model alias for each:
+
+```csharp
+builder.Services.AddKeyedChatClient("primary", primaryChatClient);
+builder.Services.AddKeyedChatClient("local", ollamaChatClient);
+
+builder.Services.AddCronlyn(cronlyn =>
+{
+    cronlyn.AddAI(ai =>
+    {
+        ai.AddModel("default", chatClientKey: "primary", model =>
+        {
+            model.TokensPerMinute = 100_000;
+            model.FallbackTo = "backup";
+            model.Price = new ModelPrice(InputPerMillionTokens: 2.50m, OutputPerMillionTokens: 10m, Currency: "EUR");
+        });
+        ai.AddModel("backup", chatClientKey: "local");
+
+        ai.CostLimit(queue: "ai", perUtcDay: 50m, currency: "EUR");
+    });
+
+    cronlyn.AddSummarizeTicketJob(job =>
+    {
+        job.Queue = "ai";
+        job.TokenBudget = 4_000;
+    });
+});
+```
+
+Jobs use the `default` alias unless they set `job.Model`.
+
+## Write an LLM job
+
+```csharp
+public sealed record TicketPayload(string TenantId, int TicketId, string Text);
+public sealed record TicketSummary(string Title, string Category, string[] ActionItems);
+
+[CronlynJob("summarize-ticket")]
+public sealed class SummarizeTicket(TicketStore tickets) : LlmJob<TicketPayload, TicketSummary>
+{
+    protected override IEnumerable<ChatMessage> BuildPrompt(TicketPayload payload) =>
+    [
+        new(ChatRole.System, "Summarize the support ticket. Use one of: billing, bug, question."),
+        new(ChatRole.User, payload.Text),
+    ];
+
+    protected override Task HandleOutputAsync(TicketPayload payload, TicketSummary output, CancellationToken cancellationToken)
+        => tickets.SaveSummaryAsync(payload.TicketId, output, cancellationToken);
+}
+```
+
+- The model is asked for JSON matching the `TicketSummary` schema, and its output is parsed into a `TicketSummary`.
+- The job result stores the input tokens, the output tokens and the model name.
+- An `LlmJob` is an `IJob<TPayload, TOutput>`, so it can feed a later job in a [chain](workflows.md#continuations).
+
+## Invalid structured output
+
+When the model returns JSON that does not match the schema, the call is retried up to 2 times within the same execution, with the validation error added to the prompt. If every call is invalid, the job moves to `DeadLettered` with code `CRN-LLM-INVALID-OUTPUT`, without going through the [retry policy](execution.md#retries). Change the count with `job.StructuredOutputRetries`.
+
+## Provider rate limits (HTTP 429)
+
+When the provider answers HTTP 429 with a `Retry-After` header (for example 20 seconds):
+
+- the job is rescheduled after that delay,
+- the attempt does not count toward the [retry policy](execution.md#retries),
+- the attempt does not count toward the [model fallback](#model-fallback) either,
+- every other job using the same chat client (the same `chatClientKey`) is held back for the same delay.
+
+A job throttled for more than 1 hour in total moves to `DeadLettered` with code `CRN-LLM-RATE-LIMITED`, so a provider that keeps refusing cannot loop a job forever.
+
+Cronlyn recognizes HTTP 429 from the exception the chat client throws: `System.ClientModel.ClientResultException` (used by the OpenAI and Azure SDKs) or `HttpRequestException`, with status 429. It reads `Retry-After` from the response; without one, it waits the next delay of the job's retry policy, still without counting the attempt. Turn off the SDK's own retries (for the OpenAI SDK, `RetryPolicy = new ClientRetryPolicy(maxRetries: 0)` in the client options), or the SDK retries the 429 itself and holds a worker while it waits.
+
+## Tokens per minute
+
+With `model.TokensPerMinute = 100_000`, Cronlyn adds up the tokens (input and output) that the provider reports for the calls of the current clock minute. Once they reach 100000, the next jobs on that model wait in the queue until the next minute instead of calling the provider.
+
+### Apply the limit per tenant
+
+```csharp
+cronlyn.AddSummarizeTicketJob(job => job.RateLimitKey(p => p.TenantId));
+```
+
+With a rate-limit key, the model's limit applies per key: each tenant gets its own 100000 tokens per minute. When tenant `a` has used its tokens for the minute and has 1000 jobs waiting, a job enqueued by tenant `b` still calls the provider in the current minute.
+
+## Token budget per execution
+
+With `job.TokenBudget = 4_000`:
+
+- the budget counts input and output tokens of every call of the execution, structured-output retries included,
+- each call's `ChatOptions.MaxOutputTokens` is capped to what is left of the budget,
+- once the execution's calls have used 4000 tokens, the job moves to `DeadLettered` with code `CRN-LLM-BUDGET-EXCEEDED`,
+- no further provider call is made for that execution.
+
+## Daily cost limit
+
+Cronlyn estimates the cost of each call from the token counts the provider reports and the prices you configured; a model without a price counts as free. When the estimated cost of the calls made by a queue's jobs since 00:00 UTC reaches its limit (50 EUR above):
+
+- jobs in that queue that have not started wait until the next UTC day; running jobs finish,
+- a `CostLimitReached` event is logged at warning level.
+
+## Model fallback
+
+With `model.FallbackTo = "backup"`, when the primary provider is unavailable for 3 consecutive attempts (the call throws, for example a timeout or an HTTP 5xx), the job's next attempts run on the `backup` model. These attempts go through the [retry policy](execution.md#retries) as usual; HTTP 429 and invalid output do not count. The fallback is recorded on the execution. Change the count with `model.FallbackAfter`.
+
+## No double billing
+
+The model's valid output is stored as soon as it arrives, before `HandleOutputAsync` runs. If the job fails or crashes after that point and is retried, the stored output is reused and the provider is not called again.
+
+## Tracing
+
+LLM calls produce spans that follow the OpenTelemetry GenAI conventions: model name (`gen_ai.request.model`), input tokens (`gen_ai.usage.input_tokens`), output tokens (`gen_ai.usage.output_tokens`). Prompt and response content are not recorded unless you set `ai.RecordContent = true`.
+
+## Jobs as tools for an LLM
+
+Any job type allowed as a tool can be handed to an LLM as an `AIFunction`:
+
+```csharp
+cronlyn.AddGenerateReportJob(job => job.AllowAsTool("Generates the monthly sales report for a region"));
+```
+
+```csharp
+AIFunction tool = jobs.AsAIFunction<GenerateReport>(); // jobs is the IJobScheduler
+ChatResponse response = await chatClient.GetResponseAsync(messages, new ChatOptions { Tools = [tool] });
+```
+
+The function's JSON schema matches the job's payload. When the model calls it (the chat client needs function invocation, `UseFunctionInvocation()`), the job is enqueued and the function returns the job id. A job not allowed as a tool cannot be turned into one.
+
+## Batch processing (v2)
+
+Jobs enqueued with mode `Batch` (for example 500 `classify-review` jobs) are grouped and sent as one provider batch when the batch window closes (for example 10 minutes), if the provider supports a batch API. Each job completes when its result is available. If the provider has no batch API, the jobs run one by one as usual. Batch APIs cost less, for work that is not urgent.

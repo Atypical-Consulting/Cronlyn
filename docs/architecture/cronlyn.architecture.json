@@ -1,0 +1,251 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Cronlyn architecture (planned v1, v2 marked)",
+    "output": "docs/architecture/cronlyn.html",
+    "quality_profile": "showcase",
+    "locale": "en"
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "client",
+      "type": "frontend",
+      "label": "Your app code",
+      "sublabel": "IJobScheduler.EnqueueAsync",
+      "explanation": "ASP.NET Core or worker host. Enqueues, delays or schedules jobs through IJobScheduler. An enqueue-only app registers Cronlyn in client mode and never runs jobs."
+    },
+    {
+      "id": "jobs",
+      "type": "backend",
+      "label": "Your job classes",
+      "sublabel": "[CronlynJob] IJob<TPayload>",
+      "explanation": "Jobs are classes with the [CronlynJob(name)] attribute. Each execution gets its own DI scope. LlmJob<TPayload, TOutput> is a job type from Cronlyn.AI."
+    },
+    {
+      "id": "generator",
+      "type": "security",
+      "label": "Source generator + analyzers",
+      "sublabel": "compile time, in Cronlyn",
+      "tag": "NativeAOT",
+      "explanation": "Generates Add<Job>Job registration and executors at compile time, so nothing is discovered by reflection. Analyzers report CRN001 duplicate names, CRN010 invalid cron, CRN020 missing CancellationToken, CRN030 non-serializable payloads."
+    },
+    {
+      "id": "storage",
+      "type": "database",
+      "label": "Job storage",
+      "sublabel": "EF Core DB or Redis",
+      "tag": "same transaction (EF)",
+      "explanation": "Cronlyn.EntityFrameworkCore stores jobs in your DbContext: PostgreSQL and SQL Server in schema cronlyn, SQLite and MySQL with the table prefix cronlyn_. Cronlyn.Redis stores them in Redis. In-memory storage ships in Cronlyn for tests. Enqueue can join your EF Core transaction. Multi-node needs PostgreSQL, SQL Server, MySQL or Redis; SQLite and in-memory are single-node."
+    },
+    {
+      "id": "worker",
+      "type": "backend",
+      "label": "Cronlyn scheduler",
+      "sublabel": "worker nodes x N",
+      "tag": "at least once",
+      "emphasis": true,
+      "explanation": "Runs on every node: cron with time zones and DST, misfire and overlap policies, retries and dead letter, idempotency keys, timeouts, concurrency limits per type or key, priority queues, middleware. Nodes heartbeat; a node silent for 60 s is marked Dead and its jobs are released."
+    },
+    {
+      "id": "ai",
+      "type": "backend",
+      "label": "Cronlyn.AI",
+      "sublabel": "LLM jobs",
+      "tag": "budgets, 429, fallback",
+      "explanation": "LlmJob with typed structured output, token budget per execution, HTTP 429 handling, tokens per minute per key, daily cost limit per queue, model fallback, stored responses so a retry never pays twice, jobs exposed as AIFunction tools."
+    },
+    {
+      "id": "providers",
+      "type": "external",
+      "label": "LLM providers",
+      "sublabel": "via IChatClient",
+      "explanation": "Any Microsoft.Extensions.AI IChatClient: OpenAI, Anthropic, Azure, Ollama, a local model."
+    },
+    {
+      "id": "dashboard",
+      "type": "frontend",
+      "label": "Cronlyn.Dashboard",
+      "sublabel": "Blazor, /cronlyn",
+      "explanation": "Real-time dashboard: live activity, logs and progress, retry, cancel, delete, trigger, pause, change schedules, explain failures. Admin and viewer policies; local requests only until a policy is set. Every change is audited."
+    },
+    {
+      "id": "operators",
+      "type": "external",
+      "label": "Operators",
+      "sublabel": "browser"
+    },
+    {
+      "id": "mcp",
+      "type": "security",
+      "label": "Cronlyn.Mcp",
+      "sublabel": "/cronlyn/mcp",
+      "tag": "read-only default",
+      "explanation": "MCP server: list_jobs, get_job, get_execution_logs, explain_failure, schedule_job, retry_job, pause_job, delete_job. Authentication required (401 otherwise), jobs:write and jobs:delete by policy, dry runs, exposed job types only, audit log, secrets redacted."
+    },
+    {
+      "id": "agents",
+      "type": "external",
+      "label": "AI agents",
+      "sublabel": "MCP clients"
+    },
+    {
+      "id": "otel",
+      "type": "cloud",
+      "label": "OpenTelemetry backend",
+      "sublabel": "source + meter Cronlyn",
+      "explanation": "Cronlyn emits an ActivitySource and a Meter named Cronlyn, ILogger scopes with JobId, JobName and Attempt, GenAI spans for LLM calls, and the cronlyn-storage health check."
+    },
+    {
+      "id": "workflows",
+      "type": "backend",
+      "label": "Cronlyn.Workflows",
+      "sublabel": "durable steps, approvals",
+      "tag": "v2",
+      "explanation": "Planned for v2: persisted steps that resume after a crash, human approval, waits for external events, fan-out and fan-in."
+    },
+    {
+      "id": "templates",
+      "type": "external",
+      "label": "Cronlyn.Templates",
+      "sublabel": "dotnet new cronlyn-worker",
+      "tag": "v2",
+      "explanation": "Planned for v2: a worker project template with a sample job, SQLite storage, the dashboard and the MCP server."
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Your .NET 11 host process (Cronlyn packages run in-process)",
+      "wraps": [
+        "client",
+        "jobs",
+        "worker",
+        "ai",
+        "dashboard",
+        "mcp",
+        "workflows"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "enqueue",
+      "from": "client",
+      "to": "storage",
+      "label": "enqueue",
+      "variant": "emphasis"
+    },
+    {
+      "id": "lease",
+      "from": "worker",
+      "to": "storage",
+      "label": "lease + heartbeat",
+      "variant": "emphasis"
+    },
+    {
+      "id": "execute",
+      "from": "worker",
+      "to": "jobs",
+      "label": "run in DI scope",
+      "variant": "emphasis"
+    },
+    {
+      "id": "generate",
+      "from": "generator",
+      "to": "jobs",
+      "label": "registers",
+      "variant": "dashed"
+    },
+    {
+      "id": "llm-jobs",
+      "from": "worker",
+      "to": "ai",
+      "label": "LLM jobs"
+    },
+    {
+      "id": "chat",
+      "from": "ai",
+      "to": "providers",
+      "label": "IChatClient"
+    },
+    {
+      "id": "operate",
+      "from": "operators",
+      "to": "dashboard",
+      "label": "auth policy",
+      "variant": "security"
+    },
+    {
+      "id": "dash-store",
+      "from": "dashboard",
+      "to": "storage",
+      "label": "read, retry"
+    },
+    {
+      "id": "agent-call",
+      "from": "agents",
+      "to": "mcp",
+      "label": "MCP, auth",
+      "variant": "security"
+    },
+    {
+      "id": "mcp-store",
+      "from": "mcp",
+      "to": "storage",
+      "label": "tools"
+    },
+    {
+      "id": "telemetry",
+      "from": "worker",
+      "to": "otel",
+      "label": "traces, metrics",
+      "variant": "dashed"
+    },
+    {
+      "id": "durable",
+      "from": "workflows",
+      "to": "worker",
+      "label": "steps (v2)",
+      "variant": "dashed"
+    },
+    {
+      "id": "scaffold",
+      "from": "templates",
+      "to": "client",
+      "label": "scaffolds (v2)",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "v1 guarantees",
+      "items": [
+        "At least once; idempotency keys stop duplicate enqueues",
+        "One execution per cron occurrence across nodes",
+        "Dead-lettered jobs kept until replayed"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Trust boundaries",
+      "items": [
+        "Dashboard: local only until a policy is set",
+        "MCP: authenticated, read-only by default, audited",
+        "Secrets redacted before logs reach an LLM or an agent"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "v2 (planned)",
+      "items": [
+        "Cronlyn.Workflows, Cronlyn.Templates",
+        "Fan-out/fan-in, batch LLM, MCP approvals"
+      ]
+    }
+  ]
+}

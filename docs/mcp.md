@@ -1,0 +1,88 @@
+# MCP server
+
+`Cronlyn.Mcp` exposes the scheduler as an MCP (Model Context Protocol) server. An agent (Claude, Copilot, your own) can check job status, diagnose a failure or schedule a task, within limits the operator sets. Every action that changes something needs a permission, can be simulated first, and is audited.
+
+```bash
+dotnet add package Cronlyn.Mcp
+```
+
+```csharp
+builder.Services.AddCronlyn(cronlyn =>
+{
+    cronlyn.AddMcp(mcp =>
+    {
+        mcp.ExposeJobs("send-reminder", "generate-report");
+        mcp.GrantWrite(policy: "CronlynOperator");
+        mcp.GrantDelete(policy: "CronlynAdmin");
+    });
+});
+
+var app = builder.Build();
+app.MapCronlynMcp(); // /cronlyn/mcp
+```
+
+## Authentication
+
+The MCP endpoint always requires an authenticated caller, through your application's authentication schemes. A client that connects without valid credentials is refused with HTTP 401. The caller's identity is what the audit log records.
+
+## Tools
+
+| Tool | Permission | Does |
+| --- | --- | --- |
+| `list_jobs` | `jobs:read` | Lists jobs, at most 50 per page, with a cursor for the next page; each item has only the job id, name, state and next run time |
+| `get_job` | `jobs:read` | One job in full: state, attempts, schedule, result |
+| `get_execution_logs` | `jobs:read` | The log lines of an execution, [secrets redacted](#secret-redaction) |
+| `explain_failure` | `jobs:read` | A short explanation of why a job failed; see [Failure diagnosis](#failure-diagnosis) |
+| `schedule_job` | `jobs:write` | Enqueues, delays or schedules an exposed job type |
+| `retry_job` | `jobs:write` | Replays a dead-lettered job |
+| `pause_job` | `jobs:write` | Pauses or resumes a recurring job |
+| `delete_job` | `jobs:delete` | Deletes a job |
+
+Each tool has a JSON schema for its input and its output.
+
+## Permissions
+
+- Any authenticated caller has `jobs:read`. Without anything more, an agent can look but not touch.
+- `jobs:write` and `jobs:delete` go to callers who meet the policies given to `GrantWrite` and `GrantDelete`.
+- A call without the permission is refused with code `CRN-MCP-FORBIDDEN`, and the error names the permission it needs.
+
+## Exposed job types
+
+`schedule_job` only accepts the job types listed in `ExposeJobs`. Scheduling any other, for example `charge-order`, is refused with code `CRN-MCP-JOB-NOT-EXPOSED`. Agents can still read every job, so they can diagnose any failure.
+
+## Errors
+
+A refused or failed call comes back as a tool result with `isError: true`, carrying the error's [code](reference.md#errors), its message, a suggested fix and the help link.
+
+## Dry runs
+
+Every tool that changes something accepts `dryRun: true`. Nothing changes; the response gives the validation result, and for `schedule_job` with a cron schedule the next 5 occurrences.
+
+## Audit log
+
+Every call to a tool that changes something is recorded with the caller's authenticated identity, the tool, its arguments and its result. The audit log is visible in the dashboard.
+
+## Human approval for destructive actions (v2)
+
+When the policy requires approval for a tool such as `delete_job`, an agent's call does not delete anything. It creates an approval request, shown in the dashboard, and the tool returns the request's id.
+
+## Failure diagnosis
+
+`explain_failure`, the dashboard's Explain button, and `IFailureExplainer` in code all return:
+
+- a summary,
+- the probable cause,
+- suggested fixes,
+- the attempts and log lines the explanation is based on.
+
+Without an LLM, the explanation is built from rules: error grouping, first and last failure, retry history. With `Cronlyn.AI` and a `default` [model alias](llm-jobs.md#register-models), an LLM writes the explanation from those same facts, for example why `sync-invoices` failed 5 times with a `SqlException` timeout. The response has the same shape either way.
+
+## Secret redaction
+
+Secrets are removed whenever logs leave Cronlyn for an LLM or an agent: in `get_execution_logs` results and in the facts sent to the model for a diagnosis. A password in a connection string, for example, is replaced by `[REDACTED]`.
+
+Cronlyn knows the common patterns (connection-string passwords, bearer tokens, API keys). Add your own:
+
+```csharp
+cronlyn.Redaction.Add(new Regex(@"iban=\w+"));
+```

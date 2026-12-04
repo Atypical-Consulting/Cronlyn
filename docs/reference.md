@@ -1,0 +1,81 @@
+# Reference
+
+## Errors
+
+Every Cronlyn error is a `CronlynException` with:
+
+| Member | Content |
+| --- | --- |
+| `Code` | A stable code, such as `CRN-SCHED-AMBIGUOUS`, safe to handle in code |
+| `Message` | A message for humans |
+| `Fix` | A suggested fix |
+| `HelpLink` | `https://cronlyn.dev/errors/<code>` |
+
+| Code | Raised when | Page |
+| --- | --- | --- |
+| `CRN-SCHED-AMBIGUOUS` | A natural-language schedule is ambiguous; the error proposes at least two alternatives | [Scheduling](scheduling.md#natural-language-schedules) |
+| `CRN-SCHED-UNRECOGNIZED` | The rules do not recognize a natural-language schedule and no LLM is configured | [Scheduling](scheduling.md#natural-language-schedules) |
+| `CRN-PAYLOAD-NO-MIGRATION` | A stored payload has no migration path to the current version | [Jobs](jobs.md#payload-versioning) |
+| `CRN-LLM-INVALID-OUTPUT` | Every structured-output attempt was invalid; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#invalid-structured-output) |
+| `CRN-LLM-BUDGET-EXCEEDED` | An execution used its whole token budget; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#token-budget-per-execution) |
+| `CRN-LLM-RATE-LIMITED` | A job was throttled by the provider for more than 1 hour in total; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#provider-rate-limits-http-429) |
+| `CRN-MCP-FORBIDDEN` | An agent called a tool without the permission; the error names it | [MCP server](mcp.md#permissions) |
+| `CRN-MCP-JOB-NOT-EXPOSED` | An agent tried to schedule a job type not exposed to MCP | [MCP server](mcp.md#exposed-job-types) |
+
+## Analyzers
+
+The analyzers ship inside the `Cronlyn` package.
+
+| Id | Severity | Reports | Code fix |
+| --- | --- | --- | --- |
+| `CRN001` | Error | Two jobs with the same name, for example `Duplicate job name 'send-welcome-email'` | |
+| `CRN010` | Error | An invalid cron expression, for example `Invalid cron expression, hour must be 0-23` | |
+| `CRN020` | Warning | An async call in a job that does not pass the `CancellationToken` although the method accepts one | Adds the token to the call |
+| `CRN030` | Error | A payload type that is not JSON-serializable, for example a `Stream` property | |
+| `CRN031` | Error | A payload passed to `EnqueueAsync<TJob>` or `ScheduleAsync<TJob>` that does not match the job's payload type | |
+
+## Telemetry names
+
+| Kind | Name |
+| --- | --- |
+| `ActivitySource` | `Cronlyn` |
+| `Meter` | `Cronlyn` |
+| Metrics | `cronlyn.jobs.executed`, `cronlyn.jobs.failed`, `cronlyn.jobs.duration`, `cronlyn.queue.depth` |
+| Metric tags | `cronlyn.job.name`, `cronlyn.queue.name` |
+| Log scope properties | `JobId`, `JobName`, `Attempt` |
+| Health check | `cronlyn-storage` |
+
+## Defaults
+
+| Setting | Default |
+| --- | --- |
+| Retry policy | 5 attempts, exponential from 2 seconds, ±20% jitter, every exception retried |
+| Timeout | None |
+| Time-to-live | None |
+| Misfire policy | `RunOnce` |
+| Overlap policy | `Skip` |
+| Queue | `default` |
+| Cron time zone | UTC |
+| Idempotency window | 24 hours |
+| Finished execution retention | 30 days, every final state except `DeadLettered` |
+| Dead node delay | 60 seconds without a heartbeat |
+| Shutdown grace period | The host's `HostOptions.ShutdownTimeout` |
+| Dashboard path | `/cronlyn`, local requests only until a policy is set |
+| MCP endpoint | `/cronlyn/mcp`, authentication required, read-only |
+| MCP page size | 50 items |
+| Structured-output retries | 2 |
+| Throttling limit for HTTP 429 | 1 hour in total |
+| Model fallback | After 3 consecutive attempts with the provider unavailable (HTTP 429 and invalid output excluded) |
+| LLM prompt and response in traces | Off |
+
+## Documentation for coding assistants
+
+Cronlyn gives coding assistants what they need to use it correctly the first time:
+
+- **[`llms.txt`](llms.txt)**: an index of every documentation page with a one-line description, in the [llmstxt.org](https://llmstxt.org) format. It lives in the `docs` folder next to the pages, and the specs check that it lists every page.
+- **`AGENTS.md` at the root of the `Cronlyn` NuGet package**: the main patterns and anti-patterns, available offline wherever the package is installed.
+- **Compiled samples**: the specs compile every C# code block in this documentation against the current source.
+
+## Project template (v2)
+
+`dotnet new cronlyn-worker` creates a worker project with a sample job, SQLite storage, the dashboard and the MCP server. After `dotnet run`, the dashboard answers local requests at `/cronlyn`.
