@@ -62,9 +62,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
 
         var client = ResolveClient(context.Services, model)
             ?? throw new InvalidOperationException($"No IChatClient is registered for the model alias '{alias}' (chat client key '{model.ChatClientKey}').");
-        var rateLimitKey = job.Options.Properties.TryGetValue(CronlynAIExtensions.Keys.RateLimitKey, out var selector) && selector is Func<object?, string> key
-            ? key(payload)
-            : "*";
+        var rateLimitKey = job.Options.RateLimitKeySelector is { } key ? key(payload) : "*";
         var budget = job.Options.TokenBudget;
         var used = await GetLongAsync(storage, scope, TokensKey, cancellationToken);
         var messages = prompt().ToList();
@@ -188,13 +186,13 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
             await storage.SetValueAsync(batch, $"request:{number}", JsonSerializer.Serialize(
                 new BatchEntry(context.JobId.ToString(), messages, options.MaxOutputTokens), AIJsonUtilities.DefaultOptions), closes.AddDays(2), cancellationToken);
             await storage.SetValueAsync(scope, BatchKey, batch, null, cancellationToken);
-            throw new JobThrottledException(closes, $"Job '{job.Name}' waits for its batch window to close at {closes:O}.");
+            throw new JobThrottledException(closes, $"Job '{job.Name}' waits for its batch window to close at {closes:O}.") { Reason = BatchReason };
         }
 
         var closesAt = new DateTimeOffset(long.Parse(batch[(batch.LastIndexOf(':', StringComparison.Ordinal) + 1)..], CultureInfo.InvariantCulture), TimeSpan.Zero);
         if (now < closesAt)
         {
-            throw new JobThrottledException(closesAt, $"Job '{job.Name}' waits for its batch window to close at {closesAt:O}.");
+            throw new JobThrottledException(closesAt, $"Job '{job.Name}' waits for its batch window to close at {closesAt:O}.") { Reason = BatchReason };
         }
 
         var expires = closesAt.AddDays(2);
@@ -206,7 +204,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
             if (await storage.IncrementCounterAsync(submitting, 1, expires, cancellationToken) != 1)
             {
                 await storage.IncrementCounterAsync(submitting, -1, expires, cancellationToken);
-                throw new JobThrottledException(now.AddSeconds(1), $"Another job is submitting the batch of '{job.Name}'.");
+                throw new JobThrottledException(now.AddSeconds(1), $"Another job is submitting the batch of '{job.Name}'.") { Reason = BatchReason };
             }
 
             try
@@ -223,7 +221,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
 
         return await batches.GetBatchResultsAsync(batchId, cancellationToken) is { } results
             ? results.GetValueOrDefault(context.JobId.ToString())
-            : throw new JobThrottledException(now + window, $"The batch of '{job.Name}' has not finished; checking again at {now + window:O}.");
+            : throw new JobThrottledException(now + window, $"The batch of '{job.Name}' has not finished; checking again at {now + window:O}.") { Reason = BatchReason };
 
         async Task<string> SubmitBatchAsync()
         {
@@ -318,7 +316,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
         await storage.SetValueAsync(scope, ThrottledKey, throttled.Ticks.ToString(CultureInfo.InvariantCulture), null, cancellationToken);
         var until = time.GetUtcNow() + delay;
         await storage.SetValueAsync(SharedScope, HoldKey(model), until.ToString("O", CultureInfo.InvariantCulture), until, cancellationToken);
-        return new JobThrottledException(until, $"The provider answered HTTP 429; job '{job.Name}' retries at {until:O}.");
+        return new JobThrottledException(until, $"The provider answered HTTP 429; job '{job.Name}' retries at {until:O}.") { Reason = ProviderRateLimitReason };
     }
 
     /// <summary>Without <c>Retry-After</c>: the next delay of the job's retry policy, the attempt still not counted.</summary>
@@ -339,16 +337,19 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
             && DateTimeOffset.Parse(held, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind) is var until
             && until > now)
         {
-            throw new JobThrottledException(until, $"Chat client '{model.ChatClientKey}' is held back after an HTTP 429 until {until:O}.");
+            throw new JobThrottledException(until, $"Chat client '{model.ChatClientKey}' is held back after an HTTP 429 until {until:O}.") { Reason = ProviderRateLimitReason };
         }
 
         if (model.TokensPerMinute is { } limit)
         {
-            var minute = Minute(now);
-            var used = await storage.IncrementCounterAsync(TokensPerMinuteKey(model, rateLimitKey, minute), 0, minute.AddMinutes(2), cancellationToken);
+            var minute = RateLimiter.WindowStart(now, OneMinute);
+            var used = await RateLimiter.AddAsync(storage, TokensPerMinuteKey(model, rateLimitKey, minute), 0, minute, OneMinute, cancellationToken);
             if (used >= limit)
             {
-                throw new JobThrottledException(minute.AddMinutes(1), $"Model '{model.Alias}' used {used} of its {limit} tokens this minute (key '{rateLimitKey}').");
+                throw new JobThrottledException(minute + OneMinute, $"Model '{model.Alias}' used {used} of its {limit} tokens this minute (key '{rateLimitKey}').")
+                {
+                    Reason = TokensPerMinuteReason,
+                };
             }
         }
     }
@@ -359,8 +360,8 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
     {
         if (model.TokensPerMinute is not null && input + output > 0)
         {
-            var minute = Minute(now);
-            await storage.IncrementCounterAsync(TokensPerMinuteKey(model, rateLimitKey, minute), input + output, minute.AddMinutes(2), cancellationToken);
+            var minute = RateLimiter.WindowStart(now, OneMinute);
+            await RateLimiter.AddAsync(storage, TokensPerMinuteKey(model, rateLimitKey, minute), input + output, minute, OneMinute, cancellationToken);
         }
 
         if (model.Price is not { } price)
@@ -418,7 +419,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
 
         await storage.IncrementCounterAsync(CostKey(queue, day), -estimate, day.AddDays(2), CancellationToken.None);
         await CostLimitReachedAsync(storage, logger, limit, day);
-        throw new JobThrottledException(day.AddDays(1), $"Queue '{queue}' reached its daily cost limit of {limit.PerUtcDay} {limit.Currency}.");
+        throw new JobThrottledException(day.AddDays(1), $"Queue '{queue}' reached its daily cost limit of {limit.PerUtcDay} {limit.Currency}.") { Reason = CostLimitReason };
     }
 
     /// <summary>Gives a reservation back when its call failed before the provider reported any usage.</summary>
@@ -454,12 +455,15 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
     private static decimal Cost(ModelPrice price, long input, long output)
         => (input * price.InputPerMillionTokens + output * price.OutputPerMillionTokens) / 1_000_000m;
 
-    private static DateTimeOffset Minute(DateTimeOffset now) => new(now.UtcTicks - now.UtcTicks % TimeSpan.TicksPerMinute, TimeSpan.Zero);
+    private static readonly TimeSpan OneMinute = TimeSpan.FromMinutes(1);
+
+    /// <summary>The reasons of throttled LLM attempts, in their metadata (<see cref="RateLimiter.ThrottledKey"/>).</summary>
+    internal const string CostLimitReason = "cost-limit", TokensPerMinuteReason = "tokens-per-minute", ProviderRateLimitReason = "provider-rate-limit", BatchReason = "batch";
 
     private static string HoldKey(LlmModelOptions model) => $"hold:{model.ChatClientKey}";
 
     private static string TokensPerMinuteKey(LlmModelOptions model, string rateLimitKey, DateTimeOffset minute)
-        => $"{SharedScope}:tpm:{model.Alias}:{rateLimitKey}:{minute:yyyyMMddHHmm}";
+        => RateLimiter.Counter($"tpm:{model.Alias}", rateLimitKey, minute);
 
     private static async Task<long> GetLongAsync(IJobStorage storage, string scope, string key, CancellationToken cancellationToken)
         => await storage.GetValueAsync(scope, key, cancellationToken) is { } value ? long.Parse(value, CultureInfo.InvariantCulture) : 0;

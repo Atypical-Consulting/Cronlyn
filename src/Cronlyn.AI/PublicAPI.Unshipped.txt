@@ -1,1 +1,5 @@
 #nullable enable
+*REMOVED*const Cronlyn.CronlynAIExtensions.Keys.RateLimitKey = "Cronlyn.AI.RateLimitKey" -> string!
+*REMOVED*static Cronlyn.CronlynAIExtensions.RateLimitKey<TPayload>(this Cronlyn.JobBuilder<TPayload>! job, System.Func<TPayload, string!>! key) -> Cronlyn.JobBuilder<TPayload>!
+*REMOVED*Cronlyn.CronlynAIExtensions.extension<TPayload>(Cronlyn.JobBuilder<TPayload>!).RateLimitKey(System.Func<TPayload, string!>! key) -> Cronlyn.JobBuilder<TPayload>!
+*REMOVED*Cronlyn.CronlynAIExtensions.extension<TPayload>(Cronlyn.JobBuilder<TPayload>!)

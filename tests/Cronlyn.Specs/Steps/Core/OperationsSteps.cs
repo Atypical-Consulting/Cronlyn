@@ -47,6 +47,57 @@ public sealed class OperationsSteps(CronlynTestContext context, CoreState state)
         JsonNode.DeepEquals(JsonNode.Parse(job.Payload!), JsonNode.Parse(payload)).ShouldBeTrue();
     }
 
+    // ------------------------------------------------------------ rate limits
+
+    [Given(@"^""([^""]+)"" is limited to (\d+) executions? per minute$")]
+    public void GivenARateLimit(string name, int executions)
+        => context.RegisterJob(name, job => job.RateLimit(executions, TimeSpan.FromMinutes(1)));
+
+    [Given(@"^""([^""]+)"" is limited to (\d+) executions? per minute per customer$")]
+    public void GivenARateLimitPerCustomer(string name, int executions)
+        => context.RegisterJob(name, job => job.RateLimitKey(p => p!["customerId"]!.ToString()).RateLimit(executions, TimeSpan.FromMinutes(1)));
+
+    [When(@"^""([^""]+)"" is enqueued (\d+) times$")]
+    public async Task WhenEnqueuedTimes(string name, int times)
+    {
+        for (var i = 0; i < times; i++)
+        {
+            await context.EnqueueAsync(name, new JsonObject { ["index"] = i });
+        }
+
+        await context.WaitUntilIdleAsync();
+    }
+
+    [When(@"^""([^""]+)"" is enqueued for customers (\d+), (\d+) and (\d+)$")]
+    public async Task WhenEnqueuedForCustomers(string name, int first, int second, int third)
+    {
+        foreach (var customer in new[] { first, second, third })
+        {
+            await context.EnqueueAsync(name, new JsonObject { ["customerId"] = customer });
+        }
+
+        await context.WaitUntilIdleAsync();
+    }
+
+    [Then(@"^""([^""]+)"" has run (\d+) times, for customers (\d+) and (\d+)$")]
+    public void ThenHasRunForCustomers(string name, int times, int first, int second)
+    {
+        var runs = context.Runs.Of(name);
+        runs.Count.ShouldBe(times);
+        runs.Select(r => (int)r.Payload!["customerId"]!).Order().ShouldBe(new[] { first, second }.Order());
+    }
+
+    [Then(@"^one ""([^""]+)"" job waits until (\S+), with a throttled attempt that does not count toward retries$")]
+    public async Task ThenOneJobWaits(string name, string until)
+    {
+        // Jobs enqueued at the same instant are claimed in any order: whichever came last in its window waits.
+        var waiting = (await context.Scheduler.GetExecutionsAsync(name)).Where(j => j.State != JobState.Succeeded).ToList();
+        waiting.Count.ShouldBe(1);
+        (waiting[0].State, waiting[0].DueAt).ShouldBe((JobState.Scheduled, CronlynTestContext.ParseTime(until)));
+        var attempt = (await context.JobStorage.GetAttemptsAsync(waiting[0].Id)).ShouldHaveSingleItem();
+        (attempt.Outcome, attempt.CountsTowardRetries, attempt.Metadata["cronlyn.throttled"]).ShouldBe((AttemptOutcome.Throttled, false, "rate-limit"));
+    }
+
     private async Task<JobId> ScheduleWithDebounceAsync(string name, int seconds, string payload, string key)
     {
         context.EnsureJobRegistered(name);

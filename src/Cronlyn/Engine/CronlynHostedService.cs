@@ -498,6 +498,11 @@ internal sealed partial class CronlynHostedService(
         try
         {
             payload = MigratePayload(definition, job);
+            if (definition.Options.ExecutionRateLimit is { } rateLimit)
+            {
+                await TakeRateLimitAsync(definition, rateLimit, payload);
+            }
+
             string? result = null;
             var invoked = false;
             await using (var scope = scopes.CreateAsyncScope())
@@ -542,7 +547,10 @@ internal sealed partial class CronlynHostedService(
         // Values the job or a middleware added for this attempt (Cronlyn.AI: model, token usage, fallback).
         if (context is not null && AttemptMetadata.Get(context) is { } metadata)
         {
-            completion = completion with { AttemptMetadata = metadata };
+            completion = completion with
+            {
+                AttemptMetadata = completion.AttemptMetadata is null ? metadata : new Dictionary<string, string>(metadata.Concat(completion.AttemptMetadata), StringComparer.Ordinal),
+            };
         }
 
         // A lost outcome would leave the job Running on a live node forever: retry until the storage answers. Once it does, the fencing
@@ -613,6 +621,7 @@ internal sealed partial class CronlynHostedService(
                 NewState = JobState.Scheduled,
                 NextDueAt = throttled.RetryAt > now ? throttled.RetryAt : now,
                 CountsTowardRetries = false,
+                AttemptMetadata = new Dictionary<string, string>(StringComparer.Ordinal) { [RateLimiter.ThrottledKey] = throttled.Reason },
             };
         }
 
@@ -701,6 +710,16 @@ internal sealed partial class CronlynHostedService(
         }
 
         return payload.ToJsonString();
+    }
+
+    /// <summary>Takes one execution of the job's rate limit for this payload's key, or throws <see cref="JobThrottledException"/> until the next window.</summary>
+    private async Task TakeRateLimitAsync(JobDefinition definition, (int Executions, TimeSpan Per) limit, string? payload)
+    {
+        var (counter, start, key) = RateLimiter.OfJob(definition, limit, payload, timeProvider.GetUtcNow());
+        await using var scope = scopes.CreateAsyncScope();
+        await RateLimiter.TakeAsync(
+            scope.ServiceProvider.GetRequiredService<IJobStorage>(), counter, limit.Executions, start, limit.Per,
+            $"Job '{definition.Name}' reached its rate limit of {limit.Executions} executions per {limit.Per} (key '{key}'); it runs again from {start + limit.Per:O}.");
     }
 
     private async Task SetProgressAsync(JobId jobId, int percent)

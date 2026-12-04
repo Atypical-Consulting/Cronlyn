@@ -94,6 +94,22 @@ Feature: Execution and reliability
     Then the jobs for customer 42 run one after the other
     And the job for customer 7 runs in parallel with them
 
+  Scenario: Limit executions per time window
+    Given the current time is 2026-12-04T10:00:00Z
+    And "send-sms" is limited to 2 executions per minute
+    When "send-sms" is enqueued 3 times
+    Then "send-sms" has run 2 times
+    And one "send-sms" job waits until 2026-12-04T10:01:00Z, with a throttled attempt that does not count toward retries
+    When the clock advances to 2026-12-04T10:01:00Z
+    Then "send-sms" has run 3 times
+
+  Scenario: Limit executions per time window and per key
+    Given the current time is 2026-12-04T10:00:00Z
+    And "sync-customer" is limited to 1 execution per minute per customer
+    When "sync-customer" is enqueued for customers 42, 42 and 7
+    Then "sync-customer" has run 2 times, for customers 42 and 7
+    And one "sync-customer" job waits until 2026-12-04T10:01:00Z, with a throttled attempt that does not count toward retries
+
   Scenario: Skip a cron occurrence while the previous run is still running
     Given "hourly-sync" runs with cron "0 * * * *"
     And "hourly-sync" has the overlap policy "Skip"

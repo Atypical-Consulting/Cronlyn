@@ -104,7 +104,7 @@
         },
         {
           "feature": "Rate limit per time window, any job",
-          "cronlyn": { "mark": "partial", "text": "LLM jobs only: tokens per minute per key", "docs": [["../docs/llm-jobs.html#tokens-per-minute", "tokens per minute"]] },
+          "cronlyn": { "mark": "yes", "text": "Free: N executions per window, optionally per key; LLM jobs add tokens per minute", "docs": [["../docs/execution.html#rate-limits", "rate limits"], ["../docs/llm-jobs.html#tokens-per-minute", "tokens per minute"]] },
           "hangfire": { "mark": "partial", "text": "Paid: rate limiters in Ace", "src": ["hangfire-throttling", "hangfire-pricing"] },
           "quartz": { "mark": "unknown" },
           "tickerq": { "mark": "unknown" }

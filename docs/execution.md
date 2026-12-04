@@ -104,6 +104,22 @@ Limits hold across all nodes. With a per-key limit, jobs for customer 42 run one
 
 Each node also runs at most `cronlyn.Node.Workers` jobs at a time, whatever their type: 5 per processor, at most 20, by default.
 
+## Rate limits
+
+```csharp
+// At most 100 "send-sms" executions per minute, across all nodes
+cronlyn.AddSendSmsJob(job => job.RateLimit(100, per: TimeSpan.FromMinutes(1)));
+
+// At most 10 "sync-customer" executions per minute per customer
+cronlyn.AddSyncCustomerJob(job => job.RateLimitKey(p => p.CustomerId.ToString()).RateLimit(10, per: TimeSpan.FromMinutes(1)));
+```
+
+A concurrency limit caps how many executions run at once; a rate limit caps how many start per window, however short they are. Windows are fixed and aligned on the UTC clock: a one-minute window starts at second 0, a one-hour window at minute 0. The limit holds across all nodes: each execution takes its place in a counter in storage, in one atomic increment, before the job runs.
+
+A job over the limit does not run: its attempt is recorded as `Throttled`, with `cronlyn.throttled` = `rate-limit` in its metadata, and the job is `Scheduled` again at the start of the next window. It is not a failure: the attempt does not count toward the [retry policy](#retries). With a rate-limit key, each key has its own counter: when customer 42 has used its 10 executions of the minute, a job for customer 7 still runs.
+
+`RateLimitKey` is the key of every per-window limit of the job: with `Cronlyn.AI`, the model's [tokens per minute](llm-jobs.md#apply-the-limit-per-tenant) use it too.
+
 ## Queues and priority
 
 ```csharp

@@ -128,3 +128,5 @@ Cronlyn.EnqueueOptions.Debounce.get -> bool
 Cronlyn.EnqueueOptions.Debounce.init -> void
 Cronlyn.Storage.NewJob.Debounce.get -> bool
 Cronlyn.Storage.NewJob.Debounce.init -> void
+Cronlyn.JobBuilder.RateLimit(int executions, System.TimeSpan per) -> Cronlyn.JobBuilder!
+Cronlyn.JobBuilder<TPayload>.RateLimitKey(System.Func<TPayload, string!>! key) -> Cronlyn.JobBuilder<TPayload>!

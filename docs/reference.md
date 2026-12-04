@@ -50,6 +50,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Health check tag | `cronlyn` |
 | LLM span attributes | `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`; with `RecordContent`, `gen_ai.input.messages` and `gen_ai.output.messages` |
 | LLM attempt metadata | `llm.alias`, `llm.model`, `llm.input_tokens`, `llm.output_tokens`, `llm.cost`, `llm.currency` (models with a price), `llm.fallback` |
+| Throttled attempt metadata | `cronlyn.throttled`: `rate-limit` ([rate limit](execution.md#rate-limits)), `cost-limit`, `tokens-per-minute`, `provider-rate-limit` or `batch` (LLM jobs) |
 | Log events | `CostLimitReached` (warning) |
 
 ## Defaults
@@ -64,6 +65,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Workers per node (`cronlyn.Node.Workers`) | 5 per processor, at most 20 |
 | Node polling and heartbeat interval | 1 second |
 | Overlap policy | `Skip` |
+| Rate limit (`job.RateLimit`) | None; fixed windows aligned on the UTC clock, one counter per rate-limit key (`*` without a key) |
 | Queue | `default` |
 | Cron time zone | UTC |
 | Idempotency window | 24 hours |

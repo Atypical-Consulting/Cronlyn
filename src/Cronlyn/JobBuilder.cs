@@ -41,6 +41,12 @@ public class JobBuilder
     /// <summary>A job still waiting after this long is <see cref="JobState.Expired"/>.</summary>
     public TimeSpan? TimeToLive { get; set; }
 
+    /// <summary>At most this many executions start per window, across all nodes, per rate-limit key; set with <see cref="RateLimit"/>.</summary>
+    internal (int Executions, TimeSpan Per)? ExecutionRateLimit { get; private set; }
+
+    /// <summary>Computes the rate-limit key from the payload object, for every per-window limit of the job.</summary>
+    internal Func<object?, string>? RateLimitKeySelector { get; private protected set; }
+
     /// <summary>The roles a node must all have to run the job, added with <see cref="RequireRole"/>.</summary>
     public IReadOnlyList<string> RequiredRoles => _roles;
 
@@ -63,6 +69,19 @@ public class JobBuilder
     public JobBuilder Misfire(MisfirePolicy policy)
     {
         MisfirePolicy = policy;
+        return this;
+    }
+
+    /// <summary>
+    /// At most <paramref name="executions"/> executions start per window of <paramref name="per"/> (fixed windows aligned on the UTC clock),
+    /// across all nodes, and per key when the job has a rate-limit key. A job over the limit is rescheduled at the start of the next window,
+    /// without counting toward its retry policy.
+    /// </summary>
+    public JobBuilder RateLimit(int executions, TimeSpan per)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(executions, 0);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(per, TimeSpan.Zero);
+        ExecutionRateLimit = (executions, per);
         return this;
     }
 
@@ -107,6 +126,17 @@ public sealed class JobBuilder<TPayload> : JobBuilder
     {
         MaxConcurrencyPerKey = limit;
         ConcurrencyKeySelector = payload => perKey((TPayload)payload!);
+        return this;
+    }
+
+    /// <summary>
+    /// Applies the job's per-window limits per key computed from the payload (for example per tenant): its <see cref="JobBuilder.RateLimit"/>,
+    /// and with <c>Cronlyn.AI</c> its model's tokens per minute.
+    /// </summary>
+    public JobBuilder<TPayload> RateLimitKey(Func<TPayload, string> key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        RateLimitKeySelector = payload => key((TPayload)payload!);
         return this;
     }
 

@@ -27,7 +27,7 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | [Getting started](getting-started.md) | Install, first job, first recurring job, dashboard |
 | [Jobs](jobs.md) | Defining jobs, payloads, results, DI, payload versioning, NativeAOT |
 | [Scheduling](scheduling.md) | Enqueue, delay, cron, time zones and DST, misfires, runtime changes, natural language |
-| [Execution and reliability](execution.md) | Job states, retries, dead letter, idempotency, timeouts, cancellation, concurrency, queues, middleware |
+| [Execution and reliability](execution.md) | Job states, retries, dead letter, idempotency and debounce, timeouts, cancellation, concurrency and rate limits, queues, middleware |
 | [Chaining and workflows](workflows.md) | Continuations, compensation, fan-out/fan-in, durable workflows |
 | [Storage and clustering](storage-and-clustering.md) | Providers, migrations, transactions, retention, multi-node, roles, client mode |
 | [Observability](observability.md) | Traces, metrics, logs, health checks |
