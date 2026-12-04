@@ -42,8 +42,60 @@ Feature: Dashboard
     But the "Retry", "Cancel", "Delete", "Trigger", "Pause", "Resume" and "Change schedule" actions are hidden
     And calling those actions directly on the server is refused
 
+  Scenario: Search and filter executions
+    Given these executions:
+      | job            | state    | queue   | created at           |
+      | import-catalog | Enqueued | default | 2026-12-04T08:00:00Z |
+      | import-catalog | Enqueued | bulk    | 2026-12-04T09:30:00Z |
+      | import-catalog | Skipped  | bulk    | 2026-12-04T09:40:00Z |
+      | sync-invoices  | Enqueued | bulk    | 2026-12-04T09:50:00Z |
+    When an operator filters the executions by name "import-catalog", state "Enqueued", queue "bulk" and created between 09:00 and 10:00
+    Then only the execution of "import-catalog" created at 09:30 is listed
+    And the page's address carries the filter
+    And a viewer who opens that address sees the same execution only
+
+  Scenario: Retry every dead-lettered job that matches a filter from the dashboard
+    Given these dead-lettered jobs:
+      | job                   | dead-lettered at     |
+      | sync-invoices         | 2026-12-04T10:00:00Z |
+      | sync-invoices         | 2026-12-04T12:00:00Z |
+      | send-invoice-reminder | 2026-12-04T12:10:00Z |
+      | sync-invoices         | 2026-12-04T12:30:00Z |
+    When an operator filters the executions by name "sync-invoices", state "DeadLettered" and created between 11:00 and 13:00
+    And they click "Retry all"
+    Then 2 jobs are replayed with a fresh retry budget
+    And the other dead-lettered jobs are left as they are
+    And each replay is recorded in the audit log with the operator's identity
+
+  Scenario: See the audit log
+    Given "sync-invoices" is dead-lettered
+    And an operator retried "sync-invoices" from the dashboard
+    And the agent paused "nightly-report" through MCP
+    When an operator opens the audit page
+    Then the MCP pause is listed first, then the dashboard retry
+    And each entry shows its time, actor identity, source, action, target and result
+
+  Scenario: Filter and page through the audit log
+    Given the audit log holds 120 entries by "alice@example.com" from the dashboard and 5 by "test-agent" from MCP
+    When a viewer opens the audit page filtered by actor "alice@example.com" and source "dashboard"
+    Then at most 50 entries are listed, all by "alice@example.com" from the dashboard, newest first, with a link to the next page
+    When they follow the next-page links to the last page
+    Then they have seen the 120 entries once each
+
+  Scenario: Redact secrets in the audit log
+    Given an audit entry whose arguments contain a connection string with a password
+    When an operator opens the audit page
+    Then the password is replaced by "[REDACTED]"
+
   @v2
   Scenario: Approve an agent's approval request from the dashboard
     Given an approval request for "delete_job" on "nightly-report" is pending
     When an approver opens it and clicks "Approve" with the comment "OK"
     Then the request is approved with the approver's identity and the comment
+
+  @v2
+  Scenario: Reject a workflow's approval request from the dashboard
+    Given the workflow is waiting for approval
+    When an approver opens it and clicks "Reject" with the comment "Not this week"
+    Then the request is rejected with the approver's identity and the comment
+    And the workflow records "Rejected"

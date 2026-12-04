@@ -138,6 +138,8 @@ ApprovalRequest request = await approvals.ApproveAsync(run!.ApprovalRequestId!.V
 
 When an authorized user approves, for example with the comment "OK to publish", the workflow resumes and the next step receives the decision and the comment (`ApprovalDecision`: `State`, `DecidedBy`, `Comment`, `DecidedAt`). Only a user in the request's approver role can decide: `CronlynApprover` by default, or the `approverRole` passed to `WaitForApprovalAsync`. An approval from anyone else is refused with code `CRN-APPROVAL-FORBIDDEN`, and the workflow keeps waiting. Every approval and rejection is recorded in the audit log.
 
+A rejection (`approvals.RejectAsync(id, user, comment: "Not this week")`, or **Reject** in the dashboard) also resumes the workflow: `WaitForApprovalAsync` returns a decision with `State` `Rejected` and `IsApproved` false, the next step decides what to do with it, and the workflow's history records `Rejected` with the comment.
+
 ### Expire an unanswered approval
 
 When the step's timeout (for example 72 hours) runs out with no answer, the workflow resumes with an `Expired` decision: the timeout branch runs and the workflow records `ApprovalExpired`. Without a timeout, the request never expires.

@@ -1,10 +1,14 @@
+using System.Globalization;
+using System.Web;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Routing;
 
 namespace Cronlyn.Dashboard.Components;
 
 /// <summary>
 /// A dashboard page: loads its data from storage, then reloads it every second once interactive, so a job that starts,
 /// succeeds or fails shows up without a page reload. Works the same when the dashboard runs in another app than the workers.
+/// Its filters live in the query string, so a filtered page is a link that can be shared; it reloads when the address changes.
 /// </summary>
 /// <remarks>ponytail: one storage poll per open page per second; push from engine notifications if that load ever matters.</remarks>
 public abstract class LivePage : ComponentBase, IDisposable
@@ -13,10 +17,13 @@ public abstract class LivePage : ComponentBase, IDisposable
 
     private ITimer? _timer;
     private int _refreshing;
+    private bool _listening;
 
     [Inject] internal TimeProvider Time { get; set; } = default!;
 
     [Inject] internal DashboardActions Actions { get; set; } = default!;
+
+    [Inject] internal NavigationManager Navigator { get; set; } = default!;
 
     /// <summary>False for a viewer: every action that changes a job is hidden (and refused by <see cref="DashboardActions"/>).</summary>
     protected bool CanChange { get; private set; }
@@ -28,6 +35,12 @@ public abstract class LivePage : ComponentBase, IDisposable
 
     protected override async Task OnParametersSetAsync()
     {
+        if (!_listening)
+        {
+            Navigator.LocationChanged += OnLocationChanged;
+            _listening = true;
+        }
+
         CanChange = await Actions.CanChangeJobsAsync();
         await LoadAsync();
     }
@@ -40,6 +53,27 @@ public abstract class LivePage : ComponentBase, IDisposable
             _timer = Time.CreateTimer(_ => _ = InvokeAsync(RefreshAsync), null, RefreshInterval, RefreshInterval);
         }
     }
+
+    /// <summary>A value of the page's query string, or null when it is absent or empty.</summary>
+    private protected string? Query(string key)
+        => HttpUtility.ParseQueryString(new Uri(Navigator.Uri).Query)[key] is { Length: > 0 } value ? value : null;
+
+    /// <summary>An instant of the query string: ISO 8601, or a <c>datetime-local</c> value read as UTC.</summary>
+    private protected DateTimeOffset? QueryTime(string key)
+        => DateTimeOffset.TryParse(Query(key), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) ? time : null;
+
+    /// <summary>Goes to this page with these query values (null or empty removes one); the page reloads.</summary>
+    private protected void NavigateToQuery(IReadOnlyDictionary<string, object?> values)
+        => Navigator.NavigateTo(Navigator.GetUriWithQueryParameters(values.ToDictionary(v => v.Key, v => v.Value is "" ? null : v.Value)));
+
+    /// <summary>This page's address with one query value changed, for links such as the next page.</summary>
+    private protected string UriWithQuery(string key, string? value) => Navigator.GetUriWithQueryParameter(key, value);
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
 
     private async Task RefreshAsync()
     {
@@ -75,5 +109,12 @@ public abstract class LivePage : ComponentBase, IDisposable
         await LoadAsync();
     }
 
-    public void Dispose() => _timer?.Dispose();
+    public void Dispose()
+    {
+        _timer?.Dispose();
+        if (_listening)
+        {
+            Navigator.LocationChanged -= OnLocationChanged;
+        }
+    }
 }

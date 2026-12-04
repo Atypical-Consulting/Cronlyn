@@ -115,7 +115,8 @@ public sealed partial class DurableWorkflowSteps(CronlynTestContext context, V2S
     public async Task ThenItDoesNotOccupyAWorkerWhileItWaits()
     {
         Assert.Equal(0, await context.JobStorage.CountJobsAsync(new JobQuery { States = [JobState.Running, JobState.Enqueued] }));
-        var executions = await context.Scheduler.GetExecutionsAsync(TestWorkflow.Name);
+        // Both are created at the same instant, so their storage order is the ids' random bits: order by due time instead.
+        var executions = (await context.Scheduler.GetExecutionsAsync(TestWorkflow.Name)).OrderBy(e => e.DueAt).ToList();
         Assert.Equal(JobState.Succeeded, executions[0].State);
         Assert.All(executions.Skip(1), e => Assert.Equal(JobState.Scheduled, e.State)); // the approval's timeout
     }
@@ -156,6 +157,23 @@ public sealed partial class DurableWorkflowSteps(CronlynTestContext context, V2S
         Assert.Equal(ApprovalState.Approved, decision.State);
         Assert.Equal("alice", decision.DecidedBy);
         Assert.Equal("OK to publish", decision.Comment);
+    }
+
+    [When(@"^an authorized user rejects with the comment ""([^""]+)""$")]
+    public async Task WhenAnAuthorizedUserRejects(string comment)
+    {
+        var instance = await scenario.GetWorkflowAsync();
+        var request = await scenario.Approvals.RejectAsync(instance.ApprovalRequestId!.Value, V2Scenario.User("alice", ApprovalService.DefaultApproverRole), comment);
+        request.State.ShouldBe(ApprovalState.Rejected);
+        await context.WaitUntilIdleAsync();
+    }
+
+    [Then(@"^the next step receives the rejection and comment$")]
+    public void ThenTheNextStepReceivesTheRejectionAndComment()
+    {
+        var run = scenario.Recorder.Of("publish").ShouldHaveSingleItem();
+        var decision = JsonSerializer.Deserialize<ApprovalDecision>(run.Input!, WorkflowStepRecorder.Json).ShouldNotBeNull();
+        (decision.State, decision.IsApproved, decision.DecidedBy, decision.Comment).ShouldBe((ApprovalState.Rejected, false, "alice", "Not this week"));
     }
 
     [When(@"^a user without the approval permission approves$")]

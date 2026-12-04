@@ -22,7 +22,7 @@ The dashboard uses your application's authentication and authorization policies.
 | Who | Access |
 | --- | --- |
 | A user who meets `AdminPolicy` | Everything: see, retry, cancel, delete, trigger, change schedules |
-| A user who meets `ViewerPolicy` | Read only: job history, executions, logs, failure explanations |
+| A user who meets `ViewerPolicy` | Read only: job history, executions, logs, failure explanations, the audit log |
 | Anyone else, for example an anonymous user | Denied |
 | No policy configured | Requests from the local machine only; every remote request is denied |
 
@@ -36,20 +36,34 @@ For a viewer, every action that changes a job (retry, cancel, delete, trigger, p
 
 When a job starts, succeeds or fails, the dashboard shows the new state without a page reload. An open page reads the storage again every second, so it also shows jobs run by other nodes or by another app.
 
+## Search and filter
+
+The executions list has a search form: job name, state, queue and a creation time range (`from` inclusive, `to` exclusive). The criteria combine, and the name and queue match exactly. The filter is the page's query string, for example `/cronlyn?name=import-catalog&state=Enqueued&queue=bulk&from=2026-12-04T09:00&to=2026-12-04T10:00`, so a filtered list is a link you can share: a viewer who opens it sees the same executions. Times without an offset are UTC. The list shows 50 executions a page, with an **Older** link to the next page.
+
+When the filter's state is `DeadLettered`, an admin also sees **Retry all**: it replays every dead-lettered job that matches the filter, not only the page shown, through `IJobScheduler.RetryManyAsync` (see [Execution](execution.md#replay-dead-lettered-jobs-in-bulk)). Each replay is recorded in the audit log with the operator's identity.
+
+## Audit log
+
+The audit page, at `<dashboard path>/audit`, lists the audit log newest first: every action taken from code, the dashboard or the MCP server, with its time, the actor's identity, the source (`code`, `dashboard` or `mcp`), the action, the target, the result and the arguments. It shows 50 entries a page, with an **Older** link to the next page.
+
+It has the same kind of filter as the executions list, also carried by the query string: actor, source, action, target and a time range, for example `/cronlyn/audit?actor=alice@example.com&source=dashboard`. Actor, source, action and target match exactly.
+
+Viewers can read it. Secrets in the arguments and results (passwords, keys and tokens in connection strings, headers or JSON) are replaced by `[REDACTED]` with the same redactor as failure explanations before the page is rendered.
+
 ## Logs and progress
 
 Open a running execution to see its `ILogger` lines and its progress (reported with `await context.ReportProgressAsync(40)`) as they happen.
 
 ## Actions
 
-- **Retry** a dead-lettered job: a new attempt is enqueued.
+- **Retry** a dead-lettered job: a new attempt is enqueued. **Retry all** replays every dead-lettered job that matches the filter; see [Search and filter](#search-and-filter).
 - **Cancel** a running or waiting job.
 - **Delete** a job.
 - **Trigger** a recurring job now, **pause** or **resume** it, or **change its schedule**; see [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime).
 - **Approve or reject** an approval request (v2): an agent's destructive call, see [MCP server](mcp.md#human-approval-for-destructive-actions-v2), or a workflow's approval step, see [Workflows](workflows.md#wait-for-human-approval). The approval list shows the pending requests, newest first, and each request has its page at `<dashboard path>/approvals/<id>`. Only a user in the request's approver role (`CronlynApprover` by default) sees the **Approve** and **Reject** buttons, with an optional comment, and the server refuses anyone else with `CRN-APPROVAL-FORBIDDEN`.
 - **Explain** a failure, from a failed or dead-lettered execution's page: its summary, probable cause and suggested fixes, written by the registered `IFailureExplainer` (an LLM with `Cronlyn.AI`, rules otherwise, secrets redacted); see [Failure diagnosis](mcp.md#failure-diagnosis). It changes nothing, so viewers can use it too.
 
-Every action that changes a job is recorded in the audit log with the operator's identity.
+Every action that changes a job is recorded in the audit log with the operator's identity; see [Audit log](#audit-log).
 
 ## Hosting
 

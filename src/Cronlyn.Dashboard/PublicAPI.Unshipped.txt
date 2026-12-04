@@ -1,1 +1,5 @@
 #nullable enable
+Cronlyn.Dashboard.Components.Pages.AuditPage
+Cronlyn.Dashboard.Components.Pages.AuditPage.AuditPage() -> void
+override Cronlyn.Dashboard.Components.Pages.AuditPage.LoadAsync() -> System.Threading.Tasks.Task!
+~override Cronlyn.Dashboard.Components.Pages.AuditPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void

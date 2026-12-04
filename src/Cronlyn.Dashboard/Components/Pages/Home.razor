@@ -3,6 +3,11 @@
 
 <PageHeader Title="Jobs" Subtitle="Live activity, refreshed every second" />
 
+@if (Error is not null)
+{
+    <Alert Severity="Severity.Error">@Error</Alert>
+}
+
 @if (_recurring.Count > 0)
 {
     <section class="card bg-base-100 shadow">
@@ -26,16 +31,49 @@
 }
 
 <section class="card bg-base-100 shadow">
-    <div class="card-body">
-        <h2 class="card-title">Recent executions</h2>
+    <div class="card-body space-y-2">
+        <h2 class="card-title">Executions</h2>
+
+        @* The filter is the page's query string (name, state, queue, from, to), so a filtered list is a link that can be shared. *@
+        <form role="search" aria-label="Filter executions" class="flex flex-wrap items-end gap-2" @onsubmit="ApplyFilter">
+            <label>Name <input name="name" class="input input-sm input-bordered" @bind="_name" /></label>
+            <label>
+                State
+                <select name="state" class="select select-sm select-bordered" @bind="_state">
+                    <option value="">Any</option>
+                    @foreach (var state in Enum.GetNames<JobState>())
+                    {
+                        <option value="@state">@state</option>
+                    }
+                </select>
+            </label>
+            <label>Queue <input name="queue" class="input input-sm input-bordered" @bind="_queue" /></label>
+            <label>Created from <input name="from" type="datetime-local" class="input input-sm input-bordered" value="@_from" @onchange="@(e => _from = e.Value as string)" /></label>
+            <label>to <input name="to" type="datetime-local" class="input input-sm input-bordered" value="@_to" @onchange="@(e => _to = e.Value as string)" /></label>
+            <button type="submit" class="btn btn-sm">Filter</button>
+            <a class="btn btn-sm btn-ghost" href="./">Clear</a>
+        </form>
+
+        @if (CanChange && _deadLetteredOnly)
+        {
+            <div class="flex items-center gap-2">
+                <Button Size="Size.Small" Color="Color.Primary" Disabled="@(_matching == 0)" OnClick="RetryAllAsync">Retry all</Button>
+                <span>@_matching dead-lettered @(_matching == 1 ? "job matches" : "jobs match") the filter.</span>
+                @if (_replayed is { } replayed)
+                {
+                    <span role="status">Replayed @replayed.</span>
+                }
+            </div>
+        }
+
         @if (_executions.Count == 0)
         {
-            <p class="opacity-60">No job has run yet.</p>
+            <p class="opacity-60">No execution matches.</p>
         }
         else
         {
             <SimpleTable Dense="true" Hover="true">
-                <thead><tr><th>Job</th><th>Execution</th><th>State</th><th>Attempt</th><th>Created</th><th>Finished</th></tr></thead>
+                <thead><tr><th>Job</th><th>Execution</th><th>State</th><th>Queue</th><th>Attempt</th><th>Created</th><th>Finished</th></tr></thead>
                 <tbody>
                     @foreach (var job in _executions)
                     {
@@ -43,6 +81,7 @@
                             <td><a class="link" href="jobs/@Uri.EscapeDataString(job.JobName)">@job.JobName</a></td>
                             <td><a class="link font-mono text-xs" href="executions/@job.Id">@job.Id</a></td>
                             <td><StateBadge State="job.State" /></td>
+                            <td>@job.Queue</td>
                             <td>@job.Attempt</td>
                             <td>@job.CreatedAt.ToString("u", CultureInfo.InvariantCulture)</td>
                             <td>@job.FinishedAt?.ToString("u", CultureInfo.InvariantCulture)</td>
@@ -51,16 +90,81 @@
                 </tbody>
             </SimpleTable>
         }
+
+        <nav aria-label="Pages" class="flex gap-2">
+            @if (_cursor is not null)
+            {
+                <a class="link" href="@UriWithQuery("cursor", null)">Newest</a>
+            }
+            @if (_next is not null)
+            {
+                <a class="link" rel="next" href="@UriWithQuery("cursor", _next)">Older</a>
+            }
+        </nav>
     </div>
 </section>
 
 @code {
     private IReadOnlyList<RecurringJob> _recurring = [];
     private IReadOnlyList<JobExecution> _executions = [];
+    private JobQuery _filter = new();
+    private bool _deadLetteredOnly;
+    private string? _cursor;
+    private string? _next;
+    private long _matching;
+    private int? _replayed;
+    private string? _formFor;
+    private string? _name, _state, _queue, _from, _to;
 
     protected override async Task LoadAsync()
     {
-        _recurring = await Storage.GetRecurringJobsAsync();
-        _executions = (await Storage.QueryJobsAsync(new JobQuery { Limit = 50 })).Items;
+        var uri = Navigator.Uri;
+        if (_formFor != uri)
+        {
+            // Fill the form from the address once per address, so a refresh does not overwrite what the operator is typing.
+            (_formFor, _name, _state, _queue, _from, _to) = (uri, Query("name"), Query("state"), Query("queue"), Query("from"), Query("to"));
+            _replayed = null;
+        }
+
+        _filter = new JobQuery
+        {
+            JobName = Query("name"),
+            States = Enum.TryParse<JobState>(Query("state"), out var state) ? [state] : null,
+            Queue = Query("queue"),
+            CreatedAtOrAfter = QueryTime("from"),
+            CreatedBefore = QueryTime("to"),
+        };
+        _deadLetteredOnly = state == JobState.DeadLettered && _filter.States is not null;
+        _cursor = Query("cursor");
+
+        var recurring = await Storage.GetRecurringJobsAsync();
+        _recurring = _filter.JobName is { } name ? [.. recurring.Where(r => r.Name == name)] : recurring;
+        var page = await Storage.QueryJobsAsync(_filter with { Cursor = _cursor, Limit = 50 });
+        (_executions, _next) = (page.Items, page.NextCursor);
+        _matching = _deadLetteredOnly ? await Storage.CountJobsAsync(_filter) : 0;
+    }
+
+    private void ApplyFilter() => NavigateToQuery(new Dictionary<string, object?>
+    {
+        ["name"] = _name?.Trim(),
+        ["state"] = _state,
+        ["queue"] = _queue?.Trim(),
+        ["from"] = _from,
+        ["to"] = _to,
+        ["cursor"] = null,
+    });
+
+    private async Task RetryAllAsync()
+    {
+        var filter = new RetryFilter
+        {
+            JobName = _filter.JobName,
+            Queue = _filter.Queue,
+            CreatedAtOrAfter = _filter.CreatedAtOrAfter,
+            CreatedBefore = _filter.CreatedBefore,
+        };
+        var replayed = 0;
+        await RunAsync(async actions => replayed = await actions.RetryManyAsync(filter));
+        _replayed = replayed;
     }
 }

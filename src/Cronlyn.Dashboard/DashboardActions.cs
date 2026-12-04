@@ -37,6 +37,14 @@ internal sealed class DashboardActions(
 
     public Task RetryAsync(JobId jobId) => RunAsync(() => scheduler.RetryAsync(jobId));
 
+    /// <summary>"Retry all": replays every dead-lettered job that matches the filter; returns how many.</summary>
+    public async Task<int> RetryManyAsync(RetryFilter filter)
+    {
+        var count = 0;
+        await RunAsync(async () => count = await scheduler.RetryManyAsync(filter));
+        return count;
+    }
+
     public Task CancelAsync(JobId jobId) => RunAsync(() => scheduler.CancelAsync(jobId));
 
     public Task DeleteAsync(JobId jobId) => RunAsync(() => scheduler.DeleteAsync(jobId));

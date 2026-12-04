@@ -23,6 +23,12 @@ Feature: Durable workflows
     When an authorized user approves with the comment "OK to publish"
     Then the next step receives the approval decision and comment
 
+  Scenario: Continue after a rejection
+    Given the workflow is waiting for approval
+    When an authorized user rejects with the comment "Not this week"
+    Then the next step receives the rejection and comment
+    And the workflow records "Rejected"
+
   Scenario: Refuse an approval from an unauthorized user
     Given the workflow is waiting for approval
     When a user without the approval permission approves

@@ -45,7 +45,8 @@ The analyzers ship inside the `Cronlyn` package.
 | Metrics | `cronlyn.jobs.executed`, `cronlyn.jobs.failed`, `cronlyn.jobs.duration`, `cronlyn.queue.depth` |
 | Metric tags | `cronlyn.job.name`, `cronlyn.queue.name` |
 | Log scope properties | `JobId`, `JobName`, `Attempt` |
-| Health check | `cronlyn-storage` |
+| Health checks | `cronlyn-storage`; `cronlyn-job:<name>` for each job with `RequireSuccessWithin` |
+| Health check tag | `cronlyn` |
 | LLM span attributes | `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`; with `RecordContent`, `gen_ai.input.messages` and `gen_ai.output.messages` |
 | LLM attempt metadata | `llm.alias`, `llm.model`, `llm.input_tokens`, `llm.output_tokens`, `llm.fallback` |
 | Log events | `CostLimitReached` (warning) |
@@ -71,7 +72,8 @@ The analyzers ship inside the `Cronlyn` package.
 | Dashboard path | `/cronlyn`, local requests only until a policy is set |
 | Dashboard refresh | Every second: an open page reads the storage again |
 | MCP endpoint | `/cronlyn/mcp`, authentication required, read-only |
-| MCP page size | 50 items (`list_jobs`, `get_execution_logs`, `list_approvals`) |
+| MCP page size | 50 items (`list_jobs`, `get_execution_logs`, `list_approvals`, `retry_jobs`) |
+| Dashboard page size | 50 items (executions list, audit log) |
 | Approver role (v2) | `CronlynApprover` |
 | Approval timeout (v2) | None: a request without a timeout never expires |
 | Fan-in policy (v2) | `AllMustSucceed` |

@@ -1,0 +1,108 @@
+@inherits LivePage
+@inject IJobStorage Storage
+@inject SecretRedactor Redactor
+
+<PageHeader Title="Audit log" Subtitle="Every change, newest first" />
+
+<section class="card bg-base-100 shadow">
+    <div class="card-body space-y-2">
+        @* The filter is the page's query string, so a filtered audit log is a link that can be shared. Every filter is an exact match. *@
+        <form role="search" aria-label="Filter the audit log" class="flex flex-wrap items-end gap-2" @onsubmit="ApplyFilter">
+            <label>Actor <input name="actor" class="input input-sm input-bordered" @bind="_actor" /></label>
+            <label>
+                Source
+                <select name="source" class="select select-sm select-bordered" @bind="_source">
+                    <option value="">Any</option>
+                    <option value="code">code</option>
+                    <option value="dashboard">dashboard</option>
+                    <option value="mcp">mcp</option>
+                </select>
+            </label>
+            <label>Action <input name="action" class="input input-sm input-bordered" @bind="_action" /></label>
+            <label>Target <input name="target" class="input input-sm input-bordered" @bind="_target" /></label>
+            <label>From <input name="from" type="datetime-local" class="input input-sm input-bordered" value="@_from" @onchange="@(e => _from = e.Value as string)" /></label>
+            <label>to <input name="to" type="datetime-local" class="input input-sm input-bordered" value="@_to" @onchange="@(e => _to = e.Value as string)" /></label>
+            <button type="submit" class="btn btn-sm">Filter</button>
+            <a class="btn btn-sm btn-ghost" href="audit">Clear</a>
+        </form>
+
+        @if (_entries.Count == 0)
+        {
+            <p class="opacity-60">No audit entry matches.</p>
+        }
+        else
+        {
+            <SimpleTable Dense="true" Hover="true">
+                <thead><tr><th>Time</th><th>Actor</th><th>Source</th><th>Action</th><th>Target</th><th>Result</th><th>Arguments</th></tr></thead>
+                <tbody>
+                    @foreach (var entry in _entries)
+                    {
+                        <tr data-audit-id="@entry.Id.ToString("N")" data-succeeded="@entry.Succeeded">
+                            <td><time datetime="@entry.Timestamp.ToString("O", CultureInfo.InvariantCulture)">@entry.Timestamp.ToString("u", CultureInfo.InvariantCulture)</time></td>
+                            <td>@entry.Actor</td>
+                            <td>@entry.Source</td>
+                            <td><code>@entry.Action</code></td>
+                            <td>@entry.Target</td>
+                            <td>@(Redact(entry.Result) ?? (entry.Succeeded ? "succeeded" : "failed"))</td>
+                            <td><code class="text-xs">@Redact(entry.Arguments)</code></td>
+                        </tr>
+                    }
+                </tbody>
+            </SimpleTable>
+        }
+
+        <nav aria-label="Pages" class="flex gap-2">
+            @if (Query("cursor") is not null)
+            {
+                <a class="link" href="@UriWithQuery("cursor", null)">Newest</a>
+            }
+            @if (_next is not null)
+            {
+                <a class="link" rel="next" href="@UriWithQuery("cursor", _next)">Older</a>
+            }
+        </nav>
+    </div>
+</section>
+
+@code {
+    private IReadOnlyList<AuditEntry> _entries = [];
+    private string? _next;
+    private string? _formFor;
+    private string? _actor, _source, _action, _target, _from, _to;
+
+    protected override async Task LoadAsync()
+    {
+        var uri = Navigator.Uri;
+        if (_formFor != uri)
+        {
+            (_formFor, _actor, _source, _action, _target, _from, _to) =
+                (uri, Query("actor"), Query("source"), Query("action"), Query("target"), Query("from"), Query("to"));
+        }
+
+        var page = await Storage.QueryAuditAsync(new AuditQuery
+        {
+            Actor = Query("actor"),
+            Source = Query("source"),
+            Action = Query("action"),
+            Target = Query("target"),
+            AtOrAfter = QueryTime("from"),
+            Before = QueryTime("to"),
+            Cursor = Query("cursor"),
+            Limit = 50,
+        });
+        (_entries, _next) = (page.Items, page.NextCursor);
+    }
+
+    private string? Redact(string? text) => text is null ? null : Redactor.Redact(text);
+
+    private void ApplyFilter() => NavigateToQuery(new Dictionary<string, object?>
+    {
+        ["actor"] = _actor?.Trim(),
+        ["source"] = _source,
+        ["action"] = _action?.Trim(),
+        ["target"] = _target?.Trim(),
+        ["from"] = _from,
+        ["to"] = _to,
+        ["cursor"] = null,
+    });
+}

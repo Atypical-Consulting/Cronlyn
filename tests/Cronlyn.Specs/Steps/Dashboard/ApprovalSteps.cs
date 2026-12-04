@@ -9,7 +9,7 @@ namespace Cronlyn.Specs.Steps.Dashboard;
 
 /// <summary>DASH work package: the dashboard's approval list and approval page (v2), through bUnit.</summary>
 [Binding]
-public sealed class ApprovalSteps(DashboardDriver dashboard)
+public sealed class ApprovalSteps(CronlynTestContext context, DashboardDriver dashboard)
 {
     private ApprovalRequest? _request;
     private string? _comment;
@@ -21,12 +21,15 @@ public sealed class ApprovalSteps(DashboardDriver dashboard)
         _request = await approvals.RequestAsync(new NewApprovalRequest { Source = "mcp", RequestedBy = "agent@example.com", Action = action, Target = target });
     }
 
+    /// <summary>Opens the request of the Given step, or else the only pending one (a workflow's).</summary>
     [When(@"^an approver opens it and clicks ""([^""]+)"" with the comment ""([^""]+)""$")]
     public async Task WhenAnApproverOpensItAndClicksWithTheComment(string button, string comment)
     {
+        _request ??= (await (await dashboard.BunitAsync()).Services.GetRequiredService<ApprovalService>().ListAsync()).ShouldHaveSingleItem();
+
         // The approval list links to the request's page.
         var list = await dashboard.RenderAsync<ApprovalsPage>();
-        Assert.Equal(_request!.Link, list.Find($"tr[data-approval-id='{_request.Id}'] a").GetAttribute("href"));
+        Assert.Equal(_request.Link, list.Find($"tr[data-approval-id='{_request.Id}'] a").GetAttribute("href"));
 
         // Without the approver role the page offers no decision.
         var page = await dashboard.RenderAsync<ApprovalPage>((nameof(ApprovalPage.Id), _request.Id.ToString()));
@@ -39,14 +42,19 @@ public sealed class ApprovalSteps(DashboardDriver dashboard)
         Assert.Empty(page.FindAll(".alert"));
     }
 
-    [Then(@"^the request is approved with the approver's identity and the comment$")]
-    public async Task ThenTheRequestIsApprovedWithTheApproversIdentityAndTheComment()
+    [Then(@"^the request is (approved|rejected) with the approver's identity and the comment$")]
+    public async Task ThenTheRequestIsDecidedWithTheApproversIdentityAndTheComment(string decision)
     {
         var services = (await dashboard.BunitAsync()).Services;
         var request = await services.GetRequiredService<ApprovalService>().GetAsync(_request!.Id);
-        Assert.Equal((ApprovalState.Approved, DashboardDriver.Operator, _comment), (request!.State, request.DecidedBy, request.Comment));
+        var state = decision == "approved" ? ApprovalState.Approved : ApprovalState.Rejected;
+        Assert.Equal((state, DashboardDriver.Operator, _comment), (request!.State, request.DecidedBy, request.Comment));
 
         var audit = await services.GetRequiredService<IJobStorage>().QueryAuditAsync(new AuditQuery());
-        Assert.Contains(audit.Items, entry => entry.Action == "approve" && entry.Actor == DashboardDriver.Operator && entry.Source == DashboardActions.Source);
+        var action = decision == "approved" ? "approve" : "reject";
+        Assert.Contains(audit.Items, entry => entry.Action == action && entry.Actor == DashboardDriver.Operator && entry.Source == DashboardActions.Source);
+
+        // A workflow waiting on the request resumes with the decision.
+        await context.WaitUntilIdleAsync();
     }
 }
