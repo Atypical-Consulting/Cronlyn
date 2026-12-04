@@ -1,0 +1,252 @@
+using System.ComponentModel;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Cronlyn.Storage;
+using Cronos;
+using ModelContextProtocol;
+using ModelContextProtocol.Server;
+
+namespace Cronlyn.Mcp;
+
+/// <summary>The MCP tools. Permissions, error results and the audit log are applied around every call by <see cref="CronlynMcpExtensions.AddMcp"/>.</summary>
+[McpServerToolType]
+internal sealed class CronlynMcpTools(
+    IJobScheduler scheduler,
+    IJobStorage storage,
+    JobRegistry registry,
+    CronlynMcpOptions options,
+    SecretRedactor redactor,
+    IFailureExplainer explainer,
+    TimeProvider clock)
+{
+    private const int PageSize = 50;
+
+    internal static JsonSerializerOptions SerializerOptions { get; } = new(ModelContextProtocol.McpJsonUtilities.DefaultOptions)
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    [McpServerTool(Name = McpToolNames.ListJobs, ReadOnly = true, UseStructuredContent = true)]
+    [Description("Lists jobs, newest first, at most 50 per page. Pass the returned cursor to get the next page.")]
+    public async Task<JobListPage> ListJobs(
+        [Description("Only jobs of this job name.")] string? jobName = null,
+        [Description("Only jobs in this state.")] JobState? state = null,
+        [Description("The cursor of the page to read, from a previous call.")] string? cursor = null,
+        [Description("Items per page, 1 to 50.")] int limit = PageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var page = await storage.QueryJobsAsync(new JobQuery
+        {
+            JobName = jobName,
+            States = state is { } s ? [s] : null,
+            Cursor = cursor,
+            Limit = Math.Clamp(limit, 1, PageSize),
+        }, cancellationToken);
+        return new JobListPage(
+            [.. page.Items.Select(j => new JobSummary(j.Id.ToString(), j.JobName, j.State, j.State is JobState.Scheduled or JobState.Enqueued ? j.DueAt : null))],
+            page.NextCursor);
+    }
+
+    [McpServerTool(Name = McpToolNames.GetJob, ReadOnly = true, UseStructuredContent = true)]
+    [Description("One job in full: state, attempts, schedule, result.")]
+    public async Task<JobDetails> GetJob([Description("The job id.")] string jobId, CancellationToken cancellationToken = default)
+    {
+        var job = await FindJobAsync(jobId, cancellationToken);
+        var attempts = await storage.GetAttemptsAsync(job.Id, cancellationToken);
+        var recurring = job.RecurringJobName is { } name ? await storage.GetRecurringJobAsync(name, cancellationToken) : null;
+        return new JobDetails(
+            job.Id.ToString(), job.JobName, job.State, job.Queue, Redact(job.Payload), job.CreatedAt, job.DueAt, job.StartedAt, job.FinishedAt,
+            job.Attempt, job.ErrorCode, job.Result, job.RecurringJobName, recurring?.Cron, recurring?.TimeZone, recurring?.IsPaused,
+            [.. attempts.Select(a => new AttemptSummary(a.Number, a.StartedAt, a.FinishedAt, a.Outcome, a.ExceptionType, Redact(a.ExceptionMessage), a.ErrorCode))]);
+    }
+
+    [McpServerTool(Name = McpToolNames.GetExecutionLogs, ReadOnly = true, UseStructuredContent = true)]
+    [Description("The log lines of a job's executions, oldest first, secrets redacted.")]
+    public async Task<ExecutionLogs> GetExecutionLogs(
+        [Description("The job id.")] string jobId,
+        [Description("Only the lines of this attempt.")] int? attempt = null,
+        CancellationToken cancellationToken = default)
+    {
+        var id = ParseJobId(jobId);
+        var logs = await storage.GetLogsAsync(id, attempt, cancellationToken);
+        return new ExecutionLogs(
+            id.ToString(),
+            [.. logs.Select(l => new ExecutionLogLine(l.Attempt, l.Timestamp, l.Level.ToString(), l.Category, Redact(l.Message)!, Redact(l.Exception)))]);
+    }
+
+    [McpServerTool(Name = McpToolNames.ExplainFailure, ReadOnly = true, UseStructuredContent = true)]
+    [Description("A short explanation of why a job failed: summary, probable cause, suggested fixes, and the attempts and log lines it is based on.")]
+    public Task<FailureExplanation> ExplainFailure([Description("The job id.")] string jobId, CancellationToken cancellationToken = default)
+        => explainer.ExplainAsync(ParseJobId(jobId), cancellationToken);
+
+    [McpServerTool(Name = McpToolNames.ScheduleJob, UseStructuredContent = true)]
+    [Description("Enqueues, delays or schedules an exposed job type. Give at most one of cron, runAt and delaySeconds; none enqueues it now. dryRun=true changes nothing and returns the validation result and, for a cron, the next 5 occurrences.")]
+    public async Task<ScheduleJobResult> ScheduleJob(
+        [Description("The job type (its registered name).")] string jobName,
+        [Description("The payload, as JSON.")] JsonElement? payload = null,
+        [Description("A recurring schedule: cron with 5 fields, or 6 with seconds first.")] string? cron = null,
+        [Description("The IANA time zone of the cron. UTC by default.")] string? timeZone = null,
+        [Description("Run once at this instant.")] DateTimeOffset? runAt = null,
+        [Description("Run once after this many seconds.")] int? delaySeconds = null,
+        [Description("Validate and simulate only; nothing is scheduled.")] bool dryRun = false,
+        CancellationToken cancellationToken = default)
+    {
+        if (!options.ExposedJobs.Contains(jobName))
+        {
+            throw new CronlynException(
+                CronlynErrorCodes.McpJobNotExposed,
+                $"The job type '{jobName}' is not exposed to MCP agents.",
+                $"If agents may schedule it, add it to the exposed job types: cronlyn.AddMcp(mcp => mcp.ExposeJobs(\"{jobName}\")).");
+        }
+
+        var errors = new List<string>();
+        if (registry.Find(jobName) is null)
+        {
+            errors.Add($"No job named '{jobName}' is registered.");
+        }
+
+        if (new object?[] { cron, runAt, delaySeconds }.Count(v => v is not null) > 1)
+        {
+            errors.Add("Give at most one of cron, runAt and delaySeconds.");
+        }
+
+        if (delaySeconds < 0)
+        {
+            errors.Add("delaySeconds cannot be negative.");
+        }
+
+        IReadOnlyList<DateTimeOffset> occurrences = [];
+        if (cron is not null)
+        {
+            try
+            {
+                occurrences = NextOccurrences(cron, timeZone, 5);
+            }
+            catch (Exception e) when (e is CronFormatException or TimeZoneNotFoundException or InvalidTimeZoneException)
+            {
+                errors.Add(e.Message);
+            }
+        }
+
+        if (dryRun || errors.Count > 0)
+        {
+            return errors.Count > 0 && !dryRun
+                ? throw new McpException(string.Join(" ", errors))
+                : new ScheduleJobResult(DryRun: true, Valid: errors.Count == 0, errors, JobId: null, occurrences);
+        }
+
+        JobId? id = null;
+        if (cron is not null)
+        {
+            await scheduler.ScheduleRecurringAsync(jobName, cron, timeZone, payload, cancellationToken);
+        }
+        else if (runAt is not null || delaySeconds is not null)
+        {
+            id = await scheduler.ScheduleAsync(jobName, payload, runAt ?? clock.GetUtcNow().AddSeconds(delaySeconds!.Value), cancellationToken: cancellationToken);
+        }
+        else
+        {
+            id = await scheduler.EnqueueAsync(jobName, payload, cancellationToken: cancellationToken);
+        }
+
+        return new ScheduleJobResult(DryRun: false, Valid: true, [], id?.ToString(), occurrences);
+    }
+
+    [McpServerTool(Name = McpToolNames.RetryJob, Idempotent = true, UseStructuredContent = true)]
+    [Description("Replays a dead-lettered job with a fresh retry budget. dryRun=true changes nothing and returns the validation result.")]
+    public async Task<ActionResult> RetryJob(
+        [Description("The job id.")] string jobId,
+        [Description("Validate only; nothing changes.")] bool dryRun = false,
+        CancellationToken cancellationToken = default)
+    {
+        var job = await FindJobAsync(jobId, cancellationToken);
+        string[] errors = job.State == JobState.DeadLettered ? [] : [$"Only a dead-lettered job can be replayed; this one is {job.State}."];
+        return await ActAsync(job.Id.ToString(), errors, dryRun, () => scheduler.RetryAsync(job.Id, cancellationToken));
+    }
+
+    [McpServerTool(Name = McpToolNames.PauseJob, Idempotent = true, UseStructuredContent = true)]
+    [Description("Pauses a recurring job, or resumes it with resume=true. dryRun=true changes nothing and returns the validation result.")]
+    public async Task<ActionResult> PauseJob(
+        [Description("The recurring job's name.")] string name,
+        [Description("Resume instead of pausing.")] bool resume = false,
+        [Description("Validate only; nothing changes.")] bool dryRun = false,
+        CancellationToken cancellationToken = default)
+    {
+        string[] errors = await storage.GetRecurringJobAsync(name, cancellationToken) is null ? [$"No recurring job named '{name}'."] : [];
+        return await ActAsync(name, errors, dryRun, () => resume
+            ? scheduler.ResumeRecurringAsync(name, cancellationToken)
+            : scheduler.PauseRecurringAsync(name, cancellationToken));
+    }
+
+    [McpServerTool(Name = McpToolNames.DeleteJob, Destructive = true, UseStructuredContent = true)]
+    [Description("Deletes a job with its attempts and logs. dryRun=true changes nothing and returns the validation result.")]
+    public async Task<ActionResult> DeleteJob(
+        [Description("The job id.")] string jobId,
+        [Description("Validate only; nothing changes.")] bool dryRun = false,
+        CancellationToken cancellationToken = default)
+    {
+        var job = await FindJobAsync(jobId, cancellationToken);
+        return await ActAsync(job.Id.ToString(), [], dryRun, () => scheduler.DeleteAsync(job.Id, cancellationToken));
+    }
+
+    internal static CronlynException Forbidden(string tool, string permission) => new(
+        CronlynErrorCodes.McpForbidden,
+        $"The tool '{tool}' needs the permission '{permission}', which this caller does not have.",
+        permission == McpPermissions.Delete
+            ? "Grant it to callers who meet a policy: cronlyn.AddMcp(mcp => mcp.GrantDelete(policy: \"...\"))."
+            : "Grant it to callers who meet a policy: cronlyn.AddMcp(mcp => mcp.GrantWrite(policy: \"...\")).");
+
+    private static async Task<ActionResult> ActAsync(string target, IReadOnlyList<string> errors, bool dryRun, Func<Task> act)
+    {
+        if (dryRun)
+        {
+            return new ActionResult(target, DryRun: true, Valid: errors.Count == 0, errors);
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new McpException(string.Join(" ", errors));
+        }
+
+        await act();
+        return new ActionResult(target, DryRun: false, Valid: true, []);
+    }
+
+    private IReadOnlyList<DateTimeOffset> NextOccurrences(string cron, string? timeZone, int count)
+    {
+        var expression = CronExpression.Parse(cron, cron.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length == 6 ? CronFormat.IncludeSeconds : CronFormat.Standard);
+        var zone = timeZone is null ? TimeZoneInfo.Utc : TimeZoneInfo.FindSystemTimeZoneById(timeZone);
+        return [.. expression.GetOccurrences(clock.GetUtcNow(), DateTimeOffset.MaxValue, zone, fromInclusive: false).Take(count)];
+    }
+
+    private async Task<JobExecution> FindJobAsync(string jobId, CancellationToken cancellationToken)
+        => await storage.GetJobAsync(ParseJobId(jobId), cancellationToken) ?? throw new McpException($"No job with id '{jobId}'.");
+
+    private static JobId ParseJobId(string jobId)
+        => JobId.TryParse(jobId, out var id) ? id : throw new McpException($"'{jobId}' is not a job id.");
+
+    private string? Redact(string? text) => text is null ? null : redactor.Redact(text);
+}
+
+/// <summary>A page of <c>list_jobs</c>: only what an agent needs to pick a job, to keep its context window small.</summary>
+internal sealed record JobListPage(IReadOnlyList<JobSummary> Items, string? NextCursor);
+
+internal sealed record JobSummary(string Id, string Name, JobState State, DateTimeOffset? NextRunAt);
+
+internal sealed record JobDetails(
+    string Id, string Name, JobState State, string Queue, string? Payload, DateTimeOffset CreatedAt, DateTimeOffset DueAt,
+    DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt, int Attempt, string? ErrorCode, string? Result,
+    string? RecurringJobName, string? Cron, string? TimeZone, bool? IsPaused, IReadOnlyList<AttemptSummary> Attempts);
+
+internal sealed record AttemptSummary(
+    int Number, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, AttemptOutcome? Outcome, string? ExceptionType, string? ExceptionMessage, string? ErrorCode);
+
+internal sealed record ExecutionLogs(string JobId, IReadOnlyList<ExecutionLogLine> Lines);
+
+internal sealed record ExecutionLogLine(int Attempt, DateTimeOffset Timestamp, string Level, string? Category, string Message, string? Exception);
+
+/// <summary>The result of <c>schedule_job</c>. With <see cref="DryRun"/>, nothing was scheduled.</summary>
+internal sealed record ScheduleJobResult(bool DryRun, bool Valid, IReadOnlyList<string> Errors, string? JobId, IReadOnlyList<DateTimeOffset> NextOccurrences);
+
+/// <summary>The result of <c>retry_job</c>, <c>pause_job</c> and <c>delete_job</c>. With <see cref="DryRun"/>, nothing changed.</summary>
+internal sealed record ActionResult(string Target, bool DryRun, bool Valid, IReadOnlyList<string> Errors);
