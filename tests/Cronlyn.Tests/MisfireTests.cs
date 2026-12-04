@@ -45,7 +45,6 @@ public class MisfireTests
             },
             now: start,
             start: false);
-        var engine = host.Host.Services.GetRequiredService<Cronlyn.Engine.CronlynHostedService>();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
         // Registered at 10:05, node down until 13:05: the loop's first cycle claims the 11:00 run, which waits on the gate, then the loop idles.
@@ -53,13 +52,14 @@ public class MisfireTests
         host.Clock.SetUtcNow(start.AddHours(3));
         await host.StartNodeAsync();
         await gate.Started.Task.WaitAsync(timeout.Token);
-        SpinWait.SpinUntil(() => engine.IsWaitingForPoll, TimeSpan.FromSeconds(10)).ShouldBeTrue();
+        var poll = await host.Clock.TimerAsync(t => t.Due == TimeSpan.FromSeconds(1) && !t.Disposed, "the loop waits for its next poll");
 
-        // Once the wait's cycle has found nothing to claim, the 11:00 run finishes, and its end wakes the loop (after leaving the node's running set).
+        // Once the wait's cycle has found nothing to claim, the 11:00 run finishes, and its end wakes the loop (after leaving the node's running
+        // set): the woken loop drops its poll timer.
         hook.AfterEmptyAcquire = () =>
         {
             gate.Release.SetResult();
-            SpinWait.SpinUntil(() => !engine.IsWaitingForPoll, TimeSpan.FromSeconds(10)).ShouldBeTrue();
+            host.Clock.Until(() => poll.Disposed, "the run's end wakes the loop");
         };
         await host.Jobs.WaitUntilIdleAsync(timeout.Token);
 

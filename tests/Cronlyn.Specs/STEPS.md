@@ -102,12 +102,19 @@ token (cancellation, timeout, shutdown). While a run is blocked, `context.WaitUn
 released when the scenario ends. Then:
 
 - `await context.Runs.WaitForRunAsync(r => r.JobId == id)` waits until a run has started;
-- `CronlynTestContext.EventuallyAsync(condition, because)` waits (10 s real time at most) for something the engine does asynchronously after a
-  direct clock move (`context.Clock.Advance`/`SetUtcNow`), for example a shutdown releasing a job.
+- `context.UntilAsync(condition, because)` waits for something the engine does asynchronously after a direct clock move
+  (`context.Clock.Advance`/`SetUtcNow`), for example a shutdown releasing a job. It never sleeps: it checks the condition again each time the
+  default storage answers a call (`StorageProbe`) or a timer is armed or dropped on the clock, and a test double can wake it with
+  `context.Clock.Pulse()`. 30 s of real time only bound a wait that would hang;
+- `context.Clock` is a `TestClock` (`tests/Shared/TestClock.cs`, shared with `Cronlyn.Tests`): `await context.Clock.TimerAsync(t => ...)` waits
+  until the code under test armed a timer (`Due`, `ArmedAt`, `Disposed`), the deterministic sign that it now waits on the fake clock, so the next
+  clock move fires it.
+
+No `Task.Delay`, `Thread.Sleep` or `SpinWait` on real time in a step: wait for an event (a run, a timer, a storage call, a token) instead.
 
 **Engine internals for tests** (`node.Engine`, `InternalsVisibleTo`): `IsStopping` (graceful shutdown began), `WaitUntilIdleAsync(isBlocked, ct)`,
-`IsWaitingForPoll` (the loop waits on its 1-second poll timer: `Steps/Core/NodePollingSteps.cs` moves the clock only then, to test the poll interval
-without `WaitUntilIdleAsync`).
+`IsWaitingForPoll` (the loop waits on its 1-second poll timer). `Steps/Core/NodePollingSteps.cs` moves the clock only once the loop armed that timer
+(`context.Clock.TimerAsync`), to test the poll interval without `WaitUntilIdleAsync`.
 A node only declares other nodes dead if its own previous heartbeat is at most `NodeTimeout / 2` old: to test dead nodes, advance the clock in
 steps of at most 30 seconds. To simulate a crash (no graceful release), dispose the node's host without `StopAsync` and remove it from
 `context.Nodes`: its engine stops heartbeating and its jobs stay `Running` until another node marks it dead.

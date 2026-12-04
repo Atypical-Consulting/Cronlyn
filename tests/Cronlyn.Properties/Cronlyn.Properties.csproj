@@ -37,6 +37,7 @@
   <ItemGroup>
     <Compile Include="..\Cronlyn.Tests\Payloads.cs" Link="Payloads.cs" />
     <Compile Include="..\Cronlyn.Tests\TestHost.cs" Link="TestHost.cs" />
+    <Compile Include="..\Shared\TestClock.cs" Link="TestClock.cs" />
     <Compile Include="..\Cronlyn.Tests\TestJobs.cs" Link="TestJobs.cs" />
     <Compile Include="..\Cronlyn.Tests\InProcessGenerator.cs" Link="InProcessGenerator.cs" />
     <EmbeddedResource Include="..\Cronlyn.Tests\Payloads.cs" LogicalName="Payloads.cs" />

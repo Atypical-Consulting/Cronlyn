@@ -1,8 +1,8 @@
 using Cronlyn.Engine;
 using Cronlyn.Storage;
+using Cronlyn.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Time.Testing;
 
 namespace Cronlyn.Tests;
 
@@ -11,7 +11,7 @@ internal sealed class TestHost : IAsyncDisposable
 {
     public static readonly DateTimeOffset Start = new(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
 
-    private TestHost(IHost host, FakeTimeProvider clock)
+    private TestHost(IHost host, TestClock clock)
     {
         Host = host;
         Clock = clock;
@@ -19,7 +19,7 @@ internal sealed class TestHost : IAsyncDisposable
 
     public IHost Host { get; }
 
-    public FakeTimeProvider Clock { get; }
+    public TestClock Clock { get; }
 
     public IJobScheduler Jobs => Host.Services.GetRequiredService<IJobScheduler>();
 
@@ -33,7 +33,7 @@ internal sealed class TestHost : IAsyncDisposable
     /// <param name="start">False to start the node later with <see cref="StartNodeAsync"/>: until then nothing claims what the test stores.</param>
     public static async Task<TestHost> StartAsync(Action<CronlynBuilder> configure, Action<IServiceCollection>? services = null, DateTimeOffset? now = null, bool start = true)
     {
-        var clock = new FakeTimeProvider(now ?? Start);
+        var clock = new TestClock(now ?? Start);
         var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         builder.Services.AddLogging();
         builder.Services.AddSingleton<TimeProvider>(clock);

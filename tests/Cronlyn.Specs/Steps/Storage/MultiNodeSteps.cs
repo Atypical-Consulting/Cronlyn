@@ -86,7 +86,7 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
         {
             // WaitUntilIdleAsync makes the engine pick the job up at once; it never returns while the job runs, so it is cancelled after.
             var idle = first.Scheduler.WaitUntilIdleAsync(kick.Token);
-            await WaitForAsync(() => context.Runs.Of(jobName).Any(r => r.JobId == id && r.Node == node), $"'{jobName}' did not start on {node}.");
+            await context.Runs.WaitForRunAsync(r => r.JobId == id && r.Node == node);
             await kick.CancelAsync();
             await Task.WhenAny(idle);
         }
@@ -268,23 +268,6 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
 
     private async Task<NodeStatus?> StatusOfAsync(string node)
         => (await context.JobStorage.GetNodesAsync()).FirstOrDefault(n => n.NodeId == node)?.Status;
-
-    private static async Task WaitForAsync(Func<bool> condition, string failure)
-    {
-        // Real time: the job runs on the engine's own threads. Bounded, and polled rather than slept.
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        while (!condition())
-        {
-            try
-            {
-                await Task.Delay(20, timeout.Token);
-            }
-            catch (OperationCanceledException e)
-            {
-                throw new ShouldAssertException(failure, e);
-            }
-        }
-    }
 
     // ---------------------------------------------------------------- roles
 

@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Cronlyn.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace Cronlyn.Specs.Steps.Core;
 
@@ -167,20 +168,16 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     [When(@"^I cancel ""([^""]+)"" through IJobScheduler$")]
     public async Task WhenICancel(string name)
     {
-        state.CancelWatch.Restart();
+        state.CancelledAt = context.Clock.GetUtcNow();
         await context.Scheduler.CancelAsync(context.LastJobId!.Value);
     }
 
     [Then(@"^the job's CancellationToken is signalled within 1 second$")]
-    public async Task ThenTheTokenIsSignalledWithinOneSecond()
+    public void ThenTheTokenIsSignalledWithinOneSecond()
     {
-        // Polled: the token's source is disposed once the job has ended, so its wait handle cannot be used.
-        while (!state.Run!.CancellationToken.IsCancellationRequested && state.CancelWatch.Elapsed < TimeSpan.FromSeconds(1))
-        {
-            await Task.Delay(5);
-        }
-
-        state.Run.CancellationToken.IsCancellationRequested.ShouldBeTrue("The token was not signalled within 1 second.");
+        // The job runs on the node that took the request, which signals its token before CancelAsync returns: no clock move needed.
+        context.Clock.GetUtcNow().ShouldBeLessThanOrEqualTo(state.CancelledAt.AddSeconds(1));
+        state.Run!.CancellationToken.IsCancellationRequested.ShouldBeTrue("The token was not signalled within 1 second.");
     }
 
     // ------------------------------------------------------------ graceful shutdown
@@ -208,7 +205,11 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     {
         state.ShutdownStartedAt = context.Clock.GetUtcNow();
         state.StopTask = context.FirstNode.Host.StopAsync();
-        await CronlynTestContext.EventuallyAsync(() => Task.FromResult(context.FirstNode.Engine.IsStopping), "the node is stopping");
+
+        // The node arms its grace timer (the host's shutdown timeout, on the fake clock) once it has stopped picking up jobs.
+        var grace = context.FirstNode.Host.Services.GetRequiredService<IOptions<HostOptions>>().Value.ShutdownTimeout;
+        await context.Clock.TimerAsync(t => t.Due == grace && t.ArmedAt == state.ShutdownStartedAt, "the node is stopping");
+        context.FirstNode.Engine.IsStopping.ShouldBeTrue();
     }
 
     [Then(@"^no new job is picked up$")]
@@ -225,18 +226,18 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     {
         context.Clock.Advance(TimeSpan.FromSeconds(seconds));
         var final = Enum.Parse<JobState>(expected);
-        await CronlynTestContext.EventuallyAsync(
-            async () => (await context.Scheduler.GetJobAsync(state.ShortJobId))!.State == final, $"the short job is {final}");
+        await context.UntilAsync(async () => (await context.Scheduler.GetJobAsync(state.ShortJobId))!.State == final, $"the short job is {final}");
     }
 
     [Then(@"^the job needing (\d+) more seconds has its CancellationToken signalled after (\d+) seconds$")]
     public async Task ThenTheLongJobIsSignalledAfter(int seconds, int after)
     {
+        var token = state.LongRun!.CancellationToken;
+        using var signalled = token.Register(context.Clock.Pulse);
         context.Clock.SetUtcNow(state.ShutdownStartedAt.AddSeconds(after - 1));
-        await Task.Yield();
-        state.LongRun!.CancellationToken.IsCancellationRequested.ShouldBeFalse($"Signalled before {after} seconds.");
+        token.IsCancellationRequested.ShouldBeFalse($"Signalled before {after} seconds.");
         context.Clock.SetUtcNow(state.ShutdownStartedAt.AddSeconds(after));
-        await CronlynTestContext.EventuallyAsync(() => Task.FromResult(state.LongRun.CancellationToken.IsCancellationRequested), "the long job's token is signalled");
+        await context.UntilAsync(() => Task.FromResult(token.IsCancellationRequested), "the long job's token is signalled");
     }
 
     [Then(@"^that job is released for another node without counting as a failed attempt$")]

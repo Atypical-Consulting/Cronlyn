@@ -42,4 +42,9 @@
     <ProjectReference Include="..\..\src\Cronlyn.Generators\Cronlyn.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
   </ItemGroup>
 
+  <!-- The fake clock that reports armed timers, shared with Cronlyn.Tests and Cronlyn.Properties. -->
+  <ItemGroup>
+    <Compile Include="../Shared/TestClock.cs" Link="Support/TestClock.cs" />
+  </ItemGroup>
+
 </Project>

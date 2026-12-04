@@ -24,7 +24,7 @@ public sealed class CoreState : IDisposable
     public DateTimeOffset ShutdownStartedAt { get; set; }
     public DateTimeOffset OccurrenceDue { get; set; }
     public Task? StopTask { get; set; }
-    public Stopwatch CancelWatch { get; } = new();
+    public DateTimeOffset CancelledAt { get; set; }
     public Dictionary<string, JobId> Jobs { get; } = [];
 
     public ConcurrentQueue<Activity> Activities { get; } = new();

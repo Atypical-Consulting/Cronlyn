@@ -349,6 +349,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
         using var gate = new ManualResetEventSlim();
         Client.Default = (_, _) =>
         {
+            context.Clock.Pulse(); // the call is recorded: the wait below checks again
             gate.Wait(TimeSpan.FromSeconds(30));
             return ScriptedChatClient.Respond(CronlynTestContext.ValidSummaryJson, 0, _outputTokens);
         };
@@ -358,7 +359,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
             _concurrent.Add(await context.EnqueueTicketAsync());
         }
 
-        await CronlynTestContext.EventuallyAsync(async () => Client.Calls.Count + (await WaitingAsync()).Count == count,
+        await context.UntilAsync(async () => Client.Calls.Count + (await WaitingAsync()).Count == count,
             "every job has called the provider or been throttled");
         gate.Set();
         await context.WaitUntilIdleAsync();

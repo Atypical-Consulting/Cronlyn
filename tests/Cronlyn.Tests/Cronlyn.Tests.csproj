@@ -28,4 +28,9 @@
     <EmbeddedResource Include="Payloads.cs" LogicalName="Payloads.cs" />
   </ItemGroup>
 
+  <!-- The fake clock that reports armed timers, shared with Cronlyn.Specs and Cronlyn.Properties. -->
+  <ItemGroup>
+    <Compile Include="../Shared/TestClock.cs" Link="Support/TestClock.cs" />
+  </ItemGroup>
+
 </Project>
