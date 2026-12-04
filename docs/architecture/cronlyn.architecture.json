@@ -84,7 +84,7 @@
       "label": "Cronlyn.Mcp",
       "sublabel": "/cronlyn/mcp",
       "tag": "read-only default",
-      "explanation": "MCP server: list_jobs, get_job, get_execution_logs, explain_failure, schedule_job, retry_job, pause_job, delete_job. Authentication required (401 otherwise), jobs:write and jobs:delete by policy, dry runs, exposed job types only, audit log, secrets redacted."
+      "explanation": "MCP server: list_jobs, get_job, get_execution_logs, explain_failure, schedule_job, retry_job, pause_job, delete_job, list_approvals (v2). Authentication required (401 otherwise), jobs:write and jobs:delete by policy, dry runs, exposed job types only, audit log, secrets redacted. v2: RequireApproval turns a destructive call into an approval request."
     },
     {
       "id": "agents",
@@ -105,7 +105,7 @@
       "label": "Cronlyn.Workflows",
       "sublabel": "durable steps, approvals",
       "tag": "v2",
-      "explanation": "Planned for v2: persisted steps that resume after a crash, human approval, waits for external events, fan-out and fan-in."
+      "explanation": "v2: IWorkflow<TInput> run as jobs; each step result, approval request and published event is kept in the storage key-value store, so a restart resumes without repeating finished steps. Waits (WaitForApprovalAsync, WaitForEventAsync) free the worker. Approvals go through ApprovalService (Cronlyn core), shared with the MCP server and the dashboard. Fan-out/fan-in ships in Cronlyn core (cronlyn.AddFanOut, FanOutScheduler)."
     },
     {
       "id": "templates",
@@ -208,8 +208,8 @@
     {
       "id": "durable",
       "from": "workflows",
-      "to": "worker",
-      "label": "steps (v2)",
+      "to": "storage",
+      "label": "step results, approvals (v2)",
       "variant": "dashed"
     },
     {
@@ -244,7 +244,7 @@
       "title": "v2 (planned)",
       "items": [
         "Cronlyn.Workflows, Cronlyn.Templates",
-        "Fan-out/fan-in, batch LLM, MCP approvals"
+        "Fan-out/fan-in in Cronlyn core, batch LLM, MCP approvals"
       ]
     }
   ]

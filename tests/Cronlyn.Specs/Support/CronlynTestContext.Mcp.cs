@@ -37,6 +37,9 @@ public sealed partial class CronlynTestContext
     /// <summary>The job types given to <c>ExposeJobs</c>. Null: every job the scenario registered, as a sample app would.</summary>
     public List<string>? McpExposedJobs { get; set; }
 
+    /// <summary>Applied to the MCP options after the defaults (exposed jobs, write and delete policies).</summary>
+    public List<Action<Cronlyn.Mcp.CronlynMcpOptions>> McpConfiguration { get; } = [];
+
     /// <summary>
     /// The web app that hosts the MCP endpoint (in-process <see cref="TestServer"/>), started on first use. It runs Cronlyn in client mode
     /// (it stores jobs, the nodes run them) over the scenario's storage and clock, with a test authentication scheme: a request with the bearer
@@ -86,6 +89,7 @@ public sealed partial class CronlynTestContext
                 mcp.ExposeJobs([.. exposed]);
                 mcp.GrantWrite(policy: "CronlynOperator");
                 mcp.GrantDelete(policy: "CronlynAdmin");
+                McpConfiguration.ForEach(c => c(mcp));
             });
 
             ApplyAIToMcpHost(cronlyn);

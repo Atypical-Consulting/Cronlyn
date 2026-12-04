@@ -1,0 +1,199 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Cronlyn.Mcp;
+using Cronlyn.Storage;
+using Cronlyn.Workflows;
+using ModelContextProtocol.Protocol;
+
+namespace Cronlyn.Specs.Steps.V2;
+
+/// <summary>V2 work package: DurableWorkflows.feature. The workflow is <see cref="TestWorkflow"/>, which interprets a plan of steps.</summary>
+[Binding]
+public sealed partial class DurableWorkflowSteps(CronlynTestContext context, V2Scenario scenario)
+{
+    private const string ApprovalStep = "await-approval";
+
+    [Given(@"^a workflow with steps (.+)$")]
+    public void GivenAWorkflowWithSteps(string names)
+        => scenario.RegisterWorkflow(new([.. Quoted(names).Select(n => new TestWorkflowStep("step", n))]));
+
+    [Given(@"^""([^""]+)"" and ""([^""]+)"" have completed$")]
+    public async Task GivenStepsHaveCompleted(string first, string second)
+    {
+        // The process "crashes" during the step after them: its first run fails, and its retry is pending in storage.
+        var next = scenario.Plan!.Steps.SkipWhile(s => s.Name != second).Skip(1).First().Name;
+        scenario.Recorder.Behaviours[next] = previousRuns =>
+        {
+            if (previousRuns == 0)
+            {
+                throw new InvalidOperationException("Simulated crash.");
+            }
+        };
+
+        await scenario.StartWorkflowAsync();
+        Assert.Single(scenario.Recorder.Of(first));
+        Assert.Single(scenario.Recorder.Of(second));
+        Assert.NotNull(Assert.Single(scenario.Recorder.Of(next)).Exception);
+    }
+
+    [When(@"^the process crashes and restarts$")]
+    public Task WhenTheProcessCrashesAndRestarts() => context.RestartAsync();
+
+    [Then(@"^the workflow resumes at ""([^""]+)""$")]
+    public async Task ThenTheWorkflowResumesAt(string step)
+    {
+        await context.RunPendingAsync(TimeSpan.FromMinutes(1));
+        var runs = scenario.Recorder.Of(step);
+        Assert.Equal(2, runs.Count);
+        Assert.Null(runs[^1].Exception);
+        Assert.Equal(WorkflowState.Succeeded, (await scenario.GetWorkflowAsync()).State);
+    }
+
+    [Then(@"^""([^""]+)"" and ""([^""]+)"" are not executed again$")]
+    public void ThenStepsAreNotExecutedAgain(string first, string second)
+    {
+        Assert.Single(scenario.Recorder.Of(first));
+        Assert.Single(scenario.Recorder.Of(second));
+    }
+
+    [Given(@"^a workflow step ""([^""]+)"" with a timeout of (\d+) hours$")]
+    public void GivenAWorkflowStepWithATimeout(string step, int hours)
+        => scenario.RegisterWorkflow(new([new("approval", step, hours), new("step", "publish")]));
+
+    [When(@"^the workflow reaches that step$")]
+    public Task WhenTheWorkflowReachesThatStep() => scenario.StartWorkflowAsync();
+
+    [Given(@"^the workflow is waiting for approval$")]
+    public async Task GivenTheWorkflowIsWaitingForApproval()
+    {
+        if (scenario.Plan is null)
+        {
+            GivenAWorkflowStepWithATimeout(ApprovalStep, 72);
+        }
+
+        await scenario.StartWorkflowAsync();
+        Assert.Equal(WorkflowState.WaitingForApproval, (await scenario.GetWorkflowAsync()).State);
+    }
+
+    [Then(@"^the workflow state is ""([^""]+)""$")]
+    public async Task ThenTheWorkflowStateIs(string state)
+        => Assert.Equal(Enum.Parse<WorkflowState>(state), (await scenario.GetWorkflowAsync()).State);
+
+    [Then(@"^it does not occupy a worker while it waits$")]
+    public async Task ThenItDoesNotOccupyAWorkerWhileItWaits()
+    {
+        Assert.Equal(0, await context.JobStorage.CountJobsAsync(new JobQuery { States = [JobState.Running, JobState.Enqueued] }));
+        var executions = await context.Scheduler.GetExecutionsAsync(TestWorkflow.Name);
+        Assert.Equal(JobState.Succeeded, executions[0].State);
+        Assert.All(executions.Skip(1), e => Assert.Equal(JobState.Scheduled, e.State)); // the approval's timeout
+    }
+
+    [Then(@"^an approval link is available from code, the dashboard and the MCP server$")]
+    public async Task ThenAnApprovalLinkIsAvailable()
+    {
+        // Code: the workflow instance names its pending request, and ApprovalService gives its link.
+        var instance = await scenario.GetWorkflowAsync();
+        var id = Assert.IsType<long>(instance.ApprovalRequestId);
+        var approval = Assert.IsType<ApprovalRequest>(await scenario.Approvals.GetAsync(id));
+        Assert.Equal(ApprovalState.Pending, approval.State);
+        Assert.Equal($"approvals/{id}", approval.Link);
+
+        // Dashboard: its approval list is ApprovalService.ListAsync (the UI belongs to the dashboard work package).
+        Assert.Contains(await scenario.Approvals.ListAsync(), a => a.Id == id && a.Link == approval.Link);
+
+        // MCP server: list_approvals.
+        var result = await context.CallMcpToolAsync(McpToolNames.ListApprovals);
+        Assert.True(result.IsError is not true, string.Join("\n", result.Content.OfType<TextContentBlock>().Select(t => t.Text)));
+        var items = JsonNode.Parse(result.StructuredContent!.Value.GetRawText())!["items"]!.AsArray();
+        Assert.Contains(items, i => i!["id"]!.GetValue<long>() == id && i["link"]!.GetValue<string>() == approval.Link);
+    }
+
+    [When(@"^an authorized user approves with the comment ""([^""]+)""$")]
+    public async Task WhenAnAuthorizedUserApproves(string comment)
+    {
+        var instance = await scenario.GetWorkflowAsync();
+        await scenario.Approvals.ApproveAsync(instance.ApprovalRequestId!.Value, V2Scenario.User("alice", ApprovalService.DefaultApproverRole), comment);
+        await context.WaitUntilIdleAsync();
+    }
+
+    [Then(@"^the next step receives the approval decision and comment$")]
+    public void ThenTheNextStepReceivesTheApprovalDecisionAndComment()
+    {
+        var run = Assert.Single(scenario.Recorder.Of("publish"));
+        var decision = JsonSerializer.Deserialize<ApprovalDecision>(run.Input!, WorkflowStepRecorder.Json)!;
+        Assert.Equal(ApprovalState.Approved, decision.State);
+        Assert.Equal("alice", decision.DecidedBy);
+        Assert.Equal("OK to publish", decision.Comment);
+    }
+
+    [When(@"^a user without the approval permission approves$")]
+    public async Task WhenAUserWithoutTheApprovalPermissionApproves()
+    {
+        var instance = await scenario.GetWorkflowAsync();
+        try
+        {
+            context.LastResult = await scenario.Approvals.ApproveAsync(instance.ApprovalRequestId!.Value, V2Scenario.User("mallory"), "looks fine");
+        }
+        catch (CronlynException e)
+        {
+            context.LastException = e;
+        }
+
+        await context.WaitUntilIdleAsync();
+    }
+
+    [Then(@"^the approval is refused$")]
+    public async Task ThenTheApprovalIsRefused()
+    {
+        var error = Assert.IsType<CronlynException>(context.LastException);
+        Assert.Equal(ApprovalService.ForbiddenErrorCode, error.Code);
+        var instance = await scenario.GetWorkflowAsync();
+        Assert.Equal(ApprovalState.Pending, (await scenario.Approvals.GetAsync(instance.ApprovalRequestId!.Value))!.State);
+        Assert.Empty(scenario.Recorder.Of("publish"));
+    }
+
+    [When(@"^the clock advances by (\d+) hours with no answer$")]
+    public Task WhenTheClockAdvancesWithNoAnswer(int hours) => context.AdvanceAsync(TimeSpan.FromHours(hours));
+
+    [Then(@"^the timeout branch runs$")]
+    public void ThenTheTimeoutBranchRuns()
+    {
+        Assert.Single(scenario.Recorder.Of(TestWorkflow.TimeoutBranch));
+        Assert.Empty(scenario.Recorder.Of("publish"));
+    }
+
+    [Then(@"^the workflow records ""([^""]+)""$")]
+    public async Task ThenTheWorkflowRecords(string kind)
+        => Assert.Contains((await scenario.GetWorkflowAsync()).History, e => e.Kind == Enum.Parse<WorkflowEventKind>(kind));
+
+    [Given(@"^a workflow step waits for event ""([^""]+)"" with correlation id ""([^""]+)""$")]
+    public async Task GivenAWorkflowStepWaitsForEvent(string eventName, string correlationId)
+    {
+        scenario.RegisterWorkflow(new([new("event", eventName, CorrelationId: correlationId), new("step", "ship-order")]));
+        await scenario.StartWorkflowAsync();
+        Assert.Equal(WorkflowState.WaitingForEvent, (await scenario.GetWorkflowAsync()).State);
+    }
+
+    [When(@"^an event ""([^""]+)"" with correlation id ""([^""]+)"" is published$")]
+    public async Task WhenAnEventIsPublished(string eventName, string correlationId)
+    {
+        await scenario.Workflows.PublishEventAsync(eventName, correlationId, new { orderId = correlationId, amount = 42.5 });
+        await context.WaitUntilIdleAsync();
+    }
+
+    [Then(@"^the workflow resumes with the event payload$")]
+    public async Task ThenTheWorkflowResumesWithTheEventPayload()
+    {
+        var run = Assert.Single(scenario.Recorder.Of("ship-order"));
+        var payload = JsonNode.Parse(run.Input!)!;
+        Assert.Equal("order-981", payload["orderId"]!.GetValue<string>());
+        Assert.Equal(42.5, payload["amount"]!.GetValue<double>());
+        Assert.Equal(WorkflowState.Succeeded, (await scenario.GetWorkflowAsync()).State);
+    }
+
+    private static List<string> Quoted(string text) => [.. QuotedPattern().Matches(text).Select(m => m.Groups[1].Value)];
+
+    [GeneratedRegex(@"""([^""]+)""")]
+    private static partial Regex QuotedPattern();
+}

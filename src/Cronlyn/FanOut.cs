@@ -1,0 +1,239 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Cronlyn.Storage;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Cronlyn;
+
+/// <summary>When the merge job of a fan-out runs.</summary>
+public enum FanInPolicy
+{
+    /// <summary>The merge job runs once every branch has succeeded. One dead-lettered branch fails the fan-out and the merge job never runs.</summary>
+    AllMustSucceed,
+
+    /// <summary>The merge job runs once every branch has finished; a branch that did not succeed gives <c>null</c> in its place.</summary>
+    AllComplete,
+}
+
+public enum FanOutState
+{
+    Running,
+    /// <summary>The fan-in condition was met and the merge job was enqueued.</summary>
+    Succeeded,
+    /// <summary>A branch failed under <see cref="FanInPolicy.AllMustSucceed"/>; the merge job never runs.</summary>
+    Failed,
+}
+
+/// <summary>A fan-out: its branches, its merge job, and where it stands.</summary>
+public sealed record FanOutStatus
+{
+    public required Guid Id { get; init; }
+    public required FanOutState State { get; init; }
+    public required FanInPolicy Policy { get; init; }
+    public required string MergeJobName { get; init; }
+
+    /// <summary>The branch jobs, in the order of the payloads.</summary>
+    public IReadOnlyList<JobId> Branches { get; init; } = [];
+
+    /// <summary>The branches that did not succeed (dead-lettered, cancelled, expired or deleted).</summary>
+    public IReadOnlyList<JobId> FailedBranches { get; init; } = [];
+
+    public JobId? MergeJobId { get; init; }
+}
+
+/// <summary>Splits work into parallel jobs, then runs one merge job with their outputs. Built by <see cref="FanOutScheduler.FanOut{TJob}"/>.</summary>
+public sealed class FanOut
+{
+    private readonly FanOutScheduler _scheduler;
+    private readonly JobDefinition _branch;
+    private readonly IReadOnlyList<object> _payloads;
+    private JobDefinition? _merge;
+    private FanInPolicy _policy;
+
+    internal FanOut(FanOutScheduler scheduler, JobDefinition branch, IReadOnlyList<object> payloads)
+    {
+        _scheduler = scheduler;
+        _branch = branch;
+        _payloads = payloads;
+    }
+
+    /// <summary>The job that runs once with the branches' outputs (an array, in the order of the payloads), according to <paramref name="policy"/>.</summary>
+    public FanOut FanIn<TJob>(FanInPolicy policy = FanInPolicy.AllMustSucceed) where TJob : class
+    {
+        _merge = _scheduler.Jobs.Registry.Get<TJob>();
+        _policy = policy;
+        return this;
+    }
+
+    /// <summary>Enqueues every branch and returns the fan-out's id, for <see cref="FanOutScheduler.GetAsync"/>.</summary>
+    public Task<Guid> EnqueueAsync(CancellationToken cancellationToken = default)
+        => _scheduler.EnqueueAsync(_branch, _payloads, _merge ?? throw new InvalidOperationException("Call FanIn<TJob>() before EnqueueAsync."), _policy, cancellationToken);
+}
+
+/// <summary>
+/// Starts fan-outs and reads their state. Registered as a scoped service by <see cref="FanOutExtensions.AddFanOut"/>.
+/// </summary>
+public sealed class FanOutScheduler(IJobScheduler jobs, IJobStorage storage, TimeProvider clock)
+{
+    internal const string FanInJobName = "cronlyn-fan-in";
+    private const string Scope = "cronlyn:fan-out";
+    private const string KeyPrefix = "cronlyn-fan-out:";
+
+    internal IJobScheduler Jobs => jobs;
+
+    /// <summary>Starts a fan-out: one <typeparamref name="TJob"/> per payload, run in parallel. Finish it with <see cref="FanOut.FanIn{TJob}"/>.</summary>
+    public FanOut FanOut<TJob>(IEnumerable<object> payloads) where TJob : class
+        => new(this, jobs.Registry.Get<TJob>(), [.. payloads]);
+
+    public async Task<FanOutStatus?> GetAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var json = await storage.GetValueAsync(Scope, id.ToString("N"), cancellationToken);
+        return json is null ? null : JsonSerializer.Deserialize(json, FanOutJsonContext.Default.FanOutStatus);
+    }
+
+    internal async Task<Guid> EnqueueAsync(JobDefinition branch, IReadOnlyList<object> payloads, JobDefinition merge, FanInPolicy policy, CancellationToken cancellationToken)
+    {
+        if (jobs.Registry.Find(FanInJobName) is null)
+        {
+            throw new InvalidOperationException("Fan-out needs its fan-in support: call cronlyn.AddFanOut() in AddCronlyn.");
+        }
+
+        var id = Guid.CreateVersion7(clock.GetUtcNow());
+        var branches = new List<JobId>(payloads.Count);
+        for (var i = 0; i < payloads.Count; i++)
+        {
+            var json = branch.SerializePayload(payloads[i]);
+            JsonElement? payload = json is null ? null : JsonDocument.Parse(json).RootElement;
+            branches.Add(await jobs.EnqueueAsync(branch.Name, payload, new EnqueueOptions { IdempotencyKey = $"{KeyPrefix}{id:N}:{i}" }, cancellationToken));
+        }
+
+        await SaveAsync(new FanOutStatus { Id = id, State = FanOutState.Running, Policy = policy, MergeJobName = merge.Name, Branches = branches }, cancellationToken);
+        return id;
+    }
+
+    internal static Guid? FanOutIdOf(string? idempotencyKey)
+        => idempotencyKey is not null && idempotencyKey.StartsWith(KeyPrefix, StringComparison.Ordinal)
+            && Guid.TryParse(idempotencyKey.AsSpan(KeyPrefix.Length, 32), out var id) ? id : null;
+
+    internal static string MergeKey(Guid id) => $"{KeyPrefix}{id:N}:merge";
+
+    internal Task SaveAsync(FanOutStatus status, CancellationToken cancellationToken)
+        => storage.SetValueAsync(Scope, status.Id.ToString("N"), JsonSerializer.Serialize(status, FanOutJsonContext.Default.FanOutStatus), null, cancellationToken);
+}
+
+public static class FanOutExtensions
+{
+    /// <summary>
+    /// Enables fan-out/fan-in: registers <see cref="FanOutScheduler"/>, the internal <c>cronlyn-fan-in</c> job and a middleware that, after each
+    /// execution of a branch, checks whether the fan-in condition is met. Opt-in because the middleware reads the job from storage after every execution.
+    /// </summary>
+    public static CronlynBuilder AddFanOut(this CronlynBuilder cronlyn)
+    {
+        if (cronlyn.Jobs.Any(j => j.Name == FanOutScheduler.FanInJobName))
+        {
+            return cronlyn;
+        }
+
+        cronlyn.Services.TryAddScoped<FanOutScheduler>();
+        cronlyn.AddJob<FanInJob, FanInCheck>(FanOutScheduler.FanInJobName, FanOutJsonContext.Default.FanInCheck);
+        return cronlyn.UseMiddleware<FanOutMiddleware>();
+    }
+}
+
+/// <summary>After each execution of a fan-out branch (marked by its idempotency key), enqueues a fan-in check.</summary>
+internal sealed class FanOutMiddleware(IJobStorage storage, IJobScheduler jobs) : IJobMiddleware
+{
+    public async Task InvokeAsync(JobContext context, JobDelegate next)
+    {
+        try
+        {
+            await next(context);
+        }
+        finally
+        {
+            if (context.JobName != FanOutScheduler.FanInJobName
+                && FanOutScheduler.FanOutIdOf((await storage.GetJobAsync(context.JobId))?.IdempotencyKey) is { } id)
+            {
+                await FanInJob.EnqueueCheckAsync(jobs, new FanInCheck(id, context.JobId, context.Attempt, 0));
+            }
+        }
+    }
+}
+
+// Trigger: the branch whose execution asked for this check; its outcome may not be stored yet.
+internal sealed record FanInCheck(Guid FanOutId, JobId? Trigger, int TriggerAttempt, int Tries);
+
+/// <summary>Checks a fan-out's branches; once all are final, fails the fan-out or enqueues the merge job once (idempotency key).</summary>
+internal sealed class FanInJob(IJobStorage storage, IJobScheduler jobs, FanOutScheduler fanOuts, TimeProvider clock) : IJob<FanInCheck>
+{
+    // ponytail: bridges the gap between a branch's middleware and the engine storing its outcome by re-checking every second, at most 60 times.
+    private static readonly TimeSpan RecheckDelay = TimeSpan.FromSeconds(1);
+    private const int MaxTries = 60;
+
+    public async Task ExecuteAsync(FanInCheck check, JobContext context, CancellationToken cancellationToken)
+    {
+        var status = await fanOuts.GetAsync(check.FanOutId, cancellationToken);
+        if (status is null)
+        {
+            // The branches are still being enqueued.
+            await RecheckAsync(check, cancellationToken);
+            return;
+        }
+
+        if (status.State != FanOutState.Running)
+        {
+            return;
+        }
+
+        if (check.Trigger is { } trigger && await storage.GetJobAsync(trigger, cancellationToken) is { State: JobState.Running } running
+            && running.Attempt == check.TriggerAttempt)
+        {
+            await RecheckAsync(check, cancellationToken);
+            return;
+        }
+
+        var branches = new List<JobExecution?>(status.Branches.Count);
+        foreach (var id in status.Branches)
+        {
+            branches.Add(await storage.GetJobAsync(id, cancellationToken));
+        }
+
+        if (branches.Any(b => b is { State: JobState.Scheduled or JobState.Enqueued or JobState.Running }))
+        {
+            return; // a later branch execution asks again
+        }
+
+        var failed = status.Branches.Where((_, i) => branches[i]?.State != JobState.Succeeded).ToList();
+        if (status.Policy == FanInPolicy.AllMustSucceed && failed.Count > 0)
+        {
+            await fanOuts.SaveAsync(status with { State = FanOutState.Failed, FailedBranches = failed }, cancellationToken);
+            return;
+        }
+
+        var outputs = $"[{string.Join(",", branches.Select(b => b?.State == JobState.Succeeded ? b.Result ?? "null" : "null"))}]";
+        var mergeId = await jobs.EnqueueAsync(
+            status.MergeJobName, JsonDocument.Parse(outputs).RootElement, new EnqueueOptions { IdempotencyKey = FanOutScheduler.MergeKey(status.Id) }, cancellationToken);
+        await fanOuts.SaveAsync(status with { State = FanOutState.Succeeded, FailedBranches = failed, MergeJobId = mergeId }, cancellationToken);
+    }
+
+    internal static Task EnqueueCheckAsync(IJobScheduler jobs, FanInCheck check, DateTimeOffset? at = null)
+    {
+        var payload = JsonSerializer.SerializeToElement(check, FanOutJsonContext.Default.FanInCheck);
+        return at is { } runAt
+            ? jobs.ScheduleAsync(FanOutScheduler.FanInJobName, payload, runAt)
+            : jobs.EnqueueAsync(FanOutScheduler.FanInJobName, payload);
+    }
+
+    private Task RecheckAsync(FanInCheck check, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return check.Tries >= MaxTries
+            ? Task.CompletedTask
+            : EnqueueCheckAsync(jobs, check with { Tries = check.Tries + 1 }, clock.GetUtcNow() + RecheckDelay);
+    }
+}
+
+[JsonSerializable(typeof(FanOutStatus))]
+[JsonSerializable(typeof(FanInCheck))]
+[JsonSourceGenerationOptions(UseStringEnumConverter = true)]
+internal sealed partial class FanOutJsonContext : JsonSerializerContext;

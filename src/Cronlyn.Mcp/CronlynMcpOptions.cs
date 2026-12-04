@@ -31,6 +31,33 @@ public sealed class CronlynMcpOptions
         DeletePolicy = policy;
         return this;
     }
+
+    private readonly HashSet<string> _approvalRequiredTools = [];
+
+    /// <summary>The tools whose calls need a human approval first (v2).</summary>
+    public IReadOnlyCollection<string> ApprovalRequiredTools => _approvalRequiredTools;
+
+    /// <summary>The role a user needs to decide the approval requests of agents. <c>CronlynApprover</c> by default.</summary>
+    public string ApproverRole { get; set; } = ApprovalService.DefaultApproverRole;
+
+    /// <summary>
+    /// An agent's call to one of <paramref name="tools"/> changes nothing: it creates an approval request, shown in the dashboard, and returns
+    /// its id. Once a user in <see cref="ApproverRole"/> approves it, the agent calls the tool again with <c>approvalRequestId</c>.
+    /// Accepts <c>retry_job</c>, <c>pause_job</c> and <c>delete_job</c>.
+    /// </summary>
+    public CronlynMcpOptions RequireApproval(params string[] tools)
+    {
+        foreach (var tool in tools)
+        {
+            if (tool is not (McpToolNames.RetryJob or McpToolNames.PauseJob or McpToolNames.DeleteJob))
+            {
+                throw new ArgumentException($"Only retry_job, pause_job and delete_job can require approval, not '{tool}'.", nameof(tools));
+            }
+        }
+
+        _approvalRequiredTools.UnionWith(tools);
+        return this;
+    }
 }
 
 public static class McpPermissions
@@ -50,4 +77,5 @@ public static class McpToolNames
     public const string RetryJob = "retry_job";
     public const string PauseJob = "pause_job";
     public const string DeleteJob = "delete_job";
+    public const string ListApprovals = "list_approvals";
 }

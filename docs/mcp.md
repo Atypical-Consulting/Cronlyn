@@ -37,6 +37,7 @@ The MCP endpoint always requires an authenticated caller, through your applicati
 | `retry_job` | `jobs:write` | Replays a dead-lettered job |
 | `pause_job` | `jobs:write` | Pauses or resumes a recurring job |
 | `delete_job` | `jobs:delete` | Deletes a job |
+| `list_approvals` | `jobs:read` | Approval requests waiting for a human, with a link to each one's dashboard page (v2); see [Human approval](#human-approval-for-destructive-actions-v2) |
 
 Each tool has a JSON schema for its input and its output.
 
@@ -65,6 +66,19 @@ Every call to a tool that changes something is recorded with the caller's authen
 ## Human approval for destructive actions (v2)
 
 When the policy requires approval for a tool such as `delete_job`, an agent's call does not delete anything. It creates an approval request, shown in the dashboard, and the tool returns the request's id.
+
+```csharp
+cronlyn.AddMcp(mcp =>
+{
+    mcp.GrantDelete(policy: "CronlynAdmin");
+    mcp.RequireApproval(McpToolNames.DeleteJob);
+    mcp.ApproverRole = "CronlynAdmin"; // CronlynApprover by default
+});
+```
+
+`RequireApproval` accepts `retry_job`, `pause_job` and `delete_job`. The agent still needs the tool's permission: without it the call is refused with `CRN-MCP-FORBIDDEN` and no request is created. With it, the result is the usual one with `approvalRequestId` set, and nothing changes. A `dryRun` call creates no request.
+
+A user in the approver role approves or rejects the request in the dashboard (or in code with `ApprovalService`; see [Wait for human approval](workflows.md#wait-for-human-approval)). Once it is approved, the agent calls the tool again with the same arguments and `approvalRequestId`; the call goes ahead only if that request is approved, for the same tool and the same job. The agent can follow its requests with `list_approvals`. Both calls are in the audit log.
 
 ## Failure diagnosis
 

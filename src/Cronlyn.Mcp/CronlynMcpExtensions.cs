@@ -6,6 +6,7 @@ using Cronlyn.Storage;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -19,6 +20,7 @@ namespace Cronlyn
             var options = new CronlynMcpOptions();
             configure?.Invoke(options);
             cronlyn.Services.AddSingleton(options);
+            cronlyn.Services.TryAddScoped<ApprovalService>();
             cronlyn.Services.AddAuthorization();
             cronlyn.Services
                 .AddMcpServer()
@@ -53,7 +55,10 @@ namespace Cronlyn
                     throw CronlynMcpTools.Forbidden(tool, permission);
                 }
 
-                result = await next(request, cancellationToken);
+                var options = services.GetRequiredService<CronlynMcpOptions>();
+                result = options.ApprovalRequiredTools.Contains(tool)
+                    ? await RequireApprovalAsync(services, options, caller, tool, request.Params?.Arguments, cancellationToken) ?? await next(request, cancellationToken)
+                    : await next(request, cancellationToken);
             }
             catch (CronlynException e)
             {
@@ -93,6 +98,53 @@ namespace Cronlyn
             };
         }
 
+        private static string? Target(IDictionary<string, JsonElement>? arguments) => arguments is null ? null
+            : new[] { "jobId", "jobName", "name" }.Select(k => arguments.TryGetValue(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null)
+                .FirstOrDefault(v => v is not null);
+
+        /// <summary>
+        /// A call to a tool that requires approval: without <c>approvalRequestId</c>, creates an approval request and returns its id (null: none
+        /// created, the call goes on). With the id of a request approved for the same tool and target, the call goes on.
+        /// </summary>
+        private static async Task<CallToolResult?> RequireApprovalAsync(
+            IServiceProvider services, CronlynMcpOptions options, string caller, string tool, IDictionary<string, JsonElement>? arguments, CancellationToken cancellationToken)
+        {
+            if (arguments is not null && arguments.TryGetValue("dryRun", out var dryRun) && dryRun.ValueKind == JsonValueKind.True)
+            {
+                return null;
+            }
+
+            var target = Target(arguments);
+            var approvals = services.GetRequiredService<ApprovalService>();
+            if (arguments is not null && arguments.TryGetValue("approvalRequestId", out var idArgument) && idArgument.ValueKind == JsonValueKind.Number
+                && idArgument.TryGetInt64(out var id))
+            {
+                var approved = await approvals.GetAsync(id, cancellationToken);
+                return approved is { Source: "mcp", State: ApprovalState.Approved } && approved.Action == tool && approved.Target == target
+                    ? null
+                    : new CallToolResult
+                    {
+                        IsError = true,
+                        Content = [new TextContentBlock { Text = $"Approval request {id} is not an approved request for {tool} on '{target}' (state: {approved?.State.ToString() ?? "not found"})." }],
+                    };
+            }
+
+            var approval = await approvals.RequestAsync(new NewApprovalRequest
+            {
+                Source = "mcp",
+                RequestedBy = caller,
+                Action = tool,
+                Target = target,
+                ApproverRole = options.ApproverRole,
+            }, cancellationToken);
+            var pending = new ActionResult(target ?? "", DryRun: false, Valid: true, [], approval.Id);
+            return new CallToolResult
+            {
+                Content = [new TextContentBlock { Text = $"Approval request {approval.Id} was created; nothing changed. Once a user approves it, call {tool} again with approvalRequestId={approval.Id}." }],
+                StructuredContent = JsonSerializer.SerializeToElement(pending, CronlynMcpTools.SerializerOptions),
+            };
+        }
+
         private static CallToolResult ErrorResult(CronlynException e)
         {
             var error = new JsonObject
@@ -113,9 +165,7 @@ namespace Cronlyn
         private static async Task AuditAsync(
             IServiceProvider services, string caller, string tool, IDictionary<string, JsonElement>? arguments, CallToolResult result, CancellationToken cancellationToken)
         {
-            var target = arguments is null ? null
-                : new[] { "jobId", "jobName", "name" }.Select(k => arguments.TryGetValue(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null)
-                    .FirstOrDefault(v => v is not null);
+            var target = Target(arguments);
             var resultJson = result.StructuredContent?.GetRawText()
                 ?? string.Join("\n", result.Content.OfType<TextContentBlock>().Select(t => t.Text));
 
