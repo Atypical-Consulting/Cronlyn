@@ -76,7 +76,7 @@ When the provider answers HTTP 429 with a `Retry-After` header (for example 20 s
 - the attempt does not count toward the [model fallback](#model-fallback) either,
 - every other job using the same chat client (the same `chatClientKey`) is held back for the same delay.
 
-A job throttled for more than 1 hour in total moves to `DeadLettered` with code `CRN-LLM-RATE-LIMITED`, so a provider that keeps refusing cannot loop a job forever.
+A job throttled for more than 1 hour in total moves to `DeadLettered` with code `CRN-LLM-RATE-LIMITED`, so a provider that keeps refusing cannot loop a job forever. A job waits at least 1 second after a 429: `Retry-After: 0`, or a date already past, counts as 1 second, so it never calls the provider again at once.
 
 Cronlyn recognizes HTTP 429 from the exception the chat client throws: `System.ClientModel.ClientResultException` (used by the OpenAI and Azure SDKs) or `HttpRequestException`, with status 429. It reads `Retry-After` from the response; without one, it waits the next delay of the job's retry policy, still without counting the attempt. Turn off the SDK's own retries (for the OpenAI SDK, `RetryPolicy = new ClientRetryPolicy(maxRetries: 0)` in the client options), or the SDK retries the 429 itself and holds a worker while it waits.
 

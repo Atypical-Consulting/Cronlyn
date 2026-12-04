@@ -62,7 +62,11 @@ public static class ProviderErrors
 {
     /// <summary>HTTP 429 as the OpenAI and Azure SDKs report it: a <see cref="ClientResultException"/> whose response carries <c>Retry-After</c>.</summary>
     public static Exception TooManyRequests(int retryAfterSeconds)
-        => new ClientResultException("429 Too Many Requests", new FakeResponse(429, ("Retry-After", retryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        => TooManyRequests(retryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>HTTP 429 with a raw <c>Retry-After</c> value: seconds or an HTTP date.</summary>
+    public static Exception TooManyRequests(string retryAfter)
+        => new ClientResultException("429 Too Many Requests", new FakeResponse(429, ("Retry-After", retryAfter)));
 
     public static Exception Unavailable() => new HttpRequestException("503 Service Unavailable", null, System.Net.HttpStatusCode.ServiceUnavailable);
 
