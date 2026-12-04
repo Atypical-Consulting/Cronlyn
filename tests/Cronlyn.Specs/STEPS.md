@@ -93,4 +93,9 @@ Per-node roles and names: `context.NodeConfiguration.Add((i, c) => c.Node.Roles 
 pages assume are stubs in `Steps/Docs/DocSampleHarness.cs.txt` (a block that declares a type of the same name replaces the stub). A block that
 cannot compile by nature opts out with `<!-- snippet: skip <reason> -->` on the line before its fence; never use it to hide an API mismatch.
 
+**Secret redaction (FailureDiagnosis, AI and MCP).** `Given the execution logs contain a connection string with a password` (AI) writes a failed
+`sync-invoices` job with that log line through the storage SPI, before the nodes start, and sets `LastJobId`. Each `When the logs are ...` step
+(`sent to the model for a diagnosis`: AI; `returned by "get_execution_logs"`: MCP) puts the text that left Cronlyn in `context.LastResult`
+(a string, or an object serialized to JSON). `Then the password is replaced by "[REDACTED]"` (AI) checks it.
+
 **Run.** `dotnet test --project tests/Cronlyn.Specs -- --filter-class "*SchedulingFeature*"`; tags become `Category` traits (`v1`, `v2`, `ai`, `infra`).

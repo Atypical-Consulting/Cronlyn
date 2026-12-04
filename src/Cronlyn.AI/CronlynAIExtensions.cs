@@ -1,15 +1,65 @@
 using Cronlyn.AI;
+using Cronlyn.Storage;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cronlyn;
 
 public static class CronlynAIExtensions
 {
     /// <summary>Adds LLM jobs, and the LLM fallbacks of <see cref="IScheduleParser"/> and <see cref="IFailureExplainer"/> (with a <c>default</c> model).</summary>
-    public static CronlynBuilder AddAI(this CronlynBuilder cronlyn, Action<CronlynAIBuilder> configure) => throw new NotImplementedException();
+    public static CronlynBuilder AddAI(this CronlynBuilder cronlyn, Action<CronlynAIBuilder> configure)
+    {
+        var ai = new CronlynAIBuilder();
+        configure(ai);
+        foreach (var limit in ai.CostLimits)
+        {
+            if (ai.Models.Values.FirstOrDefault(m => m.Price is { } price && price.Currency != limit.Currency) is { } model)
+            {
+                throw new InvalidOperationException(
+                    $"Model '{model.Alias}' is priced in {model.Price!.Currency}, but the cost limit of queue '{limit.Queue}' is in {limit.Currency}.");
+            }
+        }
+
+        var services = cronlyn.Services;
+        services.AddSingleton(ai);
+        services.AddSingleton<LlmRuntime>();
+
+        // Registered before AddCronlyn's TryAdd of the rule-based services, so these win; both fall back to the rules without a model.
+        services.AddScoped<IFailureExplainer>(sp => new LlmFailureExplainer(
+            new RuleBasedFailureExplainer(sp.GetRequiredService<IJobStorage>(), sp.GetRequiredService<SecretRedactor>()),
+            sp.GetRequiredService<SecretRedactor>(),
+            ai,
+            sp));
+        services.AddSingleton<IScheduleParser>(sp =>
+        {
+            var time = sp.GetRequiredService<TimeProvider>();
+            var rules = new RuleBasedScheduleParser(time);
+            return ai.Models.TryGetValue("default", out var model) && LlmRuntime.ResolveClient(sp, model) is { } client
+                ? new LlmScheduleParser(rules, client, model, ai.RecordContent, time)
+                : rules;
+        });
+
+        if (ai.CostLimits.Count > 0)
+        {
+            cronlyn.UseMiddleware<CostLimitMiddleware>();
+        }
+
+        return cronlyn;
+    }
 
     /// <summary>Hands a job type allowed as a tool to an LLM. Its JSON schema matches the payload; calling it enqueues the job and returns the job id.</summary>
-    public static AIFunction AsAIFunction<TJob>(this IJobScheduler jobs) where TJob : class => throw new NotImplementedException();
+    /// <exception cref="CronlynException"><c>CRN-LLM-TOOL-NOT-ALLOWED</c> when the job was not registered with <c>AllowAsTool</c>.</exception>
+    public static AIFunction AsAIFunction<TJob>(this IJobScheduler jobs) where TJob : class
+    {
+        var job = jobs.Registry.Get<TJob>();
+        return job.Options.Properties.TryGetValue(Keys.ToolDescription, out var value) && value is string description
+            ? new JobFunction<TJob>(jobs, job, description)
+            : throw new CronlynException(
+                ToolNotAllowed,
+                $"Job '{job.Name}' is not allowed as a tool for an LLM.",
+                $"Call job.AllowAsTool(\"<what the job does>\") in its registration (cronlyn.Add{typeof(TJob).Name}Job).");
+    }
 
     extension(JobBuilder job)
     {
@@ -61,4 +111,7 @@ public static class CronlynAIExtensions
         public const string ToolDescription = "Cronlyn.AI.ToolDescription";
         public const string RateLimitKey = "Cronlyn.AI.RateLimitKey";
     }
+
+    /// <summary>The error code of <see cref="AsAIFunction{TJob}"/> for a job not allowed as a tool.</summary>
+    public const string ToolNotAllowed = "CRN-LLM-TOOL-NOT-ALLOWED";
 }
