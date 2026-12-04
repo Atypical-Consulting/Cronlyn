@@ -35,15 +35,15 @@ public sealed class ObservabilitySteps(CronlynTestContext context, CoreState sta
     public async Task WhenTheJobRunsOnAnotherNode()
     {
         await context.WaitUntilIdleAsync();
-        Assert.Equal("node-2", Assert.Single(context.Runs.Of(TracedJob)).Node);
+        context.Runs.Of(TracedJob).ShouldHaveSingleItem().Node.ShouldBe("node-2");
     }
 
     [Then(@"^the job span has a link to trace ""([0-9a-f]{32})""$")]
     public void ThenTheJobSpanHasALink(string traceId)
     {
-        var span = Assert.Single(state.Activities, a => a.GetTagItem("cronlyn.job.id") as string == context.LastJobId.ToString());
-        Assert.Contains(span.Links, link => link.Context.TraceId.ToHexString() == traceId);
-        Assert.NotEqual(traceId, span.TraceId.ToHexString()); // a link, not a parent
+        var span = state.Activities.Where(a => a.GetTagItem("cronlyn.job.id") as string == context.LastJobId.ToString()).ShouldHaveSingleItem();
+        span.Links.ShouldContain(link => link.Context.TraceId.ToHexString() == traceId);
+        span.TraceId.ToHexString().ShouldNotBe(traceId); // a link, not a parent
     }
 
     [When(@"^jobs run$")]
@@ -65,10 +65,10 @@ public sealed class ObservabilitySteps(CronlynTestContext context, CoreState sta
     [Then(@"^the meter ""([^""]+)"" publishes (.+)$")]
     public void ThenTheMeterPublishes(string meter, string list)
     {
-        Assert.Equal(CronlynTelemetry.MeterName, meter);
+        meter.ShouldBe(CronlynTelemetry.MeterName);
         foreach (var instrument in list.Split('"').Where((_, i) => i % 2 == 1))
         {
-            Assert.Contains(OurMeasurements(), m => m.Instrument == instrument);
+            OurMeasurements().ShouldContain(m => m.Instrument == instrument);
         }
     }
 
@@ -78,18 +78,27 @@ public sealed class ObservabilitySteps(CronlynTestContext context, CoreState sta
         // Every measurement of the standard metrics, from any node of the process: none may lack the job name or the queue.
         string[] standard = [CronlynTelemetry.JobsExecuted, CronlynTelemetry.JobsFailed, CronlynTelemetry.JobsDuration, CronlynTelemetry.QueueDepth];
         var all = state.Measurements.Where(m => standard.Contains(m.Instrument)).ToList();
-        Assert.All(all, m =>
+        foreach (var m in all)
         {
-            Assert.False(string.IsNullOrEmpty(m.Tags.GetValueOrDefault(CronlynTelemetry.JobNameTag) as string), $"{m.Instrument} has no job name tag.");
-            Assert.False(string.IsNullOrEmpty(m.Tags.GetValueOrDefault(CronlynTelemetry.QueueNameTag) as string), $"{m.Instrument} has no queue tag.");
-        });
+            (m.Tags.GetValueOrDefault(CronlynTelemetry.JobNameTag) as string).ShouldNotBeNullOrEmpty($"{m.Instrument} has no job name tag.");
+            (m.Tags.GetValueOrDefault(CronlynTelemetry.QueueNameTag) as string).ShouldNotBeNullOrEmpty($"{m.Instrument} has no queue tag.");
+        }
 
         // This scenario's jobs, in the default queue, on every standard metric.
         var ours = OurMeasurements().ToList();
-        Assert.All(standard, instrument => Assert.Contains(ours, m => m.Instrument == instrument));
-        Assert.All(ours, m => Assert.Equal("default", m.Tags[CronlynTelemetry.QueueNameTag]));
-        Assert.All(MetricJobs, job => Assert.Contains(ours, m => m.Instrument == CronlynTelemetry.JobsExecuted && (string?)m.Tags[CronlynTelemetry.JobNameTag] == job));
-        Assert.Contains(ours, m => m.Instrument == CronlynTelemetry.JobsFailed && (string?)m.Tags[CronlynTelemetry.JobNameTag] == MetricJobs[1]);
+        foreach (var instrument in standard)
+        {
+            ours.ShouldContain(m => m.Instrument == instrument);
+        }
+        foreach (var m in ours)
+        {
+            m.Tags[CronlynTelemetry.QueueNameTag].ShouldBe("default");
+        }
+        foreach (var job in MetricJobs)
+        {
+            ours.ShouldContain(m => m.Instrument == CronlynTelemetry.JobsExecuted && (string?)m.Tags[CronlynTelemetry.JobNameTag] == job);
+        }
+        ours.ShouldContain(m => m.Instrument == CronlynTelemetry.JobsFailed && (string?)m.Tags[CronlynTelemetry.JobNameTag] == MetricJobs[1]);
     }
 
     [Given(@"^""([^""]+)"" must succeed within (\d+) hours$")]
@@ -114,7 +123,7 @@ public sealed class ObservabilitySteps(CronlynTestContext context, CoreState sta
     public async Task ThenTheHealthCheckReports(string check, string status)
     {
         var report = await context.FirstNode.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync();
-        Assert.Equal(Enum.Parse<HealthStatus>(status), report.Entries[check].Status);
+        report.Entries[check].Status.ShouldBe(Enum.Parse<HealthStatus>(status));
     }
 
     [When(@"^a job logs through ILogger$")]
@@ -136,17 +145,17 @@ public sealed class ObservabilitySteps(CronlynTestContext context, CoreState sta
     public async Task ThenEachLogEntryIncludesTheScope()
     {
         var entries = state.Logs.Entries.Where(e => e.Category == typeof(TestJob).FullName).ToList();
-        Assert.Equal(2, entries.Count);
-        Assert.All(entries, entry =>
+        entries.Count.ShouldBe(2);
+        foreach (var entry in entries)
         {
-            Assert.Equal(context.LastJobId.ToString(), entry.Scope["JobId"]);
-            Assert.Equal(CronlynTestContext.DefaultJobName, entry.Scope["JobName"]);
-            Assert.Equal(1, entry.Scope["Attempt"]);
-        });
+            entry.Scope["JobId"].ShouldBe(context.LastJobId.ToString());
+            entry.Scope["JobName"].ShouldBe(CronlynTestContext.DefaultJobName);
+            entry.Scope["Attempt"].ShouldBe(1);
+        }
 
         // The same lines are stored with the execution, for the dashboard and failure diagnosis.
         var stored = await context.JobStorage.GetLogsAsync(context.LastJobId!.Value);
-        Assert.Contains(stored, l => l.Message == "Importing 3 items" && l.Attempt == 1);
+        stored.ShouldContain(l => l.Message == "Importing 3 items" && l.Attempt == 1);
     }
 
     // ---------------------------------------------------------------- secrets in a failure

@@ -2,10 +2,10 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cronlyn.Storage;
+using Cronlyn.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Time.Testing;
 
 namespace Cronlyn.Specs.Support;
 
@@ -26,7 +26,7 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
     private bool _disposed;
 
     /// <summary>The clock shared by every node. Replaced (not moved backwards) when a Given sets an earlier time before the nodes start.</summary>
-    public FakeTimeProvider Clock { get; private set; } = new(DefaultStart);
+    public TestClock Clock { get; private set; } = new(DefaultStart);
 
     /// <summary>Behaviours and recorded runs of the test jobs, shared by every node.</summary>
     public TestJobRegistry Runs { get; } = new();
@@ -44,6 +44,9 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
     public Action<CronlynBuilder>? Storage { get; set; }
 
     public InMemoryJobStorage SharedInMemoryStorage { get; } = new();
+
+    /// <summary>What the nodes use when <see cref="Storage"/> is null: <see cref="SharedInMemoryStorage"/>, pulsing <see cref="Clock"/> after every call.</summary>
+    public IJobStorage ProbedStorage => field ??= StorageProbe.Wrap(SharedInMemoryStorage, () => Clock.Pulse());
 
     /// <summary>How many nodes <see cref="EnsureStartedAsync"/> starts.</summary>
     public int NodeCount { get; set; } = 1;
@@ -92,7 +95,7 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
     {
         if (!IsStarted)
         {
-            Clock = new FakeTimeProvider(time);
+            Clock = new TestClock(time);
         }
         else
         {
@@ -187,7 +190,7 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
         if (Storage is null)
         {
             builder.Services.RemoveAll<IJobStorage>();
-            builder.Services.AddSingleton<IJobStorage>(SharedInMemoryStorage);
+            builder.Services.AddSingleton(ProbedStorage);
         }
 
         ServiceConfiguration.ForEach(c => c(builder.Services));
@@ -239,20 +242,11 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
         while (again && Nodes.Count > 1);
     }
 
-    /// <summary>Waits (up to 10 seconds of real time) for a condition the engine reaches asynchronously, for example after a clock move.</summary>
-    public static async Task EventuallyAsync(Func<Task<bool>> condition, string because)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (!await condition())
-        {
-            if (DateTime.UtcNow > deadline)
-            {
-                Assert.Fail($"Timed out waiting until {because}.");
-            }
-
-            await Task.Delay(10);
-        }
-    }
+    /// <summary>
+    /// Waits for a condition the engine reaches asynchronously, for example after a clock move. Checked again each time the default storage
+    /// answers a call or a timer is armed or dropped on <see cref="Clock"/> (see <see cref="TestClock.Pulse"/>), never on a real-time delay.
+    /// </summary>
+    public Task UntilAsync(Func<Task<bool>> condition, string because) => Clock.UntilAsync(condition, because);
 
     /// <summary>Enqueues a job by name with its default payload (or <paramref name="payload"/>) and remembers its id.</summary>
     public async Task<JobId> EnqueueAsync(string name, JsonObject? payload = null, EnqueueOptions? options = null)

@@ -29,7 +29,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     [Given(@"^a job ""([^""]+)"" of type LlmJob<TicketPayload, TicketSummary>$")]
     public async Task GivenALlmJob(string name)
     {
-        Assert.Equal(CronlynTestContext.SummarizeTicketJobName, name);
+        name.ShouldBe(CronlynTestContext.SummarizeTicketJobName);
         context.RegisterSummarizeTicket();
 
         // "When the job runs" (shared) runs the job a Given stored: this one.
@@ -40,19 +40,19 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     public async Task ThenTheOutputIsParsed()
     {
         var job = await SettledJobAsync();
-        Assert.Equal(JobState.Succeeded, job.State);
-        var output = Assert.Single(context.LlmHooks.Outputs);
-        Assert.Equal(("Refund not received", "billing", "Refund order 981"), (output.Title, output.Category, Assert.Single(output.ActionItems)));
-        Assert.Equal("Refund not received", JsonSerializer.Deserialize<TicketSummary>(job.Result!, JsonSerializerOptions.Web)!.Title);
+        job.State.ShouldBe(JobState.Succeeded);
+        var output = context.LlmHooks.Outputs.ShouldHaveSingleItem();
+        (output.Title, output.Category, output.ActionItems.ShouldHaveSingleItem()).ShouldBe(("Refund not received", "billing", "Refund order 981"));
+        JsonSerializer.Deserialize<TicketSummary>(job.Result!, JsonSerializerOptions.Web)!.Title.ShouldBe("Refund not received");
     }
 
     [Then(@"^the job result stores the input tokens, output tokens and model name$")]
     public async Task ThenUsageIsStored()
     {
         var attempt = (await AttemptsAsync())[^1];
-        Assert.Equal("10", attempt.Metadata["llm.input_tokens"]);
-        Assert.Equal("10", attempt.Metadata["llm.output_tokens"]);
-        Assert.Equal("fake-model", attempt.Metadata["llm.model"]);
+        attempt.Metadata["llm.input_tokens"].ShouldBe("10");
+        attempt.Metadata["llm.output_tokens"].ShouldBe("10");
+        attempt.Metadata["llm.model"].ShouldBe("fake-model");
     }
 
     // ------------------------------------------------------------------ invalid structured output
@@ -60,7 +60,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     [Given(@"^""([^""]+)"" expects JSON matching the TicketSummary schema$")]
     public void GivenExpectsJson(string name)
     {
-        Assert.Equal(CronlynTestContext.SummarizeTicketJobName, name);
+        name.ShouldBe(CronlynTestContext.SummarizeTicketJobName);
         context.RegisterSummarizeTicket();
     }
 
@@ -76,14 +76,17 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     public void ThenTheCallIsRetried(int retries)
     {
         var calls = Client.Calls;
-        Assert.Equal(1 + retries, calls.Count);
-        Assert.All(calls, call => Assert.NotNull(Assert.IsType<ChatResponseFormatJson>(call.Options?.ResponseFormat).Schema));
+        calls.Count.ShouldBe(1 + retries);
+        foreach (var call in calls)
+        {
+            (call.Options?.ResponseFormat).ShouldBeOfType<ChatResponseFormatJson>().Schema.ShouldNotBeNull();
+        }
         foreach (var call in calls.Skip(1))
         {
             var last = call.Messages[^1];
-            Assert.Equal(ChatRole.User, last.Role);
+            last.Role.ShouldBe(ChatRole.User);
             last.Text.ShouldStartWith(InvalidOutputPrefix, Case.Sensitive);
-            Assert.True(last.Text.Length > InvalidOutputPrefix.Length + 20, $"The retry prompt carries no validation error: {last.Text}");
+            last.Text.Length.ShouldBeGreaterThan(InvalidOutputPrefix.Length + 20, $"The retry prompt carries no validation error: {last.Text}");
         }
     }
 
@@ -91,8 +94,8 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     public async Task ThenTheJobMovesToWithCode(string state, string code)
     {
         var job = await SettledJobAsync();
-        Assert.Equal(Enum.Parse<JobState>(state), job.State);
-        Assert.Equal(code, job.ErrorCode);
+        job.State.ShouldBe(Enum.Parse<JobState>(state));
+        job.ErrorCode.ShouldBe(code);
     }
 
     // ------------------------------------------------------------------ HTTP 429
@@ -117,23 +120,23 @@ public sealed class LlmJobSteps(CronlynTestContext context)
         _throttledAt = context.Clock.GetUtcNow();
         _firstJob = await context.EnqueueTicketAsync();
         await context.WaitUntilIdleAsync();
-        Assert.Single(Client.Calls);
+        Client.Calls.ShouldHaveSingleItem();
     }
 
     [Then(@"^the job is rescheduled in (\d+) seconds?$")]
     public async Task ThenTheJobIsRescheduledIn(int seconds)
     {
         var job = await context.GetJobOrThrowAsync(_firstJob);
-        Assert.Equal(JobState.Scheduled, job.State);
-        Assert.Equal(_throttledAt.AddSeconds(seconds), job.DueAt);
+        job.State.ShouldBe(JobState.Scheduled);
+        job.DueAt.ShouldBe(_throttledAt.AddSeconds(seconds));
     }
 
     [Then(@"^the attempt does not count toward the retry limit$")]
     public async Task ThenTheAttemptDoesNotCount()
     {
-        var attempt = Assert.Single(await context.JobStorage.GetAttemptsAsync(_firstJob));
-        Assert.Equal(AttemptOutcome.Throttled, attempt.Outcome);
-        Assert.False(attempt.CountsTowardRetries);
+        var attempt = (await context.JobStorage.GetAttemptsAsync(_firstJob)).ShouldHaveSingleItem();
+        attempt.Outcome.ShouldBe(AttemptOutcome.Throttled);
+        attempt.CountsTowardRetries.ShouldBeFalse();
     }
 
     [Then(@"^other jobs using the same chat client are held back for (\d+) seconds$")]
@@ -141,15 +144,15 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     {
         var other = await context.EnqueueTicketAsync();
         await context.WaitUntilIdleAsync();
-        Assert.Single(Client.Calls);
+        Client.Calls.ShouldHaveSingleItem();
         var held = await context.GetJobOrThrowAsync(other);
-        Assert.Equal(JobState.Scheduled, held.State);
-        Assert.Equal(_throttledAt.AddSeconds(seconds), held.DueAt);
+        held.State.ShouldBe(JobState.Scheduled);
+        held.DueAt.ShouldBe(_throttledAt.AddSeconds(seconds));
 
         await context.AdvanceAsync(TimeSpan.FromSeconds(seconds));
-        Assert.Equal(3, Client.Calls.Count);
-        Assert.Equal(JobState.Succeeded, (await context.GetJobOrThrowAsync(_firstJob)).State);
-        Assert.Equal(JobState.Succeeded, (await context.GetJobOrThrowAsync(other)).State);
+        Client.Calls.Count.ShouldBe(3);
+        (await context.GetJobOrThrowAsync(_firstJob)).State.ShouldBe(JobState.Succeeded);
+        (await context.GetJobOrThrowAsync(other)).State.ShouldBe(JobState.Succeeded);
     }
 
     [When(@"^the job has been throttled for more than 1 hour in total$")]
@@ -158,7 +161,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
         var start = context.Clock.GetUtcNow();
         await context.EnqueueTicketAsync();
         await context.RunPendingAsync(TimeSpan.FromHours(2));
-        Assert.True(context.Clock.GetUtcNow() - start >= TimeSpan.FromHours(1), "The job stopped before it was throttled for an hour.");
+        (context.Clock.GetUtcNow() - start).ShouldBeGreaterThanOrEqualTo(TimeSpan.FromHours(1), "The job stopped before it was throttled for an hour.");
     }
 
     // ------------------------------------------------------------------ tokens per minute
@@ -168,7 +171,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     {
         context.RegisterSummarizeTicket(perKey.Length == 0 ? null : job =>
         {
-            Assert.Equal("tenantId", perKey.Split('"')[1]);
+            perKey.Split('"')[1].ShouldBe("tenantId");
             job.RateLimitKey(p => p.TenantId);
         });
         context.ConfigureAI(ai => ai.Models[alias].TokensPerMinute = limit);
@@ -191,15 +194,15 @@ public sealed class LlmJobSteps(CronlynTestContext context)
         }
 
         await context.WaitUntilIdleAsync();
-        Assert.Single(Client.Calls);
+        Client.Calls.ShouldHaveSingleItem();
         foreach (var id in waiting)
         {
             var job = await context.GetJobOrThrowAsync(id);
-            Assert.Equal((JobState.Scheduled, nextMinute), (job.State, job.DueAt));
+            (job.State, job.DueAt).ShouldBe((JobState.Scheduled, nextMinute));
         }
 
         await context.AdvanceToAsync(nextMinute);
-        Assert.Equal(4, Client.Calls.Count);
+        Client.Calls.Count.ShouldBe(4);
     }
 
     [Given(@"^tenant ""([^""]+)"" has used (\d+) tokens in the current minute and has (\d+) jobs waiting$")]
@@ -212,7 +215,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
         }
 
         await context.WaitUntilIdleAsync();
-        Assert.Single(Client.Calls);
+        Client.Calls.ShouldHaveSingleItem();
     }
 
     [When(@"^tenant ""([^""]+)"" enqueues (\d+) jobs?$")]
@@ -229,10 +232,10 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     [Then(@"^the job of tenant ""([^""]+)"" calls the provider in the current minute$")]
     public async Task ThenTheJobOfTenantCalls(string tenant)
     {
-        Assert.True(context.Clock.GetUtcNow() < NextMinute(CronlynTestContext.DefaultStart));
-        Assert.Equal(JobState.Succeeded, (await context.GetJobOrThrowAsync(context.LastJobId!.Value)).State);
+        context.Clock.GetUtcNow().ShouldBeLessThan(NextMinute(CronlynTestContext.DefaultStart));
+        (await context.GetJobOrThrowAsync(context.LastJobId!.Value)).State.ShouldBe(JobState.Succeeded);
         var calls = Client.Calls;
-        Assert.Equal(2, calls.Count);
+        calls.Count.ShouldBe(2);
         calls[^1].Messages[^1].Text.ShouldContain($"from tenant {tenant}:", Case.Sensitive);
     }
 
@@ -241,7 +244,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     [Given(@"^""([^""]+)"" has a budget of (\d+) tokens per execution$")]
     public void GivenATokenBudget(string name, int budget)
     {
-        Assert.Equal(CronlynTestContext.SummarizeTicketJobName, name);
+        name.ShouldBe(CronlynTestContext.SummarizeTicketJobName);
         context.RegisterSummarizeTicket(job => job.TokenBudget = budget);
     }
 
@@ -260,10 +263,10 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     [Then(@"^the call's MaxOutputTokens is (\d+)$")]
     public async Task ThenMaxOutputTokensIs(int tokens)
     {
-        Assert.Equal(JobState.Succeeded, (await SettledJobAsync()).State);
+        (await SettledJobAsync()).State.ShouldBe(JobState.Succeeded);
         var calls = Client.Calls;
-        Assert.Equal(2, calls.Count);
-        Assert.Equal(tokens, calls[1].Options?.MaxOutputTokens);
+        calls.Count.ShouldBe(2);
+        (calls[1].Options?.MaxOutputTokens).ShouldBe(tokens);
     }
 
     [When(@"^the tokens used by this execution reach (\d+)$")]
@@ -275,7 +278,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     }
 
     [Then(@"^no further provider call is made for this execution$")]
-    public void ThenNoFurtherCall() => Assert.Single(Client.Calls);
+    public void ThenNoFurtherCall() => Client.Calls.ShouldHaveSingleItem();
 
     // ------------------------------------------------------------------ daily cost limit
 
@@ -302,12 +305,12 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     public async Task WhenTheCostReaches(string queue, int amount)
     {
         // 4M input tokens at 2.50 EUR and 4M output tokens at 10 EUR per million: 50 EUR.
-        Assert.Equal(50, amount);
+        amount.ShouldBe(50);
         Client.Then((_, _) => ScriptedChatClient.Respond(CronlynTestContext.ValidSummaryJson, 4_000_000, 4_000_000));
         var id = await context.EnqueueTicketAsync();
         await context.WaitUntilIdleAsync();
         var job = await context.GetJobOrThrowAsync(id);
-        Assert.Equal((JobState.Succeeded, queue), (job.State, job.Queue));
+        (job.State, job.Queue).ShouldBe((JobState.Succeeded, queue));
     }
 
     [Then(@"^jobs in the queue ""([^""]+)"" that have not started wait until the next UTC day$")]
@@ -317,12 +320,12 @@ public sealed class LlmJobSteps(CronlynTestContext context)
         var waiting = await context.EnqueueTicketAsync();
         await context.WaitUntilIdleAsync();
         var job = await context.GetJobOrThrowAsync(waiting);
-        Assert.Equal((JobState.Scheduled, queue, tomorrow), (job.State, job.Queue, job.DueAt));
-        Assert.Single(Client.Calls);
+        (job.State, job.Queue, job.DueAt).ShouldBe((JobState.Scheduled, queue, tomorrow));
+        Client.Calls.ShouldHaveSingleItem();
 
         await context.AdvanceToAsync(tomorrow);
-        Assert.Equal(JobState.Succeeded, (await context.GetJobOrThrowAsync(waiting)).State);
-        Assert.Equal(2, Client.Calls.Count);
+        (await context.GetJobOrThrowAsync(waiting)).State.ShouldBe(JobState.Succeeded);
+        Client.Calls.Count.ShouldBe(2);
     }
 
     private readonly List<JobId> _concurrent = [];
@@ -346,6 +349,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
         using var gate = new ManualResetEventSlim();
         Client.Default = (_, _) =>
         {
+            context.Clock.Pulse(); // the call is recorded: the wait below checks again
             gate.Wait(TimeSpan.FromSeconds(30));
             return ScriptedChatClient.Respond(CronlynTestContext.ValidSummaryJson, 0, _outputTokens);
         };
@@ -355,7 +359,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
             _concurrent.Add(await context.EnqueueTicketAsync());
         }
 
-        await CronlynTestContext.EventuallyAsync(async () => Client.Calls.Count + (await WaitingAsync()).Count == count,
+        await context.UntilAsync(async () => Client.Calls.Count + (await WaitingAsync()).Count == count,
             "every job has called the provider or been throttled");
         gate.Set();
         await context.WaitUntilIdleAsync();
@@ -397,7 +401,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
 
     [Then(@"^a ""([^""]+)"" event is logged at warning level$")]
     public void ThenAnEventIsLogged(string eventName)
-        => Assert.Single(_logs.Entries, e => e.EventId.Name == eventName && e.Level == LogLevel.Warning);
+        => _logs.Entries.Where(e => e.EventId.Name == eventName && e.Level == LogLevel.Warning).ShouldHaveSingleItem();
 
     // ------------------------------------------------------------------ model fallback
 
@@ -423,26 +427,29 @@ public sealed class LlmJobSteps(CronlynTestContext context)
         Client.Default = (_, _) => throw ProviderErrors.Unavailable();
         await context.EnqueueTicketAsync();
         await context.RunPendingAsync();
-        Assert.Equal(attempts, Client.Calls.Count);
+        Client.Calls.Count.ShouldBe(attempts);
     }
 
     [Then(@"^the next attempt runs with the ""([^""]+)"" model$")]
     public async Task ThenTheNextAttemptRunsWith(string alias)
     {
-        Assert.Equal(JobState.Succeeded, (await SettledJobAsync()).State);
-        Assert.Single(BackupClient!.Calls);
+        (await SettledJobAsync()).State.ShouldBe(JobState.Succeeded);
+        BackupClient!.Calls.ShouldHaveSingleItem();
         var attempt = (await AttemptsAsync())[^1];
-        Assert.Equal(4, attempt.Number);
-        Assert.Equal(alias, attempt.Metadata["llm.alias"]);
-        Assert.Equal("backup-model", attempt.Metadata["llm.model"]);
+        attempt.Number.ShouldBe(4);
+        attempt.Metadata["llm.alias"].ShouldBe(alias);
+        attempt.Metadata["llm.model"].ShouldBe("backup-model");
     }
 
     [Then(@"^the fallback is recorded on the execution$")]
     public async Task ThenTheFallbackIsRecorded()
     {
         var attempts = await AttemptsAsync();
-        Assert.Equal("default -> backup", attempts[^1].Metadata["llm.fallback"]);
-        Assert.All(attempts.Take(3), a => Assert.False(a.Metadata.ContainsKey("llm.fallback")));
+        attempts[^1].Metadata["llm.fallback"].ShouldBe("default -> backup");
+        foreach (var a in attempts.Take(3))
+        {
+            a.Metadata.ShouldNotContainKey("llm.fallback");
+        }
     }
 
     // ------------------------------------------------------------------ no double billing
@@ -450,7 +457,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     [Given(@"^""([^""]+)"" fails after the model's output arrives$")]
     public void GivenFailsAfterTheModelOutputArrives(string name)
     {
-        Assert.Equal(CronlynTestContext.SummarizeTicketJobName, name);
+        name.ShouldBe(CronlynTestContext.SummarizeTicketJobName);
         context.RegisterSummarizeTicket(job => job.Retry = RetryPolicy.Exponential(3, TimeSpan.FromSeconds(1)));
         context.LlmHooks.FailHandleOutput(1);
     }
@@ -460,9 +467,9 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     {
         await context.EnqueueTicketAsync();
         await context.WaitUntilIdleAsync();
-        var attempt = Assert.Single(await AttemptsAsync());
-        Assert.Equal(AttemptOutcome.Failed, attempt.Outcome);
-        Assert.Single(context.LlmHooks.Outputs);
+        var attempt = (await AttemptsAsync()).ShouldHaveSingleItem();
+        attempt.Outcome.ShouldBe(AttemptOutcome.Failed);
+        context.LlmHooks.Outputs.ShouldHaveSingleItem();
     }
 
     [When(@"^the job is retried$")]
@@ -471,13 +478,16 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     [Then(@"^the stored output is reused$")]
     public async Task ThenTheStoredOutputIsReused()
     {
-        Assert.Equal(JobState.Succeeded, (await SettledJobAsync()).State);
-        Assert.Equal(2, context.LlmHooks.Outputs.Count);
-        Assert.All(context.LlmHooks.Outputs, o => Assert.Equal("Refund not received", o.Title));
+        (await SettledJobAsync()).State.ShouldBe(JobState.Succeeded);
+        context.LlmHooks.Outputs.Count.ShouldBe(2);
+        foreach (var o in context.LlmHooks.Outputs)
+        {
+            o.Title.ShouldBe("Refund not received");
+        }
     }
 
     [Then(@"^the provider is not called again$")]
-    public void ThenTheProviderIsNotCalledAgain() => Assert.Single(Client.Calls);
+    public void ThenTheProviderIsNotCalledAgain() => Client.Calls.ShouldHaveSingleItem();
 
     // ------------------------------------------------------------------ tracing
 
@@ -500,18 +510,18 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     public void ThenTheSpanIncludesUsage()
     {
         var span = LlmSpan(context.LastJobId!.Value);
-        Assert.Equal("default", span.GetTagItem("gen_ai.request.model"));
-        Assert.Equal("fake-model", span.GetTagItem("gen_ai.response.model"));
-        Assert.Equal(10L, Convert.ToInt64(span.GetTagItem("gen_ai.usage.input_tokens"), System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(10L, Convert.ToInt64(span.GetTagItem("gen_ai.usage.output_tokens"), System.Globalization.CultureInfo.InvariantCulture));
+        span.GetTagItem("gen_ai.request.model").ShouldBe("default");
+        span.GetTagItem("gen_ai.response.model").ShouldBe("fake-model");
+        Convert.ToInt64(span.GetTagItem("gen_ai.usage.input_tokens"), System.Globalization.CultureInfo.InvariantCulture).ShouldBe(10L);
+        Convert.ToInt64(span.GetTagItem("gen_ai.usage.output_tokens"), System.Globalization.CultureInfo.InvariantCulture).ShouldBe(10L);
     }
 
     [Then(@"^prompt and response content are not recorded unless RecordContent is enabled$")]
     public async Task ThenContentIsNotRecordedByDefault()
     {
         var span = LlmSpan(context.LastJobId!.Value);
-        Assert.Null(span.GetTagItem("gen_ai.input.messages"));
-        Assert.Null(span.GetTagItem("gen_ai.output.messages"));
+        span.GetTagItem("gen_ai.input.messages").ShouldBeNull();
+        span.GetTagItem("gen_ai.output.messages").ShouldBeNull();
 
         context.ConfigureAI(ai => ai.RecordContent = true);
         await context.RestartAsync();
@@ -555,17 +565,17 @@ public sealed class LlmJobSteps(CronlynTestContext context)
 
     [Then(@"^it fails with code ""([^""]+)""$")]
     public void ThenItFailsWithCode(string code)
-        => Assert.Equal(code, Assert.IsType<CronlynException>(context.LastException).Code);
+        => context.LastException.ShouldBeOfType<CronlynException>().Code.ShouldBe(code);
 
     [Then(@"^I get an AIFunction whose JSON schema matches the job payload$")]
     public void ThenTheSchemaMatchesThePayload()
     {
         var function = context.ResultAs<AIFunction>();
-        Assert.Equal("generate-report", function.Name);
-        Assert.Equal("Generates the monthly sales report for a region", function.Description);
+        function.Name.ShouldBe("generate-report");
+        function.Description.ShouldBe("Generates the monthly sales report for a region");
         var expected = AIJsonUtilities.CreateJsonSchema(typeof(ReportPayload), serializerOptions: JsonSerializerOptions.Web);
-        Assert.True(JsonElement.DeepEquals(expected, function.JsonSchema), function.JsonSchema.GetRawText());
-        Assert.Equal(["region", "year", "month"], function.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name));
+        JsonElement.DeepEquals(expected, function.JsonSchema).ShouldBeTrue(function.JsonSchema.GetRawText());
+        function.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name).ShouldBe(["region", "year", "month"]);
     }
 
     [Then(@"^calling the function enqueues the job and returns its id$")]
@@ -573,9 +583,9 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     {
         var function = context.ResultAs<AIFunction>();
         var result = await function.InvokeAsync(new AIFunctionArguments { ["region"] = "EMEA", ["year"] = 2026, ["month"] = 11 });
-        var job = await context.GetJobOrThrowAsync(JobId.Parse(Assert.IsType<string>(result), CultureInfo.InvariantCulture));
-        Assert.Equal("generate-report", job.JobName);
-        Assert.Equal(new ReportPayload("EMEA", 2026, 11), JsonSerializer.Deserialize<ReportPayload>(job.Payload!, JsonSerializerOptions.Web));
+        var job = await context.GetJobOrThrowAsync(JobId.Parse(result.ShouldBeOfType<string>(), CultureInfo.InvariantCulture));
+        job.JobName.ShouldBe("generate-report");
+        JsonSerializer.Deserialize<ReportPayload>(job.Payload!, JsonSerializerOptions.Web).ShouldBe(new ReportPayload("EMEA", 2026, 11));
     }
 
     // ------------------------------------------------------------------ helpers
@@ -588,7 +598,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
         context.EnsureDefaultChatClient().Then((_, _) => ScriptedChatClient.Respond(CronlynTestContext.ValidSummaryJson, tokens / 2, tokens - tokens / 2));
         var id = await context.EnqueueTicketAsync(tenant);
         await context.WaitUntilIdleAsync();
-        Assert.Equal(JobState.Succeeded, (await context.GetJobOrThrowAsync(id)).State);
+        (await context.GetJobOrThrowAsync(id)).State.ShouldBe(JobState.Succeeded);
     }
 
     private DateTimeOffset NextMinute() => NextMinute(context.Clock.GetUtcNow());
@@ -604,7 +614,5 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     private async Task<IReadOnlyList<JobAttempt>> AttemptsAsync()
         => await context.JobStorage.GetAttemptsAsync(context.LastJobId ?? throw new InvalidOperationException("No job in this scenario."));
 
-    private Activity LlmSpan(JobId id) => Assert.Single(
-        _activities,
-        a => a.OperationName.StartsWith("chat ", StringComparison.Ordinal) && (string?)a.GetTagItem("cronlyn.job.id") == id.ToString());
+    private Activity LlmSpan(JobId id) => _activities.Where(a => a.OperationName.StartsWith("chat ", StringComparison.Ordinal) && (string?)a.GetTagItem("cronlyn.job.id") == id.ToString()).ShouldHaveSingleItem();
 }

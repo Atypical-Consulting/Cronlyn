@@ -24,7 +24,7 @@ public sealed class CoreState : IDisposable
     public DateTimeOffset ShutdownStartedAt { get; set; }
     public DateTimeOffset OccurrenceDue { get; set; }
     public Task? StopTask { get; set; }
-    public Stopwatch CancelWatch { get; } = new();
+    public DateTimeOffset CancelledAt { get; set; }
     public Dictionary<string, JobId> Jobs { get; } = [];
 
     public ConcurrentQueue<Activity> Activities { get; } = new();
@@ -128,7 +128,7 @@ public sealed class EmailTestJob(IEmailSender sender, EmailSenderLog log) : IJob
 {
     public async Task ExecuteAsync(JsonObject? payload, JobContext context, CancellationToken cancellationToken)
     {
-        Assert.False(((FakeEmailSender)sender).Disposed);
+        ((FakeEmailSender)sender).Disposed.ShouldBeFalse();
         log.Used.Enqueue((FakeEmailSender)sender);
         await sender.SendWelcomeAsync(42, cancellationToken);
     }

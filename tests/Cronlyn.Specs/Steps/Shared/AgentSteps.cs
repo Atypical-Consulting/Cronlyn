@@ -15,7 +15,7 @@ public sealed class AgentSteps(CronlynTestContext context)
     }
 
     [Given(@"^no IChatClient is configured$")]
-    public void GivenNoIChatClientIsConfigured() => Assert.Null(context.ChatClient);
+    public void GivenNoIChatClientIsConfigured() => context.ChatClient.ShouldBeNull();
 
     [Given(@"^the agent has the permission ""([^""]+)""$")]
     public void GivenTheAgentHasThePermission(string permission) => context.AgentPermissions.Add(permission);

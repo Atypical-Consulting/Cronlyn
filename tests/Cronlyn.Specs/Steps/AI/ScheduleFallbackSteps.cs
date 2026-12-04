@@ -13,7 +13,7 @@ public sealed class ScheduleFallbackSteps(CronlynTestContext context)
         var client = context.ChatClient ?? throw new InvalidOperationException("No chat client in this scenario.");
         client.Then((messages, _) =>
         {
-            Assert.Equal(phrase, messages.Last(m => m.Role == ChatRole.User).Text);
+            messages.Last(m => m.Role == ChatRole.User).Text.ShouldBe(phrase);
             return ScriptedChatClient.Respond(JsonSerializer.Serialize(new { cron, timeZone = "UTC" }));
         });
     }

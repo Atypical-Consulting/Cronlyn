@@ -41,7 +41,13 @@ public sealed class DevProxy : IAsyncLifetime
     public int Port { get; private set; }
 
     /// <summary>Skips the calling test when Dev Proxy is not installed.</summary>
-    public static void SkipUnlessInstalled() => Assert.SkipWhen(Executable is null, NotInstalled);
+    public static void SkipUnlessInstalled()
+    {
+        if (Executable is null)
+        {
+            throw SkipException.ForSkip(NotInstalled);
+        }
+    }
 
     /// <inheritdoc />
     public async ValueTask InitializeAsync()

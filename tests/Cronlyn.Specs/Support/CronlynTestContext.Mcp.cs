@@ -110,7 +110,7 @@ public sealed partial class CronlynTestContext
         if (Storage is null)
         {
             builder.Services.RemoveAll<IJobStorage>();
-            builder.Services.AddSingleton<IJobStorage>(SharedInMemoryStorage);
+            builder.Services.AddSingleton(ProbedStorage);
         }
 
         var app = builder.Build();

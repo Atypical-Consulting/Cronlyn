@@ -43,6 +43,16 @@ Feature: Job definition and registration
     Then the payload is migrated before execution
     And the execution uses the version 2 payload
 
+  Scenario: A migration dead end does not hide another path
+    Given a stored job with payload schema version 1
+    And the job class now expects payload schema version 3
+    And a migration from version 1 to 2 is registered
+    And a migration from version 1 to 3 is registered
+    When the job runs
+    Then the payload is migrated before execution
+    And the execution uses the version 3 payload
+    And only the migration from version 1 to 3 is applied
+
   Scenario: Dead-letter a payload with no migration path
     Given a stored job with payload schema version 1
     And the job class expects version 3 with no migration from version 1

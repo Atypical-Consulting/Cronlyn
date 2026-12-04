@@ -11,7 +11,7 @@ public sealed class JobAssertionSteps(CronlynTestContext context)
     public async Task ThenHasRun(string name, int times)
     {
         await context.WaitUntilIdleAsync();
-        Assert.Equal(times, context.Runs.Of(name).Count);
+        context.Runs.Of(name).Count.ShouldBe(times);
     }
 
     [Then(@"^""([^""]+)"" has not run$")]
@@ -23,13 +23,13 @@ public sealed class JobAssertionSteps(CronlynTestContext context)
         var expected = Enum.Parse<JobState>(state);
         if (context.JobStateOverride is { } read)
         {
-            Assert.Equal(expected, await read());
+            (await read()).ShouldBe(expected);
             return;
         }
 
         await context.WaitUntilIdleAsync();
         var job = await context.Scheduler.GetJobAsync(context.LastJobId ?? throw new InvalidOperationException("No job in this scenario."));
-        Assert.Equal(expected, job?.State);
+        (job?.State).ShouldBe(expected);
     }
 
     /// <summary>After a replay: the job has an attempt (started, or enqueued) beyond those it had when it was dead-lettered.</summary>
@@ -42,9 +42,7 @@ public sealed class JobAssertionSteps(CronlynTestContext context)
         var expected = numberPart.Length == 0 ? context.DeadLetteredAttemptCount + 1 : int.Parse(numberPart.Split(' ')[^1], CultureInfo.InvariantCulture);
 
         var enqueuedNext = job.State is JobState.Enqueued or JobState.Scheduled && job.Attempt + 1 == expected;
-        Assert.True(
-            enqueuedNext || attempts.Any(a => a.Number == expected),
-            $"Expected attempt {expected}; the job is {job.State} after {job.Attempt} attempts.");
+        (enqueuedNext || attempts.Any(a => a.Number == expected)).ShouldBeTrue($"Expected attempt {expected}; the job is {job.State} after {job.Attempt} attempts.");
     }
 
     [Then(@"^the (?:action|change) is recorded in the audit log$")]
@@ -52,8 +50,8 @@ public sealed class JobAssertionSteps(CronlynTestContext context)
     {
         var (action, target) = context.ExpectedAudit ?? throw new InvalidOperationException("No audited action in this scenario.");
         var page = await context.JobStorage.QueryAuditAsync(new AuditQuery { Target = target });
-        var entry = Assert.Single(page.Items, e => e.Action == action);
-        Assert.Equal(("code", true), (entry.Source, entry.Succeeded));
-        Assert.False(string.IsNullOrEmpty(entry.Actor));
+        var entry = page.Items.Where(e => e.Action == action).ShouldHaveSingleItem();
+        (entry.Source, entry.Succeeded).ShouldBe(("code", true));
+        entry.Actor.ShouldNotBeNullOrEmpty();
     }
 }

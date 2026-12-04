@@ -95,8 +95,8 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
     {
         var list = await RenderAsync<Cronlyn.Dashboard.Components.Pages.ApprovalsPage>();
         var row = list.FindAll($"tr[data-approval-id='{id}']");
-        Assert.True(row.Count == 1, $"Approval request {id} is not listed in the dashboard:\n{list.Markup}");
-        Assert.Equal(link, row[0].QuerySelector("a")?.GetAttribute("href"));
+        row.Count.ShouldBe(1, $"Approval request {id} is not listed in the dashboard:\n{list.Markup}");
+        (row[0].QuerySelector("a")?.GetAttribute("href")).ShouldBe(link);
     }
 
     /// <summary>

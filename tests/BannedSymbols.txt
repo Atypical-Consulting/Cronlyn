@@ -1,0 +1,2 @@
+# Tests assert with Shouldly, never xUnit's Assert (RS0030). A test that skips itself at run time throws SkipException.ForSkip(reason).
+T:Xunit.Assert;Assert with Shouldly (value.ShouldBe(expected), action.ShouldThrow<T>()); skip with SkipException.ForSkip(reason). See CLAUDE.md, Writing tests.

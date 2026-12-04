@@ -86,12 +86,12 @@ public sealed class StorageSteps(CronlynTestContext context)
     public async Task ThenTheJobIsStillPendingAndRunsAfterRestart()
     {
         var id = Context.LastJobId!.Value;
-        Assert.Equal(JobState.Scheduled, (await Context.JobStorage.GetJobAsync(id))?.State);
+        ((await Context.JobStorage.GetJobAsync(id))?.State).ShouldBe(JobState.Scheduled);
 
         await Context.AdvanceAsync(TimeSpan.FromMinutes(1));
 
-        Assert.Single(Context.Runs.Of(CronlynTestContext.DefaultJobName), r => r.JobId == id);
-        Assert.Equal(JobState.Succeeded, (await Context.JobStorage.GetJobAsync(id))?.State);
+        Context.Runs.Of(CronlynTestContext.DefaultJobName).Where(r => r.JobId == id).ShouldHaveSingleItem();
+        ((await Context.JobStorage.GetJobAsync(id))?.State).ShouldBe(JobState.Succeeded);
     }
 
     // ---------------------------------------------------------------- migrations
@@ -123,18 +123,21 @@ public sealed class StorageSteps(CronlynTestContext context)
     [Then(@"^the next EF Core migration creates the Cronlyn tables in schema ""([^""]+)""$")]
     public void ThenTheNextMigrationCreatesTheTablesInSchema(string schema)
     {
-        Assert.Contains(_migration.OfType<EnsureSchemaOperation>(), o => o.Name == schema);
+        _migration.OfType<EnsureSchemaOperation>().ShouldContain(o => o.Name == schema);
         var tables = _migration.OfType<CreateTableOperation>().Where(t => t.Schema == schema).Select(t => t.Name);
-        Assert.Equal(CronlynTables.Order(), tables.Order());
+        tables.Order().ShouldBe(CronlynTables.Order());
     }
 
     [Then(@"^the next EF Core migration creates the Cronlyn tables with the prefix ""([^""]+)""$")]
     public void ThenTheNextMigrationCreatesTheTablesWithThePrefix(string prefix)
     {
-        Assert.Empty(_migration.OfType<EnsureSchemaOperation>());
+        _migration.OfType<EnsureSchemaOperation>().ShouldBeEmpty();
         var tables = _migration.OfType<CreateTableOperation>().Where(t => t.Name.StartsWith(prefix, StringComparison.Ordinal));
-        Assert.All(tables, t => Assert.Null(t.Schema));
-        Assert.Equal(CronlynTables.Select(t => prefix + t).Order(), tables.Select(t => t.Name).Order());
+        foreach (var t in tables)
+        {
+            t.Schema.ShouldBeNull();
+        }
+        tables.Select(t => t.Name).Order().ShouldBe(CronlynTables.Select(t => prefix + t).Order());
     }
 
     // ---------------------------------------------------------------- transaction
@@ -167,9 +170,9 @@ public sealed class StorageSteps(CronlynTestContext context)
     {
         await using var scope = Context.FirstNode.Host.Services.CreateAsyncScope();
         var storage = scope.ServiceProvider.GetRequiredService<IJobStorage>();
-        Assert.Null(await storage.GetJobAsync(Context.LastJobId!.Value));
-        Assert.Equal(0, await storage.CountJobsAsync(new JobQuery()));
-        Assert.Empty(await scope.ServiceProvider.GetRequiredService<CronlynTestDbContext>().Orders.ToListAsync());
+        (await storage.GetJobAsync(Context.LastJobId!.Value)).ShouldBeNull();
+        (await storage.CountJobsAsync(new JobQuery())).ShouldBe(0);
+        (await scope.ServiceProvider.GetRequiredService<CronlynTestDbContext>().Orders.ToListAsync()).ShouldBeEmpty();
     }
 
     // ---------------------------------------------------------------- retention
@@ -230,13 +233,13 @@ public sealed class StorageSteps(CronlynTestContext context)
         _ = days; // seeded by the Given, 10 days past its retention
         foreach (var state in new[] { JobState.Succeeded, JobState.Skipped, JobState.Expired, JobState.Cancelled })
         {
-            Assert.True(await Context.JobStorage.GetJobAsync(_old[state]) is null, $"The {state} execution was not deleted.");
+            (await Context.JobStorage.GetJobAsync(_old[state])).ShouldBeNull($"The {state} execution was not deleted.");
         }
 
-        Assert.NotNull(await Context.JobStorage.GetJobAsync(_recent));
+        (await Context.JobStorage.GetJobAsync(_recent)).ShouldNotBeNull();
     }
 
     [Then(@"^dead-lettered executions are kept$")]
     public async Task ThenDeadLetteredExecutionsAreKept()
-        => Assert.Equal(JobState.DeadLettered, (await Context.JobStorage.GetJobAsync(_old[JobState.DeadLettered]))?.State);
+        => ((await Context.JobStorage.GetJobAsync(_old[JobState.DeadLettered]))?.State).ShouldBe(JobState.DeadLettered);
 }

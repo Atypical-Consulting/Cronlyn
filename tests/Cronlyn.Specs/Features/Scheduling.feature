@@ -44,6 +44,19 @@ Feature: Scheduling
     When clocks go back on 2026-10-25
     Then "quarter-sync" runs 8 times during the repeated hour from 02:00 to 03:00 local time
 
+  Scenario Outline: An interval that does not divide its minute, hour or day is unrecognized
+    Given no IChatClient is configured
+    When I parse the schedule "<phrase>"
+    Then parsing fails with code "CRN-SCHED-UNRECOGNIZED"
+
+    Examples:
+      | phrase           |
+      | every 45 minutes |
+      | every 90 minutes |
+      | every 7 seconds  |
+      | every 5 hours    |
+      | every 24 hours   |
+
   Scenario Outline: Misfire policy after downtime
     Given "hourly-sync" runs with cron "0 * * * *"
     And the application was down from 10:05 to 13:05

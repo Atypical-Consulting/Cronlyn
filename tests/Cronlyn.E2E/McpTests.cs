@@ -173,10 +173,9 @@ public sealed class McpTests(WorkerApp app)
     [Fact]
     public async Task The_MCP_Inspector_CLI_lists_the_tools()
     {
-        var npx = NpxPaths.FirstOrDefault(File.Exists);
-        Assert.SkipWhen(npx is null, "npx is not installed.");
+        var npx = NpxPaths.FirstOrDefault(File.Exists) ?? throw SkipException.ForSkip("npx is not installed.");
 
-        var info = new ProcessStartInfo(npx!)
+        var info = new ProcessStartInfo(npx)
         {
             UseShellExecute = false,
             RedirectStandardOutput = true,
@@ -204,12 +203,15 @@ public sealed class McpTests(WorkerApp app)
         catch (OperationCanceledException)
         {
             process.Kill(entireProcessTree: true);
-            Assert.Skip("The MCP Inspector CLI did not finish within 3 minutes (no network to download it?).");
+            throw SkipException.ForSkip("The MCP Inspector CLI did not finish within 3 minutes (no network to download it?).");
         }
 
         var output = await stdout;
         var errors = await stderr;
-        Assert.SkipWhen(output.Length == 0 && errors.Contains("npm", StringComparison.OrdinalIgnoreCase), $"npx could not run the MCP Inspector: {errors}");
+        if (output.Length == 0 && errors.Contains("npm", StringComparison.OrdinalIgnoreCase))
+        {
+            throw SkipException.ForSkip($"npx could not run the MCP Inspector: {errors}");
+        }
         process.ExitCode.ShouldBe(0, $"{output}\n{errors}");
         JsonElement.Parse(output).GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).Order().ShouldBe(Tools);
     }

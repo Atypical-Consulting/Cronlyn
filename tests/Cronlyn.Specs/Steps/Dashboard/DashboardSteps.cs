@@ -35,7 +35,7 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
     [Given(@"^the dashboard is mapped at ""([^""]+)""$")]
     public void GivenTheDashboardIsMappedAt(string path)
     {
-        Assert.Equal("/cronlyn", path); // the default path, which the components do not depend on
+        path.ShouldBe("/cronlyn"); // the default path, which the components do not depend on
         context.RegisterJob(Running);
         context.RegisterJob(Succeeding);
         context.RegisterJob(Failing, job => job.Retry = RetryPolicy.Exponential(1, TimeSpan.FromSeconds(1)));
@@ -77,8 +77,8 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
     private void AssertState(string jobName, JobState state)
     {
         var row = dashboard.Page!.FindAll("tr[data-job-id]").SingleOrDefault(r => r.QuerySelector("td")?.TextContent.Trim() == jobName);
-        Assert.True(row is not null, $"'{jobName}' is not listed.");
-        Assert.Equal(state.ToString(), row.QuerySelector("[data-state]")?.GetAttribute("data-state"));
+        row.ShouldNotBeNull($"'{jobName}' is not listed.");
+        (row.QuerySelector("[data-state]")?.GetAttribute("data-state")).ShouldBe(state.ToString());
     }
 
     // ---------------------------------------------------------------- logs and progress
@@ -118,7 +118,7 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
         dashboard.RefreshUntil(() =>
         {
             dashboard.Page!.Find("[data-logs]").TextContent.ShouldContain("Importing the catalog", Case.Sensitive);
-            Assert.Equal("40", dashboard.Page!.Find("[data-progress]").GetAttribute("data-progress"));
+            dashboard.Page!.Find("[data-progress]").GetAttribute("data-progress").ShouldBe("40");
         });
 
         // While the page stays open, the job goes on: the new line and the new progress show up.
@@ -127,7 +127,7 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
         dashboard.RefreshUntil(() =>
         {
             dashboard.Page!.Find("[data-logs]").TextContent.ShouldContain("Imported 800 products", Case.Sensitive);
-            Assert.Equal("80", dashboard.Page!.Find("[data-progress]").GetAttribute("data-progress"));
+            dashboard.Page!.Find("[data-progress]").GetAttribute("data-progress").ShouldBe("80");
         });
 
         _finish.TrySetResult();
@@ -144,24 +144,24 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
         var button = page.FindAll("button").Single(b => b.TextContent.Trim() == action);
         await button.ClickAsync(new MouseEventArgs());
         var alerts = page.FindAll(".alert");
-        Assert.True(alerts.Count == 0, alerts is [var alert, ..] ? alert.TextContent : null);
+        alerts.ShouldBeEmpty(alerts is [var alert, ..] ? alert.TextContent : null);
     }
 
     [Then(@"^the action is recorded in the audit log with the operator's identity$")]
     public async Task ThenTheActionIsRecordedInTheAuditLogWithTheOperatorsIdentity()
     {
         var audit = await context.JobStorage.QueryAuditAsync(new AuditQuery { Target = context.LastJobId!.Value.ToString() });
-        var entry = Assert.Single(audit.Items, e => e.Action == "retry");
-        Assert.Equal((DashboardDriver.Operator, DashboardActions.Source, true), (entry.Actor, entry.Source, entry.Succeeded));
+        var entry = audit.Items.Where(e => e.Action == "retry").ShouldHaveSingleItem();
+        (entry.Actor, entry.Source, entry.Succeeded).ShouldBe((DashboardDriver.Operator, DashboardActions.Source, true));
     }
 
     [Then(@"^the page shows a summary, the probable cause and suggested fixes$")]
     public void ThenThePageShowsAnExplanation()
     {
         var page = dashboard.Page!;
-        Assert.False(string.IsNullOrWhiteSpace(page.Find("[data-explanation-summary]").TextContent));
-        Assert.False(string.IsNullOrWhiteSpace(page.Find("[data-explanation-cause]").TextContent));
-        Assert.NotEmpty(page.FindAll("[data-explanation-fixes] li"));
+        page.Find("[data-explanation-summary]").TextContent.ShouldNotBeNullOrWhiteSpace();
+        page.Find("[data-explanation-cause]").TextContent.ShouldNotBeNullOrWhiteSpace();
+        page.FindAll("[data-explanation-fixes] li").ShouldNotBeEmpty();
     }
 
     // ---------------------------------------------------------------- authorization
@@ -185,7 +185,7 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
 
     [Then(@"^access is denied$")]
     public void ThenAccessIsDenied()
-        => Assert.Contains(dashboard.Response!.StatusCode, (HttpStatusCode[])[HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden]);
+        => dashboard.Response!.StatusCode.ShouldBeOneOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden);
 
     // ---------------------------------------------------------------- read-only role
 
@@ -204,7 +204,7 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
         await context.WaitUntilIdleAsync();
 
         var response = await dashboard.GetAsync($"/cronlyn/jobs/{Recurring}", Viewer);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         dashboard.Html = await response.Content.ReadAsStringAsync();
     }
 
@@ -251,12 +251,12 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
         ];
         foreach (var call in calls)
         {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(call);
+            (await Should.ThrowAsync<UnauthorizedAccessException>(call)).ShouldBeOfType<UnauthorizedAccessException>(); // this exact type, not a subclass
         }
 
-        Assert.NotNull(await context.Scheduler.GetJobAsync(id));
+        (await context.Scheduler.GetJobAsync(id)).ShouldNotBeNull();
         var recurring = await context.JobStorage.GetRecurringJobAsync(Recurring);
-        Assert.Equal(("0 1 * * *", false), (recurring!.Cron, recurring.IsPaused));
+        (recurring!.Cron, recurring.IsPaused).ShouldBe(("0 1 * * *", false));
         // Each refusal is audited as a failed action of the viewer, and nothing else came from the dashboard.
         var audit = (await context.JobStorage.QueryAuditAsync(new AuditQuery { Source = DashboardActions.Source })).Items;
         audit.Count.ShouldBe(calls.Length);

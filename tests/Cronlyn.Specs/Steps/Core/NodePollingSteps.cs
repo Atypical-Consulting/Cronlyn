@@ -31,9 +31,9 @@ public sealed class NodePollingSteps(CronlynTestContext context)
     }
 
     /// <summary>
-    /// Moves the clock one second at a time. Before each move, waits until the node ran a cycle at the current time (its heartbeat says so)
-    /// and its loop waits on its poll timer again, so the next move fires that timer. With a poll interval longer than 1 second, no cycle
-    /// would run after a 1-second move and the wait times out.
+    /// Moves the clock one second at a time. Before each move, waits until the node's loop armed its 1-second poll timer at the current time
+    /// (after its cycle at that time), so the next move fires that timer, then checks that the cycle refreshed the heartbeat. With a poll
+    /// interval longer than 1 second, no cycle would run after a 1-second move and the wait times out.
     /// </summary>
     [When(@"^(\d+) seconds pass, one at a time, with nothing waking the node$")]
     public async Task WhenSecondsPass(int seconds)
@@ -67,9 +67,8 @@ public sealed class NodePollingSteps(CronlynTestContext context)
     private async Task PolledAsync(TestNode node)
     {
         var now = context.Clock.GetUtcNow();
-        await CronlynTestContext.EventuallyAsync(
-            async () => node.Engine.IsWaitingForPoll && (await node.Storage.GetNodesAsync()).Single().LastHeartbeatAt == now,
-            $"the node heartbeats at {now:O} and waits for its next poll");
+        await context.Clock.TimerAsync(t => t.Due == TimeSpan.FromSeconds(1) && t.ArmedAt == now, $"the node waits for its next poll at {now:O}");
+        (await node.Storage.GetNodesAsync()).ShouldHaveSingleItem().LastHeartbeatAt.ShouldBe(now);
         _heartbeats.Add(now);
     }
 }

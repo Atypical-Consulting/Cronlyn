@@ -48,8 +48,15 @@ public sealed class Cluster : IAsyncDisposable
     public static async Task<Cluster> CreateAsync(string provider)
     {
         var allowed = Environment.GetEnvironmentVariable("CRONLYN_CHAOS_PROVIDERS");
-        Assert.SkipWhen(allowed is not null && !allowed.Split(',').Contains(provider), $"{provider} is not in CRONLYN_CHAOS_PROVIDERS.");
-        Assert.SkipUnless(File.Exists(WorkerDll), $"The chaos worker is not built at {WorkerDll}.");
+        if (allowed is not null && !allowed.Split(',').Contains(provider))
+        {
+            throw SkipException.ForSkip($"{provider} is not in CRONLYN_CHAOS_PROVIDERS.");
+        }
+
+        if (!File.Exists(WorkerDll))
+        {
+            throw SkipException.ForSkip($"The chaos worker is not built at {WorkerDll}.");
+        }
 
         var server = await Infrastructure.ServerAsync(provider);
         string connectionString;

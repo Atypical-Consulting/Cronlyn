@@ -108,13 +108,13 @@ public sealed class BatchSteps(CronlynTestContext context)
         }
 
         await context.WaitUntilIdleAsync();
-        Assert.Empty(Client.Batches);
-        Assert.Equal(0, Client.DirectCalls);
+        Client.Batches.ShouldBeEmpty();
+        Client.DirectCalls.ShouldBe(0);
 
         // Nothing leaves while the window is open...
         await context.AdvanceAsync(TimeSpan.FromMinutes(minutes) - TimeSpan.FromSeconds(1));
-        Assert.Empty(Client.Batches);
-        Assert.Equal(0, Client.DirectCalls);
+        Client.Batches.ShouldBeEmpty();
+        Client.DirectCalls.ShouldBe(0);
 
         // ...and the batch goes when it closes.
         await context.AdvanceAsync(TimeSpan.FromSeconds(1));
@@ -123,30 +123,33 @@ public sealed class BatchSteps(CronlynTestContext context)
     [Then(@"^the jobs are sent as one provider batch$")]
     public void ThenTheJobsAreSentAsOneBatch()
     {
-        var batch = Assert.Single(Client.Batches);
-        Assert.Equal(_jobs.Select(j => j.ToString()).Order(), batch.Requests.Select(r => r.Id).Order());
-        Assert.All(batch.Requests, r => Assert.NotNull(r.Options.ResponseFormat));
-        Assert.Equal(0, Client.DirectCalls);
+        var batch = Client.Batches.ShouldHaveSingleItem();
+        batch.Requests.Select(r => r.Id).Order().ShouldBe(_jobs.Select(j => j.ToString()).Order());
+        foreach (var r in batch.Requests)
+        {
+            r.Options.ResponseFormat.ShouldNotBeNull();
+        }
+        Client.DirectCalls.ShouldBe(0);
     }
 
     [Then(@"^each job completes when its result is available$")]
     public async Task ThenEachJobCompletesWhenItsResultIsAvailable()
     {
-        var readyAt = Assert.Single(Client.Batches).ReadyAt;
+        var readyAt = Client.Batches.ShouldHaveSingleItem().ReadyAt;
         foreach (var id in _jobs)
         {
-            Assert.NotEqual(JobState.Succeeded, (await context.GetJobOrThrowAsync(id)).State);
+            (await context.GetJobOrThrowAsync(id)).State.ShouldNotBe(JobState.Succeeded);
         }
 
         await context.RunPendingAsync();
         foreach (var id in _jobs)
         {
             var job = await context.GetJobOrThrowAsync(id);
-            Assert.Equal(JobState.Succeeded, job.State);
-            Assert.True(job.FinishedAt >= readyAt, $"Job {id} finished at {job.FinishedAt:O}, before its result was available at {readyAt:O}.");
-            Assert.Equal("positive", JsonSerializer.Deserialize<ReviewClassification>(job.Result!, JsonSerializerOptions.Web)!.Sentiment);
+            job.State.ShouldBe(JobState.Succeeded);
+            job.FinishedAt.ShouldNotBeNull().ShouldBeGreaterThanOrEqualTo(readyAt, $"Job {id} finished at {job.FinishedAt:O}, before its result was available at {readyAt:O}.");
+            JsonSerializer.Deserialize<ReviewClassification>(job.Result!, JsonSerializerOptions.Web)!.Sentiment.ShouldBe("positive");
         }
 
-        Assert.Equal(0, Client.DirectCalls);
+        Client.DirectCalls.ShouldBe(0);
     }
 }

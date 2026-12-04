@@ -63,8 +63,8 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
     public async Task ThenEveryJobRunsExactlyOnce()
     {
         var runs = context.Runs.Of(CronlynTestContext.DefaultJobName);
-        Assert.Equal(_enqueued.Select(id => id.Value).Order(), runs.Select(r => r.JobId.Value).Order());
-        Assert.Equal(_enqueued.Count, await context.JobStorage.CountJobsAsync(new JobQuery { States = [JobState.Succeeded] }));
+        runs.Select(r => r.JobId.Value).Order().ShouldBe(_enqueued.Select(id => id.Value).Order());
+        (await context.JobStorage.CountJobsAsync(new JobQuery { States = [JobState.Succeeded] })).ShouldBe(_enqueued.Count);
     }
 
     // ---------------------------------------------------------------- dead node
@@ -86,7 +86,7 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
         {
             // WaitUntilIdleAsync makes the engine pick the job up at once; it never returns while the job runs, so it is cancelled after.
             var idle = first.Scheduler.WaitUntilIdleAsync(kick.Token);
-            await WaitForAsync(() => context.Runs.Of(jobName).Any(r => r.JobId == id && r.Node == node), $"'{jobName}' did not start on {node}.");
+            await context.Runs.WaitForRunAsync(r => r.JobId == id && r.Node == node);
             await kick.CancelAsync();
             await Task.WhenAny(idle);
         }
@@ -119,7 +119,7 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
             await context.AdvanceAsync(TimeSpan.FromSeconds(1));
             if (i < seconds - 1)
             {
-                Assert.NotEqual(NodeStatus.Dead, await StatusOfAsync(node)); // not before the node timeout
+                (await StatusOfAsync(node)).ShouldNotBe(NodeStatus.Dead); // not before the node timeout
             }
         }
 
@@ -133,7 +133,7 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
 
     [Then(@"^""([^""]+)"" is marked ""([^""]+)""$")]
     public async Task ThenNodeIsMarked(string node, string status)
-        => Assert.Equal(Enum.Parse<NodeStatus>(status), await StatusOfAsync(node));
+        => (await StatusOfAsync(node)).ShouldBe(Enum.Parse<NodeStatus>(status));
 
     [Then(@"^""([^""]+)"" is released and picked up by another node$")]
     public async Task ThenJobIsReleasedAndPickedUpByAnotherNode(string jobName)
@@ -141,10 +141,41 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
         await context.WaitUntilIdleAsync();
         var id = context.LastJobId!.Value;
         var attempts = await context.JobStorage.GetAttemptsAsync(id);
-        Assert.Equal(AttemptOutcome.Released, attempts[0].Outcome);
-        Assert.False(attempts[0].CountsTowardRetries);
-        Assert.Contains(context.Runs.Of(jobName), r => r.JobId == id && r.Node == "api-1" && r.Exception is null);
-        Assert.Equal(JobState.Succeeded, (await context.JobStorage.GetJobAsync(id))?.State);
+        attempts[0].Outcome.ShouldBe(AttemptOutcome.Released);
+        attempts[0].CountsTowardRetries.ShouldBeFalse();
+        context.Runs.Of(jobName).ShouldContain(r => r.JobId == id && r.Node == "api-1" && r.Exception == null);
+        ((await context.JobStorage.GetJobAsync(id))?.State).ShouldBe(JobState.Succeeded);
+    }
+
+    /// <summary>
+    /// The node running the job is cut off first, so it never hears of the request; every later run of the job waits for its token, so only
+    /// the request can end it.
+    /// </summary>
+    [When(@"^""([^""]+)"" is cancelled through ""([^""]+)"" while ""([^""]+)"" is cut off from the storage$")]
+    public async Task WhenCancelledThroughWhileCutOff(string jobName, string through, string cutOff)
+    {
+        lock (_partitioned)
+        {
+            _partitioned.Add(cutOff);
+        }
+
+        context.Runs.SetBehaviour(jobName, run => run.BlockUntilCancelled());
+        var node = context.Nodes.Single(n => n.Services.GetRequiredService<TestNodeInfo>().Name == through);
+        await node.Scheduler.CancelAsync(context.LastJobId!.Value);
+        ((await node.Storage.GetJobAsync(context.LastJobId.Value))?.CancelRequested).ShouldBe(true);
+    }
+
+    [Then(@"^""([^""]+)"" is released, and its next attempt on ""([^""]+)"" is cancelled$")]
+    public async Task ThenReleasedAndNextAttemptCancelled(string jobName, string node)
+    {
+        // The node that took the job learns of the request on its next heartbeat, a second at most.
+        await context.AdvanceAsync(TimeSpan.FromSeconds(1));
+        var id = context.LastJobId!.Value;
+        var attempts = (await context.JobStorage.GetAttemptsAsync(id)).OrderBy(a => a.Number).ToList();
+        attempts.Select(a => (a.Number, a.Outcome, a.CountsTowardRetries)).ShouldBe([(1, AttemptOutcome.Released, false), (2, AttemptOutcome.Cancelled, false)]);
+        attempts[1].NodeId.ShouldBe(node);
+        context.Runs.Of(jobName).Where(r => r.JobId == id).Select(r => r.Node).ShouldBe(["api-2", node]);
+        ((await context.JobStorage.GetJobAsync(id))?.State).ShouldBe(JobState.Cancelled);
     }
 
     [Then(@"^more than one node runs jobs$")]
@@ -269,23 +300,6 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
     private async Task<NodeStatus?> StatusOfAsync(string node)
         => (await context.JobStorage.GetNodesAsync()).FirstOrDefault(n => n.NodeId == node)?.Status;
 
-    private static async Task WaitForAsync(Func<bool> condition, string failure)
-    {
-        // Real time: the job runs on the engine's own threads. Bounded, and polled rather than slept.
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        while (!condition())
-        {
-            try
-            {
-                await Task.Delay(20, timeout.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                Assert.Fail(failure);
-            }
-        }
-    }
-
     // ---------------------------------------------------------------- roles
 
     [Given(@"^""([^""]+)"" requires the role ""([^""]+)""$")]
@@ -303,8 +317,11 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
     public void ThenItOnlyRunsOn(string node)
     {
         var runs = context.Runs.All.Where(r => r.JobId == context.LastJobId).ToList();
-        Assert.NotEmpty(runs);
-        Assert.All(runs, r => Assert.Equal(node, r.Node));
+        runs.ShouldNotBeEmpty();
+        foreach (var r in runs)
+        {
+            r.Node.ShouldBe(node);
+        }
     }
 
     // ---------------------------------------------------------------- client mode
@@ -321,17 +338,17 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
 
     [Then(@"^the job is stored$")]
     public async Task ThenTheJobIsStored()
-        => Assert.Equal(JobState.Enqueued, (await context.JobStorage.GetJobAsync(context.LastJobId!.Value))?.State);
+        => ((await context.JobStorage.GetJobAsync(context.LastJobId!.Value))?.State).ShouldBe(JobState.Enqueued);
 
     [Then(@"^the client never executes jobs itself$")]
     public async Task ThenTheClientNeverExecutesJobsItself()
     {
         // No Cronlyn background service is registered, so nothing can pick the job up, however much time passes.
         var hosted = context.FirstNode.Host.Services.GetServices<IHostedService>();
-        Assert.DoesNotContain(hosted, s => s.GetType().Assembly == typeof(IJobScheduler).Assembly);
+        hosted.ShouldNotContain(s => s.GetType().Assembly == typeof(IJobScheduler).Assembly);
         context.Clock.Advance(TimeSpan.FromHours(1));
-        Assert.Empty(context.Runs.Of(CronlynTestContext.DefaultJobName));
-        Assert.Equal(JobState.Enqueued, (await context.JobStorage.GetJobAsync(context.LastJobId!.Value))?.State);
+        context.Runs.Of(CronlynTestContext.DefaultJobName).ShouldBeEmpty();
+        ((await context.JobStorage.GetJobAsync(context.LastJobId!.Value))?.State).ShouldBe(JobState.Enqueued);
     }
 }
 

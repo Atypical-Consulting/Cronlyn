@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using Cronlyn.Storage;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,6 +10,9 @@ namespace Cronlyn.Specs.Steps.Core;
 public sealed class JobSetupSteps(CronlynTestContext context)
 {
     private const string VersionedJob = "versioned-job";
+
+    /// <summary>The payload migrations the engine applied, in order (from, to).</summary>
+    private readonly ConcurrentQueue<(int From, int To)> _migrations = new();
 
     // ------------------------------------------------------------ chains
 
@@ -29,7 +33,7 @@ public sealed class JobSetupSteps(CronlynTestContext context)
     public async Task WhenSucceeds(string name)
     {
         await context.WaitUntilIdleAsync();
-        Assert.Equal(JobState.Succeeded, (await context.FindLatestJobAsync(name))?.State);
+        ((await context.FindLatestJobAsync(name))?.State).ShouldBe(JobState.Succeeded);
     }
 
     [Then(@"^""([^""]+)"" is enqueued with the output of ""([^""]+)"" as its payload$")]
@@ -37,8 +41,8 @@ public sealed class JobSetupSteps(CronlynTestContext context)
     {
         var output = JsonNode.Parse((await context.FindLatestJobAsync(parent))!.Result!);
         var childJob = await context.FindLatestJobAsync(child) ?? throw new InvalidOperationException($"'{child}' was not enqueued.");
-        Assert.True(JsonNode.DeepEquals(output, JsonNode.Parse(childJob.Payload!)));
-        Assert.True(JsonNode.DeepEquals(output, Assert.Single(context.Runs.Of(child)).Payload));
+        JsonNode.DeepEquals(output, JsonNode.Parse(childJob.Payload!)).ShouldBeTrue($"The child payload {childJob.Payload} is not the parent output {output?.ToJsonString()}.");
+        JsonNode.DeepEquals(output, context.Runs.Of(child).ShouldHaveSingleItem().Payload).ShouldBeTrue();
     }
 
     /// <summary>The middle step fails on every attempt from the start, so it exists (and is retrying) when the shared "is dead-lettered" step runs.</summary>
@@ -64,12 +68,12 @@ public sealed class JobSetupSteps(CronlynTestContext context)
     {
         await context.WaitUntilIdleAsync();
         var jobs = (await context.JobStorage.QueryJobsAsync(new JobQuery { JobName = name })).Items;
-        var compensation = Assert.Single(jobs);
+        var compensation = jobs.ShouldHaveSingleItem();
 
         // Only once the failing step was dead-lettered, not when it first failed.
         var failed = await context.JobStorage.QueryJobsAsync(new JobQuery { States = [JobState.DeadLettered] });
-        var deadLettered = Assert.Single(failed.Items);
-        Assert.True(compensation.CreatedAt >= deadLettered.FinishedAt, $"'{name}' was created at {compensation.CreatedAt:O}, before the step was dead-lettered at {deadLettered.FinishedAt:O}.");
+        var deadLettered = failed.Items.ShouldHaveSingleItem();
+        compensation.CreatedAt.ShouldBeGreaterThanOrEqualTo(deadLettered.FinishedAt.ShouldNotBeNull(), $"'{name}' was created at {compensation.CreatedAt:O}, before the step was dead-lettered at {deadLettered.FinishedAt:O}.");
     }
 
     // ------------------------------------------------------------ dependency injection
@@ -99,8 +103,8 @@ public sealed class JobSetupSteps(CronlynTestContext context)
     public void ThenEachExecutionReceivesItsOwnInstance()
     {
         var used = EmailLog().Used.ToList();
-        Assert.Equal(2, used.Count);
-        Assert.NotSame(used[0], used[1]);
+        used.Count.ShouldBe(2);
+        used[1].ShouldNotBeSameAs(used[0]);
     }
 
     [Then(@"^each instance is disposed when its execution ends$")]
@@ -108,8 +112,11 @@ public sealed class JobSetupSteps(CronlynTestContext context)
     {
         // The host is still running: only the end of each execution's scope can have disposed them.
         var used = EmailLog().Used.ToList();
-        Assert.Equal(2, used.Count);
-        Assert.All(used, sender => Assert.True(sender.Disposed));
+        used.Count.ShouldBe(2);
+        foreach (var sender in used)
+        {
+            sender.Disposed.ShouldBeTrue();
+        }
     }
 
     // ------------------------------------------------------------ payload versioning
@@ -139,6 +146,7 @@ public sealed class JobSetupSteps(CronlynTestContext context)
     [Given(@"^a migration from version (\d+) to (\d+) is registered$")]
     public void GivenAMigration(int from, int to) => context.RegisterJob(VersionedJob, job => job.MigratePayload(from, to, payload =>
     {
+        _migrations.Enqueue((from, to));
         payload["locale"] = "en";
         return payload;
     }));
@@ -151,29 +159,32 @@ public sealed class JobSetupSteps(CronlynTestContext context)
     });
 
     [Then(@"^the payload is migrated before execution$")]
-    public void ThenThePayloadIsMigrated() => Assert.Equal("en", (string?)Assert.Single(context.Runs.Of(VersionedJob)).Payload!["locale"]);
+    public void ThenThePayloadIsMigrated() => ((string?)context.Runs.Of(VersionedJob).ShouldHaveSingleItem().Payload!["locale"]).ShouldBe("en");
 
     [Then(@"^the execution uses the version (\d+) payload$")]
-    public void ThenTheExecutionUsesTheVersion2Payload(int version)
+    public void ThenTheExecutionUsesTheVersionPayload(int version)
     {
-        Assert.Equal(2, version);
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"userId":42,"locale":"en"}"""), context.Runs.Of(VersionedJob).Single().Payload));
+        _migrations.Last().To.ShouldBe(version);
+        JsonNode.DeepEquals(JsonNode.Parse("""{"userId":42,"locale":"en"}"""), context.Runs.Of(VersionedJob).Single().Payload).ShouldBeTrue();
     }
+
+    [Then(@"^only the migration from version (\d+) to (\d+) is applied$")]
+    public void ThenOnlyTheMigrationIsApplied(int from, int to) => _migrations.ShouldBe([(from, to)]);
 
     [Then(@"^the attempt is recorded with code ""([^""]+)""$")]
     public async Task ThenTheAttemptIsRecordedWithCode(string code)
     {
-        var attempt = Assert.Single(await context.JobStorage.GetAttemptsAsync(context.LastJobId!.Value));
-        Assert.Equal(code, attempt.ErrorCode);
-        Assert.Equal(typeof(CronlynException).FullName, attempt.ExceptionType);
+        var attempt = (await context.JobStorage.GetAttemptsAsync(context.LastJobId!.Value)).ShouldHaveSingleItem();
+        attempt.ErrorCode.ShouldBe(code);
+        attempt.ExceptionType.ShouldBe(typeof(CronlynException).FullName);
     }
 
     [Then(@"^the job is not retried$")]
     public async Task ThenTheJobIsNotRetried()
     {
         await context.RunPendingAsync();
-        Assert.Single(await context.JobStorage.GetAttemptsAsync(context.LastJobId!.Value));
-        Assert.Empty(context.Runs.Of(VersionedJob));
+        (await context.JobStorage.GetAttemptsAsync(context.LastJobId!.Value)).ShouldHaveSingleItem();
+        context.Runs.Of(VersionedJob).ShouldBeEmpty();
     }
 
     private EmailSenderLog EmailLog() => context.FirstNode.Host.Services.GetRequiredService<EmailSenderLog>();

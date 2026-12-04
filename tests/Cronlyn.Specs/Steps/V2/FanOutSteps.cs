@@ -15,7 +15,7 @@ public sealed class FanOutSteps(CronlynTestContext context, V2Scenario scenario)
     [Given(@"^a workflow that splits a catalog into (\d+) batches processed in parallel$")]
     public void GivenAWorkflowThatSplitsACatalogIntoBatches(int count)
     {
-        Assert.Equal(BatchCount, count);
+        count.ShouldBe(BatchCount);
         context.ServiceConfiguration.Add(services => services.AddSingleton(scenario.FanOut));
         context.CronlynConfiguration.Add(cronlyn => cronlyn
             .AddFanOut()
@@ -34,37 +34,37 @@ public sealed class FanOutSteps(CronlynTestContext context, V2Scenario scenario)
     public async Task WhenAllBatchJobsSucceed(int count)
     {
         await StartFanOutAsync();
-        Assert.Equal(count, scenario.FanOut.Batches.Distinct().Count());
+        scenario.FanOut.Batches.Distinct().Count().ShouldBe(count);
     }
 
     [When(@"^(\d+) of the (\d+) batch jobs is dead-lettered$")]
     public async Task WhenOneBatchJobIsDeadLettered(int failing, int count)
     {
-        Assert.Equal(1, failing);
+        failing.ShouldBe(1);
         scenario.FanOut.FailingBatch = 3;
         await StartFanOutAsync();
-        Assert.Equal(count, scenario.FanOut.Batches.Distinct().Count());
+        scenario.FanOut.Batches.Distinct().Count().ShouldBe(count);
     }
 
     [Then(@"^""merge-results"" runs once with the (\d+) outputs$")]
     public void ThenMergeResultsRunsOnceWithTheOutputs(int count)
     {
-        var outputs = Assert.Single(scenario.FanOut.Merges);
-        Assert.Equal(Enumerable.Range(0, count).Select(i => new BatchOutput(i, 100 + i)), outputs);
+        var outputs = scenario.FanOut.Merges.ShouldHaveSingleItem();
+        outputs.ShouldBe(Enumerable.Range(0, count).Select(i => new BatchOutput(i, 100 + i)));
     }
 
     [Then(@"^""merge-results"" does not run$")]
-    public void ThenMergeResultsDoesNotRun() => Assert.Empty(scenario.FanOut.Merges);
+    public void ThenMergeResultsDoesNotRun() => scenario.FanOut.Merges.ShouldBeEmpty();
 
     [Then(@"^the workflow state is ""([^""]+)"" with the failing branch identified$")]
     public async Task ThenTheWorkflowStateIsWithTheFailingBranchIdentified(string state)
     {
-        var status = Assert.IsType<FanOutStatus>(await FanOuts.GetAsync(scenario.FanOutId!.Value));
-        Assert.Equal(Enum.Parse<FanOutState>(state), status.State);
-        var failed = Assert.Single(status.FailedBranches);
-        Assert.Equal(status.Branches[scenario.FanOut.FailingBatch!.Value], failed);
-        Assert.Equal(JobState.DeadLettered, (await context.Scheduler.GetJobAsync(failed))!.State);
-        Assert.Null(status.MergeJobId);
+        var status = (await FanOuts.GetAsync(scenario.FanOutId!.Value)).ShouldBeOfType<FanOutStatus>();
+        status.State.ShouldBe(Enum.Parse<FanOutState>(state));
+        var failed = status.FailedBranches.ShouldHaveSingleItem();
+        failed.ShouldBe(status.Branches[scenario.FanOut.FailingBatch!.Value]);
+        (await context.Scheduler.GetJobAsync(failed))!.State.ShouldBe(JobState.DeadLettered);
+        status.MergeJobId.ShouldBeNull();
     }
 
     [When(@"^the storage refuses the (\d+)th batch job while the fan-out is enqueued$")]

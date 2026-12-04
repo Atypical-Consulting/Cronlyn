@@ -37,7 +37,7 @@ public sealed class FailureDiagnosisSteps(CronlynTestContext context)
     [When(@"^I call ""([^""]+)"" for that job$")]
     public async Task WhenICallForThatJob(string tool)
     {
-        Assert.Equal("explain_failure", tool);
+        tool.ShouldBe("explain_failure");
         context.ChatClient?.Then((_, _) => ScriptedChatClient.Respond(ScriptedExplanation));
         var result = await CallToolForThatJobAsync(tool);
         context.LastResult = JsonSerializer.Deserialize<FailureExplanation>(result, McpJson);
@@ -49,7 +49,7 @@ public sealed class FailureDiagnosisSteps(CronlynTestContext context)
         var client = context.EnsureDefaultChatClient();
         client.Then((_, _) => ScriptedChatClient.Respond(ScriptedExplanation));
         var explanation = await ExplainAsync();
-        Assert.True(explanation.WrittenByModel);
+        explanation.WrittenByModel.ShouldBeTrue();
         context.LastResult = string.Join('\n', client.Calls.SelectMany(c => c.Messages).Select(m => m.Text));
     }
 
@@ -57,22 +57,25 @@ public sealed class FailureDiagnosisSteps(CronlynTestContext context)
     public void ThenTheResponseContainsAnExplanation()
     {
         var explanation = context.ResultAs<FailureExplanation>();
-        Assert.False(string.IsNullOrWhiteSpace(explanation.Summary));
-        Assert.False(string.IsNullOrWhiteSpace(explanation.ProbableCause));
-        Assert.NotEmpty(explanation.SuggestedFixes);
+        explanation.Summary.ShouldNotBeNullOrWhiteSpace();
+        explanation.ProbableCause.ShouldNotBeNullOrWhiteSpace();
+        explanation.SuggestedFixes.ShouldNotBeEmpty();
     }
 
     [Then(@"^it references the attempts and log lines it is based on$")]
     public void ThenItReferencesTheAttemptsAndLogLines()
     {
         var explanation = context.ResultAs<FailureExplanation>();
-        Assert.True(explanation.WrittenByModel);
-        Assert.Equal([1, 2, 3, 4, 5], explanation.Attempts.Select(a => a.Number));
-        Assert.Equal(10, explanation.LogLines.Count);
+        explanation.WrittenByModel.ShouldBeTrue();
+        explanation.Attempts.Select(a => a.Number).ShouldBe([1, 2, 3, 4, 5]);
+        explanation.LogLines.Count.ShouldBe(10);
 
         // The model wrote it from those facts.
         var prompt = string.Join('\n', context.ChatClient!.Calls.Single().Messages.Select(m => m.Text));
-        Assert.All(explanation.Attempts, a => prompt.ShouldContain($"#{a.Number} ", Case.Sensitive));
+        foreach (var a in explanation.Attempts)
+        {
+            prompt.ShouldContain($"#{a.Number} ", Case.Sensitive);
+        }
         prompt.ShouldContain("[9] ", Case.Sensitive);
         prompt.ShouldContain("batch 5", Case.Sensitive);
     }
@@ -81,12 +84,15 @@ public sealed class FailureDiagnosisSteps(CronlynTestContext context)
     public void ThenItContainsTheFacts()
     {
         var explanation = context.ResultAs<FailureExplanation>();
-        Assert.False(explanation.WrittenByModel);
-        var group = Assert.Single(explanation.ErrorGroups);
-        Assert.Equal((SqlException, 5), (group.ExceptionType, group.Count));
-        Assert.True(explanation.FirstFailureAt < explanation.LastFailureAt);
-        Assert.Equal(5, explanation.Attempts.Count);
-        Assert.All(explanation.Attempts, a => Assert.Equal(AttemptOutcome.Failed, a.Outcome));
+        explanation.WrittenByModel.ShouldBeFalse();
+        var group = explanation.ErrorGroups.ShouldHaveSingleItem();
+        (group.ExceptionType, group.Count).ShouldBe((SqlException, 5));
+        explanation.FirstFailureAt.ShouldNotBeNull().ShouldBeLessThan(explanation.LastFailureAt.ShouldNotBeNull());
+        explanation.Attempts.Count.ShouldBe(5);
+        foreach (var a in explanation.Attempts)
+        {
+            a.Outcome.ShouldBe(AttemptOutcome.Failed);
+        }
     }
 
     [Then(@"^the password is replaced by ""([^""]+)""$")]
@@ -162,7 +168,7 @@ public sealed class FailureDiagnosisSteps(CronlynTestContext context)
     {
         var result = await context.CallMcpToolAsync(tool, new Dictionary<string, object?> { ["jobId"] = context.LastJobId!.Value.ToString() });
         var text = result.StructuredContent?.GetRawText() ?? string.Join('\n', result.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(t => t.Text));
-        Assert.False(result.IsError == true, text);
+        result.IsError.ShouldNotBe(true, text);
         return text;
     }
 
