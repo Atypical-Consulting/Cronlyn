@@ -153,8 +153,7 @@ img, svg, iframe { display: block; max-width: 100%; }
 
 /* code blocks: Shiki writes --shiki-light / --shiki-dark on every token; docs.js adds the bar */
 pre.shiki {
-  font-variant-ligatures: none;
-  font: 0.84rem/var(--cr-leading-code) var(--cr-font-mono); margin: 0 0 var(--cr-space-5);
+  font: 0.84rem/var(--cr-leading-code) var(--cr-font-mono); font-variant-ligatures: none; margin: 0 0 var(--cr-space-5);
   padding: var(--cr-space-4) var(--cr-space-5); border-radius: var(--cr-radius-lg); overflow-x: auto;
   background: var(--code-bg); border: 1px solid var(--cr-color-border); tab-size: 4; scrollbar-width: thin;
 }
