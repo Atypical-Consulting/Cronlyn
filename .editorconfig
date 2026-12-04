@@ -291,3 +291,30 @@ dotnet_diagnostic.VSTHRD103.severity = none
 dotnet_diagnostic.MA0002.severity = none
 # CA1031: a test harness catches everything to report it or retry it.
 dotnet_diagnostic.CA1031.severity = none
+# MA0009: the regular expressions of tests and samples only see the test's own text.
+dotnet_diagnostic.MA0009.severity = none
+# VSTHRD002: BenchmarkDotNet setups, CsCheck properties and Should.Throw lambdas are synchronous by API; no context to deadlock on.
+dotnet_diagnostic.VSTHRD002.severity = none
+# CA2000: fixtures hand their disposables to the host or to the scenario context, which disposes them at the end of the test.
+dotnet_diagnostic.CA2000.severity = none
+# IDE0060: Reqnroll step methods take every value their step text captures, even when the step does not need it.
+dotnet_diagnostic.IDE0060.severity = none
+# MA0015, CA2208, CA2201: test jobs throw sample exceptions on purpose, to exercise retry and failure rules.
+dotnet_diagnostic.MA0015.severity = none
+dotnet_diagnostic.CA2208.severity = none
+dotnet_diagnostic.CA2201.severity = none
+# CA1711, CA1716, CA1815, CA1859: xUnit collection names (WorkerAppCollection), the Steps.Shared namespace, payload types that model
+# user code, and parameters typed as the interface under test.
+dotnet_diagnostic.CA1711.severity = none
+dotnet_diagnostic.CA1716.severity = none
+dotnet_diagnostic.CA1815.severity = none
+dotnet_diagnostic.CA1859.severity = none
+# CA1822: Reqnroll creates step classes and binds their step methods as instance methods.
+dotnet_diagnostic.CA1822.severity = none
+# CA1001, CA2213: step classes dispose scenario resources in Reqnroll [AfterScenario] hooks, not in Dispose.
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA2213.severity = none
+
+[src/Cronlyn.EntityFrameworkCore/**.cs]
+# CA1309: these comparisons are LINQ that EF Core translates to SQL (the column collation decides); string.CompareOrdinal does not translate.
+dotnet_diagnostic.CA1309.severity = none
