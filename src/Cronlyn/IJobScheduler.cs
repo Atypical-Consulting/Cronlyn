@@ -1,0 +1,134 @@
+using System.Text.Json;
+
+namespace Cronlyn;
+
+/// <summary>Enqueues, schedules and manages jobs. Registered as a scoped service: with the EF Core provider it joins the scope's DbContext transaction.</summary>
+public interface IJobScheduler
+{
+    /// <summary>The jobs registered in code.</summary>
+    JobRegistry Registry { get; }
+
+    /// <summary>Stores the job and returns its id; it runs as soon as a worker is free.</summary>
+    /// <remarks>The payload is an <see cref="object"/> because C# cannot infer it from <typeparamref name="TJob"/>. Analyzer CRN031 checks it at compile time and Cronlyn checks it again at runtime.</remarks>
+    Task<JobId> EnqueueAsync<TJob>(object payload, EnqueueOptions? options = null, CancellationToken cancellationToken = default)
+        where TJob : class;
+
+    /// <summary>Enqueues a job that takes no payload (<see cref="IJob"/>).</summary>
+    Task<JobId> EnqueueAsync<TJob>(EnqueueOptions? options = null, CancellationToken cancellationToken = default)
+        where TJob : class, IJob;
+
+    /// <summary>Enqueues a job by name with a JSON payload (MCP, dashboard, tests).</summary>
+    Task<JobId> EnqueueAsync(string jobName, JsonElement? payload = null, EnqueueOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Runs the job once <paramref name="delay"/> has elapsed. Its state is <see cref="JobState.Scheduled"/> until then.</summary>
+    Task<JobId> ScheduleAsync<TJob>(object payload, TimeSpan delay, EnqueueOptions? options = null, CancellationToken cancellationToken = default)
+        where TJob : class;
+
+    /// <summary>Runs the job at <paramref name="runAt"/>, never before.</summary>
+    Task<JobId> ScheduleAsync<TJob>(object payload, DateTimeOffset runAt, EnqueueOptions? options = null, CancellationToken cancellationToken = default)
+        where TJob : class;
+
+    /// <summary>Schedules a job by name with a JSON payload.</summary>
+    Task<JobId> ScheduleAsync(string jobName, JsonElement? payload, DateTimeOffset runAt, EnqueueOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Gives a registered job type a recurring schedule at runtime (MCP <c>schedule_job</c> with a cron). Recorded in the audit log.</summary>
+    Task ScheduleRecurringAsync(string jobName, string cron, string? timeZone = null, JsonElement? payload = null, CancellationToken cancellationToken = default);
+
+    /// <summary>No new execution is created until the recurring job is resumed.</summary>
+    Task PauseRecurringAsync(string name, CancellationToken cancellationToken = default);
+
+    /// <summary>Occurrences resume from the next one due; those missed while paused are not caught up.</summary>
+    Task ResumeRecurringAsync(string name, CancellationToken cancellationToken = default);
+
+    /// <summary>Starts an execution now; the next scheduled run does not move.</summary>
+    Task<JobId> TriggerRecurringAsync(string name, CancellationToken cancellationToken = default);
+
+    /// <summary>Changes the schedule from the next occurrence on. Kept across restarts until the schedule in code changes.</summary>
+    Task UpdateRecurringAsync(string name, string? cron = null, string? timeZone = null, CancellationToken cancellationToken = default);
+
+    /// <summary>The next occurrences of a recurring job, in the schedule's local time.</summary>
+    Task<IReadOnlyList<DateTimeOffset>> GetNextOccurrencesAsync(string name, int count = 5, CancellationToken cancellationToken = default);
+
+    /// <summary>Cancels a job: one that has not started never runs; a running one has its token signalled within a second, on any node.</summary>
+    Task CancelAsync(JobId jobId, CancellationToken cancellationToken = default);
+
+    /// <summary>Replays a dead-lettered job with a fresh retry budget. <see cref="JobContext.Attempt"/> keeps counting.</summary>
+    Task RetryAsync(JobId jobId, CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes a job and its attempts, logs and stored values.</summary>
+    Task<bool> DeleteAsync(JobId jobId, CancellationToken cancellationToken = default);
+
+    Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken = default);
+
+    /// <summary>The executions of a job name, oldest first.</summary>
+    Task<IReadOnlyList<JobExecution>> GetExecutionsAsync(string jobName, CancellationToken cancellationToken = default);
+
+    /// <summary>Returns once no job is due or running, so test assertions never race the workers.</summary>
+    Task WaitUntilIdleAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Starts a chain of continuations.</summary>
+    JobChain Chain();
+}
+
+/// <summary>Per-call options for <see cref="IJobScheduler.EnqueueAsync{TJob}(object, EnqueueOptions?, CancellationToken)"/>.</summary>
+public sealed class EnqueueOptions
+{
+    /// <summary>Enqueuing the same job name with the same key within <see cref="CronlynBuilder.IdempotencyWindow"/> returns the existing job's id.</summary>
+    public string? IdempotencyKey { get; init; }
+
+    public string? Queue { get; init; }
+
+    /// <summary>A job still waiting when this runs out is <see cref="JobState.Expired"/> and never runs.</summary>
+    public TimeSpan? TimeToLive { get; init; }
+}
+
+/// <summary>Who performs the actions of the current DI scope, for the audit log. The dashboard and the MCP server set it from the authenticated user.</summary>
+public sealed class CronlynActor
+{
+    public string Name { get; set; } = "code";
+
+    /// <summary>Where the action comes from: <c>code</c>, <c>dashboard</c>, <c>mcp</c>.</summary>
+    public string Source { get; set; } = "code";
+}
+
+/// <summary>A chain of jobs: each child is enqueued when its parent succeeds, with the parent's result as payload.</summary>
+public sealed class JobChain
+{
+    private readonly Func<JobChain, CancellationToken, Task<JobId>> _enqueue;
+    private readonly List<JobChainStep> _steps = [];
+
+    internal JobChain(Func<JobChain, CancellationToken, Task<JobId>> enqueue) => _enqueue = enqueue;
+
+    public IReadOnlyList<JobChainStep> Steps => _steps;
+
+    /// <summary>Adds a step with an explicit payload (usually the first one).</summary>
+    public JobChain Then<TJob>(object payload) where TJob : class
+    {
+        _steps.Add(new JobChainStep(typeof(TJob), payload, HasPayload: true, Compensation: null));
+        return this;
+    }
+
+    /// <summary>Adds a step whose payload is the previous step's result (or a job with no payload).</summary>
+    public JobChain Then<TJob>() where TJob : class
+    {
+        _steps.Add(new JobChainStep(typeof(TJob), null, HasPayload: false, Compensation: null));
+        return this;
+    }
+
+    /// <summary>Enqueues <typeparamref name="TJob"/> when the previous step is dead-lettered.</summary>
+    public JobChain CompensateWith<TJob>() where TJob : class
+    {
+        if (_steps.Count == 0)
+        {
+            throw new InvalidOperationException("CompensateWith must follow a Then step.");
+        }
+
+        _steps[^1] = _steps[^1] with { Compensation = typeof(TJob) };
+        return this;
+    }
+
+    /// <summary>Enqueues the first step and returns its id.</summary>
+    public Task<JobId> EnqueueAsync(CancellationToken cancellationToken = default) => _enqueue(this, cancellationToken);
+}
+
+public sealed record JobChainStep(Type JobType, object? Payload, bool HasPayload, Type? Compensation);

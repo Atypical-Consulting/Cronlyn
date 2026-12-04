@@ -1,0 +1,91 @@
+# Step definitions: ownership and conventions
+
+A step text is bound **exactly once** in this project. Before adding a binding, grep `Steps/` for the text.
+
+## Ownership
+
+| Feature file | Work package | Step file(s) |
+| --- | --- | --- |
+| `Scheduling.feature` | CORE | `Steps/Core/` |
+| `ExecutionAndReliability.feature` | CORE | `Steps/Core/` |
+| `JobChaining.feature`, v1 scenarios (continuation, compensation) | CORE | `Steps/Core/` |
+| `JobChaining.feature`, `@v2` scenarios (fan-out/fan-in) | V2 | `Steps/V2/` |
+| `Observability.feature` (health check: CORE; STORAGE may help with the unreachable provider) | CORE | `Steps/Core/` |
+| `StructuredErrors.feature` | CORE | `Steps/Core/` |
+| `NaturalLanguageSchedules.feature` | CORE | `Steps/Core/` |
+| `JobDefinitionAndRegistration.feature`: DI scopes, fake clock, payload versioning (2 scenarios) | CORE | `Steps/Core/` |
+| `JobDefinitionAndRegistration.feature`: source generator, duplicate names, NativeAOT | GEN | `Steps/Generators/` |
+| `RoslynAnalyzersAndCodeFixes.feature` | GEN | `Steps/Generators/` |
+| `Persistence.feature` | STORAGE | `Steps/Storage/` |
+| `MultiNodeCoordination.feature` | STORAGE | `Steps/Storage/` |
+| `LLMJobs.feature` | AI | `Steps/AI/` |
+| `FailureDiagnosis.feature` | AI | `Steps/AI/` |
+| `BatchLLMProcessing.feature` (v2) | AI | `Steps/AI/` |
+| `MCPServer.feature` | MCP | `Steps/Mcp/` |
+| `Dashboard.feature` | DASH | `Steps/Dashboard/` |
+| `DurableWorkflows.feature` (v2) | V2 | `Steps/V2/` |
+| `ProjectScaffolding.feature` (v2) | V2 | `Steps/V2/` |
+| `AIReadableDocumentation.feature` | DOCS | `Steps/Docs/` |
+
+Each work package owns its `Steps/<Package>/` folder (add files freely) and may add a partial
+`Support/CronlynTestContext.<Package>.cs` for its own scenario state. Existing partials:
+`CronlynTestContext.AI.cs` (AI), `CronlynTestContext.Mcp.cs` (MCP), `CronlynTestContext.Compilation.cs` (GEN).
+The rest of `Support/` and `Steps/Shared/` belongs to CORE; other packages change them additively and say so in their report.
+
+## Shared steps
+
+All are regular expressions (anchored with `^...$`). Optional parts are captured as a whole, possibly empty, because Reqnroll drops unmatched groups.
+
+| Pattern | File | Behaviour |
+| --- | --- | --- |
+| `^the current time is (\S+)$` | `ClockSteps.cs` | Before the nodes start: replaces the clock (any time). After: moves it forward. |
+| `^a FakeTimeProvider is registered in DI$` | `ClockSteps.cs` | No-op: every node uses `context.Clock`. |
+| `^the clock advances to (\S+)$` | `ClockSteps.cs` | `AdvanceToAsync`: stops at each due job and recurring occurrence, waiting for idle at each stop. |
+| `^the clock advances by (\d+) (second\|minute\|hour\|day)s?$` | `ClockSteps.cs` | `AdvanceAsync`, same stepping. |
+| `^the clock advances by (\d+) (unit)s?, (\d+) (unit)s? at a time$` | `ClockSteps.cs` | Repeats `AdvanceAsync(step)`. |
+| `^the scheduler is running$` | `NodeSteps.cs` | Declarative (the node starts lazily). |
+| `^(\d+) nodes are running$` | `NodeSteps.cs` | Sets `NodeCount`; the nodes start lazily, after the remaining Givens. |
+| `^"([^"]+)" runs with cron "([^"]+)"((?: in time zone "[^"]+")?)((?: on every node)?)$` | `JobSteps.cs` | Registers the test job with `RunOn(cron, timeZone)`. |
+| `^"([^"]+)" is enqueued$` | `JobSteps.cs` | Enqueues by name (default payload from `DefaultPayloads`), sets `LastJobId`, waits for idle. |
+| `^a job is enqueued$` | `JobSteps.cs` | `EnqueueOverride` if set, else enqueues `test-job`. |
+| `^the job runs$` | `JobSteps.cs` | Enqueues the only registered job (or `test-job`) unless a Given set `LastJobId`; waits for idle. |
+| `^"([^"]+)" is dead-lettered((?: after \d+ attempts)?)$` (Given and When) | `JobSteps.cs` | Makes the job throw; registers (`Exponential(n, 1s)`) and enqueues it if it does not exist yet, else uses the latest job of that name; drives the clock until `DeadLettered`. |
+| `^"([^"]+)" has run (\d+) times?$` | `JobAssertionSteps.cs` | Counts recorded `TestRun`s of that name. |
+| `^"([^"]+)" has not run$` | `JobAssertionSteps.cs` | Same, 0. |
+| `^the job state is "([^"]+)"$` | `JobAssertionSteps.cs` | `JobStateOverride` if set, else the state of `LastJobId`. |
+| `^a new attempt is enqueued((?: with attempt number \d+)?)$` | `JobAssertionSteps.cs` | After a replay: attempt N exists or is next. |
+| `^the (?:action\|change) is recorded in the audit log$` | `JobAssertionSteps.cs` | The audit log is not empty. |
+| `^I parse the schedule "([^"]+)"$` | `ScheduleParserSteps.cs` | `IScheduleParser.ParseAsync`; result in `LastResult`, exception in `LastException`. |
+| `^an IChatClient is registered for the model alias "([^"]+)"$` | `AgentSteps.cs` | Registers `context.ChatClient` (a `ScriptedChatClient`) as a keyed chat client and the alias through `ConfigureAI`. |
+| `^no IChatClient is configured$` | `AgentSteps.cs` | Asserts no chat client was registered. |
+| `^the agent has the permission "([^"]+)"$` | `AgentSteps.cs` | Adds to `context.AgentPermissions`. |
+| `^the project is compiled$` | `CompilationSteps.cs` | Compiles `context.Sources` with the Cronlyn generator and analyzers into `context.Compilation`. |
+
+## Conventions
+
+**Test jobs.** Scenarios name jobs (`"send-welcome-email"`, `"nightly-report"`). Every name is the same class, `TestJob : IJob<JsonObject?>`,
+registered with `context.RegisterJob(name, job => ...)` (typed `JobBuilder<JsonObject?>`, so `LimitConcurrency(1, perKey: p => p!["customerId"]!.ToString())` works).
+What a job does is set per name, and read at execution time: `context.Runs.SetBehaviour(name, run => ...)` or `context.Runs.Throw(name, () => new X())`.
+Every run is recorded (`context.Runs.Of(name)`: job id, attempt, node, payload, start/end, exception, cancellation token).
+Jobs must be registered before the nodes start: register in Given steps.
+
+**Lifecycle.** Given steps are declarative: they add to `CronlynConfiguration`, `ServiceConfiguration`, `NodeConfiguration`, `Storage`, `ClientMode`,
+`NodeCount` and job registrations. The first step that needs a node calls `await context.EnsureStartedAsync()`, which builds and starts
+`NodeCount` hosts. `RestartAsync()` stops and rebuilds them with the same storage. The context is disposed after each scenario (`Support/Hooks.cs`).
+
+**Waiting for the engine.** Never sleep. `context.WaitUntilIdleAsync()` calls `IJobScheduler.WaitUntilIdleAsync` on every node: the engine must
+pick up due work immediately when called and return once no job is due or running. Time only moves through `context.Clock` (`FakeTimeProvider`):
+- shared When steps never move the clock;
+- `AdvanceToAsync`/`AdvanceAsync` step through due jobs and recurring occurrences (`IJobScheduler.GetNextOccurrencesAsync`) and wait for idle at each stop, as `docs/testing.md` recommends;
+- `RunPendingAsync(max)` steps through scheduled jobs only (retries, delays): use it in Then steps that need the retries to have happened.
+The engine must stay correct when the clock jumps (several timer periods elapse in one `SetUtcNow`).
+
+**Multi-node.** Each node is a separate `IHost` with its own DI container and `Node.Name` (`node-1`, `node-2`, ...), sharing the clock, the
+`TestJobRegistry` and the storage. With the default in-memory storage, all nodes share one `InMemoryJobStorage` instance (kept across restarts,
+which stands in for a persistent database). With `context.Storage = c => c.UseEntityFrameworkCore<...>()` the nodes share the database.
+Per-node roles and names: `context.NodeConfiguration.Add((i, c) => c.Node.Roles = ...)`.
+
+**Results.** When steps that return something set `context.LastResult` (or `LastException` when failure is the expected outcome);
+`context.ResultAs<T>()` rethrows an unexpected exception. Steps that create the job the scenario talks about set `context.LastJobId`.
+
+**Run.** `dotnet test --project tests/Cronlyn.Specs -- --filter-class "*SchedulingFeature*"`; tags become `Category` traits (`v1`, `v2`, `ai`, `infra`).

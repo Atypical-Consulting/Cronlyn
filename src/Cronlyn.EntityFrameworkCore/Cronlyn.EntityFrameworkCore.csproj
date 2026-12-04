@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Cronlyn storage in your EF Core DbContext: PostgreSQL, SQL Server, SQLite, MySQL. Jobs join your DbContext's transaction.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cronlyn\Cronlyn.csproj" />
+  </ItemGroup>
+
+</Project>

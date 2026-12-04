@@ -1,0 +1,359 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Cronlyn.Storage;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Cronlyn.Specs.Support;
+
+/// <summary>
+/// Scenario-scoped state, injected by Reqnroll into every binding class (one instance per scenario, disposed by <see cref="Hooks"/>).
+/// Given steps are declarative: they add configuration, and the nodes are built lazily by <see cref="EnsureStartedAsync"/> on the first step that
+/// needs them. Shared When steps never move the clock; Then steps that need retries to happen call <see cref="RunPendingAsync"/>.
+/// Work packages extend it with their own partial file (Support/CronlynTestContext.&lt;Package&gt;.cs).
+/// </summary>
+public sealed partial class CronlynTestContext : IAsyncDisposable
+{
+    public static readonly DateTimeOffset DefaultStart = new(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
+
+    /// <summary>The name used by "a job is enqueued" and "the job runs" when no other job is the subject.</summary>
+    public const string DefaultJobName = "test-job";
+
+    private readonly Dictionary<string, List<Action<JobBuilder<JsonObject?>>>> _jobs = [];
+    private bool _disposed;
+
+    /// <summary>The clock shared by every node. Replaced (not moved backwards) when a Given sets an earlier time before the nodes start.</summary>
+    public FakeTimeProvider Clock { get; private set; } = new(DefaultStart);
+
+    /// <summary>Behaviours and recorded runs of the test jobs, shared by every node.</summary>
+    public TestJobRegistry Runs { get; } = new();
+
+    /// <summary>Applied to every node's <see cref="CronlynBuilder"/>, in order, after the test jobs are registered.</summary>
+    public List<Action<CronlynBuilder>> CronlynConfiguration { get; } = [];
+
+    /// <summary>Applied to every node's service collection, after <c>AddCronlyn</c>.</summary>
+    public List<Action<IServiceCollection>> ServiceConfiguration { get; } = [];
+
+    /// <summary>Per-node configuration (index, builder): names, roles.</summary>
+    public List<Action<int, CronlynBuilder>> NodeConfiguration { get; } = [];
+
+    /// <summary>The storage provider. Null: one <see cref="InMemoryJobStorage"/> shared by every node and kept across restarts.</summary>
+    public Action<CronlynBuilder>? Storage { get; set; }
+
+    public InMemoryJobStorage SharedInMemoryStorage { get; } = new();
+
+    /// <summary>How many nodes <see cref="EnsureStartedAsync"/> starts.</summary>
+    public int NodeCount { get; set; } = 1;
+
+    /// <summary>Registers Cronlyn with <c>AddCronlynClient</c> instead of <c>AddCronlyn</c>.</summary>
+    public bool ClientMode { get; set; }
+
+    public List<TestNode> Nodes { get; } = [];
+
+    public bool IsStarted => Nodes.Count > 0;
+
+    /// <summary>The job the scenario talks about ("the job state is ...").</summary>
+    public JobId? LastJobId { get; set; }
+
+    /// <summary>The result of the last When step that returns something (an enqueue id, a parse result, an MCP response).</summary>
+    public object? LastResult { get; set; }
+
+    /// <summary>The exception of the last When step that is expected to fail.</summary>
+    public Exception? LastException { get; set; }
+
+    /// <summary>The attempt count of the job when the shared "is dead-lettered" step left it.</summary>
+    public int DeadLetteredAttemptCount { get; set; }
+
+    /// <summary>Payloads to use when a step enqueues a job by name without one.</summary>
+    public Dictionary<string, JsonObject> DefaultPayloads { get; } = [];
+
+    /// <summary>When set (by a Given owned by another package, for example a NativeAOT app), "a job is enqueued" calls it instead.</summary>
+    public Func<Task<JobId>>? EnqueueOverride { get; set; }
+
+    /// <summary>When set, "the job state is ..." reads the state from it instead of the first node.</summary>
+    public Func<Task<JobState>>? JobStateOverride { get; set; }
+
+    public IReadOnlyCollection<string> RegisteredJobNames => _jobs.Keys;
+
+    public TestNode FirstNode => IsStarted ? Nodes[0] : throw new InvalidOperationException("No node is running. Call EnsureStartedAsync first.");
+
+    public IJobScheduler Scheduler => FirstNode.Scheduler;
+
+    public IJobStorage JobStorage => FirstNode.Storage;
+
+    /// <summary>Sets the current time. Before the nodes start any time is allowed; afterwards the clock only moves forward (without running the engine).</summary>
+    public void SetCurrentTime(DateTimeOffset time)
+    {
+        if (!IsStarted)
+        {
+            Clock = new FakeTimeProvider(time);
+        }
+        else
+        {
+            Clock.SetUtcNow(time);
+        }
+    }
+
+    /// <summary>Registers a test job (a <see cref="TestJob"/> under this name, payload <see cref="JsonObject"/>). Calling it again adds configuration.</summary>
+    public void RegisterJob(string name, Action<JobBuilder<JsonObject?>>? configure = null)
+    {
+        if (!_jobs.TryGetValue(name, out var list))
+        {
+            if (IsStarted)
+            {
+                throw new InvalidOperationException($"'{name}' must be registered before the nodes start (in a Given step).");
+            }
+
+            _jobs[name] = list = [];
+        }
+        else if (IsStarted && configure is not null)
+        {
+            throw new InvalidOperationException($"'{name}' cannot be reconfigured after the nodes started.");
+        }
+
+        if (configure is not null)
+        {
+            list.Add(configure);
+        }
+    }
+
+    public void EnsureJobRegistered(string name)
+    {
+        if (!_jobs.ContainsKey(name))
+        {
+            RegisterJob(name);
+        }
+    }
+
+    public async Task<TestNode> EnsureStartedAsync()
+    {
+        if (!IsStarted)
+        {
+            for (var i = 0; i < NodeCount; i++)
+            {
+                Nodes.Add(await StartNodeAsync(i));
+            }
+        }
+
+        return Nodes[0];
+    }
+
+    /// <summary>Builds and starts one more node with the scenario's configuration.</summary>
+    public async Task<TestNode> StartNodeAsync(int index)
+    {
+        var name = $"node-{index + 1}";
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Services.AddLogging();
+        builder.Services.AddSingleton<TimeProvider>(Clock);
+        builder.Services.AddSingleton(Runs);
+        builder.Services.AddSingleton(new TestNodeInfo(name));
+
+        void Configure(CronlynBuilder cronlyn)
+        {
+            cronlyn.Node.Name = name;
+            if (Storage is null)
+            {
+                cronlyn.UseInMemory();
+            }
+            else
+            {
+                Storage(cronlyn);
+            }
+
+            foreach (var (jobName, configure) in _jobs)
+            {
+                cronlyn.AddJob<TestJob, JsonObject?>(jobName, job => configure.ForEach(c => c(job)));
+            }
+
+            CronlynConfiguration.ForEach(c => c(cronlyn));
+            NodeConfiguration.ForEach(c => c(index, cronlyn));
+        }
+
+        if (ClientMode)
+        {
+            builder.Services.AddCronlynClient(Configure);
+        }
+        else
+        {
+            builder.Services.AddCronlyn(Configure);
+        }
+
+        if (Storage is null)
+        {
+            builder.Services.RemoveAll<IJobStorage>();
+            builder.Services.AddSingleton<IJobStorage>(SharedInMemoryStorage);
+        }
+
+        ServiceConfiguration.ForEach(c => c(builder.Services));
+
+        var host = builder.Build();
+        await host.StartAsync();
+        return new TestNode(name, host);
+    }
+
+    /// <summary>Stops every node gracefully and starts them again with the same configuration and storage.</summary>
+    public async Task RestartAsync()
+    {
+        var count = Math.Max(Nodes.Count, NodeCount);
+        await StopNodesAsync();
+        for (var i = 0; i < count; i++)
+        {
+            Nodes.Add(await StartNodeAsync(i));
+        }
+    }
+
+    public async Task StopNodesAsync()
+    {
+        foreach (var node in Nodes)
+        {
+            await node.DisposeAsync();
+        }
+
+        Nodes.Clear();
+    }
+
+    /// <summary>Waits until no job is due or running on any node.</summary>
+    public async Task WaitUntilIdleAsync()
+    {
+        await EnsureStartedAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        foreach (var node in Nodes)
+        {
+            await node.Scheduler.WaitUntilIdleAsync(timeout.Token);
+        }
+    }
+
+    /// <summary>Enqueues a job by name with its default payload (or <paramref name="payload"/>) and remembers its id.</summary>
+    public async Task<JobId> EnqueueAsync(string name, JsonObject? payload = null, EnqueueOptions? options = null)
+    {
+        EnsureJobRegistered(name);
+        await EnsureStartedAsync();
+        payload ??= DefaultPayloads.GetValueOrDefault(name);
+        JsonElement? json = payload is null ? null : JsonSerializer.SerializeToElement(payload);
+        var id = await Scheduler.EnqueueAsync(name, json, options);
+        LastJobId = id;
+        return id;
+    }
+
+    /// <summary>The most recent job of this name in storage, if any.</summary>
+    public async Task<JobExecution?> FindLatestJobAsync(string name)
+    {
+        var page = await JobStorage.QueryJobsAsync(new JobQuery { JobName = name, Limit = 1 });
+        return page.Items.FirstOrDefault();
+    }
+
+    /// <summary>Moves the clock forward to <paramref name="target"/>, stopping at every due job and recurring occurrence on the way and waiting for idle at each stop.</summary>
+    public async Task AdvanceToAsync(DateTimeOffset target)
+    {
+        await EnsureStartedAsync();
+        await WaitUntilIdleAsync();
+        while (Clock.GetUtcNow() < target)
+        {
+            var next = await NextWakeUpAsync();
+            Clock.SetUtcNow(next is { } n && n < target ? n : target);
+            await WaitUntilIdleAsync();
+        }
+    }
+
+    public Task AdvanceAsync(TimeSpan by) => AdvanceToAsync(Clock.GetUtcNow() + by);
+
+    /// <summary>Moves the clock through every scheduled job (retries, delays), but not recurring occurrences, until none is left or <paramref name="max"/> has elapsed.</summary>
+    public async Task RunPendingAsync(TimeSpan? max = null)
+    {
+        await EnsureStartedAsync();
+        var limit = Clock.GetUtcNow() + (max ?? TimeSpan.FromDays(1));
+        await WaitUntilIdleAsync();
+        while (await NextScheduledJobAsync() is { } due && due <= limit)
+        {
+            if (due > Clock.GetUtcNow())
+            {
+                Clock.SetUtcNow(due);
+            }
+
+            await WaitUntilIdleAsync();
+        }
+    }
+
+    private async Task<DateTimeOffset?> NextWakeUpAsync()
+    {
+        var next = await NextScheduledJobAsync();
+        foreach (var recurring in await JobStorage.GetRecurringJobsAsync())
+        {
+            if (recurring.IsPaused)
+            {
+                continue;
+            }
+
+            var occurrences = await Scheduler.GetNextOccurrencesAsync(recurring.Name, 1);
+            if (occurrences.Count > 0 && (next is null || occurrences[0] < next))
+            {
+                next = occurrences[0];
+            }
+        }
+
+        return next is { } n && n > Clock.GetUtcNow() ? n : null;
+    }
+
+    private async Task<DateTimeOffset?> NextScheduledJobAsync()
+    {
+        var page = await JobStorage.QueryJobsAsync(new JobQuery { States = [JobState.Scheduled], Limit = 1000 });
+        return page.Items.Count == 0 ? null : page.Items.Min(j => j.DueAt);
+    }
+
+    /// <summary>The value of the last When step, or the exception it threw.</summary>
+    public T ResultAs<T>() => LastException is not null
+        ? throw new InvalidOperationException("The When step threw instead of returning a result.", LastException)
+        : LastResult is T result ? result : throw new InvalidOperationException($"The last result is {LastResult?.GetType().Name ?? "null"}, not {typeof(T).Name}.");
+
+    public static DateTimeOffset ParseTime(string text) => DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
+
+    public static TimeSpan ParseDuration(int amount, string unit) => unit switch
+    {
+        "second" => TimeSpan.FromSeconds(amount),
+        "minute" => TimeSpan.FromMinutes(amount),
+        "hour" => TimeSpan.FromHours(amount),
+        "day" => TimeSpan.FromDays(amount),
+        _ => throw new ArgumentOutOfRangeException(nameof(unit), unit, null),
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        await StopNodesAsync();
+    }
+}
+
+/// <summary>One Cronlyn host. <see cref="Scheduler"/> and <see cref="Storage"/> come from one long-lived scope.</summary>
+public sealed class TestNode(string name, IHost host) : IAsyncDisposable
+{
+    private readonly AsyncServiceScope _scope = host.Services.CreateAsyncScope();
+
+    public string Name { get; } = name;
+    public IHost Host { get; } = host;
+    public IServiceProvider Services => _scope.ServiceProvider;
+    public IJobScheduler Scheduler => Services.GetRequiredService<IJobScheduler>();
+    public IJobStorage Storage => Services.GetRequiredService<IJobStorage>();
+
+    public async ValueTask DisposeAsync()
+    {
+        await _scope.DisposeAsync();
+        try
+        {
+            await Host.StopAsync();
+        }
+        finally
+        {
+            Host.Dispose();
+        }
+    }
+}
+
+public sealed record TestNodeInfo(string Name);

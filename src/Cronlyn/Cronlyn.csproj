@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <RootNamespace>Cronlyn</RootNamespace>
+    <Description>Cronlyn: an AI-first job scheduler for .NET. Core scheduler, source generator, analyzers, in-memory storage, observability and health checks.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Cronos" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
+  </ItemGroup>
+
+  <!-- The source generator and analyzers ship inside this package, not as a separate one. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Cronlyn.Generators\Cronlyn.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="..\Cronlyn.Generators\bin\$(Configuration)\netstandard2.0\Cronlyn.Generators.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cronlyn.Specs" />
+  </ItemGroup>
+
+</Project>

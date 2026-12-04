@@ -1,0 +1,104 @@
+using System.Text.Json.Nodes;
+
+namespace Cronlyn;
+
+/// <summary>A job's options, set in the delegate of its <c>Add&lt;ClassName&gt;Job</c> method.</summary>
+public class JobBuilder
+{
+    private readonly List<string> _roles = [];
+
+    internal JobBuilder()
+    {
+    }
+
+    /// <summary>The cron schedule declared in code, if any.</summary>
+    public RecurringSchedule? Schedule { get; protected set; }
+
+    public MisfirePolicy MisfirePolicy { get; private set; } = MisfirePolicy.RunOnce;
+
+    public OverlapPolicy Overlap { get; set; } = OverlapPolicy.Skip;
+
+    public RetryPolicy Retry { get; set; } = RetryPolicy.Default;
+
+    /// <summary>No timeout by default.</summary>
+    public TimeSpan? Timeout { get; set; }
+
+    /// <summary><c>null</c> means <c>default</c>.</summary>
+    public string? Queue { get; set; }
+
+    /// <summary>At most this many executions of the job at a time, across all nodes.</summary>
+    public int? MaxConcurrency { get; set; }
+
+    /// <summary>At most this many executions at a time per concurrency key, across all nodes.</summary>
+    public int? MaxConcurrencyPerKey { get; protected set; }
+
+    /// <summary>Computes the concurrency key from the payload object.</summary>
+    public Func<object?, string>? ConcurrencyKeySelector { get; protected set; }
+
+    /// <summary>A job still waiting after this long is <see cref="JobState.Expired"/>.</summary>
+    public TimeSpan? TimeToLive { get; set; }
+
+    public IReadOnlyList<string> RequiredRoles => _roles;
+
+    /// <summary>The current payload schema version. A payload stored without a version is version 1.</summary>
+    public int PayloadVersion { get; set; } = 1;
+
+    public List<PayloadMigration> PayloadMigrations { get; } = [];
+
+    /// <summary>Options owned by other packages (for example <c>Cronlyn.AI</c>'s token budget), set through their extension members.</summary>
+    public IDictionary<string, object?> Properties { get; } = new Dictionary<string, object?>();
+
+    /// <summary>Runs the job on a cron schedule (5 fields, or 6 with seconds first) in an IANA time zone (UTC by default).</summary>
+    public JobBuilder RunOn(string cron, string? timeZone = null)
+    {
+        Schedule = new RecurringSchedule(cron, timeZone, null);
+        return this;
+    }
+
+    public JobBuilder Misfire(MisfirePolicy policy)
+    {
+        MisfirePolicy = policy;
+        return this;
+    }
+
+    /// <summary>The job only runs on nodes with this role.</summary>
+    public JobBuilder RequireRole(string role)
+    {
+        _roles.Add(role);
+        return this;
+    }
+}
+
+/// <summary>The options of a job that takes a <typeparamref name="TPayload"/>.</summary>
+public sealed class JobBuilder<TPayload> : JobBuilder
+{
+    internal JobBuilder()
+    {
+    }
+
+    /// <summary>Runs the job on a cron schedule, with the payload each occurrence receives.</summary>
+    public JobBuilder<TPayload> RunOn(string cron, string? timeZone = null, TPayload? payload = default)
+    {
+        Schedule = new RecurringSchedule(cron, timeZone, payload);
+        return this;
+    }
+
+    /// <summary>At most <paramref name="limit"/> executions at a time per key, across all nodes.</summary>
+    public JobBuilder<TPayload> LimitConcurrency(int limit, Func<TPayload, string> perKey)
+    {
+        MaxConcurrencyPerKey = limit;
+        ConcurrencyKeySelector = payload => perKey((TPayload)payload!);
+        return this;
+    }
+
+    /// <summary>Migrates a stored payload's raw JSON from one schema version to the next.</summary>
+    public JobBuilder<TPayload> MigratePayload(int from, int to, Func<JsonObject, JsonObject> migrate)
+    {
+        PayloadMigrations.Add(new PayloadMigration(from, to, migrate));
+        return this;
+    }
+}
+
+public sealed record RecurringSchedule(string Cron, string? TimeZone, object? Payload);
+
+public sealed record PayloadMigration(int From, int To, Func<JsonObject, JsonObject> Migrate);

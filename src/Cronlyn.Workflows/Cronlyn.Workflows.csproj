@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- v2: durable workflows, human approval, external events. The API is not designed yet (docs/index.md, Roadmap). -->
+  <PropertyGroup>
+    <Description>Cronlyn durable workflows (v2).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cronlyn\Cronlyn.csproj" />
+  </ItemGroup>
+
+</Project>

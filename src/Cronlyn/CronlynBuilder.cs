@@ -1,0 +1,246 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using System.Text.RegularExpressions;
+using Cronlyn.Storage;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Cronlyn;
+
+/// <summary>Configures Cronlyn inside <c>AddCronlyn</c> or <c>AddCronlynClient</c>. Generated <c>Add&lt;ClassName&gt;Job</c> methods extend it.</summary>
+public sealed class CronlynBuilder
+{
+    private readonly List<JobDefinition> _jobs = [];
+
+    internal CronlynBuilder(IServiceCollection services, bool isClient)
+    {
+        Services = services;
+        IsClient = isClient;
+    }
+
+    public IServiceCollection Services { get; }
+
+    /// <summary>True in client mode: the application stores jobs and never runs them.</summary>
+    public bool IsClient { get; }
+
+    /// <summary>Queues by priority: a free worker always takes the next job from the first queue that has one.</summary>
+    public IReadOnlyList<string> Queues { get; set; } = ["default"];
+
+    /// <summary>How long an idempotency key deduplicates enqueues of the same job name. 24 hours by default.</summary>
+    public TimeSpan IdempotencyWindow { get; set; } = TimeSpan.FromHours(24);
+
+    public RetentionOptions Retention { get; } = new();
+
+    public ClusterOptions Cluster { get; } = new();
+
+    /// <summary>This node's identity and roles.</summary>
+    public NodeOptions Node { get; } = new();
+
+    /// <summary>Extra secret patterns, replaced by <c>[REDACTED]</c> whenever logs leave Cronlyn for an LLM or an agent.</summary>
+    public IList<Regex> Redaction { get; } = new List<Regex>();
+
+    /// <summary>The jobs registered so far.</summary>
+    public IReadOnlyList<JobDefinition> Jobs => _jobs;
+
+    /// <summary>Stores jobs in memory: for tests and single-process tools. Everything is lost on restart.</summary>
+    public CronlynBuilder UseInMemory()
+    {
+        Services.RemoveAll<IJobStorage>();
+        Services.AddSingleton<IJobStorage, InMemoryJobStorage>();
+        return this;
+    }
+
+    /// <summary>Adds a middleware that runs around every execution, in registration order, inside the execution's DI scope.</summary>
+    public CronlynBuilder UseMiddleware<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TMiddleware>()
+        where TMiddleware : class, IJobMiddleware
+    {
+        Services.AddScoped<IJobMiddleware, TMiddleware>();
+        return this;
+    }
+
+    /// <summary>Registers a job with no payload. Generated <c>Add&lt;ClassName&gt;Job</c> methods call this.</summary>
+    public CronlynBuilder AddJob<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TJob>(
+        string name, Action<JobBuilder>? configure = null)
+        where TJob : class, IJob
+    {
+        var options = new JobBuilder();
+        configure?.Invoke(options);
+        return Add<TJob>(new JobDefinition(name, typeof(TJob), null, null, null, null, options,
+            invoker: async (services, context, _, cancellationToken) =>
+            {
+                await services.GetRequiredService<TJob>().ExecuteAsync(context, cancellationToken);
+                return null;
+            },
+            serializePayload: null));
+    }
+
+    /// <summary>Registers a job with a payload, serialized with source-generated JSON metadata (NativeAOT-safe). Generated methods call this.</summary>
+    public CronlynBuilder AddJob<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TJob, TPayload>(
+        string name, JsonTypeInfo<TPayload> payloadTypeInfo, Action<JobBuilder<TPayload>>? configure = null)
+        where TJob : class, IJob<TPayload>
+    {
+        var options = new JobBuilder<TPayload>();
+        configure?.Invoke(options);
+        return Add<TJob>(new JobDefinition(name, typeof(TJob), typeof(TPayload), null, payloadTypeInfo, null, options,
+            invoker: async (services, context, payloadJson, cancellationToken) =>
+            {
+                var payload = Deserialize(payloadJson, payloadTypeInfo);
+                await services.GetRequiredService<TJob>().ExecuteAsync(payload, context, cancellationToken);
+                return null;
+            },
+            serializePayload: payload => SerializePayload(name, payload, payloadTypeInfo)));
+    }
+
+    /// <summary>Registers a job with a payload and a result (for chains). Generated methods call this.</summary>
+    public CronlynBuilder AddJob<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TJob, TPayload, TResult>(
+        string name, JsonTypeInfo<TPayload> payloadTypeInfo, JsonTypeInfo<TResult> resultTypeInfo, Action<JobBuilder<TPayload>>? configure = null)
+        where TJob : class, IJob<TPayload, TResult>
+    {
+        var options = new JobBuilder<TPayload>();
+        configure?.Invoke(options);
+        return Add<TJob>(new JobDefinition(name, typeof(TJob), typeof(TPayload), typeof(TResult), payloadTypeInfo, resultTypeInfo, options,
+            invoker: async (services, context, payloadJson, cancellationToken) =>
+            {
+                var payload = Deserialize(payloadJson, payloadTypeInfo);
+                var result = await services.GetRequiredService<TJob>().ExecuteAsync(payload, context, cancellationToken);
+                return JsonSerializer.Serialize(result, resultTypeInfo);
+            },
+            serializePayload: payload => SerializePayload(name, payload, payloadTypeInfo)));
+    }
+
+    /// <summary>Registers a job with a payload using reflection-based JSON. For tests and non-AOT apps; prefer the generated method.</summary>
+    [RequiresUnreferencedCode("Uses reflection-based JSON serialization. Use the generated Add<ClassName>Job method or pass a JsonTypeInfo.")]
+    [RequiresDynamicCode("Uses reflection-based JSON serialization. Use the generated Add<ClassName>Job method or pass a JsonTypeInfo.")]
+    public CronlynBuilder AddJob<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TJob, TPayload>(
+        string name, Action<JobBuilder<TPayload>>? configure = null)
+        where TJob : class, IJob<TPayload>
+        => AddJob<TJob, TPayload>(name, (JsonTypeInfo<TPayload>)JsonSerializerOptions.Web.GetTypeInfo(typeof(TPayload)), configure);
+
+    /// <summary>Registers a job with a payload and a result using reflection-based JSON. For tests and non-AOT apps.</summary>
+    [RequiresUnreferencedCode("Uses reflection-based JSON serialization. Use the generated Add<ClassName>Job method or pass a JsonTypeInfo.")]
+    [RequiresDynamicCode("Uses reflection-based JSON serialization. Use the generated Add<ClassName>Job method or pass a JsonTypeInfo.")]
+    public CronlynBuilder AddJob<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TJob, TPayload, TResult>(
+        string name, Action<JobBuilder<TPayload>>? configure = null)
+        where TJob : class, IJob<TPayload, TResult>
+        => AddJob<TJob, TPayload, TResult>(
+            name,
+            (JsonTypeInfo<TPayload>)JsonSerializerOptions.Web.GetTypeInfo(typeof(TPayload)),
+            (JsonTypeInfo<TResult>)JsonSerializerOptions.Web.GetTypeInfo(typeof(TResult)),
+            configure);
+
+    private CronlynBuilder Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TJob>(JobDefinition definition)
+        where TJob : class
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(definition.Name);
+        if (_jobs.Any(j => j.Name == definition.Name))
+        {
+            throw new InvalidOperationException($"CRN001: Duplicate job name '{definition.Name}'.");
+        }
+
+        _jobs.Add(definition);
+        Services.TryAddScoped<TJob>();
+        return this;
+    }
+
+    private static TPayload Deserialize<TPayload>(string? json, JsonTypeInfo<TPayload> typeInfo)
+        => json is null ? default! : JsonSerializer.Deserialize(json, typeInfo)!;
+
+    private static string SerializePayload<TPayload>(string jobName, object? payload, JsonTypeInfo<TPayload> typeInfo)
+    {
+        if (payload is not TPayload typed && !(payload is null && default(TPayload) is null))
+        {
+            throw new ArgumentException(
+                $"CRN031: Payload type {payload?.GetType().Name ?? "null"} does not match job '{jobName}', which expects {typeof(TPayload).Name}.",
+                nameof(payload));
+        }
+
+        return JsonSerializer.Serialize((TPayload)payload!, typeInfo);
+    }
+}
+
+public sealed class RetentionOptions
+{
+    /// <summary>Succeeded, skipped, expired and cancelled executions older than this are deleted by the daily cleanup. 30 days by default.</summary>
+    public TimeSpan Finished { get; set; } = TimeSpan.FromDays(30);
+}
+
+public sealed class ClusterOptions
+{
+    /// <summary>A node silent for this long is marked <see cref="NodeStatus.Dead"/> and its jobs are released. 60 seconds by default.</summary>
+    public TimeSpan NodeTimeout { get; set; } = TimeSpan.FromSeconds(60);
+}
+
+public sealed class NodeOptions
+{
+    /// <summary>This node's id in storage and the dashboard.</summary>
+    public string Name { get; set; } = $"{Environment.MachineName}-{Guid.NewGuid().ToString("N")[..6]}";
+
+    /// <summary>A job that requires a role only runs on nodes with that role.</summary>
+    public IReadOnlyList<string> Roles { get; set; } = [];
+}
+
+/// <summary>A job registered in code.</summary>
+public sealed class JobDefinition
+{
+    internal JobDefinition(
+        string name,
+        Type jobType,
+        Type? payloadType,
+        Type? resultType,
+        JsonTypeInfo? payloadTypeInfo,
+        JsonTypeInfo? resultTypeInfo,
+        JobBuilder options,
+        JobInvoker invoker,
+        Func<object?, string>? serializePayload)
+    {
+        Name = name;
+        JobType = jobType;
+        PayloadType = payloadType;
+        ResultType = resultType;
+        PayloadTypeInfo = payloadTypeInfo;
+        ResultTypeInfo = resultTypeInfo;
+        Options = options;
+        Invoker = invoker;
+        SerializePayloadCore = serializePayload;
+    }
+
+    public string Name { get; }
+    public Type JobType { get; }
+    public Type? PayloadType { get; }
+    public Type? ResultType { get; }
+
+    /// <summary>The payload's JSON metadata: deserialize MCP input, export a JSON schema (<c>JsonSchemaExporter</c>).</summary>
+    public JsonTypeInfo? PayloadTypeInfo { get; }
+
+    public JsonTypeInfo? ResultTypeInfo { get; }
+
+    /// <summary>The options set in the registration delegate.</summary>
+    public JobBuilder Options { get; }
+
+    /// <summary>Resolves the job from the execution scope, deserializes the payload, runs it and returns the result as JSON.</summary>
+    internal JobInvoker Invoker { get; }
+
+    internal Func<object?, string>? SerializePayloadCore { get; }
+
+    /// <summary>Serializes a payload, checking its type at runtime (the CRN031 check).</summary>
+    public string? SerializePayload(object? payload) => SerializePayloadCore?.Invoke(payload)
+        ?? (payload is null ? null : throw new ArgumentException($"Job '{Name}' takes no payload.", nameof(payload)));
+}
+
+internal delegate Task<string?> JobInvoker(IServiceProvider services, JobContext context, string? payloadJson, CancellationToken cancellationToken);
+
+/// <summary>The jobs registered in code, by name and by type.</summary>
+public sealed class JobRegistry(IEnumerable<JobDefinition> jobs)
+{
+    private readonly Dictionary<string, JobDefinition> _byName = jobs.ToDictionary(j => j.Name);
+
+    public IReadOnlyCollection<JobDefinition> All => _byName.Values;
+
+    public JobDefinition? Find(string name) => _byName.GetValueOrDefault(name);
+
+    public JobDefinition? Find(Type jobType) => _byName.Values.FirstOrDefault(j => j.JobType == jobType);
+
+    public JobDefinition Get<TJob>() => Find(typeof(TJob))
+        ?? throw new InvalidOperationException($"{typeof(TJob).Name} is not registered. Call cronlyn.Add{typeof(TJob).Name}Job().");
+}

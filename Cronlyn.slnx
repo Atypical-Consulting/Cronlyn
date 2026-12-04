@@ -1,4 +1,15 @@
 <Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Cronlyn/Cronlyn.csproj" />
+    <Project Path="src/Cronlyn.Generators/Cronlyn.Generators.csproj" />
+    <Project Path="src/Cronlyn.EntityFrameworkCore/Cronlyn.EntityFrameworkCore.csproj" />
+    <Project Path="src/Cronlyn.Redis/Cronlyn.Redis.csproj" />
+    <Project Path="src/Cronlyn.Dashboard/Cronlyn.Dashboard.csproj" />
+    <Project Path="src/Cronlyn.AI/Cronlyn.AI.csproj" />
+    <Project Path="src/Cronlyn.Mcp/Cronlyn.Mcp.csproj" />
+    <Project Path="src/Cronlyn.Workflows/Cronlyn.Workflows.csproj" />
+    <Project Path="src/Cronlyn.Templates/Cronlyn.Templates.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Cronlyn.Specs/Cronlyn.Specs.csproj" />
   </Folder>

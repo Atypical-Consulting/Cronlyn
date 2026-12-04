@@ -1,0 +1,175 @@
+namespace Cronlyn.Storage;
+
+/// <summary>
+/// The storage SPI that providers implement (in-memory, EF Core, Redis). Every guarantee Cronlyn gives across nodes
+/// rests on the atomicity contracts below: each method marked <b>atomic</b> must behave as one indivisible operation
+/// against concurrent callers on any node (a database transaction with the right isolation or row locks, a Redis Lua script, a lock).
+/// </summary>
+/// <remarks>
+/// <para>Cronlyn resolves <see cref="IJobStorage"/> from a DI scope, so a provider may register it scoped. The EF Core provider
+/// does, so that <see cref="EnqueueAsync"/> called from a request scope writes on that scope's DbContext connection and joins its
+/// current transaction without calling <c>SaveChanges</c> for the application's pending changes. The engine uses its own scopes.</para>
+/// <para>All timestamps are passed in by the caller (read from <see cref="TimeProvider"/>); a provider never reads the wall clock,
+/// so a <c>FakeTimeProvider</c> drives every time-based rule.</para>
+/// <para>The provider stores facts; the engine decides policy (retry delays, misfires, overlap, throttling).</para>
+/// </remarks>
+public interface IJobStorage
+{
+    /// <summary>Throws when the storage is unreachable. Used by the <c>cronlyn-storage</c> health check.</summary>
+    Task PingAsync(CancellationToken cancellationToken = default);
+
+    // ---------------------------------------------------------------- jobs
+
+    /// <summary>
+    /// Inserts a job. <b>Atomic</b> with its deduplication checks:
+    /// <list type="bullet">
+    /// <item>When <see cref="NewJob.IdempotencyKey"/> is set and a job with the same <see cref="NewJob.JobName"/> and key was created at or after
+    /// <see cref="NewJob.IdempotencyWindowStart"/>, nothing is inserted and that job's id is returned with <c>Created = false</c>, whatever its state.</item>
+    /// <item>When <see cref="NewJob.OccurrenceKey"/> is set and a job with the same key exists (any state, until retention deletes it), nothing is
+    /// inserted and its id is returned with <c>Created = false</c>. This is what makes one recurring occurrence create exactly one execution across nodes.</item>
+    /// <item>When <see cref="NewJob.SkipIfRecurringJobRunning"/> is true and another job with the same <see cref="NewJob.RecurringJobName"/> is
+    /// <see cref="JobState.Running"/>, the job is inserted in state <see cref="JobState.Skipped"/> (overlap policy <c>Skip</c>).</item>
+    /// </list>
+    /// Two concurrent calls with the same key never both insert.
+    /// </summary>
+    Task<EnqueueResult> EnqueueAsync(NewJob job, CancellationToken cancellationToken = default);
+
+    Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken = default);
+
+    /// <summary>The attempts of a job, in order.</summary>
+    Task<IReadOnlyList<JobAttempt>> GetAttemptsAsync(JobId jobId, CancellationToken cancellationToken = default);
+
+    /// <summary>A page of jobs matching the query, newest first unless <see cref="JobQuery.OldestFirst"/>. The cursor is opaque and stable under inserts.</summary>
+    Task<Page<JobExecution>> QueryJobsAsync(JobQuery query, CancellationToken cancellationToken = default);
+
+    /// <summary>Counts the jobs matching the query's filters (cursor and limit ignored).</summary>
+    Task<long> CountJobsAsync(JobQuery query, CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes a job with its attempts, logs and stored values (scope <c>job:{id}</c>). <b>Atomic.</b> A running job is deleted too; its node's completion then fails the fencing check.</summary>
+    Task<bool> DeleteJobAsync(JobId jobId, CancellationToken cancellationToken = default);
+
+    /// <summary>Moves <see cref="JobState.Scheduled"/> jobs whose <see cref="JobExecution.DueAt"/> is at or before <paramref name="now"/> to <see cref="JobState.Enqueued"/>. <b>Atomic per job.</b> Returns how many moved.</summary>
+    Task<int> PromoteDueJobsAsync(DateTimeOffset now, CancellationToken cancellationToken = default);
+
+    /// <summary>Moves <see cref="JobState.Scheduled"/> and <see cref="JobState.Enqueued"/> jobs whose <see cref="JobExecution.ExpiresAt"/> is at or before <paramref name="now"/> to <see cref="JobState.Expired"/> (with <see cref="JobExecution.FinishedAt"/> = now). <b>Atomic per job</b>: a job is either acquired or expired, never both.</summary>
+    Task<IReadOnlyList<JobId>> ExpireJobsAsync(DateTimeOffset now, CancellationToken cancellationToken = default);
+
+    // ---------------------------------------------------------------- leasing
+
+    /// <summary>
+    /// Claims the next job for a node. <b>Atomic</b>: two nodes never claim the same job, and limits hold across all nodes. The job chosen is
+    /// the first, in <see cref="AcquireRequest.Queues"/> priority order then by <see cref="JobExecution.DueAt"/>, that
+    /// <list type="bullet">
+    /// <item>is <see cref="JobState.Enqueued"/>, or <see cref="JobState.Scheduled"/> with <c>DueAt &lt;= Now</c>, and not expired;</item>
+    /// <item>has a name in <see cref="AcquireRequest.JobNames"/> and all its <see cref="JobExecution.RequiredRoles"/> in <see cref="AcquireRequest.Roles"/>;</item>
+    /// <item>would not exceed <see cref="ConcurrencyLimit.MaxConcurrency"/> running jobs of its name, nor <see cref="ConcurrencyLimit.MaxPerKey"/> running jobs of its name and <see cref="JobExecution.ConcurrencyKey"/>.</item>
+    /// </list>
+    /// The claimed job becomes <see cref="JobState.Running"/> with <c>NodeId</c>, <c>StartedAt = Now</c> and <c>Attempt + 1</c>, and a new
+    /// <see cref="JobAttempt"/> row is started. Returns null when nothing is claimable.
+    /// </summary>
+    Task<JobLease?> TryAcquireAsync(AcquireRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Ends the leased attempt. <b>Atomic</b> and <b>fenced</b>: applies only if the job is still <see cref="JobState.Running"/> on
+    /// <see cref="JobLease.NodeId"/> at <see cref="JobLease.Attempt"/> (otherwise returns false and changes nothing, for example after the node was
+    /// declared dead and the job released). In one transaction: finishes the attempt row, moves the job to <see cref="AttemptCompletion.NewState"/>
+    /// (with <see cref="AttemptCompletion.NextDueAt"/> for a retry or a release), stores result and error code, and inserts
+    /// <see cref="AttemptCompletion.FollowUpJobs"/> (chain continuations, compensations) with the same rules as <see cref="EnqueueAsync"/>.
+    /// </summary>
+    Task<bool> CompleteAttemptAsync(JobLease lease, AttemptCompletion completion, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Requests cancellation. <b>Atomic</b>: a <see cref="JobState.Scheduled"/> or <see cref="JobState.Enqueued"/> job becomes
+    /// <see cref="JobState.Cancelled"/> at once and will never be claimed; a running job gets <see cref="JobExecution.CancelRequested"/> = true,
+    /// which its node learns from <see cref="HeartbeatAsync"/>.
+    /// </summary>
+    Task<CancelResult> RequestCancellationAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Replays a <see cref="JobState.DeadLettered"/> job. <b>Atomic</b>, and only from that state (returns false otherwise): the job becomes
+    /// <see cref="JobState.Enqueued"/> with <c>DueAt = now</c>, <see cref="JobExecution.RetryBudgetStart"/> = <see cref="JobExecution.Attempt"/>
+    /// (a fresh budget; the attempt number keeps counting) and its error code cleared.
+    /// </summary>
+    Task<bool> ReplayAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken = default);
+
+    // ---------------------------------------------------------------- nodes
+
+    /// <summary>
+    /// Upserts the node (status <see cref="NodeStatus.Active"/>, <see cref="NodeInfo.LastHeartbeatAt"/> = now) and returns the ids of the jobs
+    /// running on it whose cancellation was requested. A node marked dead that heartbeats again becomes active but does not get its released jobs back.
+    /// </summary>
+    Task<IReadOnlyList<JobId>> HeartbeatAsync(NodeInfo node, DateTimeOffset now, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// <b>Atomic</b>: marks every active node whose last heartbeat is before <paramref name="silentSince"/> as <see cref="NodeStatus.Dead"/>,
+    /// and releases its running jobs: each attempt finishes as <see cref="AttemptOutcome.Released"/> (not counting toward retries) and the job
+    /// becomes <see cref="JobState.Enqueued"/> with <c>DueAt = now</c>. Safe to call from every node concurrently. Returns the released job ids.
+    /// </summary>
+    Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(DateTimeOffset silentSince, DateTimeOffset now, CancellationToken cancellationToken = default);
+
+    /// <summary>Marks a node <see cref="NodeStatus.Stopped"/> after a graceful shutdown (its jobs were released through <see cref="CompleteAttemptAsync"/>).</summary>
+    Task StopNodeAsync(string nodeId, DateTimeOffset now, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<NodeInfo>> GetNodesAsync(CancellationToken cancellationToken = default);
+
+    // ---------------------------------------------------------------- recurring jobs
+
+    /// <summary>
+    /// Seeds a recurring job from code at startup. <b>Atomic per name</b>: inserts it if absent (with <c>CreatedAt</c> = seed time, so the first
+    /// occurrence is strictly after it); if the schedule written in code differs from the stored <see cref="RecurringJob.CodeCron"/>/<see cref="RecurringJob.CodeTimeZone"/>,
+    /// overwrites the current schedule with it (the code wins again); otherwise keeps the stored schedule, which may have been changed at runtime,
+    /// and the pause state. Returns the stored job.
+    /// </summary>
+    Task<RecurringJob> SeedRecurringJobAsync(RecurringJobSeed seed, CancellationToken cancellationToken = default);
+
+    Task<RecurringJob?> GetRecurringJobAsync(string name, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<RecurringJob>> GetRecurringJobsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Applies the non-null fields of the update (runtime schedule change, pause, resume). <b>Atomic per name.</b> Returns false when the job does not exist.</summary>
+    Task<bool> UpdateRecurringJobAsync(RecurringJobUpdate update, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Compare-and-set of <see cref="RecurringJob.LastOccurrence"/>: sets it to <paramref name="occurrence"/> only if it still equals
+    /// <paramref name="expectedLastOccurrence"/>. <b>Atomic.</b> Together with <see cref="NewJob.OccurrenceKey"/> it lets every node run the
+    /// scheduler loop while each occurrence creates exactly one execution.
+    /// </summary>
+    Task<bool> TryAdvanceRecurringJobAsync(string name, DateTimeOffset? expectedLastOccurrence, DateTimeOffset occurrence, CancellationToken cancellationToken = default);
+
+    /// <summary>Removes the recurring jobs whose name is not in <paramref name="keep"/> (job classes removed from the code). Returns the removed names. Never called in client mode.</summary>
+    Task<IReadOnlyList<string>> RemoveRecurringJobsExceptAsync(IReadOnlyCollection<string> keep, CancellationToken cancellationToken = default);
+
+    // ---------------------------------------------------------------- logs, progress, audit
+
+    /// <summary>Appends <c>ILogger</c> lines written during executions. Order within a call is preserved.</summary>
+    Task AppendLogsAsync(IReadOnlyList<ExecutionLogEntry> entries, CancellationToken cancellationToken = default);
+
+    /// <summary>The log lines of a job, oldest first; of one attempt when <paramref name="attempt"/> is set.</summary>
+    Task<IReadOnlyList<ExecutionLogEntry>> GetLogsAsync(JobId jobId, int? attempt = null, CancellationToken cancellationToken = default);
+
+    Task SetProgressAsync(JobId jobId, int percent, CancellationToken cancellationToken = default);
+
+    Task AppendAuditAsync(AuditEntry entry, CancellationToken cancellationToken = default);
+
+    /// <summary>Audit entries, newest first.</summary>
+    Task<Page<AuditEntry>> QueryAuditAsync(AuditQuery query, CancellationToken cancellationToken = default);
+
+    // ---------------------------------------------------------------- key-value and counters
+
+    /// <summary>Reads a stored value: LLM outputs (scope <c>job:{id}</c>, so a retry reuses them), v2 workflow step results, and so on.</summary>
+    Task<string?> GetValueAsync(string scope, string key, CancellationToken cancellationToken = default);
+
+    /// <summary>Upserts a value. Durable once the task completes (an LLM output is stored before <c>HandleOutputAsync</c> runs). Values of scope <c>job:{id}</c> are deleted with the job.</summary>
+    Task SetValueAsync(string scope, string key, string value, DateTimeOffset? expiresAt = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Adds <paramref name="delta"/> to a counter shared by all nodes and returns the new value. <b>Atomic.</b> The counter starts at 0 and is
+    /// forgotten after <paramref name="expiresAt"/>. Used for tokens per minute (per model and rate-limit key) and cost per UTC day (per queue).
+    /// </summary>
+    Task<long> IncrementCounterAsync(string key, long delta, DateTimeOffset expiresAt, CancellationToken cancellationToken = default);
+
+    // ---------------------------------------------------------------- retention
+
+    /// <summary>Deletes jobs in one of <paramref name="states"/> whose <see cref="JobExecution.FinishedAt"/> is before <paramref name="finishedBefore"/>, with their attempts, logs and values. Returns how many were deleted.</summary>
+    Task<int> PurgeFinishedJobsAsync(DateTimeOffset finishedBefore, IReadOnlyCollection<JobState> states, CancellationToken cancellationToken = default);
+}
