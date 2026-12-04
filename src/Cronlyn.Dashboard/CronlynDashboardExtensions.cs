@@ -84,7 +84,7 @@ namespace Microsoft.AspNetCore.Builder
                 {
                     if (endpoint.RequestDelegate is { } next)
                     {
-                        endpoint.RequestDelegate = context => IsLocal(context) ? next(context) : Forbid(context);
+                        endpoint.RequestDelegate = context => IsLocal(context) ? next(context) : ForbidAsync(context);
                     }
                 });
             }
@@ -107,7 +107,7 @@ namespace Microsoft.AspNetCore.Builder
 
         private static bool IsLoopback(IPAddress address) => IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address);
 
-        private static Task Forbid(HttpContext context)
+        private static Task ForbidAsync(HttpContext context)
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             return Task.CompletedTask;

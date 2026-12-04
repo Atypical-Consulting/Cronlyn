@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
@@ -109,18 +110,20 @@ internal static partial class Ui
     /// <summary>The first line of a multi-line text (an exception's "Type: message"), and the rest.</summary>
     public static (string Head, string? Tail) Split(string text)
     {
-        var end = text.IndexOf('\n');
+        var end = text.IndexOf('\n', StringComparison.Ordinal);
         return end < 0 ? (text, null) : (text[..end].TrimEnd('\r'), text[(end + 1)..]);
     }
 
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "Linear patterns over enum names and stack-trace lines; a match timeout would throw while the page renders.")]
     [GeneratedRegex("(?<=[a-z])([A-Z])")]
     private static partial Regex KebabCase();
 
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "Linear patterns over enum names and stack-trace lines; a match timeout would throw while the page renders.")]
     [GeneratedRegex(@" in (?:[A-Za-z]:)?[\\/](?:[^\\/\r\n:]+[\\/])*?([^\\/\r\n:]+[\\/][^\\/\r\n:]+):line ")]
     private static partial Regex AbsolutePath();
 
     // Lucide (ISC licence), https://lucide.dev: 24 px grid; stroke, caps and joins are set in cronlyn.css.
-    private static readonly Dictionary<string, string> Icons = new()
+    private static readonly Dictionary<string, string> Icons = new(StringComparer.Ordinal)
     {
         ["calendar-clock"] = """<path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/>""",
         ["list-ordered"] = """<path d="M10 12h11"/><path d="M10 18h11"/><path d="M10 6h11"/><path d="M4 10h2"/><path d="M4 6h1v4"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>""",

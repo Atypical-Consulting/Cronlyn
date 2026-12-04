@@ -64,7 +64,7 @@ internal sealed class DashboardActions(
 
         var ids = entries.Select(e => !IsApproval(e, out _) && JobId.TryParse(e.Target, out var id) ? id : (JobId?)null).OfType<JobId>().ToHashSet();
         var jobs = ids.Count == 0 ? [] : (await storage.GetJobsAsync(ids)).ToDictionary(j => j.Id);
-        var byName = new Dictionary<string, JobTarget>();
+        var byName = new Dictionary<string, JobTarget>(StringComparer.Ordinal);
         var byApproval = new Dictionary<long, JobTarget?>();
         var targets = new List<JobTarget?>(entries.Count);
         foreach (var entry in entries)
