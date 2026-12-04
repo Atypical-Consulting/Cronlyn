@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -70,8 +71,8 @@ namespace Cronlyn
                 }
 
                 var options = services.GetRequiredService<CronlynMcpOptions>();
-                result = options.ApprovalRequiredTools.Contains(tool)
-                    ? await RequireApprovalAsync(services, options, caller, tool, request.Params?.Arguments, cancellationToken) ?? await next(request, cancellationToken)
+                result = options.ApprovalRequiredTools.Contains(tool, StringComparer.Ordinal)
+                    ? await RequireApprovalAsync(services, caller, tool, request.Params?.Arguments, cancellationToken) ?? await next(request, cancellationToken)
                     : await next(request, cancellationToken);
             }
             catch (CronlynException e)
@@ -126,7 +127,9 @@ namespace Cronlyn
             => Argument(arguments, key) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
 
         private static string? Target(IDictionary<string, JsonElement>? arguments)
-            => new[] { "jobId", "jobName", "name" }.Select(k => String(arguments, k)).FirstOrDefault(v => v is not null);
+            => TargetArguments.Select(k => String(arguments, k)).FirstOrDefault(v => v is not null);
+
+        private static readonly string[] TargetArguments = ["jobId", "jobName", "name"];
 
         /// <summary>
         /// A call to a tool that requires approval: without <c>approvalRequestId</c>, creates an approval request for the call's exact
@@ -134,7 +137,7 @@ namespace Cronlyn
         /// for the same tool and the same arguments, the call goes on; any other id is refused with <see cref="CronlynErrorCodes.McpApprovalInvalid"/>.
         /// </summary>
         private static async Task<CallToolResult?> RequireApprovalAsync(
-            IServiceProvider services, CronlynMcpOptions options, string caller, string tool, IDictionary<string, JsonElement>? arguments, CancellationToken cancellationToken)
+            IServiceProvider services, string caller, string tool, IDictionary<string, JsonElement>? arguments, CancellationToken cancellationToken)
         {
             if (Argument(arguments, "dryRun") is { ValueKind: JsonValueKind.True })
             {
@@ -185,7 +188,7 @@ namespace Cronlyn
         internal static string CanonicalArguments(IDictionary<string, JsonElement>? arguments)
         {
             var bound = new SortedDictionary<string, JsonElement>(StringComparer.Ordinal);
-            foreach (var (name, value) in arguments ?? new Dictionary<string, JsonElement>())
+            foreach (var (name, value) in arguments ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal))
             {
                 var key = name.ToLowerInvariant();
                 if (key is not ("approvalrequestid" or "dryrun") && !bound.TryAdd(key, value))
@@ -249,6 +252,7 @@ namespace Microsoft.AspNetCore.Builder
     public static class CronlynMcpEndpointExtensions
     {
         /// <summary>Maps the MCP endpoint (Streamable HTTP), which always requires an authenticated caller.</summary>
+        [SuppressMessage("Usage", "VSTHRD002:Avoid problematic synchronous waits", Justification = "Endpoint mapping is synchronous; the scheme provider answers from options without awaiting anything.")]
         public static IEndpointConventionBuilder MapCronlynMcp(this IEndpointRouteBuilder endpoints, string pattern = "/cronlyn/mcp")
         {
             var group = endpoints.MapGroup(pattern);

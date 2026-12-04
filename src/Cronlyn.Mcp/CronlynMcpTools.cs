@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -32,7 +33,7 @@ internal sealed class CronlynMcpTools(
 
     [McpServerTool(Name = McpToolNames.ListJobs, ReadOnly = true, UseStructuredContent = true)]
     [Description("Lists jobs, newest first, at most 50 per page. Pass the returned cursor to get the next page.")]
-    public async Task<JobListPage> ListJobs(
+    public async Task<JobListPage> ListJobsAsync(
         [Description("Only jobs of this job name.")] string? jobName = null,
         [Description("Only jobs in this state.")] JobState? state = null,
         [Description("The cursor of the page to read, from a previous call.")] string? cursor = null,
@@ -54,7 +55,7 @@ internal sealed class CronlynMcpTools(
 
     [McpServerTool(Name = McpToolNames.GetJob, ReadOnly = true, UseStructuredContent = true)]
     [Description("One job in full: state, attempts, schedule, result.")]
-    public async Task<JobDetails> GetJob([Description("The job id.")] string jobId, CancellationToken cancellationToken = default)
+    public async Task<JobDetails> GetJobAsync([Description("The job id.")] string jobId, CancellationToken cancellationToken = default)
     {
         var job = await FindJobAsync(jobId, cancellationToken);
         var attempts = await storage.GetAttemptsAsync(job.Id, cancellationToken);
@@ -67,7 +68,7 @@ internal sealed class CronlynMcpTools(
 
     [McpServerTool(Name = McpToolNames.GetExecutionLogs, ReadOnly = true, UseStructuredContent = true)]
     [Description("The log lines of a job's executions, oldest first, secrets redacted, at most 50 per page. Pass the returned cursor to get the next page.")]
-    public async Task<ExecutionLogs> GetExecutionLogs(
+    public async Task<ExecutionLogs> GetExecutionLogsAsync(
         [Description("The job id.")] string jobId,
         [Description("Only the lines of this attempt.")] int? attempt = null,
         [Description("The cursor of the page to read, from a previous call.")] string? cursor = null,
@@ -87,12 +88,12 @@ internal sealed class CronlynMcpTools(
 
     [McpServerTool(Name = McpToolNames.ExplainFailure, ReadOnly = true, UseStructuredContent = true)]
     [Description("A short explanation of why a job failed: summary, probable cause, suggested fixes, and the attempts and log lines it is based on.")]
-    public Task<FailureExplanation> ExplainFailure([Description("The job id.")] string jobId, CancellationToken cancellationToken = default)
+    public Task<FailureExplanation> ExplainFailureAsync([Description("The job id.")] string jobId, CancellationToken cancellationToken = default)
         => explainer.ExplainAsync(ParseJobId(jobId), cancellationToken);
 
     [McpServerTool(Name = McpToolNames.ScheduleJob, UseStructuredContent = true)]
     [Description("Enqueues, delays or schedules an exposed job type. Give at most one of cron, runAt and delaySeconds; none enqueues it now. dryRun=true changes nothing and returns the validation result and, for a cron, the next 5 occurrences.")]
-    public async Task<ScheduleJobResult> ScheduleJob(
+    public async Task<ScheduleJobResult> ScheduleJobAsync(
         [Description("The job type (its registered name).")] string jobName,
         [Description("The payload, as JSON.")] JsonElement? payload = null,
         [Description("A recurring schedule: cron with 5 fields, or 6 with seconds first.")] string? cron = null,
@@ -102,7 +103,7 @@ internal sealed class CronlynMcpTools(
         [Description("Validate and simulate only; nothing is scheduled.")] bool dryRun = false,
         CancellationToken cancellationToken = default)
     {
-        if (!options.ExposedJobs.Contains(jobName))
+        if (!options.ExposedJobs.Contains(jobName, StringComparer.Ordinal))
         {
             throw new CronlynException(
                 CronlynErrorCodes.McpJobNotExposed,
@@ -165,7 +166,8 @@ internal sealed class CronlynMcpTools(
 
     [McpServerTool(Name = McpToolNames.RetryJob, Idempotent = true, UseStructuredContent = true)]
     [Description("Replays a dead-lettered job with a fresh retry budget. dryRun=true changes nothing and returns the validation result.")]
-    public async Task<ActionResult> RetryJob(
+    [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "approvalRequestId is part of the tool schema; the approval filter reads it from the call arguments.")]
+    public async Task<ActionResult> RetryJobAsync(
         [Description("The job id.")] string jobId,
         [Description("Validate only; nothing changes.")] bool dryRun = false,
         [Description("The id of an approved approval request, when the operator's policy requires approval for this tool.")] long? approvalRequestId = null,
@@ -178,7 +180,8 @@ internal sealed class CronlynMcpTools(
 
     [McpServerTool(Name = McpToolNames.PauseJob, Idempotent = true, UseStructuredContent = true)]
     [Description("Pauses a recurring job, or resumes it with resume=true. dryRun=true changes nothing and returns the validation result.")]
-    public async Task<ActionResult> PauseJob(
+    [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "approvalRequestId is part of the tool schema; the approval filter reads it from the call arguments.")]
+    public async Task<ActionResult> PauseJobAsync(
         [Description("The recurring job's name.")] string name,
         [Description("Resume instead of pausing.")] bool resume = false,
         [Description("Validate only; nothing changes.")] bool dryRun = false,
@@ -193,7 +196,8 @@ internal sealed class CronlynMcpTools(
 
     [McpServerTool(Name = McpToolNames.DeleteJob, Destructive = true, UseStructuredContent = true)]
     [Description("Deletes a job with its attempts and logs. dryRun=true changes nothing and returns the validation result.")]
-    public async Task<ActionResult> DeleteJob(
+    [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "approvalRequestId is part of the tool schema; the approval filter reads it from the call arguments.")]
+    public async Task<ActionResult> DeleteJobAsync(
         [Description("The job id.")] string jobId,
         [Description("Validate only; nothing changes.")] bool dryRun = false,
         [Description("The id of an approved approval request, when the operator's policy requires approval for this tool.")] long? approvalRequestId = null,
@@ -205,7 +209,7 @@ internal sealed class CronlynMcpTools(
 
     [McpServerTool(Name = McpToolNames.ListApprovals, ReadOnly = true, UseStructuredContent = true)]
     [Description("Approval requests, newest first, at most 50 per page: agents' destructive calls and workflow approval steps waiting for a human. Each has a link to its dashboard page, relative to the dashboard's path. Pass the returned cursor to get the next page.")]
-    public async Task<ApprovalList> ListApprovals(
+    public async Task<ApprovalList> ListApprovalsAsync(
         [Description("Only requests in this state. Pending by default.")] ApprovalState state = ApprovalState.Pending,
         [Description("The cursor of the page to read, from a previous call.")] string? cursor = null,
         CancellationToken cancellationToken = default)
@@ -241,14 +245,14 @@ internal sealed class CronlynMcpTools(
     private bool Allows(CronlynAction action, JobExecution job)
         => authorization.RulesAllow(actor.User ?? new System.Security.Claims.ClaimsPrincipal(), action, JobTargets.Of(job));
 
-    private static async Task<ActionResult> ActAsync(string target, IReadOnlyList<string> errors, bool dryRun, Func<Task> act)
+    private static async Task<ActionResult> ActAsync(string target, string[] errors, bool dryRun, Func<Task> act)
     {
         if (dryRun)
         {
-            return new ActionResult(target, DryRun: true, Valid: errors.Count == 0, errors);
+            return new ActionResult(target, DryRun: true, Valid: errors.Length == 0, errors);
         }
 
-        if (errors.Count > 0)
+        if (errors.Length > 0)
         {
             throw new McpException(string.Join(" ", errors));
         }
@@ -274,7 +278,7 @@ internal sealed class CronlynMcpTools(
 
     [McpServerTool(Name = McpToolNames.RetryJobs, Idempotent = true, UseStructuredContent = true)]
     [Description("Replays the dead-lettered jobs that match the filters, oldest first, at most 50 per call with a fresh retry budget each. Call again while 'remaining' is above 0. dryRun=true changes nothing and lists the jobs that would be replayed.")]
-    public async Task<BulkRetryResult> RetryJobs(
+    public async Task<BulkRetryResult> RetryJobsAsync(
         [Description("Only jobs of this job name.")] string? jobName = null,
         [Description("Only jobs in this queue.")] string? queue = null,
         [Description("Only jobs created at or after this instant.")] DateTimeOffset? createdAtOrAfter = null,
