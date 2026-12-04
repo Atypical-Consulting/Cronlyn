@@ -74,7 +74,7 @@ Pages describe v2 behaviour in sections marked **v2**. The APIs of fan-out/fan-i
 ## Technical decisions
 
 - **Target framework:** .NET 11 only.
-- **Dashboard:** Blazor, with DaisyBlazor as its component library.
+- **Dashboard:** Blazor Server, styled with the brand's design tokens (`brand/tokens.css`) and its self-hosted fonts, without a component library.
 - **License:** MIT.
 
 ## How this documentation relates to the specs

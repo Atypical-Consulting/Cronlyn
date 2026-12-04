@@ -1,0 +1,27 @@
+@inherits LivePage
+@inject ApprovalService Approvals
+
+@* The number of pending approval requests the user can see, next to "Approvals" in the top bar; nothing when there are none. *@
+@if (_count > 0)
+{
+    <span class="count" title="@_count pending">@_count<span class="sr-only"> pending</span></span>
+}
+
+@code {
+    private int _count;
+
+    /// <summary>Counts the pending requests the user may see.</summary>
+    protected override async Task LoadAsync()
+    {
+        var count = 0;
+        foreach (var request in await Approvals.ListAsync())
+        {
+            if (Can(CronlynAction.Read, await Actions.TargetAsync(request)))
+            {
+                count++;
+            }
+        }
+
+        _count = count;
+    }
+}

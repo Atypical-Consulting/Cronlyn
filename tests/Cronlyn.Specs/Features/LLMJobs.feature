@@ -76,6 +76,14 @@ Feature: LLM jobs
     Then 4 calls are made, 1.20 EUR in all: the limit is exceeded by less than one call's estimate
     And the 6 other jobs wait until the next UTC day
 
+  Scenario: Record the estimated cost of each call
+    Given an IChatClient is registered for the model alias "default"
+    And the model alias "default" costs 2.50 EUR per million input tokens and 10 EUR per million output tokens
+    And a job "summarize-ticket" of type LlmJob<TicketPayload, TicketSummary>
+    When the job runs
+    Then the attempt's metadata records an estimated cost of "0.000125" "EUR"
+    And today's LLM spend is 0.000125 EUR
+
   Scenario: Fall back to another model
     Given the model alias "default" falls back to "backup"
     When the primary provider is unavailable for 3 consecutive attempts

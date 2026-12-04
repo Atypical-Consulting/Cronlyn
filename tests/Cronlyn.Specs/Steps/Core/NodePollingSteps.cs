@@ -11,6 +11,7 @@ namespace Cronlyn.Specs.Steps.Core;
 public sealed class NodePollingSteps(CronlynTestContext context)
 {
     private readonly List<DateTimeOffset> _heartbeats = [];
+    private int _seconds;
 
     /// <summary>Writes the job through the storage SPI, as a client-mode application sharing the storage would: the node is not woken.</summary>
     [Given(@"^""([^""]+)"" is stored by another application to run at (\S+)$")]
@@ -37,6 +38,7 @@ public sealed class NodePollingSteps(CronlynTestContext context)
     [When(@"^(\d+) seconds pass, one at a time, with nothing waking the node$")]
     public async Task WhenSecondsPass(int seconds)
     {
+        _seconds = seconds;
         var node = await context.EnsureStartedAsync();
         await PolledAsync(node);
         for (var i = 0; i < seconds; i++)
@@ -49,8 +51,8 @@ public sealed class NodePollingSteps(CronlynTestContext context)
     [Then(@"^the node's heartbeat was refreshed at every second$")]
     public void ThenTheHeartbeatWasRefreshedAtEverySecond()
     {
-        _heartbeats.Count.ShouldBeGreaterThan(1);
-        _heartbeats.Zip(_heartbeats.Skip(1), (a, b) => b - a).ShouldAllBe(gap => gap == TimeSpan.FromSeconds(1));
+        _heartbeats.ShouldBe(Enumerable.Range(0, _heartbeats.Count).Select(i => _heartbeats[0].AddSeconds(i)));
+        _heartbeats.Count.ShouldBe(_seconds + 1);
     }
 
     [Then(@"^""([^""]+)"" started at (\S+)$")]

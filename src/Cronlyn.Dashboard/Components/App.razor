@@ -2,15 +2,21 @@
 @inject CronlynDashboardOptions Options
 
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <base href="@BaseHref" />
     <title>Cronlyn</title>
+    <link rel="icon" href="_content/Cronlyn.Dashboard/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="_content/Cronlyn.Dashboard/tokens.css" />
     <link rel="stylesheet" href="_content/Cronlyn.Dashboard/cronlyn.css" />
+    @* Before the first paint: applies the theme the operator chose, so a dark page never flashes white. *@
+    <script src="_content/Cronlyn.Dashboard/cronlyn.js"></script>
+    <HeadOutlet @rendermode="InteractiveServer" />
 </head>
-<body class="bg-base-200 min-h-screen">
+<body>
     <DashboardRouter @rendermode="InteractiveServer" />
     <script src="_framework/blazor.web.js"></script>
 </body>

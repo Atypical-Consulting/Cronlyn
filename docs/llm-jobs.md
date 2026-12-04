@@ -76,7 +76,7 @@ When the provider answers HTTP 429 with a `Retry-After` header (for example 20 s
 - the attempt does not count toward the [model fallback](#model-fallback) either,
 - every other job using the same chat client (the same `chatClientKey`) is held back for the same delay.
 
-A job throttled for more than 1 hour in total moves to `DeadLettered` with code `CRN-LLM-RATE-LIMITED`, so a provider that keeps refusing cannot loop a job forever.
+A job throttled for more than 1 hour in total moves to `DeadLettered` with code `CRN-LLM-RATE-LIMITED`, so a provider that keeps refusing cannot loop a job forever. A job waits at least 1 second after a 429: `Retry-After: 0`, or a date already past, counts as 1 second, so it never calls the provider again at once.
 
 Cronlyn recognizes HTTP 429 from the exception the chat client throws: `System.ClientModel.ClientResultException` (used by the OpenAI and Azure SDKs) or `HttpRequestException`, with status 429. It reads `Retry-After` from the response; without one, it waits the next delay of the job's retry policy, still without counting the attempt. Turn off the SDK's own retries (for the OpenAI SDK, `RetryPolicy = new ClientRetryPolicy(maxRetries: 0)` in the client options), or the SDK retries the 429 itself and holds a worker while it waits.
 
@@ -113,6 +113,15 @@ The limit holds across concurrent jobs and nodes. Before each provider call, Cro
 - the day's total is at most the limit plus the estimate of one call, as long as no call costs more than its estimate; a call that costs more adds the difference (set a token budget to make the estimate an upper bound);
 - with a limit of 1 EUR and calls estimated and charged at 0.30 EUR each, 10 jobs started at once make 4 calls (1.20 EUR), and the 6 others wait until the next UTC day;
 - [batch](#batch-processing-v2) results are charged when they arrive, with no reservation.
+
+### Cost per execution and per day
+
+The estimate is recorded whether or not a queue has a limit, for every call to a model with a price:
+
+- each attempt's metadata carries `llm.cost`, the estimated cost of its calls (invariant culture, for example `0.000125`), and `llm.currency`, the price's currency (`EUR`). A call of 10 input and 10 output tokens at 2.50 and 10 EUR per million costs 0.000125 EUR;
+- the spend of every LLM job, per UTC day and currency, is added up in storage and kept for 32 days.
+
+The [dashboard](dashboard.md#llm-cost) shows both: an execution's cost and tokens on its page, and the spend of the last 7 UTC days on the jobs page.
 
 ## Model fallback
 

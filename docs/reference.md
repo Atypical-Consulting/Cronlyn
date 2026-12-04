@@ -49,7 +49,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Health checks | `cronlyn-storage`; `cronlyn-job:<name>` for each job with `RequireSuccessWithin` |
 | Health check tag | `cronlyn` |
 | LLM span attributes | `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`; with `RecordContent`, `gen_ai.input.messages` and `gen_ai.output.messages` |
-| LLM attempt metadata | `llm.alias`, `llm.model`, `llm.input_tokens`, `llm.output_tokens`, `llm.fallback` |
+| LLM attempt metadata | `llm.alias`, `llm.model`, `llm.input_tokens`, `llm.output_tokens`, `llm.cost`, `llm.currency` (models with a price), `llm.fallback` |
 | Log events | `CostLimitReached` (warning) |
 
 ## Defaults
@@ -80,6 +80,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Secrets in exceptions on spans and in Cronlyn's logs | Redacted (`exception.message`, `exception.stacktrace`, the span status, the logged exception) |
 | MCP page size | 50 items (`list_jobs`, `get_execution_logs`, `list_approvals`, `retry_jobs`) |
 | Dashboard page size | 50 items (executions list, audit log) |
+| Dashboard theme | Follows the system's light or dark setting; the toggle in the top bar overrides it, stored in the browser (`localStorage`) |
 | Approver role without `cronlyn.Security` (v2) | `CronlynApprover` |
 | API key scheme | `CronlynApiKey`; keys in `Authorization: Bearer` or `X-Api-Key`; audit actor `api-key:<name>` |
 | OIDC preset cookie | `cronlyn.<scheme>`, HTTP-only, `SameSite=Lax`, 8 hours, sliding |
@@ -91,8 +92,10 @@ The analyzers ship inside the `Cronlyn` package.
 | Structured-output retries | 2 |
 | Throttling limit for HTTP 429 | 1 hour in total |
 | Daily cost limit overshoot | At most one call's estimated cost (prompt characters / 4 in, `MaxOutputTokens` out), reserved before each call |
+| Shortest wait after HTTP 429 | 1 second (`Retry-After: 0` or a past date counts as 1 second) |
 | Model fallback | After 3 consecutive attempts with the provider unavailable (HTTP 429 and invalid output excluded) |
 | LLM prompt and response in traces | Off |
+| LLM spend per UTC day | Recorded for models with a price, kept 32 days; the dashboard shows the last 7 days |
 | LLM job mode (v2) | `Realtime`; with `Batch`, a batch window of 10 minutes |
 
 ## Configuration keys

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dotnet/dev-proxy/main/schemas/v4.0.0/rc.schema.json",
+  "plugins": [
+    {
+      "name": "LatencyPlugin",
+      "enabled": true,
+      "pluginPath": "~appFolder/plugins/DevProxy.Plugins.dll",
+      "configSection": "latency",
+      "urlsToWatch": [ "http://slow.llm.test/*" ]
+    },
+    {
+      "name": "RateLimitingPlugin",
+      "enabled": true,
+      "pluginPath": "~appFolder/plugins/DevProxy.Plugins.dll",
+      "configSection": "rateLimiting",
+      "urlsToWatch": [ "http://rate-limiting.llm.test/*" ]
+    },
+    {
+      "name": "GenericRandomErrorPlugin",
+      "enabled": true,
+      "pluginPath": "~appFolder/plugins/DevProxy.Plugins.dll",
+      "configSection": "unavailable",
+      "urlsToWatch": [ "http://unavailable.llm.test/*" ]
+    },
+    {
+      "name": "MockResponsePlugin",
+      "enabled": true,
+      "pluginPath": "~appFolder/plugins/DevProxy.Plugins.dll",
+      "configSection": "openAIMocks"
+    }
+  ],
+  "urlsToWatch": [ "http://*.llm.test/*" ],
+  "latency": {
+    "minMs": 1500,
+    "maxMs": 1700
+  },
+  "rateLimiting": {
+    "rateLimit": 1,
+    "costPerRequest": 1,
+    "resetTimeWindowSeconds": 2,
+    "warningThresholdPercent": 0,
+    "headerRetryAfter": "Retry-After",
+    "whenLimitExceeded": "Throttle",
+    "resetFormat": "SecondsLeft"
+  },
+  "unavailable": {
+    "errorsFile": "errors.json",
+    "rate": 100
+  },
+  "openAIMocks": {
+    "mocksFile": "mocks.json",
+    "blockUnmockedRequests": true
+  },
+  "asSystemProxy": false,
+  "installCert": false,
+  "ipAddress": "127.0.0.1",
+  "apiIpAddress": "127.0.0.1",
+  "apiPort": 0,
+  "output": "json",
+  "logLevel": "information",
+  "newVersionNotification": "none",
+  "showSkipMessages": false,
+  "showTimestamps": true,
+  "validateSchemas": false
+}

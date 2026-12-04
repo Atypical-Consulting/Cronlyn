@@ -38,7 +38,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ## Writing code
 
-- All time goes through `TimeProvider`. Tests use `FakeTimeProvider`; no real waits outside `tests/Cronlyn.E2E` and `tests/Cronlyn.Chaos`.
+- All time goes through `TimeProvider`. Tests use `FakeTimeProvider`; no real waits outside `tests/Cronlyn.E2E`, `tests/Cronlyn.Chaos` and `tests/Cronlyn.Chaos.Http`.
 - The `Cronlyn` package stays NativeAOT and trim compatible: no reflection-based discovery, System.Text.Json source generation for payloads.
 - Warnings are errors in `src/`.
 - Every new public member goes into its project's `PublicAPI.Unshipped.txt` (PublicApiAnalyzers).
@@ -61,6 +61,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - Trait `live`: smoke tests against a real LLM through any OpenAI-compatible endpoint; they skip unless `CRONLYN_LIVE_LLM_ENDPOINT` and `CRONLYN_LIVE_LLM_MODEL` are set (`CRONLYN_LIVE_LLM_KEY` if the provider needs one). With Ollama: `CRONLYN_LIVE_LLM_ENDPOINT=http://localhost:11434/v1 CRONLYN_LIVE_LLM_MODEL=qwen2.5:1.5b dotnet test --project tests/Cronlyn.E2E -- --filter-trait "Category=live"`. Their prompts are synthetic.
 - `dotnet test -- --filter-not-trait "Category=slow"`: everything but `tests/Cronlyn.Chaos`, the real-time chaos suite (several worker processes per storage, SIGKILL, SIGTERM, Toxiproxy network faults; Docker, about 3 minutes per provider). Its tests carry both `infra` and `slow`, so the `infra` filter above skips them too.
 - `dotnet test --project tests/Cronlyn.Chaos`: only the chaos suite. Set `CRONLYN_CHAOS_PROVIDERS=PostgreSQL,Redis` to run it on some providers only; measurements are appended to `$TMPDIR/cronlyn-chaos-results.txt`.
+- `tests/Cronlyn.Chaos.Http` (traits `slow` and `devproxy`): HTTP chaos on the LLM provider path. LLM jobs call fake OpenAI-compatible hosts (`*.llm.test`) with the real OpenAI SDK through [Dev Proxy](https://aka.ms/devproxy), which mocks the chat completions and injects 429 + `Retry-After`, 5xx, latency and malformed bodies (`tests/Cronlyn.Chaos.Http/devproxy/`). No provider, no key, no Docker; under a minute. Plain HTTP on loopback only: Dev Proxy is never the system proxy and never installs or trusts its certificate. Every test skips unless `devproxy` is on PATH (macOS: `brew tap dotnet/dev-proxy && brew install dev-proxy`). Run it alone with `dotnet test --project tests/Cronlyn.Chaos.Http`; leave it out with `--filter-not-trait "Category=devproxy"` (or the `slow` filter).
 - Gherkin tags become xUnit `Category` traits (`v1`, `v2`, `ai`, `infra`, and `slow` for the chaos suite). A scenario tag overrides its feature's tag.
 - A scenario with no step definitions fails, by design: red until implemented.
 
@@ -79,5 +80,9 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ## Continuous integration
 
+- Workflows live in `.github/workflows/` (`ci.yml`, `release.yml`, `pages.yml`). Pin every action to a full commit SHA with its version in a comment, give each job only the `permissions` it needs, and keep actionlint green.
+- Renovate (`renovate.json`) updates dependencies; do not add Dependabot.
+- Every public member has a real XML doc comment (CS1591 is an error): one accurate sentence, checked against `docs/`, not a restated name.
+- Releases go through release-please and nuget.org trusted publishing (OIDC, environment `nuget`); never push a package or a tag by hand.
 - Mutation testing (Stryker.NET) never runs in CI, not even on a schedule or by hand: it is extremely expensive. Run it locally only.
 - Property-based tests live in `tests/Cronlyn.Properties`, a project that `dotnet test` does not run (`IsTestProject` false). Like mutation testing, they never run in CI or in the ordinary test runs: run them on demand with `dotnet run --project tests/Cronlyn.Properties`. A counterexample they find becomes an ordinary regression test or scenario.

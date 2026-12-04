@@ -31,6 +31,10 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
 
     private static readonly TimeSpan MaxThrottled = TimeSpan.FromHours(1);
 
+    // Retry-After counts whole seconds: "0", or a date already past, means "in under a second". Calling again at once would loop on the
+    // provider without ever adding to the throttled total, so a 429 always waits at least this long.
+    private static readonly TimeSpan MinThrottle = TimeSpan.FromSeconds(1);
+
     public async Task<TOutput> RunAsync<TPayload, TOutput>(TPayload payload, Func<IEnumerable<ChatMessage>> prompt, JobContext context, CancellationToken cancellationToken)
     {
         var job = registry.Find(context.JobName) ?? throw new InvalidOperationException($"Job '{context.JobName}' is not registered.");
@@ -131,6 +135,11 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
             AttemptMetadata.Set(context, "llm.model", response.ModelId ?? alias);
             AttemptMetadata.Set(context, "llm.input_tokens", inputTokens.ToString(CultureInfo.InvariantCulture));
             AttemptMetadata.Set(context, "llm.output_tokens", outputTokens.ToString(CultureInfo.InvariantCulture));
+            if (model.Price is { } price)
+            {
+                AttemptMetadata.Set(context, LlmSpend.CostKey, LlmSpend.Format(Cost(price, inputTokens, outputTokens)));
+                AttemptMetadata.Set(context, LlmSpend.CurrencyKey, price.Currency);
+            }
 
             string error;
             try
@@ -242,11 +251,11 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
         ? services.GetService<IChatClient>()
         : services.GetKeyedService<IChatClient>(model.ChatClientKey);
 
-    internal static DateTimeOffset UtcDay(DateTimeOffset now) => new(now.UtcDateTime.Date, TimeSpan.Zero);
+    internal static DateTimeOffset UtcDay(DateTimeOffset now) => LlmSpend.UtcDay(now);
 
     internal static string CostKey(string queue, DateTimeOffset day) => $"{SharedScope}:cost:{queue}:{day:yyyyMMdd}";
 
-    internal static long ToMicros(decimal amount) => (long)Math.Round(amount * 1_000_000m);
+    internal static long ToMicros(decimal amount) => LlmSpend.ToMicros(amount);
 
     /// <summary>Recognizes HTTP 429 from the exceptions chat clients throw, and reads <c>Retry-After</c> when the response has one.</summary>
     internal static bool IsRateLimited(Exception exception, DateTimeOffset now, out TimeSpan? retryAfter)
@@ -290,6 +299,11 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
         IJobStorage storage, string scope, LlmModelOptions model, TimeSpan? retryAfter, JobContext context, JobDefinition job, Exception error, CancellationToken cancellationToken)
     {
         var delay = retryAfter ?? await NextRetryDelayAsync(storage, context, job, cancellationToken);
+        if (delay < MinThrottle)
+        {
+            delay = MinThrottle;
+        }
+
         var throttled = TimeSpan.FromTicks(await GetLongAsync(storage, scope, ThrottledKey, cancellationToken)) + delay;
         if (throttled > MaxThrottled)
         {
@@ -347,18 +361,29 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
             await storage.IncrementCounterAsync(TokensPerMinuteKey(model, rateLimitKey, minute), input + output, minute.AddMinutes(2), cancellationToken);
         }
 
-        if (model.Price is not { } price || ai.CostLimits.FirstOrDefault(l => l.Queue == queue) is not { } limit)
+        if (model.Price is not { } price)
         {
             return;
         }
 
-        var cost = ToMicros((input * price.InputPerMillionTokens + output * price.OutputPerMillionTokens) / 1_000_000m);
+        var amount = Cost(price, input, output);
+        if (amount > 0)
+        {
+            await LlmSpend.AddAsync(storage, price.Currency, now, amount, cancellationToken);
+        }
+
+        if (ai.CostLimits.FirstOrDefault(l => l.Queue == queue) is not { } limit)
+        {
+            return;
+        }
+
+        // Settles the reservation: the queue's counter now holds the real cost of this call (a call that cost nothing gives it all back).
+        var cost = ToMicros(amount);
         if (cost == reserved)
         {
             return;
         }
 
-        // Settles the reservation: the queue's counter now holds the real cost of this call.
         var day = UtcDay(now);
         var spent = await storage.IncrementCounterAsync(CostKey(queue, day), cost - reserved, day.AddDays(2), cancellationToken);
         if (spent >= ToMicros(limit.PerUtcDay))
@@ -381,7 +406,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
         }
 
         var (input, output) = EstimateTokens(messages, options);
-        var estimate = ToMicros((input * price.InputPerMillionTokens + output * price.OutputPerMillionTokens) / 1_000_000m);
+        var estimate = ToMicros(Cost(price, input, output));
         var day = UtcDay(now);
         var spent = await storage.IncrementCounterAsync(CostKey(queue, day), estimate, day.AddDays(2), cancellationToken);
         if (spent - estimate < ToMicros(limit.PerUtcDay))
@@ -422,6 +447,10 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
             LogCostLimitReached(logger, limit.Queue, limit.PerUtcDay, limit.Currency, day.AddDays(1));
         }
     }
+
+    /// <summary>The estimated cost of <paramref name="input"/> and <paramref name="output"/> tokens at <paramref name="price"/>.</summary>
+    private static decimal Cost(ModelPrice price, long input, long output)
+        => (input * price.InputPerMillionTokens + output * price.OutputPerMillionTokens) / 1_000_000m;
 
     private static DateTimeOffset Minute(DateTimeOffset now) => new(now.UtcTicks - now.UtcTicks % TimeSpan.TicksPerMinute, TimeSpan.Zero);
 
