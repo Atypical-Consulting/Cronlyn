@@ -121,6 +121,7 @@ public sealed record JobQuery
     /// <summary>Only jobs due at or before this instant.</summary>
     public DateTimeOffset? DueAtOrBefore { get; init; }
 
+    /// <summary>Reverses the <see cref="IJobStorage.QueryJobsAsync"/> order: <see cref="JobExecution.CreatedAt"/> ascending, then id ascending.</summary>
     public bool OldestFirst { get; init; }
     public string? Cursor { get; init; }
     public int Limit { get; init; } = 50;

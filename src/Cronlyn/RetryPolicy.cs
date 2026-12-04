@@ -20,7 +20,7 @@ public sealed class RetryPolicy
     /// <summary>Each delay varies randomly by up to this fraction either way (0.2 = ±20%).</summary>
     public double Jitter { get; }
 
-    public IReadOnlyList<Type> NonRetryableExceptions { get; }
+    internal IReadOnlyList<Type> NonRetryableExceptions { get; }
 
     public static RetryPolicy Exponential(int attempts, TimeSpan initialDelay, double jitter = 0)
     {
@@ -33,12 +33,12 @@ public sealed class RetryPolicy
     public RetryPolicy DoNotRetry<TException>() where TException : Exception
         => new(Attempts, InitialDelay, Jitter, [.. NonRetryableExceptions, typeof(TException)]);
 
-    public bool ShouldRetry(Exception exception) => !NonRetryableExceptions.Any(t => t.IsInstanceOfType(exception));
+    internal bool ShouldRetry(Exception exception) => !NonRetryableExceptions.Any(t => t.IsInstanceOfType(exception));
 
     /// <summary>The delay after the failed attempt number <paramref name="failedAttempt"/> (1-based) of the current budget.</summary>
     /// <param name="failedAttempt">1 for the first attempt.</param>
     /// <param name="random">A value in [0, 1), for example <see cref="Random.NextDouble"/>.</param>
-    public TimeSpan GetDelay(int failedAttempt, double random)
+    internal TimeSpan GetDelay(int failedAttempt, double random)
     {
         var baseDelay = InitialDelay * Math.Pow(2, failedAttempt - 1);
         return baseDelay * (1 + Jitter * (2 * random - 1));

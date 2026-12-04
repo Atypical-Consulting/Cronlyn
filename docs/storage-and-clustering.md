@@ -56,7 +56,7 @@ A daily cleanup deletes succeeded, skipped, expired and cancelled executions tha
 Run as many instances as you need: they share the work through the storage. Multi-node needs PostgreSQL, SQL Server, MySQL or Redis; SQLite and in-memory storage are single-node.
 
 - **Distribution.** Jobs are spread across nodes, and each job runs exactly once under normal operation.
-- **Heartbeats.** Each node sends a heartbeat. A node silent for 60 seconds is marked `Dead`, and the jobs it was running are released and picked up by another node. Change the delay with `cronlyn.Cluster.NodeTimeout`.
+- **Polling and heartbeats.** Each node looks for due jobs in the storage every second, so a job enqueued by another application (a client, another node) starts within a second of its due time, and sends a heartbeat at the same pace. A node silent for 60 seconds is marked `Dead`, and the jobs it was running are released and picked up by another node. Change the delay with `cronlyn.Cluster.NodeTimeout`.
 - **At least once.** A job released from a dead node can run a second time if the node was only slow. Make jobs idempotent; see [Execution and reliability](execution.md).
 
 ### Node roles

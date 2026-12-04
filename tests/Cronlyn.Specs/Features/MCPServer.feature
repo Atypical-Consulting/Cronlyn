@@ -47,6 +47,18 @@ Feature: MCP server
     When the agent calls "pause_job" for "nightly-report"
     Then the audit log records the authenticated caller's identity, the tool, the arguments and the result
 
+  Scenario: Read one job in full
+    Given "sync-invoices" is dead-lettered after 2 attempts
+    When the agent calls "get_job" for "sync-invoices"
+    Then the response has the state "DeadLettered" and 2 attempts, each with its exception
+
+  Scenario: Page through long execution logs
+    Given the execution of "import-catalog" wrote 120 log lines
+    When the agent calls "get_execution_logs" for "import-catalog"
+    Then at most 50 log lines are returned with a cursor for the next page
+    When the agent follows the cursor to the last page
+    Then the agent has read the 120 lines once each, oldest first
+
   Scenario: Keep responses small for the agent's context window
     Given there are 50000 jobs
     When the agent calls "list_jobs"

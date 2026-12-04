@@ -94,7 +94,9 @@ released when the scenario ends. Then:
 - `CronlynTestContext.EventuallyAsync(condition, because)` waits (10 s real time at most) for something the engine does asynchronously after a
   direct clock move (`context.Clock.Advance`/`SetUtcNow`), for example a shutdown releasing a job.
 
-**Engine internals for tests** (`node.Engine`, `InternalsVisibleTo`): `IsStopping` (graceful shutdown began), `WaitUntilIdleAsync(isBlocked, ct)`.
+**Engine internals for tests** (`node.Engine`, `InternalsVisibleTo`): `IsStopping` (graceful shutdown began), `WaitUntilIdleAsync(isBlocked, ct)`,
+`IsWaitingForPoll` (the loop waits on its 1-second poll timer: `Steps/Core/NodePollingSteps.cs` moves the clock only then, to test the poll interval
+without `WaitUntilIdleAsync`).
 A node only declares other nodes dead if its own previous heartbeat is at most `NodeTimeout / 2` old: to test dead nodes, advance the clock in
 steps of at most 30 seconds. To simulate a crash (no graceful release), dispose the node's host without `StopAsync` and remove it from
 `context.Nodes`: its engine stops heartbeating and its jobs stay `Running` until another node marks it dead.

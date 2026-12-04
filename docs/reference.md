@@ -71,7 +71,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Dashboard path | `/cronlyn`, local requests only until a policy is set |
 | Dashboard refresh | Every second: an open page reads the storage again |
 | MCP endpoint | `/cronlyn/mcp`, authentication required, read-only |
-| MCP page size | 50 items |
+| MCP page size | 50 items (`list_jobs`, `get_execution_logs`, `list_approvals`) |
 | Approver role (v2) | `CronlynApprover` |
 | Approval timeout (v2) | None: a request without a timeout never expires |
 | Fan-in policy (v2) | `AllMustSucceed` |

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Cronlyn.Storage;
@@ -62,17 +63,23 @@ internal sealed class CronlynMcpTools(
     }
 
     [McpServerTool(Name = McpToolNames.GetExecutionLogs, ReadOnly = true, UseStructuredContent = true)]
-    [Description("The log lines of a job's executions, oldest first, secrets redacted.")]
+    [Description("The log lines of a job's executions, oldest first, secrets redacted, at most 50 per page. Pass the returned cursor to get the next page.")]
     public async Task<ExecutionLogs> GetExecutionLogs(
         [Description("The job id.")] string jobId,
         [Description("Only the lines of this attempt.")] int? attempt = null,
+        [Description("The cursor of the page to read, from a previous call.")] string? cursor = null,
+        [Description("Lines per page, 1 to 50.")] int limit = PageSize,
         CancellationToken cancellationToken = default)
     {
         var id = ParseJobId(jobId);
+        // ponytail: the storage returns every line of the job and the page is cut here; add paging to IJobStorage.GetLogsAsync if logs grow huge.
         var logs = await storage.GetLogsAsync(id, attempt, cancellationToken);
+        var skip = cursor is null ? 0 : int.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out var offset) ? offset : throw new McpException($"'{cursor}' is not a cursor of get_execution_logs.");
+        var take = Math.Clamp(limit, 1, PageSize);
         return new ExecutionLogs(
             id.ToString(),
-            [.. logs.Select(l => new ExecutionLogLine(l.Attempt, l.Timestamp, l.Level.ToString(), l.Category, Redact(l.Message)!, Redact(l.Exception)))]);
+            [.. logs.Skip(skip).Take(take).Select(l => new ExecutionLogLine(l.Attempt, l.Timestamp, l.Level.ToString(), l.Category, Redact(l.Message)!, Redact(l.Exception)))],
+            skip + take < logs.Count ? (skip + take).ToString(CultureInfo.InvariantCulture) : null);
     }
 
     [McpServerTool(Name = McpToolNames.ExplainFailure, ReadOnly = true, UseStructuredContent = true)]
@@ -255,7 +262,8 @@ internal sealed record JobDetails(
 internal sealed record AttemptSummary(
     int Number, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, AttemptOutcome? Outcome, string? ExceptionType, string? ExceptionMessage, string? ErrorCode);
 
-internal sealed record ExecutionLogs(string JobId, IReadOnlyList<ExecutionLogLine> Lines);
+/// <summary>A page of <c>get_execution_logs</c>: pass <see cref="NextCursor"/> back for the next lines; null on the last page.</summary>
+internal sealed record ExecutionLogs(string JobId, IReadOnlyList<ExecutionLogLine> Lines, string? NextCursor);
 
 internal sealed record ExecutionLogLine(int Attempt, DateTimeOffset Timestamp, string Level, string? Category, string Message, string? Exception);
 

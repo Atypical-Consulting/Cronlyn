@@ -57,6 +57,26 @@ Feature: Scheduling
       | RunOnce    | 1    |
       | RunAll     | 3    |
 
+  Scenario Outline: An occurrence is misfired only when it is more than 1 minute late
+    Given "hourly-sync" runs with cron "0 * * * *"
+    And the application was down from 10:59:00 to <restart>
+    And the misfire policy is "Skip"
+    When the application restarts
+    Then <runs> executions are created for the 11:00 occurrence
+
+    Examples:
+      | restart  | runs |
+      | 11:01:00 | 1    |
+      | 11:01:01 | 0    |
+
+  Scenario: A node polls the storage and heartbeats every second
+    Given the current time is 2026-12-04T10:00:00Z
+    And "send-reminder" is stored by another application to run at 2026-12-04T10:00:03Z
+    And the scheduler is running
+    When 4 seconds pass, one at a time, with nothing waking the node
+    Then the node's heartbeat was refreshed at every second
+    And "send-reminder" started at 2026-12-04T10:00:03Z
+
   Scenario: Pause and resume a recurring job
     Given the current time is 2026-12-04T10:00:00Z
     And "nightly-report" runs with cron "0 2 * * *"

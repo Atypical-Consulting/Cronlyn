@@ -91,7 +91,7 @@ public sealed class SchedulingSteps(CronlynTestContext context, CoreState state)
         Assert.Equal(times, runs.Count());
     }
 
-    [Given(@"^the application was down from (\d\d:\d\d) to (\d\d:\d\d)$")]
+    [Given(@"^the application was down from (\d\d:\d\d(?::\d\d)?) to (\d\d:\d\d(?::\d\d)?)$")]
     public void GivenTheApplicationWasDown(string from, string to)
     {
         state.DownFrom = TimeOnly.Parse(from, CultureInfo.InvariantCulture);
@@ -192,4 +192,11 @@ public sealed class SchedulingSteps(CronlynTestContext context, CoreState state)
     private static DateTimeOffset At(DateOnly day, TimeOnly time) => new(day.ToDateTime(time), TimeSpan.Zero);
 
     private static DateTimeOffset Parse(string text) => DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
+
+    [Then(@"^(\d+) executions? (?:is|are) created for the \d\d:\d\d occurrence$")]
+    public async Task ThenExecutionsAreCreatedForTheOccurrence(int count)
+    {
+        var executions = await context.Scheduler.GetExecutionsAsync(context.RegisteredJobNames.Single());
+        (executions.Count - state.ExecutionsBefore).ShouldBe(count);
+    }
 }

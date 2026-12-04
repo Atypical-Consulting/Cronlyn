@@ -99,7 +99,7 @@ public sealed class JobChain
 
     internal JobChain(Func<JobChain, CancellationToken, Task<JobId>> enqueue) => _enqueue = enqueue;
 
-    public IReadOnlyList<JobChainStep> Steps => _steps;
+    internal IReadOnlyList<JobChainStep> Steps => _steps;
 
     /// <summary>Adds a step with an explicit payload (usually the first one).</summary>
     public JobChain Then<TJob>(object payload) where TJob : class
@@ -131,4 +131,4 @@ public sealed class JobChain
     public Task<JobId> EnqueueAsync(CancellationToken cancellationToken = default) => _enqueue(this, cancellationToken);
 }
 
-public sealed record JobChainStep(Type JobType, object? Payload, bool HasPayload, Type? Compensation);
+internal sealed record JobChainStep(Type JobType, object? Payload, bool HasPayload, Type? Compensation);

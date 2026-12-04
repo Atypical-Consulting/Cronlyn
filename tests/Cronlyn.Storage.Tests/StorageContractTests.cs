@@ -768,4 +768,38 @@ public abstract class StorageContractTests
         Assert.NotNull(await h.Storage.GetJobAsync(recent, Ct));
         Assert.NotNull(await h.Storage.GetJobAsync(waiting, Ct));
     }
+
+    [Fact]
+    public async Task Jobs_are_ordered_by_creation_time_to_the_tick_then_by_id()
+    {
+        await using var h = await CreateAsync();
+        // Ids deliberately against the creation order (a provider must not order by id first), ties at the same instant, and instants
+        // 1 tick apart (a provider must not round the creation time, for example to a double score or to milliseconds).
+        string[] ids = ["f0", "e0", "d0", "c0", "b0", "a0", "90", "80"];
+        var created = new[] { T0, T0, T0.AddTicks(1), T0.AddTicks(1), T0.AddTicks(2), T0.AddMilliseconds(1), T0.AddSeconds(1), T0.AddSeconds(1) };
+        var jobs = ids.Select((prefix, i) => Job(created: created[i]) with { Id = JobId.Parse(prefix + new string('0', 30), null) }).ToList();
+        foreach (var job in jobs.AsEnumerable().Reverse())
+        {
+            await h.Storage.EnqueueAsync(job, Ct); // inserted against the order too: insertion order is not the contract
+        }
+
+        var expected = jobs.OrderBy(j => j.CreatedAt).ThenBy(j => j.Id.ToString(), StringComparer.Ordinal).Select(j => j.Id).ToList();
+
+        var oldest = new List<JobId>();
+        var newest = new List<JobId>();
+        foreach (var (oldestFirst, into) in new[] { (true, oldest), (false, newest) })
+        {
+            string? cursor = null;
+            do
+            {
+                var page = await h.Storage.QueryJobsAsync(new JobQuery { OldestFirst = oldestFirst, Limit = 3, Cursor = cursor }, Ct);
+                into.AddRange(page.Items.Select(j => j.Id));
+                cursor = page.NextCursor;
+            }
+            while (cursor is not null);
+        }
+
+        oldest.ShouldBe(expected);
+        newest.ShouldBe(expected.AsEnumerable().Reverse());
+    }
 }

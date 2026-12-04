@@ -43,6 +43,7 @@ internal sealed class CronlynHostedService(
     private Task? _stop;
     private volatile bool _started;
     private volatile bool _stopping;
+    private volatile bool _waitingForPoll;
     private bool _seeded;
     private DateTimeOffset _startedAt;
     private DateTimeOffset? _lastHeartbeat;
@@ -65,6 +66,9 @@ internal sealed class CronlynHostedService(
 
     /// <summary>True once shutdown began: the node picks up no new job.</summary>
     internal bool IsStopping => _stopping;
+
+    /// <summary>Tests only: true while the loop waits for its next poll, its <see cref="PollInterval"/> timer already started.</summary>
+    internal bool IsWaitingForPoll => _waitingForPoll;
 
     internal IEnumerable<KeyValuePair<(string Job, string Queue), long>> QueueDepth => _queueDepth;
 
@@ -169,7 +173,10 @@ internal sealed class CronlynHostedService(
             }
 
             using var delay = CancellationTokenSource.CreateLinkedTokenSource(_stopLoop.Token);
-            await Task.WhenAny(wake.Task, Task.Delay(PollInterval, timeProvider, delay.Token));
+            var poll = Task.Delay(PollInterval, timeProvider, delay.Token);
+            _waitingForPoll = true;
+            await Task.WhenAny(wake.Task, poll);
+            _waitingForPoll = false;
             delay.Cancel();
         }
     }

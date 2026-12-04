@@ -214,6 +214,61 @@ public sealed partial class McpSteps(CronlynTestContext context)
         });
     }
 
+    [Then(@"^the response has the state ""([^""]+)"" and (\d+) attempts, each with its exception$")]
+    public void ThenTheResponseHasTheStateAndAttempts(string state, int count)
+    {
+        var job = Structured(context.ResultAs<CallToolResult>());
+        job["state"]!.GetValue<string>().ShouldBe(state);
+        var attempts = job["attempts"]!.AsArray();
+        attempts.Count.ShouldBe(count);
+        attempts.ShouldAllBe(a => !string.IsNullOrEmpty((string?)a!["exceptionType"]));
+    }
+
+    /// <summary>Writes a job and its log lines through the storage SPI (the job is never claimed: it is due in a year).</summary>
+    [Given(@"^the execution of ""([^""]+)"" wrote (\d+) log lines$")]
+    public async Task GivenTheExecutionWroteLogLines(string name, int count)
+    {
+        var storage = context.Storage is null ? context.SharedInMemoryStorage : (await context.EnsureStartedAsync()).Storage;
+        var now = context.Clock.GetUtcNow();
+        var id = JobId.New(context.Clock);
+        await storage.EnqueueAsync(new NewJob { Id = id, JobName = name, State = JobState.Scheduled, CreatedAt = now, DueAt = now.AddYears(1) });
+        await storage.AppendLogsAsync([.. Enumerable.Range(0, count).Select(i => new ExecutionLogEntry
+        {
+            JobId = id, Attempt = 1, Timestamp = now.AddMilliseconds(i), Message = $"line {i}",
+        })]);
+        await context.EnsureStartedAsync(); // "the agent calls ... for <name>" finds the job through a node
+    }
+
+    [Then(@"^at most (\d+) log lines are returned with a cursor for the next page$")]
+    public void ThenAtMostLogLinesAreReturnedWithACursor(int max)
+    {
+        var page = Structured(context.ResultAs<CallToolResult>());
+        page["lines"]!.AsArray().Count.ShouldBeInRange(1, max);
+        page["nextCursor"]?.GetValue<string>().ShouldNotBeNullOrEmpty("No cursor for the next page.");
+        _logLines.AddRange(page["lines"]!.AsArray().Select(l => (string)l!["message"]!));
+        _logCursor = page["nextCursor"]!.GetValue<string>();
+    }
+
+    [When(@"^the agent follows the cursor to the last page$")]
+    public async Task WhenTheAgentFollowsTheCursor()
+    {
+        var jobId = LastArguments["jobId"]!.GetValue<string>();
+        while (_logCursor is not null)
+        {
+            var page = Structured(await context.CallMcpToolAsync(
+                McpToolNames.GetExecutionLogs, new Dictionary<string, object?> { ["jobId"] = jobId, ["cursor"] = _logCursor }));
+            _logLines.AddRange(page["lines"]!.AsArray().Select(l => (string)l!["message"]!));
+            _logCursor = page["nextCursor"]?.GetValue<string>();
+        }
+    }
+
+    [Then(@"^the agent has read the (\d+) lines once each, oldest first$")]
+    public void ThenTheAgentHasReadTheLines(int count)
+        => _logLines.ShouldBe(Enumerable.Range(0, count).Select(i => $"line {i}"));
+
+    private readonly List<string> _logLines = [];
+    private string? _logCursor;
+
     /// <summary>The job must be registered in the MCP host (and the nodes) before they start.</summary>
     private void RegisterBeforeTheHostStarts(string jobName)
     {

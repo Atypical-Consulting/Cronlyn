@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- v2: durable workflows, human approval, external events. The API is not designed yet (docs/index.md, Roadmap). -->
+  <!-- v2: durable workflows, human approval, external events. Designed in docs/workflows.md; frozen in PublicAPI.Shipped.txt. -->
   <PropertyGroup>
     <Description>Cronlyn durable workflows (v2).</Description>
   </PropertyGroup>

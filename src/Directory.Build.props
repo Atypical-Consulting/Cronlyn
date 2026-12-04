@@ -7,4 +7,15 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <IsPackable>true</IsPackable>
   </PropertyGroup>
+
+  <!-- Public API baseline of every package (RS0016/RS0017): a public API change is a build error until PublicAPI.*.txt records it. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Cronlyn.Generators' and '$(MSBuildProjectName)' != 'Cronlyn.Templates'">
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
+    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'Cronlyn.Generators' and '$(MSBuildProjectName)' != 'Cronlyn.Templates'">
+    <!-- The overloads with optional parameters are the documented API (docs/*.md): keep the baseline check, not the design rules. -->
+    <NoWarn>$(NoWarn);RS0026;RS0027</NoWarn>
+  </PropertyGroup>
 </Project>

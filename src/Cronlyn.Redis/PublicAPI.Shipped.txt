@@ -1,0 +1,3 @@
+#nullable enable
+Cronlyn.CronlynRedisExtensions
+static Cronlyn.CronlynRedisExtensions.UseRedis(this Cronlyn.CronlynBuilder! cronlyn, string! configuration) -> Cronlyn.CronlynBuilder!
