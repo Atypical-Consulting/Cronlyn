@@ -49,6 +49,17 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         return new EnqueueResult(Parse((string)result[0]!), (int)result[1] == 1);
     }
 
+    public async Task<IReadOnlyList<EnqueueResult>> EnqueueBatchAsync(IReadOnlyList<NewJob> jobs, CancellationToken cancellationToken)
+    {
+        var result = (RedisResult[])(await EvalAsync(RedisScripts.EnqueueBatch, [Json(jobs.Select(JobArgs).ToList())]))!;
+        if (result.Length == 1)
+        {
+            throw new InvalidOperationException($"Job {(string)result[0]!} already exists or appears twice in the batch; nothing was stored.");
+        }
+
+        return [.. Enumerable.Range(0, result.Length / 2).Select(i => new EnqueueResult(Parse((string)result[2 * i]!), (int)result[2 * i + 1] == 1))];
+    }
+
     private static Dictionary<string, object?> JobArgs(NewJob job) => new(StringComparer.Ordinal)
     {
         ["id"] = Key(job.Id),

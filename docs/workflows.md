@@ -71,7 +71,21 @@ The fan-in policy decides when the merge job runs:
 | `AllMustSucceed` (default) | Runs once every branch has succeeded. If one branch is dead-lettered, it never runs and the fan-out is `Failed`, with the failing branch in `FailedBranches`. |
 | `AllComplete` | Runs once every branch has finished; a branch that did not succeed gives `null` in its place. |
 
-`FanOutStatus` has the fan-out's `State` (`Running`, `Succeeded` once the merge job is enqueued, `Failed`), its `Branches` (job ids, in the order of the payloads), its `FailedBranches` and its `MergeJobId`. Each branch is an ordinary job: it follows its own retry policy, and a dead-lettered branch can be replayed from the dashboard. The merge job is enqueued at most once, even when several branches finish at the same time.
+`FanOutStatus` has the fan-out's `State` (`Running`, `Succeeded` once the merge job is enqueued, `Failed`, `Cancelled`), its `Branches` (job ids, in the order of the payloads), its `FailedBranches` and its `MergeJobId`. Each branch is an ordinary job: it follows its own retry policy, and a dead-lettered branch can be replayed from the dashboard. The merge job is enqueued at most once, even when several branches finish at the same time.
+
+`EnqueueAsync` stores the branches in one atomic batch: either all 10 are stored or none is, so a storage failure half-way never leaves 6 branches running for a fan-out that will never merge. When the storage refuses the batch, for example because a job with the same id already exists, `EnqueueAsync` throws `InvalidOperationException`, no branch is stored and there is no fan-out to cancel. Every provider stores a batch atomically: in-memory under its lock, EF Core in one transaction (inside yours behind a savepoint, so a refused batch leaves the rest of your transaction usable), Redis in one Lua script. A custom provider implements `IJobStorage.EnqueueBatchAsync`; without it, `EnqueueAsync` throws `NotSupportedException` rather than store a batch that could stop half-way.
+
+Cancel a whole fan-out with its id:
+
+```csharp
+Guid fanOutId = await fanOut.FanOut<ProcessBatch>(Enumerable.Range(1, 10).Select(n => new CatalogBatch(n)))
+    .FanIn<MergeResults>()
+    .EnqueueAsync();
+
+bool cancelled = await fanOut.CancelAsync(fanOutId);
+```
+
+The fan-out becomes `Cancelled` and its merge job never runs. Each branch is then cancelled as `IJobScheduler.CancelAsync` cancels one job: a branch that is still waiting is `Cancelled` at once and never runs; a running branch is asked to stop through its `CancellationToken` and ends `Cancelled` when it honours it. With 3 branches running and 7 waiting, the 7 are cancelled without running and the 3 stop. Every cancellation is recorded in the audit log. `CancelAsync` returns false, and changes nothing, when the fan-out does not exist or is no longer `Running`.
 
 ## Durable workflows (v2, `Cronlyn.Workflows`)
 

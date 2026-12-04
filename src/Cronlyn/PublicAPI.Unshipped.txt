@@ -125,3 +125,7 @@ Cronlyn.CronlynSecurityBuilder.DashboardRevalidationInterval.get -> System.TimeS
 Cronlyn.CronlynSecurityBuilder.DashboardRevalidationInterval.set -> void
 Cronlyn.CronlynSecurityBuilder.RevalidateDashboardUser(System.Func<System.Security.Claims.ClaimsPrincipal!, System.IServiceProvider!, System.Threading.CancellationToken, System.Threading.Tasks.Task<bool>!>! isValid) -> Cronlyn.CronlynSecurityBuilder!
 const Cronlyn.CronlynErrorCodes.WorkflowVersionMissing = "CRN-WORKFLOW-VERSION-MISSING" -> string!
+Cronlyn.FanOutState.Cancelled = 3 -> Cronlyn.FanOutState
+Cronlyn.Storage.InMemoryJobStorage.EnqueueBatchAsync(System.Collections.Generic.IReadOnlyList<Cronlyn.Storage.NewJob!>! jobs, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.Storage.EnqueueResult!>!>!
+Cronlyn.FanOutScheduler.CancelAsync(System.Guid id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Cronlyn.Storage.IJobStorage.EnqueueBatchAsync(System.Collections.Generic.IReadOnlyList<Cronlyn.Storage.NewJob!>! jobs, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.Storage.EnqueueResult!>!>!

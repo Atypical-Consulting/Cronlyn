@@ -111,7 +111,7 @@
         },
         {
           "feature": "Batches, fan-out and fan-in",
-          "cronlyn": { "mark": "v2", "text": "Designed", "docs": [["../docs/workflows.html#fan-out-and-fan-in-v2", "fan-out"]] },
+          "cronlyn": { "mark": "v2", "text": "Atomic batches, fan-out and fan-in, cancel a whole batch", "docs": [["../docs/workflows.html#fan-out-and-fan-in-v2", "fan-out"]] },
           "hangfire": { "mark": "partial", "text": "Paid: Pro batches", "src": ["hangfire-batches"] },
           "quartz": { "mark": "unknown" },
           "tickerq": { "mark": "unknown" }

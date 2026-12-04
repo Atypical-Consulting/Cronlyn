@@ -250,6 +250,15 @@ internal sealed class JobScheduler(
         };
     }
 
+    /// <summary>Stores several jobs atomically (all or none) through <see cref="IJobStorage.EnqueueBatchAsync"/>; returns their ids, in order.</summary>
+    internal async Task<IReadOnlyList<JobId>> EnqueueBatchAsync(
+        IReadOnlyList<(JobDefinition Definition, string? Payload, EnqueueOptions? Options)> jobs, CancellationToken cancellationToken)
+    {
+        var results = await storage.EnqueueBatchAsync([.. jobs.Select(j => CreateJob(j.Definition, j.Payload, j.Options, options, timeProvider))], cancellationToken);
+        engine.Wake();
+        return [.. results.Select(r => r.Id)];
+    }
+
     private async Task<JobId> StoreAsync(JobDefinition definition, string? payload, EnqueueOptions? enqueue, DateTimeOffset? runAt, CancellationToken cancellationToken)
     {
         var result = await storage.EnqueueAsync(CreateJob(definition, payload, enqueue, options, timeProvider, runAt), cancellationToken);

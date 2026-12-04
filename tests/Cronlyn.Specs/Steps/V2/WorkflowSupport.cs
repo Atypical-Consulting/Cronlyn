@@ -177,12 +177,18 @@ public sealed record BatchOutput(int Index, int Products);
 
 public sealed class ProcessBatch(FanOutRecorder recorder) : IJob<CatalogBatch, BatchOutput>
 {
-    public Task<BatchOutput> ExecuteAsync(CatalogBatch payload, JobContext context, CancellationToken cancellationToken)
+    public async Task<BatchOutput> ExecuteAsync(CatalogBatch payload, JobContext context, CancellationToken cancellationToken)
     {
         recorder.Batches.Enqueue(payload.Index);
+        if (recorder.RunUntilCancelled)
+        {
+            recorder.Running.Release();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+
         return payload.Index == recorder.FailingBatch
-            ? Task.FromException<BatchOutput>(new InvalidOperationException($"Batch {payload.Index} failed."))
-            : Task.FromResult(new BatchOutput(payload.Index, 100 + payload.Index));
+            ? throw new InvalidOperationException($"Batch {payload.Index} failed.")
+            : new BatchOutput(payload.Index, 100 + payload.Index);
     }
 }
 
@@ -198,6 +204,14 @@ public sealed class MergeResults(FanOutRecorder recorder) : IJob<BatchOutput?[]>
 public sealed class FanOutRecorder
 {
     public int? FailingBatch { get; set; }
+
+    /// <summary>At most this many batch jobs run at once (null: no limit).</summary>
+    public int? MaxRunning { get; set; }
+
+    /// <summary>Each batch job signals <see cref="Running"/>, then runs until its cancellation token fires.</summary>
+    public bool RunUntilCancelled { get; set; }
+
+    public SemaphoreSlim Running { get; } = new(0);
 
     public ConcurrentQueue<int> Batches { get; } = new();
 

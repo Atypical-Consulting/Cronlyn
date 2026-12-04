@@ -39,6 +39,21 @@ public sealed class InMemoryJobStorage : IJobStorage
     }
 
     /// <inheritdoc />
+    public Task<IReadOnlyList<EnqueueResult>> EnqueueBatchAsync(IReadOnlyList<NewJob> jobs, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            var ids = new HashSet<JobId>();
+            if (jobs.FirstOrDefault(j => !ids.Add(j.Id) || _jobs.ContainsKey(j.Id)) is { } duplicate)
+            {
+                throw new InvalidOperationException($"Job {duplicate.Id} already exists or appears twice in the batch; nothing was stored.");
+            }
+
+            return Task.FromResult<IReadOnlyList<EnqueueResult>>([.. jobs.Select(Insert)]);
+        }
+    }
+
+    /// <inheritdoc />
     public Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken = default)
     {
         lock (_lock)

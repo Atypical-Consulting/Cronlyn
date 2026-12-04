@@ -140,6 +140,26 @@ internal static class RedisScripts
     /// <summary>ARGV[1]: the job as JSON. Returns { id, created (0|1) }.</summary>
     public const string Enqueue = Prelude + "return enqueue(cjson.decode(ARGV[1]))";
 
+    /// <summary>
+    /// ARGV[1]: the jobs as a JSON array. Checks every id first (a script that fails half-way keeps its writes), then enqueues each in order.
+    /// Returns { id1, created1, id2, created2, ... }, or { id } of the first job that already exists or appears twice, with nothing stored.
+    /// </summary>
+    public const string EnqueueBatch = Prelude + """
+        local jobs = cjson.decode(ARGV[1])
+        local seen = {}
+        for _, job in ipairs(jobs) do
+          if seen[job.id] or redis.call('EXISTS', P .. 'job:' .. job.id) == 1 then return { job.id } end
+          seen[job.id] = true
+        end
+        local out = {}
+        for _, job in ipairs(jobs) do
+          local r = enqueue(job)
+          out[#out + 1] = r[1]
+          out[#out + 1] = r[2]
+        end
+        return out
+        """;
+
     /// <summary>ARGV[1]: the request as JSON (with <c>max</c>, the most jobs to claim). Returns the claimed job hashes, in claim order.</summary>
     public const string Acquire = Prelude + """
         local r = cjson.decode(ARGV[1])

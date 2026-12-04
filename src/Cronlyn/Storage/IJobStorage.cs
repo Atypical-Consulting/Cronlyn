@@ -34,6 +34,16 @@ public interface IJobStorage
     /// </summary>
     Task<EnqueueResult> EnqueueAsync(NewJob job, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Inserts several jobs, each with the rules of <see cref="EnqueueAsync"/>, in order (a later job of the batch sees the earlier ones).
+    /// <b>Atomic</b> as a whole: either every job is stored or none is. A job whose <see cref="NewJob.Id"/> already exists, or appears twice in
+    /// the batch, fails the whole batch with <see cref="InvalidOperationException"/> before anything is stored. Returns one result per job, in
+    /// order. Fan-out stores its branches with it. The default throws <see cref="NotSupportedException"/>: a provider that cannot store a batch
+    /// atomically does not pretend to.
+    /// </summary>
+    Task<IReadOnlyList<EnqueueResult>> EnqueueBatchAsync(IReadOnlyList<NewJob> jobs, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException($"{GetType().Name} cannot store a batch of jobs atomically: implement IJobStorage.EnqueueBatchAsync.");
+
     /// <summary>The job with this id, or null when it does not exist (never created, or deleted).</summary>
     Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken = default);
 

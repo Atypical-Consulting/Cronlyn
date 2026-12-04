@@ -26,6 +26,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
     where TContext : DbContext
 {
     private const string Savepoint = "cronlyn";
+    private const string BatchSavepoint = "cronlyn_batch";
 
     internal TContext Db { get; } = db;
 
@@ -38,6 +39,52 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
 
     public Task<EnqueueResult> EnqueueAsync(NewJob job, CancellationToken cancellationToken)
         => InTransactionAsync(() => EnqueueCoreAsync(job, cancellationToken), cancellationToken);
+
+    public Task<IReadOnlyList<EnqueueResult>> EnqueueBatchAsync(IReadOnlyList<NewJob> jobs, CancellationToken cancellationToken)
+    {
+        var ids = new HashSet<JobId>();
+        if (jobs.FirstOrDefault(j => !ids.Add(j.Id)) is { } repeated)
+        {
+            throw new InvalidOperationException($"Job {repeated.Id} appears twice in the batch; nothing was stored.");
+        }
+
+        // Inside the caller's transaction, a savepoint undoes the batch alone; in our own, a failure rolls the whole transaction back.
+        var ambient = Db.Database.CurrentTransaction;
+        return InTransactionAsync<IReadOnlyList<EnqueueResult>>(async () =>
+        {
+            if (ambient is not null)
+            {
+                await ambient.CreateSavepointAsync(BatchSavepoint, cancellationToken);
+            }
+
+            try
+            {
+                var keys = jobs.Select(j => Key(j.Id)).ToList();
+                if (await Jobs.Where(j => keys.Contains(j.Id)).Select(j => j.Id).FirstOrDefaultAsync(cancellationToken) is { } existing)
+                {
+                    throw new InvalidOperationException($"Job {existing} already exists; nothing was stored.");
+                }
+
+                var results = new List<EnqueueResult>(jobs.Count);
+                foreach (var job in jobs)
+                {
+                    results.Add(await EnqueueCoreAsync(job, cancellationToken));
+                }
+
+                if (ambient is not null)
+                {
+                    await ambient.ReleaseSavepointAsync(BatchSavepoint, cancellationToken);
+                }
+
+                return results;
+            }
+            catch when (ambient is not null)
+            {
+                await ambient.RollbackToSavepointAsync(BatchSavepoint, CancellationToken.None);
+                throw;
+            }
+        }, cancellationToken);
+    }
 
     private async Task<EnqueueResult> EnqueueCoreAsync(NewJob job, CancellationToken cancellationToken)
     {

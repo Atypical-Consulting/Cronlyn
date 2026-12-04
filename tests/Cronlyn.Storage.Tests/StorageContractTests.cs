@@ -325,6 +325,58 @@ public abstract class StorageContractTests
         Assert.Equal(JobState.Running, (await h.Storage.GetJobAsync(running.Id, Ct))!.State);
     }
 
+    [Fact]
+    public async Task EnqueueBatch_stores_every_job_in_order()
+    {
+        await using var h = await CreateAsync();
+        NewJob[] jobs = [Job(), Job("other"), Job("pdf")];
+
+        var results = await h.Storage.EnqueueBatchAsync(jobs, Ct);
+
+        results.ShouldBe([new EnqueueResult(jobs[0].Id, true), new EnqueueResult(jobs[1].Id, true), new EnqueueResult(jobs[2].Id, true)]);
+        (await h.Storage.GetJobsAsync([.. jobs.Select(j => j.Id)], Ct)).Select(j => j.JobName).Order().ShouldBe(["job", "other", "pdf"]);
+    }
+
+    [Fact]
+    public async Task EnqueueBatch_applies_the_idempotency_key_between_jobs_of_the_batch()
+    {
+        await using var h = await CreateAsync();
+        var first = Job() with { IdempotencyKey = "order-42", IdempotencyWindowStart = T0.AddDays(-1) };
+        var second = Job() with { IdempotencyKey = "order-42", IdempotencyWindowStart = T0.AddDays(-1) };
+
+        var results = await h.Storage.EnqueueBatchAsync([first, second], Ct);
+
+        results.ShouldBe([new EnqueueResult(first.Id, true), new EnqueueResult(first.Id, false)]);
+        (await h.Storage.GetJobAsync(second.Id, Ct)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task EnqueueBatch_stores_nothing_when_one_job_already_exists()
+    {
+        await using var h = await CreateAsync();
+        var existing = Job("sync");
+        await h.Storage.EnqueueAsync(existing, Ct);
+        NewJob[] jobs = [Job(), existing with { JobName = "pdf" }, Job("other")];
+
+        await Should.ThrowAsync<InvalidOperationException>(() => h.Storage.EnqueueBatchAsync(jobs, Ct));
+
+        (await h.Storage.GetJobAsync(jobs[0].Id, Ct)).ShouldBeNull();
+        (await h.Storage.GetJobAsync(jobs[2].Id, Ct)).ShouldBeNull();
+        (await h.Storage.GetJobAsync(existing.Id, Ct))!.JobName.ShouldBe("sync");
+        (await h.Storage.CountJobsAsync(new JobQuery(), Ct)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task EnqueueBatch_stores_nothing_when_an_id_appears_twice()
+    {
+        await using var h = await CreateAsync();
+        var job = Job();
+
+        await Should.ThrowAsync<InvalidOperationException>(() => h.Storage.EnqueueBatchAsync([Job("other"), job, job with { JobName = "pdf" }], Ct));
+
+        (await h.Storage.CountJobsAsync(new JobQuery(), Ct)).ShouldBe(0);
+    }
+
     // ---------------------------------------------------------------- leasing
 
     [Fact]

@@ -24,6 +24,8 @@ public enum FanOutState
     Succeeded,
     /// <summary>A branch failed under <see cref="FanInPolicy.AllMustSucceed"/>; the merge job never runs.</summary>
     Failed,
+    /// <summary>Cancelled by <see cref="FanOutScheduler.CancelAsync"/>: its waiting branches were cancelled, its running ones asked to stop; the merge job never runs.</summary>
+    Cancelled,
 }
 
 /// <summary>A fan-out: its branches, its merge job, and where it stands.</summary>
@@ -75,7 +77,7 @@ public sealed class FanOut
         return this;
     }
 
-    /// <summary>Enqueues every branch and returns the fan-out's id, for <see cref="FanOutScheduler.GetAsync"/>.</summary>
+    /// <summary>Stores every branch, all together or none (one atomic batch), and returns the fan-out's id, for <see cref="FanOutScheduler.GetAsync"/>.</summary>
     public Task<Guid> EnqueueAsync(CancellationToken cancellationToken = default)
         => _scheduler.EnqueueAsync(_branch, _payloads, _merge ?? throw new InvalidOperationException("Call FanIn<TJob>() before EnqueueAsync."), _policy, cancellationToken);
 }
@@ -90,6 +92,8 @@ public sealed class FanOutScheduler(IJobScheduler jobs, IJobStorage storage, Tim
     private const string KeyPrefix = "cronlyn-fan-out:";
 
     internal IJobScheduler Jobs => jobs;
+
+    private Engine.JobScheduler Scheduler => (Engine.JobScheduler)jobs;
 
     /// <summary>Starts a fan-out: one <typeparamref name="TJob"/> per payload, run in parallel. Finish it with <see cref="FanOut.FanIn{TJob}"/>.</summary>
     public FanOut FanOut<TJob>(IEnumerable<object> payloads) where TJob : class
@@ -110,16 +114,32 @@ public sealed class FanOutScheduler(IJobScheduler jobs, IJobStorage storage, Tim
         }
 
         var id = Guid.CreateVersion7(clock.GetUtcNow());
-        var branches = new List<JobId>(payloads.Count);
-        for (var i = 0; i < payloads.Count; i++)
-        {
-            var json = branch.SerializePayload(payloads[i]);
-            JsonElement? payload = json is null ? null : JsonElement.Parse(json);
-            branches.Add(await jobs.EnqueueAsync(branch.Name, payload, new EnqueueOptions { IdempotencyKey = $"{KeyPrefix}{id:N}:{i}" }, cancellationToken));
-        }
-
+        var batch = payloads.Select((p, i) => (branch, branch.SerializePayload(p), (EnqueueOptions?)new EnqueueOptions { IdempotencyKey = $"{KeyPrefix}{id:N}:{i}" })).ToList();
+        var branches = await Scheduler.EnqueueBatchAsync(batch, cancellationToken);
         await SaveAsync(new FanOutStatus { Id = id, State = FanOutState.Running, Policy = policy, MergeJobName = merge.Name, Branches = branches }, cancellationToken);
         return id;
+    }
+
+    /// <summary>
+    /// Cancels a running fan-out: it becomes <see cref="FanOutState.Cancelled"/>, so the merge job never runs; then each branch is cancelled as
+    /// <see cref="IJobScheduler.CancelAsync"/> does (a waiting branch at once, a running one through its cancellation token). Returns false, and
+    /// changes nothing, when the fan-out does not exist or is no longer running.
+    /// </summary>
+    public async Task<bool> CancelAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        if (await GetAsync(id, cancellationToken) is not { State: FanOutState.Running } status)
+        {
+            return false;
+        }
+
+        // ponytail: a fan-in check already past its state read when this lands can still enqueue the merge job; a compare-and-set on the status closes it.
+        await SaveAsync(status with { State = FanOutState.Cancelled }, cancellationToken);
+        foreach (var branch in status.Branches)
+        {
+            await jobs.CancelAsync(branch, cancellationToken);
+        }
+
+        return true;
     }
 
     internal static Guid? FanOutIdOf(string? idempotencyKey)
