@@ -6,10 +6,14 @@ using Cronlyn.Storage;
 
 namespace Cronlyn;
 
+/// <summary>Where an approval request stands.</summary>
 public enum ApprovalState
 {
+    /// <summary>Waiting for a decision.</summary>
     Pending,
+    /// <summary>An approver approved it.</summary>
     Approved,
+    /// <summary>An approver rejected it.</summary>
     Rejected,
     /// <summary>Its timeout ran out with no answer.</summary>
     Expired,
@@ -18,6 +22,7 @@ public enum ApprovalState
 /// <summary>A request for a human decision: a workflow's approval step (v2) or an agent's destructive MCP call (v2).</summary>
 public sealed record ApprovalRequest
 {
+    /// <summary>The request's id, a sequence number shared across nodes.</summary>
     public required long Id { get; init; }
 
     /// <summary><c>workflow</c> or <c>mcp</c>.</summary>
@@ -32,19 +37,28 @@ public sealed record ApprovalRequest
     /// <summary>What the action applies to: a workflow id, a job id, a recurring job name.</summary>
     public string? Target { get; init; }
 
+    /// <summary>When the request was created.</summary>
     public DateTimeOffset CreatedAt { get; init; }
 
     /// <summary>When the request expires with no answer; null: never.</summary>
     public DateTimeOffset? ExpiresAt { get; init; }
 
+    /// <summary>Where the request stands.</summary>
     public ApprovalState State { get; init; }
+
+    /// <summary>The identity of the user who approved or rejected it.</summary>
     public string? DecidedBy { get; init; }
+
+    /// <summary>When it was approved, rejected or expired.</summary>
     public DateTimeOffset? DecidedAt { get; init; }
+
+    /// <summary>The approver's comment, if any.</summary>
     public string? Comment { get; init; }
 
     /// <summary>Enqueued with <see cref="ResumePayload"/> once someone approves or rejects (a workflow resumes this way).</summary>
     public string? ResumeJobName { get; init; }
 
+    /// <summary>The payload as JSON that <see cref="ResumeJobName"/> is enqueued with.</summary>
     public string? ResumePayload { get; init; }
 
     /// <summary>The request's page, relative to the dashboard's path: <c>approvals/{Id}</c>.</summary>
@@ -54,12 +68,24 @@ public sealed record ApprovalRequest
 /// <summary>What <see cref="ApprovalService.RequestAsync"/> creates.</summary>
 public sealed record NewApprovalRequest
 {
+    /// <summary><c>workflow</c> or <c>mcp</c>.</summary>
     public required string Source { get; init; }
+
+    /// <summary>The workflow name, or the agent's authenticated identity.</summary>
     public required string RequestedBy { get; init; }
+
+    /// <summary>What needs approving: a workflow step name or an MCP tool name.</summary>
     public required string Action { get; init; }
+
+    /// <summary>What the action applies to: a workflow id, a job id, a recurring job name.</summary>
     public string? Target { get; init; }
+    /// <summary>How long the request waits for an answer before it expires; null: never.</summary>
     public TimeSpan? Timeout { get; init; }
+
+    /// <summary>The job enqueued with <see cref="ResumePayload"/> once someone approves or rejects.</summary>
     public string? ResumeJobName { get; init; }
+
+    /// <summary>The payload as JSON for <see cref="ResumeJobName"/>.</summary>
     public string? ResumePayload { get; init; }
 }
 
@@ -77,6 +103,7 @@ public sealed class ApprovalService(
     private const string Scope = "cronlyn:approvals";
     private const string SequenceCounter = "cronlyn:approvals:sequence";
 
+    /// <summary>Creates a pending request and returns it with its id.</summary>
     public async Task<ApprovalRequest> RequestAsync(NewApprovalRequest request, CancellationToken cancellationToken = default)
     {
         var id = await storage.IncrementCounterAsync(SequenceCounter, 1, DateTimeOffset.MaxValue, cancellationToken);
@@ -98,6 +125,7 @@ public sealed class ApprovalService(
         return approval;
     }
 
+    /// <summary>The request with id <paramref name="id"/>, or null when there is none.</summary>
     public async Task<ApprovalRequest?> GetAsync(long id, CancellationToken cancellationToken = default)
     {
         var json = await storage.GetValueAsync(Scope, Key(id), cancellationToken);

@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
 
   <PropertyGroup>
-    <Description>Cronlyn real-time Blazor dashboard.</Description>
+    <Description>Cronlyn real-time Blazor dashboard, open source: operators see every job, retry or cancel it, and follow executions live.</Description>
+    <PackageTags>$(PackageTags);dashboard;blazor;monitoring</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <!-- Razor generates the components public, with a nullable-oblivious BuildRenderTree: they stay in the API baseline, without RS0041. -->
     <NoWarn>$(NoWarn);RS0041</NoWarn>

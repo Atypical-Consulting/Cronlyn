@@ -15,7 +15,7 @@ builder.Services.AddCronlyn(cronlyn => cronlyn.Security(s =>
         o.ClientId = "<client-id>";
         o.ClientSecret = builder.Configuration["Entra:ClientSecret"];
     });
-    s.Authorize((user, action, job) => job.Queue != "billing" || user.IsInRole("finance"));
+    s.Authorize((user, action, job) => job.Queue is not (null or "billing") || user.IsInRole("finance"));
 }));
 ```
 
@@ -65,7 +65,7 @@ Without `cronlyn.Security(...)`, Cronlyn behaves as it always has:
 
 | Where | Without `Security` | With `Security` |
 | --- | --- | --- |
-| Dashboard | Local requests only, which can do every job action and read the audit log; remote requests get HTTP 403 | An authenticated user with `jobs:read`; anyone else is challenged (anonymous) or gets HTTP 403. The local-only shortcut is off, whatever address the request comes from |
+| Dashboard | [Local requests](dashboard.md#authorization) only, which can do every job action and read the audit log; any other request gets HTTP 403 | An authenticated user with `jobs:read`; anyone else is challenged (anonymous) or gets HTTP 403. The local-only shortcut is off, whatever address the request comes from |
 | MCP endpoint | Any authenticated caller has `jobs:read`, nothing more | The caller's mapped permissions, nothing more |
 | Approvals | Users in the role `CronlynApprover` (`ApprovalService.DefaultApproverRole`) | Users with `approvals:decide` |
 
@@ -115,7 +115,7 @@ The key is never logged or audited. The audit log records the caller as `api-key
 
 **Rotate** a key by adding the new one next to the old, moving the client, then removing the old entry: several keys can be active at once. **Revoke** a key by removing its entry. The section is read again whenever the configuration reloads (`reloadOnChange` files, Azure App Configuration, Key Vault refresh), so neither needs a restart; a reload with an invalid entry accepts no key at all until it is fixed.
 
-`AddApiKeys` adds the authentication scheme `CronlynApiKey` (`CronlynApiKeys.Scheme`). If your app had a single scheme of its own and no default scheme, that scheme stays the default. Only the MCP endpoint accepts API keys; the dashboard does not.
+`AddApiKeys` adds the authentication scheme `CronlynApiKey` (`CronlynApiKeys.Scheme`). If your app had a single scheme of its own and no default scheme, that scheme stays the default. Only the MCP endpoint accepts API keys: the dashboard and your app's own endpoints do not, even when API keys are your app's only scheme (ASP.NET Core then makes `CronlynApiKey` the default scheme, but it authenticates nobody outside the MCP endpoint).
 
 ## OpenID Connect sign-in for the dashboard
 
@@ -137,12 +137,14 @@ Set at least `Authority`, `ClientId` and `ClientSecret` in the delegate, and reg
 | Member | Content |
 | --- | --- |
 | `Name` | The job's name; for a workflow's approval request, the workflow's name |
-| `Queue` | The execution's queue, or for a job type or a recurring job the queue of its registration (`default` when none is set). Null when unknown: a recurring job that never ran, seen from an app that does not register it |
+| `Queue` | The execution's queue, or for a job type or a recurring job the queue of its registration (`default` when none is set). Null when unknown: a recurring job that never ran, seen from an app that does not register it (a dashboard hosted apart from the workers), or a deleted execution in the audit log |
 | `Id` | The execution's id, when the action is about one execution |
+
+Write rules that fail closed: treat a null `Queue` as the most protected queue, as `job.Queue is not (null or "billing")` does above. `job.Queue != "billing"` would let anyone act on a billing recurring job whose queue Cronlyn cannot resolve.
 
 The rules run on the server, wherever an action happens: every dashboard action, every MCP tool, and `ApprovalService.ApproveAsync` and `RejectAsync` called from your code. For an approval, the job is the one the request is about: the execution or recurring job an agent's call names, or the workflow.
 
-A job the rules refuse for `CronlynAction.Read` is left out of lists: the dashboard's executions, recurring jobs, history and approval list, and the MCP tools `list_jobs` and `list_approvals`; its pages show "not found". The lists are filtered after paging, so a page can hold fewer items than its size. Bulk replays (**Retry all**, `retry_jobs`) only replay, and only count, the jobs the rules let the user retry.
+A job the rules refuse for `CronlynAction.Read` is left out of lists: the dashboard's executions, recurring jobs, history, approval list and audit page (the entries about that job), and the MCP tools `list_jobs` and `list_approvals`; its pages show "not found". The lists are filtered after paging, so a page can hold fewer items than its size. Bulk replays (**Retry all**, `retry_jobs`) only replay, and only count, the jobs the rules let the user retry. An MCP refusal names the job id or name the caller gave, never the name of a job it resolves to.
 
 A refusal keeps the usual answer: `CRN-MCP-FORBIDDEN` for an MCP tool, `CRN-APPROVAL-FORBIDDEN` for an approval, an error on the dashboard page. Every refusal is recorded in the audit log as a failed action, with the user's identity.
 

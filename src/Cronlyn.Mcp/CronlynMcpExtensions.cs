@@ -14,6 +14,7 @@ using ModelContextProtocol.Server;
 
 namespace Cronlyn
 {
+    /// <summary>Registers Cronlyn's MCP server (<c>AddMcp</c>).</summary>
     public static class CronlynMcpExtensions
     {
         /// <summary>Adds the MCP server's tools, permissions and audit.</summary>
@@ -146,13 +147,16 @@ namespace Cronlyn
             if (arguments is not null && arguments.TryGetValue("approvalRequestId", out var idArgument) && idArgument.ValueKind == JsonValueKind.Number
                 && idArgument.TryGetInt64(out var id))
             {
+                // An approval is good for one call, by the caller that asked for it: the redemption counter is atomic across nodes.
                 var approved = await approvals.GetAsync(id, cancellationToken);
-                return approved is { Source: "mcp", State: ApprovalState.Approved } && approved.Action == tool && approved.Target == target
+                return approved is { Source: "mcp", State: ApprovalState.Approved } && approved.Action == tool && approved.Target == target && approved.RequestedBy == caller
+                    && await services.GetRequiredService<IJobStorage>().IncrementCounterAsync(
+                        $"cronlyn:approvals:{id}:redeemed", 1, DateTimeOffset.MaxValue, cancellationToken) == 1
                     ? null
                     : new CallToolResult
                     {
                         IsError = true,
-                        Content = [new TextContentBlock { Text = $"Approval request {id} is not an approved request for {tool} on '{target}' (state: {approved?.State.ToString() ?? "not found"})." }],
+                        Content = [new TextContentBlock { Text = $"Approval request {id} is not an unused approved request of this caller for {tool} on '{target}' (state: {approved?.State.ToString() ?? "not found"})." }],
                     };
             }
 
@@ -212,12 +216,14 @@ namespace Cronlyn
 
 namespace Microsoft.AspNetCore.Builder
 {
+    /// <summary>Maps Cronlyn's MCP endpoint (<c>MapCronlynMcp</c>).</summary>
     public static class CronlynMcpEndpointExtensions
     {
         /// <summary>Maps the MCP endpoint (Streamable HTTP), which always requires an authenticated caller.</summary>
         public static IEndpointConventionBuilder MapCronlynMcp(this IEndpointRouteBuilder endpoints, string pattern = "/cronlyn/mcp")
         {
             var group = endpoints.MapGroup(pattern);
+            group.WithMetadata(new McpEndpointMetadata());
             group.MapMcp();
 
             // The server is stateless, so the SDK maps no GET (no server-initiated stream) and no DELETE (no session). The spec wants

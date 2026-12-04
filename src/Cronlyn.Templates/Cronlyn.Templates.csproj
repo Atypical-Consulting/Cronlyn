@@ -5,8 +5,7 @@
     <PackageType>Template</PackageType>
     <Title>Cronlyn templates</Title>
     <Description>Templates for Cronlyn: dotnet new cronlyn-worker (a worker with a sample job, your choice of storage, the dashboard, the MCP server and optional LLM jobs), cronlyn-job and cronlyn-llm-job.</Description>
-    <PackageTags>cronlyn;scheduler;jobs;background-jobs;cron;llm;mcp;dotnet-new;templates</PackageTags>
-    <PackageIcon>icon.png</PackageIcon>
+    <PackageTags>$(PackageTags);llm;mcp;dotnet-new;templates</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <IncludeContentInPack>true</IncludeContentInPack>
@@ -15,6 +14,9 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <!-- No assembly: no symbols to publish, nothing for package validation to compare. -->
+    <IncludeSymbols>false</IncludeSymbols>
+    <EnablePackageValidation>false</EnablePackageValidation>
   </PropertyGroup>
 
   <ItemGroup>
@@ -24,7 +26,6 @@
 
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
-    <None Include="..\..\brand\icon-128.png" Pack="true" PackagePath="icon.png" />
     <!-- The brand icon shown by Visual Studio and Rider next to each template (ide.host.json). -->
     <Content Include="..\..\brand\icon-128.png" PackagePath="content\CronlynWorker\.template.config\icon.png" />
     <Content Include="..\..\brand\icon-128.png" PackagePath="content\CronlynJob\.template.config\icon.png" />

@@ -10,6 +10,7 @@ public sealed class CronlynAIBuilder
     {
     }
 
+    /// <summary>The models registered with <see cref="AddModel"/>, by alias.</summary>
     public IReadOnlyDictionary<string, LlmModelOptions> Models => _models;
 
     internal IReadOnlyList<QueueCostLimit> CostLimits => _costLimits;
@@ -34,9 +35,15 @@ public sealed class CronlynAIBuilder
     }
 }
 
+/// <summary>A model alias registered with <see cref="CronlynAIBuilder.AddModel"/>: the chat client it resolves to, its rate limit, fallback and price.</summary>
+/// <param name="alias">The name jobs use to pick the model (<c>job.Model</c>).</param>
+/// <param name="chatClientKey">The key of the chat client registered with <c>AddKeyedChatClient</c>, or <see langword="null"/> for the unkeyed one.</param>
 public sealed class LlmModelOptions(string alias, object? chatClientKey)
 {
+    /// <summary>The name jobs use to pick the model (<c>job.Model</c>).</summary>
     public string Alias { get; } = alias;
+
+    /// <summary>The key of the chat client registered with <c>AddKeyedChatClient</c>; <see langword="null"/> for the unkeyed one.</summary>
     public object? ChatClientKey { get; } = chatClientKey;
 
     /// <summary>Input plus output tokens per clock minute, per rate-limit key when the job sets one.</summary>
@@ -45,12 +52,17 @@ public sealed class LlmModelOptions(string alias, object? chatClientKey)
     /// <summary>The alias used after <see cref="FallbackAfter"/> consecutive attempts with the provider unavailable.</summary>
     public string? FallbackTo { get; set; }
 
+    /// <summary>Consecutive attempts with the provider unavailable before the job switches to <see cref="FallbackTo"/>. 3 by default.</summary>
     public int FallbackAfter { get; set; } = 3;
 
     /// <summary>Without a price, the model counts as free.</summary>
     public ModelPrice? Price { get; set; }
 }
 
+/// <summary>The price of a model, used to estimate the cost of each call from the token counts the provider reports.</summary>
+/// <param name="InputPerMillionTokens">The price of one million input tokens.</param>
+/// <param name="OutputPerMillionTokens">The price of one million output tokens.</param>
+/// <param name="Currency">The currency of both prices; it must match the currency of every queue cost limit.</param>
 public sealed record ModelPrice(decimal InputPerMillionTokens, decimal OutputPerMillionTokens, string Currency);
 
 internal sealed record QueueCostLimit(string Queue, decimal PerUtcDay, string Currency);

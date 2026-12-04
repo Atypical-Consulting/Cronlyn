@@ -31,7 +31,7 @@ The dashboard uses your application's authentication, and the permissions of [Se
 | An anonymous user | A challenge: HTTP 401 or a sign-in redirect, depending on your authentication scheme |
 | No `cronlyn.Security` configured | Requests from the local machine only, which can do every job action; every remote request gets HTTP 403 |
 
-"Local" means the connection comes from a loopback address. Behind a reverse proxy on the same machine, every request looks local: configure `cronlyn.Security` before you deploy. Once it is configured, the local-only shortcut is off.
+"Local" means the connection comes from a loopback address (or none: Unix socket, named pipe), the `Host` is `localhost` or a loopback IP, and the request carries no forwarding header (`X-Forwarded-For`, `X-Forwarded-Host`, `X-Original-For`, `X-Real-IP`, `Forwarded`). A request relayed by a reverse proxy, even one on the same machine, is therefore refused, and so is a web page that reaches the dashboard through DNS rebinding. Do not rely on it to protect a deployed app: configure `cronlyn.Security` before you deploy. Once it is configured, the local-only shortcut is off.
 
 The dashboard authenticates with your app's default scheme. An app without a sign-in of its own can use the [OpenID Connect preset](security.md#openid-connect-sign-in-for-the-dashboard): `s.AddOidc("Entra", o => ...)`.
 
@@ -45,7 +45,7 @@ When a job starts, succeeds or fails, the dashboard shows the new state without 
 
 The executions list has a search form: job name, state, queue and a creation time range (`from` inclusive, `to` exclusive). The criteria combine, and the name and queue match exactly. The filter is the page's query string, for example `/cronlyn?name=import-catalog&state=Enqueued&queue=bulk&from=2026-12-04T09:00&to=2026-12-04T10:00`, so a filtered list is a link you can share: a viewer who opens it sees the same executions. Times without an offset are UTC. The list shows 50 executions a page, with an **Older** link to the next page.
 
-When the filter's state is `DeadLettered`, a user with `jobs:write` also sees **Retry all**: it replays every dead-lettered job that matches the filter, not only the page shown, through `IJobScheduler.RetryManyAsync` (see [Execution](execution.md#replay-dead-lettered-jobs-in-bulk)). Each replay is recorded in the audit log with the operator's identity.
+When the filter's state is `DeadLettered`, a user with `jobs:write` also sees **Retry all** and how many jobs it would replay (only the jobs the [rules](security.md#rules-for-single-jobs) let the user retry are counted): it replays every dead-lettered job that matches the filter, not only the page shown, through `IJobScheduler.RetryManyAsync` (see [Execution](execution.md#replay-dead-lettered-jobs-in-bulk)). Each replay is recorded in the audit log with the operator's identity.
 
 ## Audit log
 
@@ -53,7 +53,7 @@ The audit page, at `<dashboard path>/audit`, lists the audit log newest first: e
 
 It has the same kind of filter as the executions list, also carried by the query string: actor, source, action, target and a time range, for example `/cronlyn/audit?actor=alice@example.com&source=dashboard`. Actor, source, action and target match exactly.
 
-It needs `audit:read`. Secrets in the arguments and results (passwords, keys and tokens in connection strings, headers or JSON) are replaced by `[REDACTED]` with the same redactor as failure explanations before the page is rendered.
+It needs `audit:read`. [Rules for single jobs](security.md#rules-for-single-jobs) apply: an entry about a job the rules hide from the user is left out. Secrets in the arguments and results (passwords, keys and tokens in connection strings, headers or JSON) are replaced by `[REDACTED]` with the same redactor as failure explanations before the page is rendered.
 
 ## Logs and progress
 

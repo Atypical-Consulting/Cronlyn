@@ -2,14 +2,41 @@
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
   <PropertyGroup>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Every public type and member carries XML docs (CS1591 is an error): IntelliSense is the first documentation users read. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!-- ponytail: XML docs required only where written (SPI, public entry points); enforce CS1591 once the API settles. -->
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
     <IsPackable>true</IsPackable>
-    <!-- Every src package ships with the same version. The cronlyn-worker template references the Cronlyn packages at this version. -->
-    <VersionPrefix>0.1.0</VersionPrefix>
-    <VersionSuffix>preview.1</VersionSuffix>
+    <!-- Every src package ships with the same version, written by release-please (never by hand). The cronlyn-worker template references the Cronlyn packages at this version. -->
+    <Version>0.1.0-preview.1</Version> <!-- x-release-please-version -->
   </PropertyGroup>
+
+  <!-- NuGet package metadata, shared by every package. Each project sets its own Description and appends to PackageTags. -->
+  <PropertyGroup>
+    <Authors>Atypical Consulting</Authors>
+    <Company>Atypical Consulting</Company>
+    <Copyright>Copyright (c) Atypical Consulting</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://atypical-consulting.github.io/Cronlyn/</PackageProjectUrl>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageTags>cronlyn;scheduler;jobs;background-jobs;cron;recurring-jobs;dotnet</PackageTags>
+    <PackageReleaseNotes>https://github.com/Atypical-Consulting/Cronlyn/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <RepositoryUrl>https://github.com/Atypical-Consulting/Cronlyn</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <!-- Source Link (built into the SDK for GitHub): the nuspec records the commit, the PDB maps to raw.githubusercontent.com. -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <!-- No baseline yet: after the first release, set PackageValidationBaselineVersion to the last published version to catch breaking changes. -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <!-- Deterministic paths in the PDBs (/_/src/...) for Source Link and reproducible builds. Local builds keep real paths for debugging. -->
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)../brand/icon-128.png" Pack="true" PackagePath="icon.png" Visible="false" />
+  </ItemGroup>
 
   <!-- Public API baseline of every package (RS0016/RS0017): a public API change is a build error until PublicAPI.*.txt records it. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' != 'Cronlyn.Generators' and '$(MSBuildProjectName)' != 'Cronlyn.Templates'">

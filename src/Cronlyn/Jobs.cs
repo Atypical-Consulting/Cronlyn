@@ -9,24 +9,28 @@ namespace Cronlyn;
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
 public sealed class CronlynJobAttribute(string name) : Attribute
 {
+    /// <summary>The job's stable name, for example <c>nightly-report</c>.</summary>
     public string Name { get; } = name;
 }
 
 /// <summary>A job that needs no input.</summary>
 public interface IJob
 {
+    /// <summary>Runs one attempt. Throwing fails the attempt and hands it to the retry policy.</summary>
     Task ExecuteAsync(JobContext context, CancellationToken cancellationToken);
 }
 
 /// <summary>A job that takes a payload.</summary>
 public interface IJob<in TPayload>
 {
+    /// <summary>Runs one attempt with the job's payload. Throwing fails the attempt and hands it to the retry policy.</summary>
     Task ExecuteAsync(TPayload payload, JobContext context, CancellationToken cancellationToken);
 }
 
 /// <summary>A job that takes a payload and returns a result, which a later job in a chain can use as its payload.</summary>
 public interface IJob<in TPayload, TResult>
 {
+    /// <summary>Runs one attempt with the job's payload and returns its result, stored as JSON on the execution.</summary>
     Task<TResult> ExecuteAsync(TPayload payload, JobContext context, CancellationToken cancellationToken);
 }
 
@@ -39,6 +43,7 @@ public sealed class JobContext(
     IServiceProvider services,
     Func<int, Task>? reportProgress = null)
 {
+    /// <summary>The id of the running job; the same on every attempt, so usable as a deduplication key.</summary>
     public JobId JobId { get; } = jobId;
 
     /// <summary>The name from <see cref="CronlynJobAttribute"/>.</summary>
@@ -47,6 +52,7 @@ public sealed class JobContext(
     /// <summary>1 for the first attempt, 2 for the first retry, and so on. Keeps counting across replays.</summary>
     public int Attempt { get; } = attempt;
 
+    /// <summary>The queue the job runs on.</summary>
     public string Queue { get; } = queue;
 
     /// <summary>The execution's DI scope.</summary>
@@ -62,19 +68,24 @@ public delegate Task JobDelegate(JobContext context);
 /// <summary>Runs around every execution, inside its DI scope. Not calling <c>next</c> records the execution as <see cref="JobState.Skipped"/>.</summary>
 public interface IJobMiddleware
 {
+    /// <summary>Runs around one execution; call <paramref name="next"/> to continue the pipeline.</summary>
     Task InvokeAsync(JobContext context, JobDelegate next);
 }
 
 /// <summary>The id of a job (one execution, with its attempts).</summary>
+/// <param name="Value">A version 7 GUID, so ids sort by creation time.</param>
 [JsonConverter(typeof(JobIdJsonConverter))]
 public readonly record struct JobId(Guid Value) : IParsable<JobId>
 {
     internal static JobId New(TimeProvider timeProvider) => new(Guid.CreateVersion7(timeProvider.GetUtcNow()));
 
+    /// <summary>The id as 32 hex digits without hyphens, as shown in the dashboard and MCP.</summary>
     public override string ToString() => Value.ToString("N");
 
+    /// <summary>Parses a job id in any GUID format; throws <see cref="FormatException"/> when <paramref name="s"/> is not one.</summary>
     public static JobId Parse(string s, IFormatProvider? provider = null) => new(Guid.Parse(s, provider));
 
+    /// <summary>Parses a job id in any GUID format; returns false when <paramref name="s"/> is not one.</summary>
     public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out JobId result)
     {
         var ok = Guid.TryParse(s, provider, out var guid);
@@ -82,6 +93,7 @@ public readonly record struct JobId(Guid Value) : IParsable<JobId>
         return ok;
     }
 
+    /// <summary>Parses a job id in any GUID format; returns false when <paramref name="s"/> is not one.</summary>
     public static bool TryParse([NotNullWhen(true)] string? s, out JobId result) => TryParse(s, null, out result);
 }
 

@@ -14,10 +14,13 @@ public class JobBuilder
     /// <summary>The cron schedule declared in code, if any.</summary>
     internal RecurringSchedule? Schedule { get; private protected set; }
 
+    /// <summary>How many catch-up executions a recurring job gets for occurrences missed while no node was up. <see cref="MisfirePolicy.RunOnce"/> by default.</summary>
     public MisfirePolicy MisfirePolicy { get; private set; } = MisfirePolicy.RunOnce;
 
+    /// <summary>What happens when an occurrence comes due while the previous run is still running. <see cref="OverlapPolicy.Skip"/> by default.</summary>
     public OverlapPolicy Overlap { get; set; } = OverlapPolicy.Skip;
 
+    /// <summary>How a failing execution is retried. <see cref="RetryPolicy.Default"/> by default.</summary>
     public RetryPolicy Retry { get; set; } = RetryPolicy.Default;
 
     /// <summary>No timeout by default.</summary>
@@ -38,6 +41,7 @@ public class JobBuilder
     /// <summary>A job still waiting after this long is <see cref="JobState.Expired"/>.</summary>
     public TimeSpan? TimeToLive { get; set; }
 
+    /// <summary>The roles a node must all have to run the job, added with <see cref="RequireRole"/>.</summary>
     public IReadOnlyList<string> RequiredRoles => _roles;
 
     /// <summary>The current payload schema version. A payload stored without a version is version 1.</summary>
@@ -55,6 +59,7 @@ public class JobBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="MisfirePolicy"/>: how many catch-up executions missed occurrences get.</summary>
     public JobBuilder Misfire(MisfirePolicy policy)
     {
         MisfirePolicy = policy;

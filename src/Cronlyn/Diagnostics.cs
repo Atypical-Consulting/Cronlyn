@@ -10,17 +10,31 @@ namespace Cronlyn;
 /// <summary>Cronlyn's telemetry names: an <see cref="ActivitySource"/> and a <see cref="Meter"/> named <c>Cronlyn</c>.</summary>
 public static class CronlynTelemetry
 {
+    /// <summary>The name of the <see cref="ActivitySource"/>, to pass to <c>AddSource</c> in OpenTelemetry.</summary>
     public const string ActivitySourceName = "Cronlyn";
+
+    /// <summary>The name of the <see cref="Meter"/>, to pass to <c>AddMeter</c> in OpenTelemetry.</summary>
     public const string MeterName = "Cronlyn";
 
+    /// <summary>Counter: attempts finished, whatever the outcome.</summary>
     public const string JobsExecuted = "cronlyn.jobs.executed";
+
+    /// <summary>Counter: attempts that failed.</summary>
     public const string JobsFailed = "cronlyn.jobs.failed";
+
+    /// <summary>Histogram, in seconds: duration of an attempt.</summary>
     public const string JobsDuration = "cronlyn.jobs.duration";
+
+    /// <summary>Gauge: jobs in the <see cref="JobState.Enqueued"/> state.</summary>
     public const string QueueDepth = "cronlyn.queue.depth";
 
+    /// <summary>The metric tag carrying the job name.</summary>
     public const string JobNameTag = "cronlyn.job.name";
+
+    /// <summary>The metric tag carrying the queue name.</summary>
     public const string QueueNameTag = "cronlyn.queue.name";
 
+    /// <summary>The name of the storage health check: <c>Unhealthy</c> when the storage provider is unreachable.</summary>
     public const string HealthCheckName = "cronlyn-storage";
 
     /// <summary>The prefix of the per-job health checks: <c>cronlyn-job:&lt;job name&gt;</c>, one per job with <see cref="JobBuilder.RequireSuccessWithin"/>.</summary>
@@ -119,14 +133,20 @@ internal sealed class CronlynJobHealthCheck(IJobStorage storage, TimeProvider cl
 /// <summary>Explains why a job failed. Rule-based in <c>Cronlyn</c>; <c>Cronlyn.AI</c> replaces it with an LLM that writes from the same facts.</summary>
 public interface IFailureExplainer
 {
+    /// <summary>Explains the failures of job <paramref name="jobId"/> from its attempts and logs.</summary>
     Task<FailureExplanation> ExplainAsync(JobId jobId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>The same shape with or without an LLM.</summary>
 public sealed record FailureExplanation
 {
+    /// <summary>What happened, in one or two sentences.</summary>
     public required string Summary { get; init; }
+
+    /// <summary>The most likely cause of the failures.</summary>
     public required string ProbableCause { get; init; }
+
+    /// <summary>What to do about it, most specific first.</summary>
     public required IReadOnlyList<string> SuggestedFixes { get; init; }
 
     /// <summary>The attempts the explanation is based on (the retry history).</summary>
@@ -138,13 +158,20 @@ public sealed record FailureExplanation
     /// <summary>Failed attempts grouped by exception type.</summary>
     public IReadOnlyList<ErrorGroup> ErrorGroups { get; init; } = [];
 
+    /// <summary>When the first failed attempt finished; null with no failure.</summary>
     public DateTimeOffset? FirstFailureAt { get; init; }
+
+    /// <summary>When the last failed attempt finished; null with no failure.</summary>
     public DateTimeOffset? LastFailureAt { get; init; }
 
     /// <summary>True when an LLM wrote the explanation.</summary>
     public bool WrittenByModel { get; init; }
 }
 
+/// <summary>Failed attempts that share an exception type.</summary>
+/// <param name="ExceptionType">The exception type, or <c>TimedOut</c> for attempts that ran past their timeout.</param>
+/// <param name="Count">How many failed attempts are in the group.</param>
+/// <param name="SampleMessage">The message of the group's last attempt, secrets redacted.</param>
 public sealed record ErrorGroup(string ExceptionType, int Count, string? SampleMessage);
 
 internal sealed class RuleBasedFailureExplainer(IJobStorage storage, SecretRedactor redactor) : IFailureExplainer
@@ -175,7 +202,8 @@ internal sealed class RuleBasedFailureExplainer(IJobStorage storage, SecretRedac
                 ? job.ErrorCode is { } code ? $"Error {code}." : "No failure recorded."
                 : $"{main.ExceptionType} on {main.Count} of {failed.Count} failed attempts: {main.SampleMessage}",
             SuggestedFixes = SuggestFixes(job, main),
-            Attempts = attempts,
+            // The attempts leave Cronlyn too (explain_failure, an LLM's facts): their exception messages and stack traces are redacted.
+            Attempts = [.. attempts.Select(a => a with { ExceptionMessage = RedactOrNull(a.ExceptionMessage), ExceptionDetails = RedactOrNull(a.ExceptionDetails) })],
             LogLines = [.. logs.Select(l => Redactor.Redact($"{l.Timestamp:O} [{l.Level}] {l.Message}{(l.Exception is null ? "" : " " + l.Exception)}"))],
             ErrorGroups = groups,
             FirstFailureAt = failed.FirstOrDefault()?.FinishedAt,
@@ -184,6 +212,8 @@ internal sealed class RuleBasedFailureExplainer(IJobStorage storage, SecretRedac
     }
 
     private string Redact(string? text) => text is null ? "" : Redactor.Redact(text);
+
+    private string? RedactOrNull(string? text) => text is null ? null : Redactor.Redact(text);
 
     private static IReadOnlyList<string> SuggestFixes(JobExecution job, ErrorGroup? main)
     {
@@ -212,24 +242,34 @@ internal sealed class RuleBasedFailureExplainer(IJobStorage storage, SecretRedac
 /// <summary>Replaces secrets (connection-string passwords, bearer tokens, API keys, plus <see cref="CronlynBuilder.Redaction"/>) with <c>[REDACTED]</c>.</summary>
 public sealed class SecretRedactor(IEnumerable<Regex> extraPatterns)
 {
+    /// <summary>The text a secret is replaced with.</summary>
     public const string Replacement = "[REDACTED]";
 
-    // Connection-string passwords, bearer tokens, API keys and secrets in key=value form, and common provider key formats.
+    // Secrets in key=value, key: value and JSON ("key": "value") form, in connection strings, query strings and headers. The key may be
+    // part of a longer snake_case name (aws_secret_access_key, client_secret).
     private static readonly Regex KeyValueSecret = new(
-        @"(?<key>\b(?:password|pwd|passwd|secret|client[_-]?secret|api[_-]?key|apikey|access[_-]?key|access[_-]?token|token|auth[_-]?token)\b\s*[=:]\s*)(?<quote>[""']?)[^;\s""'&,]+",
+        @"(?<key>(?<![A-Za-z0-9])(?:password|pwd|passwd|secret|client[_-]?secret|api[_-]?key|apikey|access[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|token|auth[_-]?token|account[_-]?key|shared[_-]?access[_-]?key|private[_-]?key|sig)(?![A-Za-z0-9])[""']?\s*[=:]\s*)(?<quote>[""']?)[^;\s""'&,]+",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-    private static readonly Regex Bearer = new(@"(?<key>\bBearer\s+)[A-Za-z0-9\-._~+/]+=*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex Bearer = new(@"(?<key>\bBearer\s+|\bAuthorization\s*[=:]\s*Basic\s+)[A-Za-z0-9\-._~+/]+=*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-    private static readonly Regex ProviderKey = new(@"\b(?:sk|pk|rk)-[A-Za-z0-9_\-]{16,}\b|\bAKIA[0-9A-Z]{16}\b", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    // The password of a URL's user info: postgres://user:[REDACTED]@host.
+    private static readonly Regex UrlPassword = new(@"(?<key>\b[a-z][a-z0-9+.\-]*://[^/\s:@]*:)[^@\s/]+(?=@)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    // Provider key formats (OpenAI/Anthropic-style sk-, AWS, GitHub, Slack, Google), Cronlyn API keys and JWTs, wherever they appear.
+    private static readonly Regex ProviderKey = new(
+        @"\b(?:sk|pk|rk)-[A-Za-z0-9_\-]{16,}\b|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{36,}\b|\bgithub_pat_[A-Za-z0-9_]{22,}|\bxox[abprs]-[A-Za-z0-9\-]{10,}|\bAIza[0-9A-Za-z_\-]{35}|\bcrn_[A-Za-z0-9_\-]{32,}|\beyJ[A-Za-z0-9_\-]{5,}\.eyJ[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]*",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     internal IReadOnlyList<Regex> ExtraPatterns { get; } = [.. extraPatterns];
 
+    /// <summary>Returns <paramref name="text"/> with every secret it recognizes replaced with <see cref="Replacement"/>.</summary>
     public string Redact(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         text = KeyValueSecret.Replace(text, m => m.Groups["key"].Value + m.Groups["quote"].Value + Replacement);
         text = Bearer.Replace(text, m => m.Groups["key"].Value + Replacement);
+        text = UrlPassword.Replace(text, m => m.Groups["key"].Value + Replacement);
         text = ProviderKey.Replace(text, Replacement);
         return ExtraPatterns.Aggregate(text, (current, pattern) => pattern.Replace(current, Replacement));
     }

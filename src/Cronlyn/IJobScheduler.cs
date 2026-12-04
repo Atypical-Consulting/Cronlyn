@@ -64,6 +64,7 @@ public interface IJobScheduler
     /// <summary>Deletes a job and its attempts, logs and stored values.</summary>
     Task<bool> DeleteAsync(JobId jobId, CancellationToken cancellationToken = default);
 
+    /// <summary>The job with this id, with its current state, or null when it does not exist (never created, or deleted).</summary>
     Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken = default);
 
     /// <summary>The executions of a job name, oldest first.</summary>
@@ -82,6 +83,7 @@ public sealed class EnqueueOptions
     /// <summary>Enqueuing the same job name with the same key within <see cref="CronlynBuilder.IdempotencyWindow"/> returns the existing job's id.</summary>
     public string? IdempotencyKey { get; init; }
 
+    /// <summary>The queue for this call, overriding the job's own queue.</summary>
     public string? Queue { get; init; }
 
     /// <summary>A job still waiting when this runs out is <see cref="JobState.Expired"/> and never runs.</summary>
@@ -91,8 +93,10 @@ public sealed class EnqueueOptions
 /// <summary>Which dead-lettered jobs <see cref="IJobScheduler.RetryManyAsync"/> replays. Every filter set must match; an empty filter matches every dead-lettered job.</summary>
 public sealed record RetryFilter
 {
+    /// <summary>Only jobs with this exact name.</summary>
     public string? JobName { get; init; }
 
+    /// <summary>Only jobs in this exact queue.</summary>
     public string? Queue { get; init; }
 
     /// <summary>Only jobs created at or after this instant.</summary>
@@ -105,6 +109,7 @@ public sealed record RetryFilter
 /// <summary>Who performs the actions of the current DI scope, for the audit log. The dashboard and the MCP server set it from the authenticated user.</summary>
 public sealed class CronlynActor
 {
+    /// <summary>The authenticated identity, or <c>code</c> for actions from application code.</summary>
     public string Name { get; set; } = "code";
 
     /// <summary>Where the action comes from: <c>code</c>, <c>dashboard</c>, <c>mcp</c>.</summary>

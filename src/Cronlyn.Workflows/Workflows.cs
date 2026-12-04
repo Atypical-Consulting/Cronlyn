@@ -10,28 +10,41 @@ namespace Cronlyn.Workflows;
 /// </summary>
 public interface IWorkflow<in TInput>
 {
+    /// <summary>The workflow's code: its steps and waits, run with <paramref name="input"/> and replayed from the start on each resume.</summary>
     Task RunAsync(TInput input, WorkflowContext workflow, CancellationToken cancellationToken);
 }
 
+/// <summary>Where a workflow run is.</summary>
 public enum WorkflowState
 {
+    /// <summary>Started or resumed, running its steps.</summary>
     Running,
     /// <summary>Waiting at an approval step. No worker is occupied.</summary>
     WaitingForApproval,
     /// <summary>Waiting for an external event. No worker is occupied.</summary>
     WaitingForEvent,
+    /// <summary>Ran to the end.</summary>
     Succeeded,
 }
 
+/// <summary>The kind of an entry in a workflow's history.</summary>
 public enum WorkflowEventKind
 {
+    /// <summary>The run was started.</summary>
     Started,
+    /// <summary>A step ran and its result was stored.</summary>
     StepCompleted,
+    /// <summary>An approval request was created and the run waits for it.</summary>
     ApprovalRequested,
+    /// <summary>The approval request was approved.</summary>
     Approved,
+    /// <summary>The approval request was rejected.</summary>
     Rejected,
+    /// <summary>The approval step's timeout ran out with no answer.</summary>
     ApprovalExpired,
+    /// <summary>The event the run waited for was published.</summary>
     EventReceived,
+    /// <summary>The run ran to the end.</summary>
     Succeeded,
 }
 
@@ -41,17 +54,22 @@ public sealed record WorkflowEvent(DateTimeOffset Timestamp, WorkflowEventKind K
 /// <summary>A workflow run, as stored.</summary>
 public sealed record WorkflowInstance
 {
+    /// <summary>The run's id, returned by <c>StartAsync</c>.</summary>
     public required string Id { get; init; }
 
     /// <summary>The workflow's registered name.</summary>
     public required string Name { get; init; }
 
+    /// <summary>Where the run is.</summary>
     public required WorkflowState State { get; init; }
 
     /// <summary>The input, as JSON.</summary>
     public string? Input { get; init; }
 
+    /// <summary>When the run was started.</summary>
     public DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>When the run was last saved.</summary>
     public DateTimeOffset UpdatedAt { get; init; }
 
     /// <summary>The step the workflow waits at, while it waits.</summary>
@@ -60,12 +78,14 @@ public sealed record WorkflowInstance
     /// <summary>The pending approval request, while the workflow waits for approval.</summary>
     public long? ApprovalRequestId { get; init; }
 
+    /// <summary>What happened to the run, oldest first.</summary>
     public IReadOnlyList<WorkflowEvent> History { get; init; } = [];
 }
 
 /// <summary>The decision returned by <see cref="WorkflowContext.WaitForApprovalAsync"/>.</summary>
 public sealed record ApprovalDecision(ApprovalState State, string? DecidedBy, string? Comment, DateTimeOffset? DecidedAt)
 {
+    /// <summary>Whether the request was approved; false when it was rejected or expired.</summary>
     public bool IsApproved => State == ApprovalState.Approved;
 }
 
@@ -89,8 +109,10 @@ public sealed class WorkflowContext
         _clock = clock;
     }
 
+    /// <summary>The run's id.</summary>
     public string Id => Instance.Id;
 
+    /// <summary>The workflow's registered name.</summary>
     public string Name => Instance.Name;
 
     internal WorkflowInstance Instance { get; private set; }

@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Cronlyn;
 
+/// <summary>The OpenID Connect sign-in preset for the dashboard (<c>s.AddOidc(...)</c>).</summary>
 public static class CronlynOidcExtensions
 {
     /// <summary>

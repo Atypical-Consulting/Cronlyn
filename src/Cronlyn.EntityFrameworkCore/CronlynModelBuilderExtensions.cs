@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Microsoft.EntityFrameworkCore;
 
+/// <summary>Adds Cronlyn's tables to an EF Core model (<c>ApplyCronlynConfiguration</c>).</summary>
 public static class CronlynModelBuilderExtensions
 {
     internal const string Schema = "cronlyn";

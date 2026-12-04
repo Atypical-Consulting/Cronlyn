@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <Description>Cronlyn storage in your EF Core DbContext: PostgreSQL, SQL Server, SQLite, MySQL. Jobs join your DbContext's transaction.</Description>
+    <PackageTags>$(PackageTags);efcore;entity-framework-core;postgresql;sqlserver;sqlite;mysql</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 

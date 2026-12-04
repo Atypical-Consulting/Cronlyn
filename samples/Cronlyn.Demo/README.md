@@ -56,7 +56,7 @@ The infrastructure lives in [`Infrastructure/`](Infrastructure/): the activity g
 
 The demo configures `cronlyn.Security` (`DemoAuth.Permissions`): the role `operator` gets `jobs:read`, `jobs:write` and `audit:read`, `admin` gets `jobs:delete`, and `CronlynApprover` gets `approvals:decide`. With security configured, the dashboard no longer trusts local requests by itself, so the demo signs a request from the local machine in as **`demo-operator`** (roles `operator` and `admin`): you open `/cronlyn` without signing in and can retry, cancel, trigger or delete jobs, and the audit log names `demo-operator`. This shortcut is dev-only; remote requests get HTTP 401.
 
-Deciding an approval needs `approvals:decide`: on the home page, under **Try it yourself**, press **Sign in as the demo approver** (a dev-only cookie sign-in): it opens the pending request in the dashboard, where you approve or reject `publish-article`. The workflow resumes and publishes the article, or tells the author.
+Deciding an approval needs `approvals:decide`: on the home page, under **Try it yourself**, press **Sign in as the demo approver** (a dev-only cookie sign-in, accepted from the local machine only): it opens the pending request in the dashboard, where you approve or reject `publish-article`. The workflow resumes and publishes the article, or tells the author.
 
 ## Background activity
 

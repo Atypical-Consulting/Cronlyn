@@ -42,8 +42,10 @@ public abstract class LivePage : ComponentBase, IDisposable
     /// <summary>The message of the last action that failed.</summary>
     protected string? Error { get; private set; }
 
+    /// <summary>Loads the page's data from storage; called on each parameter change, address change, action and refresh.</summary>
     protected abstract Task LoadAsync();
 
+    /// <summary>Starts following address changes, reads whether the user can change jobs, and loads the data.</summary>
     protected override async Task OnParametersSetAsync()
     {
         if (!_listening)
@@ -62,6 +64,7 @@ public abstract class LivePage : ComponentBase, IDisposable
         await LoadAsync();
     }
 
+    /// <summary>On the first interactive render, starts reloading the data every second.</summary>
     protected override void OnAfterRender(bool firstRender)
     {
         // Only once interactive: a prerendered page has no circuit to push to.
@@ -126,6 +129,7 @@ public abstract class LivePage : ComponentBase, IDisposable
         await ReloadAsync();
     }
 
+    /// <summary>Stops the refresh timer and stops following address changes.</summary>
     public void Dispose()
     {
         _timer?.Dispose();

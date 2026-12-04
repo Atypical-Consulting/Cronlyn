@@ -117,7 +117,25 @@ else
         };
         _filtered = query is { Actor: not null } or { Source: not null } or { Action: not null } or { Target: not null } or { AtOrAfter: not null } or { Before: not null };
         var page = await Storage.QueryAuditAsync(query);
-        (_entries, _next) = (page.Items, page.NextCursor);
+
+        // The rules hide the entries about a job the user may not see, as they hide the job itself. ponytail: filtered after paging (a page
+        // can list fewer than 50) and one storage read per entry; filter in storage if that matters.
+        var entries = page.Items;
+        if (Actions.HasRules)
+        {
+            var visible = new List<AuditEntry>();
+            foreach (var entry in entries)
+            {
+                if (await Actions.TargetAsync(entry) is not { } target || Can(CronlynAction.Read, target))
+                {
+                    visible.Add(entry);
+                }
+            }
+
+            entries = visible;
+        }
+
+        (_entries, _next) = (entries, page.NextCursor);
     }
 
     /// <summary>An execution id links to its page; other targets (job names, approval ids) stay text: the audit log outlives what it names.</summary>
