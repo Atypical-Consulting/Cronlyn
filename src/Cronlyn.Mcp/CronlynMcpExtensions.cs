@@ -13,6 +13,7 @@ using ModelContextProtocol.Server;
 
 namespace Cronlyn
 {
+    /// <summary>Registers Cronlyn's MCP server (<c>AddMcp</c>).</summary>
     public static class CronlynMcpExtensions
     {
         /// <summary>Adds the MCP server's tools, permissions and audit.</summary>
@@ -187,6 +188,7 @@ namespace Cronlyn
 
 namespace Microsoft.AspNetCore.Builder
 {
+    /// <summary>Maps Cronlyn's MCP endpoint (<c>MapCronlynMcp</c>).</summary>
     public static class CronlynMcpEndpointExtensions
     {
         /// <summary>Maps the MCP endpoint (Streamable HTTP), which always requires an authenticated caller.</summary>

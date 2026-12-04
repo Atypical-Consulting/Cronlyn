@@ -3,6 +3,11 @@ namespace Cronlyn;
 /// <summary>Every Cronlyn error: a stable <see cref="Code"/>, a message for humans, a suggested <see cref="Fix"/> and a help link.</summary>
 public class CronlynException : Exception
 {
+    /// <summary>Creates an error with its code, message and fix; the help link is built from the code.</summary>
+    /// <param name="code">A stable code from <see cref="CronlynErrorCodes"/>.</param>
+    /// <param name="message">What went wrong, for humans.</param>
+    /// <param name="fix">What to do about it.</param>
+    /// <param name="innerException">The exception that caused this one, if any.</param>
     public CronlynException(string code, string message, string fix, Exception? innerException = null)
         : base(message, innerException)
     {
@@ -14,21 +19,40 @@ public class CronlynException : Exception
     /// <summary>A stable code such as <c>CRN-SCHED-AMBIGUOUS</c>, safe to handle in code. See <see cref="CronlynErrorCodes"/>.</summary>
     public string Code { get; }
 
+    /// <summary>The suggested fix, for humans.</summary>
     public string Fix { get; }
 
     /// <summary>Precise alternatives, when the error proposes some (for example an ambiguous schedule).</summary>
     public IReadOnlyList<string> Alternatives { get; init; } = [];
 }
 
+/// <summary>The stable codes of <see cref="CronlynException.Code"/>.</summary>
 public static class CronlynErrorCodes
 {
+    /// <summary>A natural-language schedule is ambiguous; the error proposes at least two alternatives.</summary>
     public const string ScheduleAmbiguous = "CRN-SCHED-AMBIGUOUS";
+
+    /// <summary>The rules do not recognize a natural-language schedule and no LLM is configured.</summary>
     public const string ScheduleUnrecognized = "CRN-SCHED-UNRECOGNIZED";
+
+    /// <summary>A stored payload has no migration path to the current version.</summary>
     public const string PayloadNoMigration = "CRN-PAYLOAD-NO-MIGRATION";
+
+    /// <summary>Every structured-output attempt was invalid; the job moves to <see cref="JobState.DeadLettered"/>.</summary>
     public const string LlmInvalidOutput = "CRN-LLM-INVALID-OUTPUT";
+
+    /// <summary>An execution used its whole token budget; the job moves to <see cref="JobState.DeadLettered"/>.</summary>
     public const string LlmBudgetExceeded = "CRN-LLM-BUDGET-EXCEEDED";
+
+    /// <summary>The provider throttled a job for more than 1 hour in total; the job moves to <see cref="JobState.DeadLettered"/>.</summary>
     public const string LlmRateLimited = "CRN-LLM-RATE-LIMITED";
+
+    /// <summary>An agent called an MCP tool without the permission; the error names it.</summary>
     public const string McpForbidden = "CRN-MCP-FORBIDDEN";
+
+    /// <summary>An agent tried to schedule a job type not exposed to MCP.</summary>
     public const string McpJobNotExposed = "CRN-MCP-JOB-NOT-EXPOSED";
+
+    /// <summary>A user without the request's approver role tried to approve or reject it; the request stays pending.</summary>
     public const string ApprovalForbidden = "CRN-APPROVAL-FORBIDDEN";
 }

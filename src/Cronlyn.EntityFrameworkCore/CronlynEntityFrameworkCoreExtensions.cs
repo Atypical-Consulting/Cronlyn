@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Cronlyn;
 
+/// <summary>Stores Cronlyn's jobs in your own DbContext (<c>UseEntityFrameworkCore</c>).</summary>
 public static class CronlynEntityFrameworkCoreExtensions
 {
     /// <summary>

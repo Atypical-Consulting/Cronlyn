@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Microsoft.Extensions.DependencyInjection
 {
+    /// <summary>Registers the dashboard's services (<c>AddCronlynDashboard</c>).</summary>
     public static class CronlynDashboardServiceCollectionExtensions
     {
         /// <summary>Adds the dashboard's services (Blazor Server components, live updates).</summary>
@@ -36,6 +37,7 @@ namespace Microsoft.Extensions.DependencyInjection
 
 namespace Microsoft.AspNetCore.Builder
 {
+    /// <summary>Maps the dashboard (<c>MapCronlynDashboard</c>).</summary>
     public static class CronlynDashboardEndpointExtensions
     {
         /// <summary>Maps the dashboard at <c>/cronlyn</c>.</summary>

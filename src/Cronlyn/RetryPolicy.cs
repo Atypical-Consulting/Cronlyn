@@ -14,7 +14,10 @@ public sealed class RetryPolicy
     /// <summary>5 attempts, exponential from 2 seconds, 20% jitter, every exception retried.</summary>
     public static RetryPolicy Default { get; } = Exponential(5, TimeSpan.FromSeconds(2), 0.2);
 
+    /// <summary>The maximum number of attempts, the first included, before the job is dead-lettered.</summary>
     public int Attempts { get; }
+
+    /// <summary>The delay before the first retry; each next delay doubles.</summary>
     public TimeSpan InitialDelay { get; }
 
     /// <summary>Each delay varies randomly by up to this fraction either way (0.2 = ±20%).</summary>
@@ -22,6 +25,10 @@ public sealed class RetryPolicy
 
     internal IReadOnlyList<Type> NonRetryableExceptions { get; }
 
+    /// <summary>Retries with exponential backoff: <paramref name="initialDelay"/>, then doubling, each delay varied by <paramref name="jitter"/>.</summary>
+    /// <param name="attempts">Every attempt, the first included; at least 1.</param>
+    /// <param name="initialDelay">The delay before the first retry.</param>
+    /// <param name="jitter">The random variation of each delay, as a fraction either way (0.2 = ±20%); 0 by default.</param>
     public static RetryPolicy Exponential(int attempts, TimeSpan initialDelay, double jitter = 0)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(attempts, 1);

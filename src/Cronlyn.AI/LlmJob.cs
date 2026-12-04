@@ -15,6 +15,7 @@ public abstract class LlmJob<TPayload, TOutput> : IJob<TPayload, TOutput>
     /// <summary>Runs after the valid output has been stored, so a retry after a failure here reuses it without calling the provider again.</summary>
     protected virtual Task HandleOutputAsync(TPayload payload, TOutput output, CancellationToken cancellationToken) => Task.CompletedTask;
 
+    /// <summary>Calls the model with <see cref="BuildPrompt"/>, parses and validates its output against the schema of <typeparamref name="TOutput"/>, then runs <see cref="HandleOutputAsync"/>.</summary>
     public async Task<TOutput> ExecuteAsync(TPayload payload, JobContext context, CancellationToken cancellationToken)
     {
         var runtime = context.Services.GetService<LlmRuntime>()
