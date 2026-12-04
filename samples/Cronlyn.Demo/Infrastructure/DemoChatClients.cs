@@ -136,20 +136,22 @@ public sealed class ScriptedChatClient : IChatClient
     private static string Explain(string facts)
     {
         var lines = facts.Split('\n', StringSplitOptions.TrimEntries);
-        var attempts = lines.Count(l => l.StartsWith('#'));
+        var attempts = lines.Count(l => l.StartsWith('#', StringComparison.Ordinal));
         var group = lines.FirstOrDefault(l => l.StartsWith("- ", StringComparison.Ordinal))?[2..] ?? "an unknown error";
         var cause = lines.FirstOrDefault(l => l.StartsWith("Rule-based probable cause:", StringComparison.Ordinal))?["Rule-based probable cause:".Length..].Trim();
         return Json(new
         {
             summary = $"The job failed on all {attempts} attempts (#1 to #{attempts}) with the same error: {group.TrimEnd('.')}.",
             probableCause = $"{cause} The log lines show a call to a remote dependency right before each failure.",
-            suggestedFixes = new[]
-            {
-                "Check that the remote service is up and reachable from this node.",
-                "Raise the call's timeout or put it behind a circuit breaker, then replay the job.",
-            },
+            suggestedFixes = RemoteDependencyFixes,
         });
     }
+
+    private static readonly string[] RemoteDependencyFixes =
+    [
+        "Check that the remote service is up and reachable from this node.",
+        "Raise the call's timeout or put it behind a circuit breaker, then replay the job.",
+    ];
 
     private static string FirstSentence(string text)
     {

@@ -58,7 +58,7 @@ public static class DemoAuth
     }
 
     /// <summary>The dashboard's pages and Blazor circuit, not the MCP endpoint under the same prefix.</summary>
-    private static bool IsDashboard(PathString path) => path.StartsWithSegments("/cronlyn") && !path.StartsWithSegments("/cronlyn/mcp");
+    private static bool IsDashboard(PathString path) => path.StartsWithSegments("/cronlyn", StringComparison.OrdinalIgnoreCase) && !path.StartsWithSegments("/cronlyn/mcp", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsLocal(HttpContext context)
         => context.Connection.RemoteIpAddress is not { } remote || IPAddress.IsLoopback(remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote);
