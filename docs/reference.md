@@ -84,6 +84,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Published workflow events kept (v2) | The finished-execution retention, 30 days |
 | Structured-output retries | 2 |
 | Throttling limit for HTTP 429 | 1 hour in total |
+| Shortest wait after HTTP 429 | 1 second (`Retry-After: 0` or a past date counts as 1 second) |
 | Model fallback | After 3 consecutive attempts with the provider unavailable (HTTP 429 and invalid output excluded) |
 | LLM prompt and response in traces | Off |
 | LLM job mode (v2) | `Realtime`; with `Batch`, a batch window of 10 minutes |

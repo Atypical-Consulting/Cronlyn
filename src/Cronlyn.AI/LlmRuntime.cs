@@ -31,6 +31,10 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
 
     private static readonly TimeSpan MaxThrottled = TimeSpan.FromHours(1);
 
+    // Retry-After counts whole seconds: "0", or a date already past, means "in under a second". Calling again at once would loop on the
+    // provider without ever adding to the throttled total, so a 429 always waits at least this long.
+    private static readonly TimeSpan MinThrottle = TimeSpan.FromSeconds(1);
+
     public async Task<TOutput> RunAsync<TPayload, TOutput>(TPayload payload, Func<IEnumerable<ChatMessage>> prompt, JobContext context, CancellationToken cancellationToken)
     {
         var job = registry.Find(context.JobName) ?? throw new InvalidOperationException($"Job '{context.JobName}' is not registered.");
@@ -271,6 +275,11 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
         IJobStorage storage, string scope, LlmModelOptions model, TimeSpan? retryAfter, JobContext context, JobDefinition job, Exception error, CancellationToken cancellationToken)
     {
         var delay = retryAfter ?? await NextRetryDelayAsync(storage, context, job, cancellationToken);
+        if (delay < MinThrottle)
+        {
+            delay = MinThrottle;
+        }
+
         var throttled = TimeSpan.FromTicks(await GetLongAsync(storage, scope, ThrottledKey, cancellationToken)) + delay;
         if (throttled > MaxThrottled)
         {
