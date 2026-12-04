@@ -24,7 +24,7 @@
   <ItemGroup Label="AI and MCP">
     <PackageVersion Include="Microsoft.Extensions.AI" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.0.1" />
-    <PackageVersion Include="System.ClientModel" Version="1.16.0" />
+    <PackageVersion Include="System.ClientModel" Version="1.17.0" />
     <PackageVersion Include="ModelContextProtocol" Version="2.4.1" />
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
   </ItemGroup>
@@ -32,12 +32,12 @@
     <PackageVersion Include="DaisyBlazor.Components" Version="0.12.0" />
   </ItemGroup>
   <ItemGroup Label="Roslyn">
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.0.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />
   </ItemGroup>
   <ItemGroup Label="Tests">
     <PackageVersion Include="Reqnroll.xunit.v3" Version="3.3.4" />
-    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="bunit" Version="2.15.2" />
     <PackageVersion Include="Testcontainers" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
