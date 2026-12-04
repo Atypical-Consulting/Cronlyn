@@ -27,6 +27,47 @@ Feature: MCP server
     Then nothing is scheduled
     And the response lists the next 5 occurrences and the validation result
 
+  Scenario: Schedule a recurring job
+    Given the agent has the permission "jobs:write"
+    When the agent calls "schedule_job" for "send-reminder" with the cron "0 9 * * 1-5" and dryRun=false
+    Then "send-reminder" is scheduled with the cron "0 9 * * 1-5"
+    And the audit log records the authenticated caller's identity, the tool, the arguments and the result
+
+  Scenario: Retry a dead-lettered job
+    Given "sync-invoices" is dead-lettered
+    And the agent has the permission "jobs:write"
+    When the agent calls "retry_job" for "sync-invoices"
+    Then a new attempt is enqueued
+    And the audit log records the authenticated caller's identity, the tool, the arguments and the result
+
+  Scenario: Delete a job
+    Given "sync-invoices" is dead-lettered
+    And the agent has the permission "jobs:delete"
+    When the agent calls "delete_job" for "sync-invoices"
+    Then the job no longer exists
+    And the audit log records the authenticated caller's identity, the tool, the arguments and the result
+
+  Scenario: Retry many dead-lettered jobs in one call
+    Given these dead-lettered jobs:
+      | job                   | dead-lettered at     |
+      | sync-invoices         | 2026-12-04T10:00:00Z |
+      | sync-invoices         | 2026-12-04T12:00:00Z |
+      | send-invoice-reminder | 2026-12-04T12:10:00Z |
+      | sync-invoices         | 2026-12-04T12:30:00Z |
+    And the agent has the permission "jobs:write"
+    When the agent calls "retry_jobs" for "sync-invoices" created between 11:00 and 13:00 with dryRun=true
+    Then nothing is retried and the response lists the 2 jobs that would be
+    When the agent calls "retry_jobs" for "sync-invoices" created between 11:00 and 13:00 with dryRun=false
+    Then 2 jobs are replayed with a fresh retry budget
+    And the other dead-lettered jobs are left as they are
+    And each replay is recorded in the audit log with the agent's identity
+
+  Scenario: Retry at most one page of dead-lettered jobs per call
+    Given 60 "sync-invoices" jobs are dead-lettered
+    And the agent has the permission "jobs:write"
+    When the agent calls "retry_jobs" for "sync-invoices"
+    Then 50 jobs are replayed and the response reports 10 more to retry
+
   @v2
   Scenario: Require human approval for destructive actions
     Given the policy requires approval for "delete_job"

@@ -1,1 +1,2 @@
 #nullable enable
+const Cronlyn.Mcp.McpToolNames.RetryJobs = "retry_jobs" -> string!

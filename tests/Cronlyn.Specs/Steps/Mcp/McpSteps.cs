@@ -12,7 +12,7 @@ namespace Cronlyn.Specs.Steps.Mcp;
 
 /// <summary>MCP work package: MCPServer. The endpoint is hosted in-process and called with the official MCP client. See STEPS.md.</summary>
 [Binding]
-public sealed partial class McpSteps(CronlynTestContext context)
+public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetryState bulk)
 {
     [AfterScenario]
     public Task DisposeMcpAsync() => context.DisposeMcpAsync();
@@ -87,6 +87,10 @@ public sealed partial class McpSteps(CronlynTestContext context)
         Dictionary<string, object?> arguments;
         switch (tool)
         {
+            case McpToolNames.RetryJobs:
+                bulk.Filter = null;
+                arguments = new() { ["jobName"] = jobName };
+                break;
             case McpToolNames.ScheduleJob:
                 RegisterBeforeTheHostStarts(jobName);
                 arguments = new() { ["jobName"] = jobName };
@@ -183,15 +187,99 @@ public sealed partial class McpSteps(CronlynTestContext context)
     {
         var result = context.ResultAs<CallToolResult>();
         Assert.True(result.IsError is not true, Text(result));
-        var name = LastArguments["name"]!.GetValue<string>();
+        var tool = context.LastMcpTool!;
+        var key = new[] { "jobId", "jobName", "name" }.First(LastArguments.ContainsKey);
+        var target = LastArguments[key]!.GetValue<string>();
 
-        var audit = await context.JobStorage.QueryAuditAsync(new AuditQuery { Target = name });
-        var entry = Assert.Single(audit.Items, e => e.Source == "mcp" && e.Action == McpToolNames.PauseJob);
-        Assert.Equal(CronlynTestContext.McpAgentName, entry.Actor);
-        Assert.Equal(name, JsonNode.Parse(entry.Arguments!)!["name"]!.GetValue<string>());
-        Assert.True(entry.Succeeded);
-        Assert.False(string.IsNullOrEmpty(entry.Result));
+        var audit = await Storage.QueryAuditAsync(new AuditQuery { Target = target, Source = "mcp", Action = tool });
+        var entry = audit.Items.ShouldHaveSingleItem();
+        entry.Actor.ShouldBe(CronlynTestContext.McpAgentName);
+        JsonNode.Parse(entry.Arguments!)![key]!.GetValue<string>().ShouldBe(target);
+        entry.Succeeded.ShouldBeTrue();
+        entry.Result.ShouldNotBeNullOrEmpty();
     }
+
+    [Then(@"^""([^""]+)"" is scheduled with the cron ""([^""]+)""$")]
+    public async Task ThenIsScheduledWithTheCron(string name, string cron)
+    {
+        var result = context.ResultAs<CallToolResult>();
+        result.IsError.ShouldNotBe(true, Text(result));
+        Structured(result)["dryRun"]!.GetValue<bool>().ShouldBeFalse();
+        (await Storage.GetRecurringJobAsync(name)).ShouldNotBeNull().Cron.ShouldBe(cron);
+    }
+
+    [Then(@"^the job no longer exists$")]
+    public async Task ThenTheJobNoLongerExists()
+    {
+        var result = context.ResultAs<CallToolResult>();
+        result.IsError.ShouldNotBe(true, Text(result));
+        (await Storage.GetJobAsync(context.LastJobId!.Value)).ShouldBeNull();
+    }
+
+    [When(@"^the agent calls ""retry_jobs"" for ""([^""]+)"" created between (\d\d:\d\d) and (\d\d:\d\d) with dryRun=(true|false)$")]
+    public async Task WhenTheAgentRetriesJobsCreatedBetween(string jobName, string from, string to, bool dryRun)
+    {
+        var filter = (jobName, Shared.BulkRetryState.Today(context, from), Shared.BulkRetryState.Today(context, to));
+        bulk.Filter = filter;
+        context.LastResult = await context.CallMcpToolAsync(McpToolNames.RetryJobs, new Dictionary<string, object?>
+        {
+            ["jobName"] = jobName,
+            ["createdAtOrAfter"] = filter.Item2,
+            ["createdBefore"] = filter.Item3,
+            ["dryRun"] = dryRun,
+        });
+    }
+
+    [Then(@"^nothing is retried and the response lists the (\d+) jobs that would be$")]
+    public async Task ThenNothingIsRetried(int count)
+    {
+        var response = Structured(context.ResultAs<CallToolResult>());
+        response["dryRun"]!.GetValue<bool>().ShouldBeTrue();
+        response["jobIds"]!.AsArray().Select(i => i!.GetValue<string>()).ShouldBe(bulk.Matching.Select(id => id.ToString()));
+        bulk.Matching.Count.ShouldBe(count);
+        response["remaining"]!.GetValue<long>().ShouldBe(0);
+        foreach (var job in bulk.Jobs)
+        {
+            (await Storage.GetJobAsync(job.Id)).ShouldNotBeNull().RetryBudgetStart.ShouldBe(0);
+        }
+    }
+
+    [Then(@"^(\d+) jobs are replayed and the response reports (\d+) more to retry$")]
+    public async Task ThenJobsAreReplayedAndMoreRemain(int count, int remaining)
+    {
+        var response = Structured(context.ResultAs<CallToolResult>());
+        var ids = response["jobIds"]!.AsArray().Select(i => JobId.Parse(i!.GetValue<string>())).ToList();
+        (response["dryRun"]!.GetValue<bool>(), ids.Count, response["remaining"]!.GetValue<long>()).ShouldBe((false, count, (long)remaining));
+        await context.WaitUntilIdleAsync();
+        foreach (var id in ids)
+        {
+            await Shared.BulkRetrySteps.AssertReplayedAsync(context, id);
+        }
+
+        bulk.Jobs.Count(j => !ids.Contains(j.Id)).ShouldBe(remaining);
+    }
+
+    /// <summary>The recurring job is seeded through the storage SPI when the nodes already run (they seed only the jobs registered before they start).</summary>
+    [Given(@"^the agent paused ""([^""]+)"" through MCP$")]
+    public async Task GivenTheAgentPausedThroughMcp(string name)
+    {
+        if (!context.IsStarted)
+        {
+            context.RegisterJob(name, job => job.RunOn("0 1 * * *"));
+            await context.EnsureStartedAsync();
+        }
+        else
+        {
+            await context.JobStorage.SeedRecurringJobAsync(new RecurringJobSeed { Name = name, Cron = "0 1 * * *", Now = context.Clock.GetUtcNow() });
+        }
+
+        context.AgentPermissions.Add(McpPermissions.Write);
+        var result = await context.CallMcpToolAsync(McpToolNames.PauseJob, new Dictionary<string, object?> { ["name"] = name });
+        result.IsError.ShouldNotBe(true, Text(result));
+        context.Clock.Advance(TimeSpan.FromSeconds(1));
+    }
+
+    private IJobStorage Storage => context.IsStarted ? context.JobStorage : context.SharedInMemoryStorage;
 
     [Then(@"^at most (\d+) items are returned with a cursor for the next page$")]
     public void ThenAtMostItemsAreReturnedWithACursor(int max)

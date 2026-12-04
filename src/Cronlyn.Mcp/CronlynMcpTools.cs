@@ -247,6 +247,52 @@ internal sealed class CronlynMcpTools(
         => JobId.TryParse(jobId, out var id) ? id : throw new McpException($"'{jobId}' is not a job id.");
 
     private string? Redact(string? text) => text is null ? null : redactor.Redact(text);
+
+    [McpServerTool(Name = McpToolNames.RetryJobs, Idempotent = true, UseStructuredContent = true)]
+    [Description("Replays the dead-lettered jobs that match the filters, oldest first, at most 50 per call with a fresh retry budget each. Call again while 'remaining' is above 0. dryRun=true changes nothing and lists the jobs that would be replayed.")]
+    public async Task<BulkRetryResult> RetryJobs(
+        [Description("Only jobs of this job name.")] string? jobName = null,
+        [Description("Only jobs in this queue.")] string? queue = null,
+        [Description("Only jobs created at or after this instant.")] DateTimeOffset? createdAtOrAfter = null,
+        [Description("Only jobs created before this instant.")] DateTimeOffset? createdBefore = null,
+        [Description("Jobs per call, 1 to 50.")] int limit = PageSize,
+        [Description("List only; nothing changes.")] bool dryRun = false,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new JobQuery
+        {
+            JobName = jobName,
+            Queue = queue,
+            States = [JobState.DeadLettered],
+            CreatedAtOrAfter = createdAtOrAfter,
+            CreatedBefore = createdBefore,
+            OldestFirst = true,
+            Limit = Math.Clamp(limit, 1, PageSize),
+        };
+        var matching = await storage.CountJobsAsync(query, cancellationToken);
+        var page = (await storage.QueryJobsAsync(query, cancellationToken)).Items;
+        var replayed = new List<string>();
+        foreach (var job in page)
+        {
+            if (dryRun)
+            {
+                replayed.Add(job.Id.ToString());
+                continue;
+            }
+
+            try
+            {
+                await scheduler.RetryAsync(job.Id, cancellationToken);
+                replayed.Add(job.Id.ToString());
+            }
+            catch (InvalidOperationException)
+            {
+                // Replayed (or deleted) by someone else since the query: nothing to do.
+            }
+        }
+
+        return new BulkRetryResult(dryRun, replayed, Math.Max(0, matching - replayed.Count));
+    }
 }
 
 /// <summary>A page of <c>list_jobs</c>: only what an agent needs to pick a job, to keep its context window small.</summary>
@@ -273,6 +319,9 @@ internal sealed record ScheduleJobResult(bool DryRun, bool Valid, IReadOnlyList<
 /// <summary>The result of <c>retry_job</c>, <c>pause_job</c> and <c>delete_job</c>. With <see cref="DryRun"/>, nothing changed.</summary>
 /// <remarks>With <see cref="ApprovalRequestId"/>, the call needs a human approval first and nothing changed (v2).</remarks>
 internal sealed record ActionResult(string Target, bool DryRun, bool Valid, IReadOnlyList<string> Errors, long? ApprovalRequestId = null);
+
+/// <summary>The result of <c>retry_jobs</c>: the jobs replayed by this call (with <see cref="DryRun"/>, the jobs that would be), and how many more match.</summary>
+internal sealed record BulkRetryResult(bool DryRun, IReadOnlyList<string> JobIds, long Remaining);
 
 /// <summary>The result of <c>list_approvals</c>.</summary>
 internal sealed record ApprovalList(IReadOnlyList<ApprovalSummary> Items);

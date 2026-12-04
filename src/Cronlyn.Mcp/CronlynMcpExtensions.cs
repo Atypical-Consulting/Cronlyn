@@ -75,7 +75,7 @@ namespace Cronlyn
 
         private static string RequiredPermission(string tool) => tool switch
         {
-            McpToolNames.ScheduleJob or McpToolNames.RetryJob or McpToolNames.PauseJob => McpPermissions.Write,
+            McpToolNames.ScheduleJob or McpToolNames.RetryJob or McpToolNames.RetryJobs or McpToolNames.PauseJob => McpPermissions.Write,
             McpToolNames.DeleteJob => McpPermissions.Delete,
             _ => McpPermissions.Read,
         };
