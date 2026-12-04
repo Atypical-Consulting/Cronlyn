@@ -61,6 +61,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Dead node delay | 60 seconds without a heartbeat |
 | Shutdown grace period | The host's `HostOptions.ShutdownTimeout` |
 | Dashboard path | `/cronlyn`, local requests only until a policy is set |
+| Dashboard refresh | Every second: an open page reads the storage again |
 | MCP endpoint | `/cronlyn/mcp`, authentication required, read-only |
 | MCP page size | 50 items |
 | Structured-output retries | 2 |

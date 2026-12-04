@@ -1,0 +1,94 @@
+@inherits LivePage
+@inject IJobStorage Storage
+@inject NavigationManager Navigation
+
+@if (_job is not { } job)
+{
+    <Alert Severity="Severity.Warning">Execution @Id not found.</Alert>
+}
+else
+{
+    <PageHeader Title="@job.JobName" Subtitle="@($"Execution {job.Id}")" />
+
+    @if (Error is not null)
+    {
+        <Alert Severity="Severity.Error">@Error</Alert>
+    }
+
+    <section class="card bg-base-100 shadow">
+        <div class="card-body space-y-2">
+            <div class="flex flex-wrap items-center gap-4">
+                <StateBadge State="job.State" />
+                <span>Attempt @job.Attempt</span>
+                @if (job.NodeId is not null) { <span>Node @job.NodeId</span> }
+                <a class="link" href="jobs/@Uri.EscapeDataString(job.JobName)">All executions of @job.JobName</a>
+            </div>
+            @if (job.Progress is { } progress)
+            {
+                <div class="flex items-center gap-2" data-progress="@progress">
+                    <ProgressLinear Value="progress" Color="Color.Primary" AriaLabel="Progress" Class="w-64" />
+                    <span>@progress%</span>
+                </div>
+            }
+            @if (CanChange)
+            {
+                <ExecutionActions Job="job" OnAction="OnActionAsync" />
+            }
+        </div>
+    </section>
+
+    <section class="card bg-base-100 shadow">
+        <div class="card-body">
+            <h2 class="card-title">Attempts</h2>
+            <SimpleTable Dense="true">
+                <thead><tr><th>#</th><th>Outcome</th><th>Node</th><th>Started</th><th>Finished</th><th>Error</th></tr></thead>
+                <tbody>
+                    @foreach (var attempt in _attempts)
+                    {
+                        <tr>
+                            <td>@attempt.Number</td>
+                            <td>@(attempt.Outcome?.ToString() ?? "Running")</td>
+                            <td>@attempt.NodeId</td>
+                            <td>@attempt.StartedAt.ToString("u", CultureInfo.InvariantCulture)</td>
+                            <td>@attempt.FinishedAt?.ToString("u", CultureInfo.InvariantCulture)</td>
+                            <td>@attempt.ExceptionType @attempt.ExceptionMessage</td>
+                        </tr>
+                    }
+                </tbody>
+            </SimpleTable>
+        </div>
+    </section>
+
+    <section class="card bg-base-100 shadow">
+        <div class="card-body">
+            <h2 class="card-title">Logs</h2>
+            <pre class="bg-base-300 rounded p-2 text-xs overflow-x-auto" data-logs>@foreach (var line in _logs)
+{<span class="block">@line.Timestamp.ToString("HH:mm:ss", CultureInfo.InvariantCulture) [@line.Level] @line.Message @line.Exception</span>}</pre>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+
+    private JobExecution? _job;
+    private IReadOnlyList<JobAttempt> _attempts = [];
+    private IReadOnlyList<ExecutionLogEntry> _logs = [];
+
+    protected override async Task LoadAsync()
+    {
+        _job = JobId.TryParse(Id, out var id) ? await Storage.GetJobAsync(id) : null;
+        _attempts = _job is null ? [] : await Storage.GetAttemptsAsync(id);
+        _logs = _job is null ? [] : await Storage.GetLogsAsync(id);
+    }
+
+    private async Task OnActionAsync(string action)
+    {
+        var job = _job!;
+        await RunAsync(ExecutionActions.For(job.Id, action));
+        if (action == "delete" && Error is null)
+        {
+            Navigation.NavigateTo($"jobs/{Uri.EscapeDataString(job.JobName)}");
+        }
+    }
+}

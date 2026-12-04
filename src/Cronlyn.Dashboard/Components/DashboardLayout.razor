@@ -1,0 +1,10 @@
+<Navbar Class="bg-base-100" Shadow="true">
+    <Start><a class="btn btn-ghost text-xl" href="./">Cronlyn</a></Start>
+</Navbar>
+<main class="container mx-auto p-4 space-y-4">
+    @ChildContent
+</main>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

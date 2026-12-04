@@ -1,0 +1,14 @@
+<span class="badge @ClassOf(State)" data-state="@State">@State</span>
+
+@code {
+    [Parameter, EditorRequired] public JobState State { get; set; }
+
+    private static string ClassOf(JobState state) => state switch
+    {
+        JobState.Running => "badge-info",
+        JobState.Succeeded => "badge-success",
+        JobState.DeadLettered => "badge-error",
+        JobState.Cancelled or JobState.Expired or JobState.Skipped => "badge-warning",
+        _ => "badge-ghost",
+    };
+}

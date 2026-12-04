@@ -1,8 +1,260 @@
+using System.Net;
+using Bunit;
+using Cronlyn.Dashboard;
+using Cronlyn.Dashboard.Components.Pages;
+using Cronlyn.Storage;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
 namespace Cronlyn.Specs.Steps.Dashboard;
 
-/// <summary>DASH work package: Dashboard. Add more files in this folder as needed. See STEPS.md.</summary>
+/// <summary>DASH work package: Dashboard.feature. Components and live updates through bUnit, authorization through a TestServer app.</summary>
 [Binding]
-public sealed class DashboardSteps(CronlynTestContext context)
+public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver dashboard)
 {
-    public CronlynTestContext Context { get; } = context;
+    private static readonly string[] Actions = ["Retry", "Cancel", "Delete", "Trigger", "Pause", "Resume", "Change schedule"];
+
+    private const string Running = "import-catalog";
+    private const string Succeeding = "send-welcome-email";
+    private const string Failing = "sync-invoices";
+    private const string Recurring = "nightly-report";
+    private const string Viewer = "viewer@example.com;viewer";
+    private const string Admin = "admin@example.com;admin";
+
+    private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _proceed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _progressed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _finish = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private string? _loggingJob;
+
+    // ---------------------------------------------------------------- live activity
+
+    [Given(@"^the dashboard is mapped at ""([^""]+)""$")]
+    public void GivenTheDashboardIsMappedAt(string path)
+    {
+        Assert.Equal("/cronlyn", path); // the default path, which the components do not depend on
+        context.RegisterJob(Running);
+        context.RegisterJob(Succeeding);
+        context.RegisterJob(Failing, job => job.Retry = RetryPolicy.Exponential(1, TimeSpan.FromSeconds(1)));
+        context.Runs.Throw(Failing, () => new InvalidOperationException("Simulated failure."));
+        context.Runs.SetBehaviour(Running, async run =>
+        {
+            _started.TrySetResult();
+            await _finish.Task.WaitAsync(run.CancellationToken);
+        });
+    }
+
+    [When(@"^a job starts, succeeds or fails$")]
+    public async Task WhenAJobStartsSucceedsOrFails()
+    {
+        // The page is open before anything happens; the test never renders it again.
+        await dashboard.RenderAsync<Home>();
+        await context.EnqueueAsync(Succeeding);
+        await context.EnqueueAsync(Failing);
+        await context.WaitUntilIdleAsync();
+        await context.EnqueueAsync(Running);
+        await _started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
+    [Then(@"^the dashboard shows the new state without a page reload$")]
+    public async Task ThenTheDashboardShowsTheNewStateWithoutAPageReload()
+    {
+        dashboard.RefreshUntil(() =>
+        {
+            AssertState(Succeeding, JobState.Succeeded);
+            AssertState(Failing, JobState.DeadLettered);
+            AssertState(Running, JobState.Running);
+        });
+
+        _finish.TrySetResult();
+        await context.WaitUntilIdleAsync();
+        dashboard.RefreshUntil(() => AssertState(Running, JobState.Succeeded));
+    }
+
+    private void AssertState(string jobName, JobState state)
+    {
+        var row = dashboard.Page!.FindAll("tr[data-job-id]").SingleOrDefault(r => r.QuerySelector("td")?.TextContent.Trim() == jobName);
+        Assert.True(row is not null, $"'{jobName}' is not listed.");
+        Assert.Equal(state.ToString(), row.QuerySelector("[data-state]")?.GetAttribute("data-state"));
+    }
+
+    // ---------------------------------------------------------------- logs and progress
+
+    [Given(@"^""([^""]+)"" logs through ILogger and reports (\d+)% progress$")]
+    public void GivenLogsThroughILoggerAndReportsProgress(string name, int percent)
+    {
+        context.RegisterJob(name);
+        context.Runs.SetBehaviour(name, async run =>
+        {
+            var logger = run.Context.Services.GetRequiredService<ILoggerFactory>().CreateLogger(name);
+            logger.LogInformation("Importing the catalog");
+            await run.Context.ReportProgressAsync(percent);
+            _started.TrySetResult();
+
+            await _proceed.Task.WaitAsync(run.CancellationToken);
+            logger.LogInformation("Imported 800 products");
+            await run.Context.ReportProgressAsync(80);
+            _progressed.TrySetResult();
+
+            await _finish.Task.WaitAsync(run.CancellationToken);
+        });
+        _loggingJob = name;
+    }
+
+    [When(@"^an operator opens the running execution$")]
+    public async Task WhenAnOperatorOpensTheRunningExecution()
+    {
+        var id = await context.EnqueueAsync(_loggingJob!);
+        await _started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await dashboard.RenderAsync<ExecutionPage>((nameof(ExecutionPage.Id), id.ToString()));
+    }
+
+    [Then(@"^its log lines and its progress appear live$")]
+    public async Task ThenItsLogLinesAndItsProgressAppearLive()
+    {
+        dashboard.RefreshUntil(() =>
+        {
+            Assert.Contains("Importing the catalog", dashboard.Page!.Find("[data-logs]").TextContent);
+            Assert.Equal("40", dashboard.Page!.Find("[data-progress]").GetAttribute("data-progress"));
+        });
+
+        // While the page stays open, the job goes on: the new line and the new progress show up.
+        _proceed.TrySetResult();
+        await _progressed.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        dashboard.RefreshUntil(() =>
+        {
+            Assert.Contains("Imported 800 products", dashboard.Page!.Find("[data-logs]").TextContent);
+            Assert.Equal("80", dashboard.Page!.Find("[data-progress]").GetAttribute("data-progress"));
+        });
+
+        _finish.TrySetResult();
+        await context.WaitUntilIdleAsync();
+    }
+
+    // ---------------------------------------------------------------- actions
+
+    [When(@"^an operator clicks ""([^""]+)""$")]
+    public async Task WhenAnOperatorClicks(string action)
+    {
+        var id = context.LastJobId ?? throw new InvalidOperationException("No job in this scenario.");
+        var page = await dashboard.RenderAsync<ExecutionPage>((nameof(ExecutionPage.Id), id.ToString()));
+        var button = page.FindAll("button").Single(b => b.TextContent.Trim() == action);
+        await button.ClickAsync(new MouseEventArgs());
+        Assert.True(page.FindAll(".alert").Count == 0, page.FindAll(".alert").FirstOrDefault()?.TextContent);
+    }
+
+    [Then(@"^the action is recorded in the audit log with the operator's identity$")]
+    public async Task ThenTheActionIsRecordedInTheAuditLogWithTheOperatorsIdentity()
+    {
+        var audit = await context.JobStorage.QueryAuditAsync(new AuditQuery());
+        Assert.Contains(audit.Items, entry => entry.Actor == DashboardDriver.Operator && entry.Source == DashboardActions.Source && entry.Action == "retry");
+    }
+
+    // ---------------------------------------------------------------- authorization
+
+    [Given(@"^the dashboard requires the policy ""([^""]+)""$")]
+    public void GivenTheDashboardRequiresThePolicy(string policy)
+        => dashboard.Configure = options => options.AdminPolicy = policy;
+
+    [Given(@"^no authorization policy is configured for the dashboard$")]
+    public void GivenNoAuthorizationPolicyIsConfiguredForTheDashboard()
+        => dashboard.Configure = _ => { };
+
+    [When(@"^an anonymous user opens ""([^""]+)""$")]
+    public async Task WhenAnAnonymousUserOpens(string path)
+        => dashboard.Response = await dashboard.GetAsync(path, user: null);
+
+    [When(@"^a request to ""([^""]+)"" comes from a non-local address$")]
+    public async Task WhenARequestComesFromANonLocalAddress(string path)
+    {
+        var server = (await dashboard.AppAsync()).GetTestServer();
+        var http = await server.SendAsync(request =>
+        {
+            request.Request.Method = "GET";
+            request.Request.Path = path;
+            request.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.10");
+        });
+        dashboard.Response = new HttpResponseMessage((HttpStatusCode)http.Response.StatusCode);
+    }
+
+    [Then(@"^access is denied$")]
+    public void ThenAccessIsDenied()
+        => Assert.Contains(dashboard.Response!.StatusCode, (HttpStatusCode[])[HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden]);
+
+    // ---------------------------------------------------------------- read-only role
+
+    [Given(@"^a user who meets the policy ""([^""]+)"" but not ""([^""]+)""$")]
+    public void GivenAUserWhoMeetsThePolicyButNot(string viewerPolicy, string adminPolicy)
+    {
+        dashboard.Configure = options => (options.ViewerPolicy, options.AdminPolicy) = (viewerPolicy, adminPolicy);
+        context.RegisterJob(Recurring, job => job.RunOn("0 1 * * *"));
+    }
+
+    [When(@"^they open a job$")]
+    public async Task WhenTheyOpenAJob()
+    {
+        await context.EnsureStartedAsync();
+        context.LastJobId = await context.Scheduler.TriggerRecurringAsync(Recurring);
+        await context.WaitUntilIdleAsync();
+
+        var response = await dashboard.GetAsync($"/cronlyn/jobs/{Recurring}", Viewer);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        dashboard.Html = await response.Content.ReadAsStringAsync();
+    }
+
+    [Then(@"^they can see its history$")]
+    public void ThenTheyCanSeeItsHistory()
+        => Assert.Contains($"data-job-id=\"{context.LastJobId}\"", dashboard.Html);
+
+    [Then(@"^the ""Retry"", ""Cancel"", ""Delete"", ""Trigger"", ""Pause"", ""Resume"" and ""Change schedule"" actions are hidden$")]
+    public async Task ThenTheActionsAreHidden()
+    {
+        foreach (var action in Actions)
+        {
+            Assert.DoesNotContain($">{action}</button>", dashboard.Html);
+        }
+
+        // The same page shows them to an admin, so the check above looks for the right markup.
+        var admin = await (await dashboard.GetAsync($"/cronlyn/jobs/{Recurring}", Admin)).Content.ReadAsStringAsync();
+        foreach (var action in Actions)
+        {
+            Assert.Contains($">{action}</button>", admin);
+        }
+    }
+
+    [Then(@"^calling those actions directly on the server is refused$")]
+    public async Task ThenCallingThoseActionsDirectlyOnTheServerIsRefused()
+    {
+        // The server-side entry point of every action, in a scope authenticated as the viewer (as a circuit is).
+        var app = await dashboard.AppAsync();
+        await using var scope = app.Services.CreateAsyncScope();
+        var authentication = (IHostEnvironmentAuthenticationStateProvider)scope.ServiceProvider.GetRequiredService<AuthenticationStateProvider>();
+        authentication.SetAuthenticationState(Task.FromResult(new AuthenticationState(TestUserHandler.Principal(Viewer))));
+        var actions = scope.ServiceProvider.GetRequiredService<DashboardActions>();
+        var id = context.LastJobId!.Value;
+
+        Func<Task>[] calls =
+        [
+            () => actions.RetryAsync(id),
+            () => actions.CancelAsync(id),
+            () => actions.DeleteAsync(id),
+            () => actions.TriggerAsync(Recurring),
+            () => actions.PauseAsync(Recurring),
+            () => actions.ResumeAsync(Recurring),
+            () => actions.ChangeScheduleAsync(Recurring, "0 2 * * *", null),
+        ];
+        foreach (var call in calls)
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(call);
+        }
+
+        Assert.NotNull(await context.Scheduler.GetJobAsync(id));
+        var recurring = await context.JobStorage.GetRecurringJobAsync(Recurring);
+        Assert.Equal(("0 1 * * *", false), (recurring!.Cron, recurring.IsPaused));
+        var audit = await context.JobStorage.QueryAuditAsync(new AuditQuery());
+        Assert.DoesNotContain(audit.Items, entry => entry.Source == DashboardActions.Source);
+    }
 }
