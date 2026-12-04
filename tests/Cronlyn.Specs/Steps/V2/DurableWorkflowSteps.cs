@@ -115,9 +115,10 @@ public sealed partial class DurableWorkflowSteps(CronlynTestContext context, V2S
     public async Task ThenItDoesNotOccupyAWorkerWhileItWaits()
     {
         Assert.Equal(0, await context.JobStorage.CountJobsAsync(new JobQuery { States = [JobState.Running, JobState.Enqueued] }));
-        var executions = await context.Scheduler.GetExecutionsAsync(TestWorkflow.Name);
-        Assert.Equal(JobState.Succeeded, executions[0].State);
-        Assert.All(executions.Skip(1), e => Assert.Equal(JobState.Scheduled, e.State)); // the approval's timeout
+        // No order assumed: under the fake clock both executions share a creation time, so "newest first" ties.
+        var states = (await context.Scheduler.GetExecutionsAsync(TestWorkflow.Name)).Select(e => e.State).ToList();
+        states.Count(s => s == JobState.Succeeded).ShouldBe(1); // the run that reached the approval step
+        states.Where(s => s != JobState.Succeeded).ShouldAllBe(s => s == JobState.Scheduled); // the approval's timeout
     }
 
     [Then(@"^an approval link is available from code, the dashboard and the MCP server$")]
