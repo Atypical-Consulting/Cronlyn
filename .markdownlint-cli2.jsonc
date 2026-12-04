@@ -24,6 +24,8 @@
     ".github/**/*.md"
   ],
   "ignores": [
+    // Agent worktrees: other checkouts of this repository.
+    ".claude/**",
     "**/node_modules/**",
     "**/bin/**",
     "**/obj/**",
