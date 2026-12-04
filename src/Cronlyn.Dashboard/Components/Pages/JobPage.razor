@@ -37,7 +37,7 @@ else
                 }
                 @if (recurring.UpdatedBy is not null)
                 {
-                    <text> · Changed by @recurring.UpdatedBy </text>@Ui.When(recurring.UpdatedAt, Now)
+                    <text> · Changed by @recurring.UpdatedBy@(" ")</text>@Ui.When(recurring.UpdatedAt, Now)
                 }
             </p>
             @if (_target is { } target && Can(CronlynAction.Trigger, target))
