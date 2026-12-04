@@ -17,12 +17,12 @@
     <ProjectReference Include="..\Cronlyn\Cronlyn.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <!-- The brand's design tokens, served at _content/Cronlyn.Dashboard/tokens.css: one source, no copy to keep in sync.
-         wwwroot/cronlyn.css composes them; the fonts in wwwroot/fonts are the brand's (SIL OFL), self-hosted so the dashboard works offline. -->
-    <Content Include="..\..\brand\tokens.css" Link="wwwroot\tokens.css" />
-    <Content Include="..\..\brand\favicon.svg" Link="wwwroot\favicon.svg" />
-  </ItemGroup>
+  <!-- The brand's design tokens and favicon, served at _content/Cronlyn.Dashboard/: wwwroot holds a copy of brand/ (a linked file is not
+       served while developing), refreshed by every build, so brand/ stays the one source. wwwroot/cronlyn.css composes the tokens; the
+       fonts in wwwroot/fonts are the brand's (SIL OFL), self-hosted so the dashboard works offline. -->
+  <Target Name="CopyBrandAssets" BeforeTargets="BeforeBuild">
+    <Copy SourceFiles="..\..\brand\tokens.css;..\..\brand\favicon.svg" DestinationFolder="wwwroot" SkipUnchangedFiles="true" />
+  </Target>
 
   <ItemGroup>
     <None Include="build/Cronlyn.Dashboard.props" Pack="true" PackagePath="build;buildTransitive" />

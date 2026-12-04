@@ -233,11 +233,13 @@ public sealed partial class DashboardSearchSteps(CronlynTestContext context, Das
         return new HtmlParser().ParseDocument(await response.Content.ReadAsStringAsync());
     }
 
-    /// <summary>Each row's cells by column header.</summary>
+    /// <summary>Each row's cells by column header. A time cell reads as its exact instant (<c>time[datetime]</c>): its text is relative ("2 min ago").</summary>
     private static List<Dictionary<string, string>> AuditRows(IEnumerable<IElement> rows) => [.. rows.Select(row =>
     {
         var headers = row.Closest("table")!.QuerySelectorAll("thead th").Select(h => h.TextContent.Trim()).ToList();
-        return row.QuerySelectorAll("td").Select((cell, i) => (headers[i], cell.TextContent.Trim())).ToDictionary(c => c.Item1, c => c.Item2);
+        return row.QuerySelectorAll("td")
+            .Select((cell, i) => (headers[i], cell.QuerySelector("time[datetime]")?.GetAttribute("datetime") ?? cell.TextContent.Trim()))
+            .ToDictionary(c => c.Item1, c => c.Item2);
     })];
 
     private static void Fill(Func<string, IElement> find, string selector, string? value)

@@ -20,6 +20,13 @@ Feature: Dashboard
     Then a new attempt is enqueued
     And the action is recorded in the audit log with the operator's identity
 
+  Scenario: Delete an execution from the dashboard only after confirming
+    Given "sync-invoices" is dead-lettered
+    When an operator clicks "Delete"
+    Then the execution is still stored and the page asks "Delete for good" or "Keep it"
+    When they click "Delete for good"
+    Then the execution is no longer stored
+
   Scenario: Explain a failed job from the dashboard
     Given "sync-invoices" is dead-lettered
     When an operator clicks "Explain"

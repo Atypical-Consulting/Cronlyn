@@ -4,7 +4,13 @@
 @inject IServiceProvider Services
 @inject SecretRedactor Redactor
 
-@if (_job is not { } job)
+@if (_job is null && _deletedFrom is { } deletedFrom)
+{
+    @* The moment between the delete and the move to the job's page. *@
+    <PageHeader Title="Execution deleted" Trail="@([("Jobs", "./")])" />
+    <p class="empty" role="status">Execution <code>@Id</code> is deleted. <a href="@($"jobs/{Uri.EscapeDataString(deletedFrom)}")">Back to @deletedFrom</a></p>
+}
+else if (_job is not { } job)
 {
     <PageHeader Title="Execution not found" Trail="@([("Jobs", "./")])" />
     <Alert Kind="warning">Execution <code>@Id</code> not found: it was deleted, purged by retention, or you may not see it. <a href="./">Back to the jobs</a></Alert>
@@ -13,14 +19,14 @@ else
 {
     <PageHeader Title="@job.JobName" Mono="true" Trail="@([("Jobs", "./"), (job.JobName, $"jobs/{Uri.EscapeDataString(job.JobName)}")])"
                 Current="Execution" TabTitle="@($"{job.JobName} · {Ui.Label(job.State)}")">
-        <Meta>
+        <Badges>
             <StateBadge State="job.State" />
             <span class="meta">Attempt @job.Attempt</span>
             @if (job.CancelRequested && job.State == JobState.Running)
             {
                 <span class="meta">Cancellation requested</span>
             }
-        </Meta>
+        </Badges>
     </PageHeader>
 
     @if ((Error ?? _explainError) is { } error)
@@ -53,9 +59,9 @@ else
             {
                 <div><dt>Node</dt><dd class="mono">@job.NodeId</dd></div>
             }
-            @if (job.ErrorCode is { } code)
+            @if (job.ErrorCode is { } errorCode)
             {
-                <div><dt>Error code</dt><dd><code class="code-error">@code</code></dd></div>
+                <div><dt>Error code</dt><dd><code class="code-error">@errorCode</code></dd></div>
             }
         </dl>
 
@@ -292,12 +298,15 @@ else
             calls.Select(a => a.Metadata.GetValueOrDefault("llm.fallback")).LastOrDefault(f => f is not null));
     }
 
+    private string? _deletedFrom;
+
     private async Task OnActionAsync(string action)
     {
         var job = _job!;
         await RunAsync(ExecutionActions.For(job.Id, action));
         if (action == "delete" && Error is null)
         {
+            _deletedFrom = job.JobName;
             Navigation.NavigateTo($"jobs/{Uri.EscapeDataString(job.JobName)}");
         }
     }

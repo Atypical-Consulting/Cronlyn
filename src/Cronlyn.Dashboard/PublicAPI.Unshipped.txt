@@ -17,3 +17,38 @@ static Microsoft.AspNetCore.Builder.CronlynDashboardEndpointExtensions.MapCronly
 *REMOVED*Cronlyn.Dashboard.CronlynDashboardOptions.ViewerPolicy.set -> void
 *REMOVED*static Microsoft.AspNetCore.Builder.CronlynDashboardEndpointExtensions.MapCronlynDashboard(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, System.Action<Cronlyn.Dashboard.CronlynDashboardOptions!>? configure = null) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
 *REMOVED*static Microsoft.AspNetCore.Builder.CronlynDashboardEndpointExtensions.MapCronlynDashboard(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! path, System.Action<Cronlyn.Dashboard.CronlynDashboardOptions!>? configure = null) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+~override Cronlyn.Dashboard.Components.Alert.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Components.PageHeader.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Components.PendingApprovals.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Components.Alert
+Cronlyn.Dashboard.Components.Alert.Alert() -> void
+Cronlyn.Dashboard.Components.Alert.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
+Cronlyn.Dashboard.Components.Alert.ChildContent.set -> void
+Cronlyn.Dashboard.Components.Alert.Kind.get -> string!
+Cronlyn.Dashboard.Components.Alert.Kind.set -> void
+Cronlyn.Dashboard.Components.DashboardLayout.AtSectionRoot.get -> bool
+Cronlyn.Dashboard.Components.DashboardLayout.AtSectionRoot.set -> void
+Cronlyn.Dashboard.Components.DashboardLayout.Section.get -> string!
+Cronlyn.Dashboard.Components.DashboardLayout.Section.set -> void
+Cronlyn.Dashboard.Components.ExecutionActions.Compact.get -> bool
+Cronlyn.Dashboard.Components.ExecutionActions.Compact.set -> void
+Cronlyn.Dashboard.Components.PageHeader
+Cronlyn.Dashboard.Components.PageHeader.Badges.get -> Microsoft.AspNetCore.Components.RenderFragment?
+Cronlyn.Dashboard.Components.PageHeader.Badges.set -> void
+Cronlyn.Dashboard.Components.PageHeader.Current.get -> string?
+Cronlyn.Dashboard.Components.PageHeader.Current.set -> void
+Cronlyn.Dashboard.Components.PageHeader.Mono.get -> bool
+Cronlyn.Dashboard.Components.PageHeader.Mono.set -> void
+Cronlyn.Dashboard.Components.PageHeader.PageHeader() -> void
+Cronlyn.Dashboard.Components.PageHeader.Subtitle.get -> string?
+Cronlyn.Dashboard.Components.PageHeader.Subtitle.set -> void
+Cronlyn.Dashboard.Components.PageHeader.TabTitle.get -> string?
+Cronlyn.Dashboard.Components.PageHeader.TabTitle.set -> void
+Cronlyn.Dashboard.Components.PageHeader.Title.get -> string!
+Cronlyn.Dashboard.Components.PageHeader.Title.set -> void
+Cronlyn.Dashboard.Components.PageHeader.Trail.get -> System.Collections.Generic.IReadOnlyList<(string! Text, string! Href)>?
+Cronlyn.Dashboard.Components.PageHeader.Trail.set -> void
+Cronlyn.Dashboard.Components.PendingApprovals
+Cronlyn.Dashboard.Components.PendingApprovals.PendingApprovals() -> void
+override Cronlyn.Dashboard.Components.ExecutionActions.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
+override Cronlyn.Dashboard.Components.PendingApprovals.LoadAsync() -> System.Threading.Tasks.Task!

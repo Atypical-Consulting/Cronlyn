@@ -47,8 +47,8 @@ else
                     <button type="button" class="btn" disabled="@(!recurring.IsPaused)" @onclick="@(() => RunAsync(a => a.ResumeAsync(Name)))">@Ui.Icon("play")Resume</button>
                 </div>
                 <form class="schedule-form" aria-label="Change the schedule" @onsubmit="ChangeScheduleAsync">
-                    <label class="field">Cron <input class="input mono" autocomplete="off" spellcheck="false" @bind="_cron" /></label>
-                    <label class="field">Time zone <input class="input" autocomplete="off" spellcheck="false" placeholder="UTC" @bind="_timeZone" /></label>
+                    <label class="field">Cron <input name="cron" class="input mono" autocomplete="off" spellcheck="false" @bind="_cron" /></label>
+                    <label class="field">Time zone <input name="timeZone" class="input" autocomplete="off" spellcheck="false" placeholder="UTC" @bind="_timeZone" /></label>
                     <button type="submit" class="btn">Change schedule</button>
                     <p class="hint field-hint">5 fields, or 6 with seconds first. An IANA time zone such as <code>Europe/Brussels</code>; empty means UTC.</p>
                 </form>

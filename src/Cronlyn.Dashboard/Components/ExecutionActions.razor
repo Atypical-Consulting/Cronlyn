@@ -14,8 +14,8 @@
         {
             <div class="confirm" role="group" aria-labelledby="@($"confirm-{Job.Id}")" @onkeydown="OnConfirmKey">
                 <span id="@($"confirm-{Job.Id}")">Delete this execution, its attempts and its logs? It cannot be undone.</span>
-                <button type="button" class="btn btn-danger" @ref="_confirm" @onclick="DeleteAsync">@Ui.Icon("trash-2")Delete for good</button>
-                <button type="button" class="btn" @onclick="Keep">Keep it</button>
+                <button type="button" class="btn btn-danger" @onclick="DeleteAsync">@Ui.Icon("trash-2")Delete for good</button>
+                <button type="button" class="btn" @ref="_confirm" @onclick="Keep">Keep it</button>
             </div>
         }
         else
@@ -75,7 +75,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // Focus follows the confirmation: onto "Delete for good" when it opens, back onto Delete when it closes.
+        // Focus follows the confirmation: onto "Keep it" when it opens (Enter never deletes by accident), back onto Delete when it closes.
         if (_focusConfirm)
         {
             _focusConfirm = false;

@@ -63,7 +63,14 @@ internal static partial class Ui
             return time.UtcDateTime.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
         }
 
-        var text = Short(span);
+        // Seconds only while they matter (under a minute), minutes only under a day: "32 min ago", not "32 min 6 s ago".
+        var text = span switch
+        {
+            { TotalMinutes: < 1 } => $"{(int)span.TotalSeconds} s",
+            { TotalHours: < 1 } => $"{span.Minutes} min",
+            { TotalDays: < 1 } => span.Minutes == 0 ? $"{span.Hours} h" : $"{span.Hours} h {span.Minutes} min",
+            _ => span.Hours == 0 ? $"{(int)span.TotalDays} d" : $"{(int)span.TotalDays} d {span.Hours} h",
+        };
         return past ? $"{text} ago" : $"in {text}";
     }
 
@@ -101,7 +108,7 @@ internal static partial class Ui
     public static string ShortPaths(string text) => AbsolutePath().Replace(text, " in …/$1:line ");
 
     /// <summary>The first line of a multi-line text (an exception's "Type: message"), and the rest.</summary>
-    public static (string Head, string? Rest) Split(string text)
+    public static (string Head, string? Tail) Split(string text)
     {
         var end = text.IndexOf('\n');
         return end < 0 ? (text, null) : (text[..end].TrimEnd('\r'), text[(end + 1)..]);

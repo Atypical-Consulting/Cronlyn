@@ -10,9 +10,9 @@
 else
 {
     <PageHeader Title="@($"Approval request {request.Id}")" Trail="@([("Approvals", "approvals")])" Current="@($"Request #{request.Id}")">
-        <Meta>
+        <Badges>
             <span class="chip @ApprovalTarget.Css(request.State)" data-approval-state="@request.State">@Ui.Icon(ApprovalTarget.Glyph(request.State))@request.State</span>
-        </Meta>
+        </Badges>
     </PageHeader>
 
     @if (_error is not null)
@@ -56,11 +56,11 @@ else
             else if (_canDecide)
             {
                 <form class="decide" @onsubmit:preventDefault="true">
-                    <label class="field" for="approval-comment">Comment <span class="hint">(optional, kept in the audit log)</span></label>
-                    <textarea id="approval-comment" class="input" rows="3" @bind="_comment"></textarea>
+                    <label class="label" for="approval-comment">Comment <span class="hint">(optional, kept in the audit log)</span></label>
+                    <textarea id="approval-comment" name="comment" class="input" rows="3" @bind="_comment"></textarea>
                     <div class="decide-actions">
-                        <button type="button" class="btn btn-lg btn-approve" @onclick="@(() => DecideAsync(approve: true))">@Ui.Icon("check")Approve</button>
-                        <button type="button" class="btn btn-lg btn-danger" @onclick="@(() => DecideAsync(approve: false))">@Ui.Icon("x")Reject</button>
+                        <button type="button" class="btn btn-lg btn-primary" @onclick="@(() => DecideAsync(approve: true))">@Ui.Icon("check")Approve</button>
+                        <button type="button" class="btn btn-lg btn-quiet-danger btn-reject" @onclick="@(() => DecideAsync(approve: false))">@Ui.Icon("x")Reject</button>
                     </div>
                     <p class="hint">Approving runs <code>@request.Action</code> at once@(request.ResumeJobName is null ? "" : " and resumes the workflow"). Rejecting refuses it@(request.Source == "workflow" ? " and tells the workflow" : " and tells the agent").</p>
                 </form>

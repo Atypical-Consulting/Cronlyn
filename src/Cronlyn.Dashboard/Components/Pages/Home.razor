@@ -53,7 +53,8 @@
         {
             <div class="bulk">
                 <button type="button" class="btn btn-primary" disabled="@(_matching == 0)" @onclick="RetryAllAsync">@Ui.Icon("rotate-ccw")Retry all</button>
-                <span><strong class="num">@_matching.ToString("N0", CultureInfo.InvariantCulture)</strong> dead-lettered @(_matching == 1 ? "execution matches" : "executions match") the filter, on every page. Each gets a fresh retry budget.</span>
+                <span class="strong">@_matching dead-lettered @(_matching == 1 ? "job matches" : "jobs match") the filter.</span>
+                <span class="hint">On every page; each gets a fresh retry budget.</span>
                 <span role="status" class="bulk-status">@(_replayed is { } replayed ? $"Replayed {replayed}." : null)</span>
             </div>
         }
@@ -82,7 +83,7 @@
                             <tr @key="job.Id" data-job-id="@job.Id">
                                 <td data-label="Job"><a class="mono strong" href="jobs/@Uri.EscapeDataString(job.JobName)">@job.JobName</a></td>
                                 <td data-label="Execution"><a class="id" href="executions/@job.Id">@job.Id</a></td>
-                                <td data-label="State"><StateBadge State="job.State" />@if (job.ErrorCode is { } code) { <code class="code-error">@code</code> }</td>
+                                <td data-label="State"><StateBadge State="job.State" />@if (job.ErrorCode is { } errorCode) { <code class="code-error">@errorCode</code> }</td>
                                 <td data-label="Queue" class="mono">@job.Queue</td>
                                 <td data-label="Attempt" class="n">@job.Attempt</td>
                                 <td data-label="Created">@Ui.When(job.CreatedAt, Now)</td>
@@ -121,7 +122,7 @@
                 <ol class="spend-days">
                     @foreach (var (day, amounts) in _spend.Skip(1))
                     {
-                        <li><span>@day.ToString("ddd d MMM", CultureInfo.InvariantCulture)</span><span class="num">@Amounts(amounts)</span></li>
+                        <li><span>@day.ToString("ddd d MMM", CultureInfo.InvariantCulture)</span><span class="num @(amounts.All(a => a.Amount == 0) ? "zero" : null)">@Amounts(amounts)</span></li>
                     }
                 </ol>
             </section>
@@ -133,30 +134,25 @@
                 <div class="panel-head">
                     <h2 id="recurring">Recurring jobs</h2>
                 </div>
-                <div class="table-wrap">
-                    <table class="table">
-                        <thead><tr><th scope="col">Name</th><th scope="col">Schedule</th><th scope="col">Next run</th></tr></thead>
-                        <tbody>
-                            @foreach (var job in _recurring)
-                            {
-                                <tr @key="job.Name">
-                                    <td data-label="Name"><a class="mono strong" href="jobs/@Uri.EscapeDataString(job.Name)">@job.Name</a></td>
-                                    <td data-label="Schedule"><code>@job.Cron</code> <span class="hint">@(job.TimeZone ?? "UTC")</span></td>
-                                    <td data-label="Next run">
-                                        @if (job.IsPaused)
-                                        {
-                                            <span class="tag">@Ui.Icon("pause")Paused</span>
-                                        }
-                                        else
-                                        {
-                                            @Ui.When(NextRun(job), Now)
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
+                <ul class="rec">
+                    @foreach (var job in _recurring)
+                    {
+                        <li @key="job.Name">
+                            <a class="mono strong" href="jobs/@Uri.EscapeDataString(job.Name)">@job.Name</a>
+                            <span class="next">
+                                @if (job.IsPaused)
+                                {
+                                    <span class="tag tag-warn">@Ui.Icon("pause")Paused</span>
+                                }
+                                else
+                                {
+                                    <span class="sr-only">Next run </span>@Ui.When(NextRun(job), Now)
+                                }
+                            </span>
+                            <span class="when"><code>@job.Cron</code> @(job.TimeZone ?? "UTC")</span>
+                        </li>
+                    }
+                </ul>
             </section>
         }
     </div>

@@ -8,5 +8,6 @@
     /// <summary><c>error</c> or <c>warning</c>.</summary>
     [Parameter] public string Kind { get; set; } = "error";
 
+    /// <summary>The message.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
 }

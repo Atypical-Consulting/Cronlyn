@@ -24,7 +24,7 @@ public sealed class LlmCostSteps(CronlynTestContext context)
     public async Task ThenTheAttemptRecordsItsCost(string cost, string currency)
     {
         await context.WaitUntilIdleAsync();
-        var attempt = (await context.JobStorage.GetAttemptsAsync(context.LastJobId)).ShouldHaveSingleItem();
+        var attempt = (await context.JobStorage.GetAttemptsAsync(context.LastJobId!.Value)).ShouldHaveSingleItem();
         (attempt.Metadata["llm.cost"], attempt.Metadata["llm.currency"]).ShouldBe((cost, currency));
     }
 

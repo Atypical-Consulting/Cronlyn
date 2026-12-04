@@ -15,7 +15,7 @@
     }
     <div class="page-title">
         <h1 class="@(Mono ? "mono" : null)">@Title</h1>
-        @Meta
+        @Badges
     </div>
     @if (Subtitle is not null)
     {
@@ -24,8 +24,10 @@
 </header>
 
 @code {
+    /// <summary>The page's heading.</summary>
     [Parameter, EditorRequired] public string Title { get; set; } = "";
 
+    /// <summary>One sentence under the heading: what the page shows.</summary>
     [Parameter] public string? Subtitle { get; set; }
 
     /// <summary>The pages above this one, outermost first. The current page closes the trail.</summary>
@@ -34,11 +36,12 @@
     /// <summary>The current page's name in the trail, when it differs from the title.</summary>
     [Parameter] public string? Current { get; set; }
 
+    /// <summary>The browser tab's title, when it differs from the heading.</summary>
     [Parameter] public string? TabTitle { get; set; }
 
     /// <summary>The title is an identifier (a job name): set in the monospace face.</summary>
     [Parameter] public bool Mono { get; set; }
 
     /// <summary>Shown next to the title: a state chip, a count.</summary>
-    [Parameter] public RenderFragment? Meta { get; set; }
+    [Parameter] public RenderFragment? Badges { get; set; }
 }
