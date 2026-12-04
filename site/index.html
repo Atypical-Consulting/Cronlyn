@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en" data-theme="dark" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cronlyn: the AI-first job scheduler for .NET</title>
+<meta name="description" content="Open-source background jobs for .NET 11. LLM calls as first-class jobs with token budgets and cost limits, an MCP server so agents can operate it, and a real-time dashboard. MIT.">
+<link rel="canonical" href="https://atypical-consulting.github.io/Cronlyn/">
+<meta name="theme-color" content="#0B1018">
+<meta name="color-scheme" content="dark">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Cronlyn">
+<meta property="og:title" content="Cronlyn: the AI-first job scheduler for .NET">
+<meta property="og:description" content="LLM calls as first-class jobs, with token budgets and cost limits. An MCP server so agents can operate it. A real-time dashboard. All MIT.">
+<meta property="og:url" content="https://atypical-consulting.github.io/Cronlyn/">
+<meta property="og:image" content="https://atypical-consulting.github.io/Cronlyn/brand/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Cronlyn: the AI-first job scheduler for .NET.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Cronlyn: the AI-first job scheduler for .NET">
+<meta name="twitter:description" content="LLM calls as first-class jobs, with token budgets and cost limits. An MCP server so agents can operate it. A real-time dashboard. All MIT.">
+<meta name="twitter:image" content="https://atypical-consulting.github.io/Cronlyn/brand/social-preview.png">
+
+<link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="brand/icon-512.png">
+
+<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="brand/tokens.css">
+<link rel="stylesheet" href="vendor/scrollcraft.css">
+<link rel="stylesheet" href="css/site.css">
+<script>document.documentElement.classList.remove('no-js');</script>
+</head>
+<body>
+
+<svg width="0" height="0" class="defs" aria-hidden="true" focusable="false">
+  <symbol id="g-scheduled" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75V8l2.25 1.4"/></symbol>
+  <symbol id="g-enqueued" viewBox="0 0 16 16"><path d="M6 4.5h7M6 8h7M6 11.5h7M3 4.5h.01M3 8h.01M3 11.5h.01"/></symbol>
+  <symbol id="g-running" viewBox="0 0 16 16"><path d="M14 8a6 6 0 1 1-6-6"/></symbol>
+  <symbol id="g-succeeded" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25"/><path d="m5.5 8.2 1.8 1.8 3.3-3.6"/></symbol>
+  <symbol id="g-dead" viewBox="0 0 16 16"><path d="M5.6 1.9h4.8l3.6 3.6v4.9l-3.6 3.7H5.6L1.9 10.4V5.5z"/><path d="m6 6 4 4m0-4-4 4"/></symbol>
+  <symbol id="g-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5A1.5 1.5 0 0 0 9 1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.5"/></symbol>
+</svg>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="shell">
+
+  <!-- App chrome: the navigation is the product's own sidebar. -->
+  <header class="side">
+    <a class="side__brand" href="#overview" aria-label="Cronlyn, back to the top">
+      <svg class="lockup" viewBox="0 8 308 66" width="132" height="28" aria-hidden="true" focusable="false">
+        <g transform="matrix(1.1304 0 0 1.1304 -10.174 -2.174)"><path fill="#3BBBA7" d="M34 9h-8A17 17 0 0 0 9 26v12a17 17 0 0 0 17 17h29V45H26a7 7 0 0 1-7-7V26a7 7 0 0 1 7-7h8z"/><path class="lockup__cell" fill="#F7B23B" d="M43 9h9a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3z"/></g>
+        <path fill="#F1F4F7" fill-rule="evenodd" transform="translate(72)" d="M28 24H14A14 14 0 0 0 0 38v8a14 14 0 0 0 14 14h14v-8H14a6 6 0 0 1-6-6v-8a6 6 0 0 1 6-6h14zM35 60V24h12a12 12 0 0 1 12 12h-8a4 4 0 0 0-4-4h-4v28zM78 24h4a14 14 0 0 1 14 14v8a14 14 0 0 1-14 14h-4a14 14 0 0 1-14-14v-8a14 14 0 0 1 14-14zm0 8a6 6 0 0 0-6 6v8a6 6 0 0 0 6 6h4a6 6 0 0 0 6-6v-8a6 6 0 0 0-6-6zM103 60V24h18a14 14 0 0 1 14 14v22h-8V38a6 6 0 0 0-6-6h-10v28zM142 8h8v38a6 6 0 0 0 6 6h4v8h-4a14 14 0 0 1-14-14zM165 24h8v22a6 6 0 0 0 6 6h10V24h8v36a14 14 0 0 1-14 14h-14v-8h14a6 6 0 0 0 6-6h-10a14 14 0 0 1-14-14zM204 60V24h18a14 14 0 0 1 14 14v22h-8V38a6 6 0 0 0-6-6h-10v28z"/>
+      </svg>
+    </a>
+    <nav class="side__nav" aria-label="Sections">
+      <ol>
+        <li><a href="#overview" data-nav="overview"><svg class="g"><use href="#g-scheduled"/></svg>Overview</a></li>
+        <li><a href="#jobs" data-nav="jobs"><svg class="g"><use href="#g-scheduled"/></svg>Jobs</a></li>
+        <li><a href="#retries" data-nav="retries"><svg class="g"><use href="#g-scheduled"/></svg>Retries</a></li>
+        <li><a href="#dashboard" data-nav="dashboard"><svg class="g"><use href="#g-scheduled"/></svg>Dashboard</a></li>
+        <li><a href="#llm-jobs" data-nav="llm-jobs"><svg class="g"><use href="#g-scheduled"/></svg>LLM jobs</a></li>
+        <li><a href="#agents" data-nav="agents"><svg class="g"><use href="#g-scheduled"/></svg>MCP server</a></li>
+        <li><a href="#packages" data-nav="packages"><svg class="g"><use href="#g-scheduled"/></svg>Packages</a></li>
+        <li><a href="#try" data-nav="try"><svg class="g"><use href="#g-scheduled"/></svg>Try a schedule</a></li>
+      </ol>
+    </nav>
+    <nav class="side__more" aria-label="Site">
+      <a href="docs/index.html">Docs</a>
+      <a href="tutorial/index.html">Tutorial</a>
+      <a href="compare/index.html">Compare</a>
+      <a href="benchmarks/index.html">Benchmarks</a>
+      <a href="architecture/index.html">Architecture</a>
+      <a href="https://github.com/Atypical-Consulting/Cronlyn">GitHub</a>
+    </nav>
+    <div class="side__foot">
+      <a class="btn btn--primary" href="docs/getting-started.html">Get started</a>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <!-- 1 · OVERVIEW: the surface is already running. pin + three planes. -->
+    <section id="overview" class="act act--hero" data-sc-act="pin" data-sc-span="1.8" data-clock="0 120">
+      <div data-sc-stage class="stage hero">
+        <div class="hero__copy">
+          <h1 class="hero__title">The AI-first job scheduler for .NET.</h1>
+          <p class="hero__lede">Background jobs in the database you already have, with LLM calls as first-class jobs and an MCP server so agents can operate it. MIT.</p>
+          <div class="actions">
+            <a class="btn btn--primary" href="docs/getting-started.html">Get started</a>
+            <button class="cmd" type="button" data-copy="dotnet add package Cronlyn" aria-label="Copy: dotnet add package Cronlyn"><code><span class="cmd__p">dotnet add package</span> Cronlyn</code><svg class="g"><use href="#g-copy"/></svg></button>
+          </div>
+          <p class="hero__note">Preview: 0.1.0-preview.1 is not on nuget.org yet.</p>
+        </div>
+
+        <div class="hero__scene" aria-label="Demo: a jobs view computed in your browser from the page's simulated clock">
+          <div class="plane plane--far" data-plane="0.35" aria-hidden="true">
+            <div class="slots" id="slots"></div>
+          </div>
+          <div class="plane plane--mid panel" data-plane="0.7">
+            <div class="panel__bar"><span>Jobs</span><span class="panel__meta">demo data</span></div>
+            <table class="jobs">
+              <caption class="vh">Jobs, as of the simulated clock</caption>
+              <thead><tr><th scope="col">Job</th><th scope="col">Schedule</th><th scope="col">State</th><th scope="col">Runs</th></tr></thead>
+              <tbody id="hero-jobs"></tbody>
+            </table>
+          </div>
+          <aside class="plane plane--near panel pop" data-plane="1" aria-label="Execution detail">
+            <div class="panel__bar"><span>summarize-ticket <span class="dim">#881</span></span></div>
+            <dl class="kv" id="hero-pop"></dl>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2 · JOBS: flow. It is just a class. -->
+    <section id="jobs" class="act flow" data-sc-act="flow">
+      <div class="wrap two" data-sc-in>
+        <div class="prose">
+          <h2>A job is a class.</h2>
+          <p>Give it the <code>[CronlynJob]</code> attribute and a name. The name is its stable identity in storage, the dashboard and the MCP server.</p>
+          <p>At compile time the source generator writes <code>AddSendWelcomeEmailJob()</code>. Nothing is discovered by reflection at startup, so the <code>Cronlyn</code> package works with NativeAOT and trimming.</p>
+          <div class="panel errors">
+            <div class="panel__bar"><span>Error list</span><span class="panel__meta">Roslyn analyzers, in the package</span></div>
+            <ul>
+              <li><span class="sev sev--err">CRN001</span>Duplicate job name 'send-welcome-email'</li>
+              <li><span class="sev sev--err">CRN010</span>Invalid cron expression, hour must be 0-23</li>
+              <li><span class="sev sev--warn">CRN020</span>Pass the CancellationToken to support timeouts and cancellation</li>
+            </ul>
+          </div>
+        </div>
+        <div class="files">
+          <details class="file" open>
+            <summary>SendWelcomeEmail.cs</summary>
+<pre><code class="cs">public sealed record WelcomeEmailPayload(int UserId);
+
+[CronlynJob("send-welcome-email")]
+public sealed class SendWelcomeEmail(IEmailSender email) : IJob&lt;WelcomeEmailPayload&gt;
+{
+    public Task ExecuteAsync(WelcomeEmailPayload payload, JobContext context, CancellationToken cancellationToken)
+        =&gt; email.SendWelcomeAsync(payload.UserId, cancellationToken);
+}</code></pre>
+          </details>
+          <details class="file" open>
+            <summary>Program.cs</summary>
+<pre><code class="cs">builder.Services.AddCronlyn(cronlyn =&gt;
+{
+    cronlyn.UseEntityFrameworkCore&lt;AppDbContext&gt;();
+    cronlyn.AddSendWelcomeEmailJob();
+    cronlyn.AddNightlyReportJob(job =&gt; job.RunOn("0 2 * * *", timeZone: "Europe/Brussels"));
+});
+
+app.MapPost("/users/{id:int}/welcome", async (int id, IJobScheduler jobs) =&gt;
+{
+    JobId jobId = await jobs.EnqueueAsync&lt;SendWelcomeEmail&gt;(new WelcomeEmailPayload(id));
+    return Results.Accepted(value: jobId);
+});</code></pre>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 · RETRIES: pin. Time advances, attempts stamp onto the axis. -->
+    <section id="retries" class="act" data-sc-act="pin" data-sc-span="2.2" data-clock="120 154">
+      <div data-sc-stage class="stage two">
+        <div class="prose">
+          <h2>Failures back off, then wait for you.</h2>
+          <p>Every exception is retried by an explicit policy. By default: 5 attempts, exponential from 2 seconds, ±20% jitter. After the last one the job is <code>DeadLettered</code>, with every attempt and its exception kept in storage.</p>
+          <details class="file" open>
+            <summary>Program.cs</summary>
+<pre><code class="cs">cronlyn.AddSyncInvoicesJob(job =&gt; job.Retry = RetryPolicy
+    .Exponential(attempts: 5, initialDelay: TimeSpan.FromSeconds(2), jitter: 0.2)
+    .DoNotRetry&lt;ValidationException&gt;());</code></pre>
+          </details>
+          <p class="small">Delivery is at least once. For an exactly-once effect, make the job idempotent, for example with <code>JobContext.JobId</code> as a deduplication key.</p>
+        </div>
+        <div class="panel retry" aria-label="Demo: sync-invoices retries, computed from the simulated clock">
+          <div class="panel__bar"><span>sync-invoices</span><span id="retry-chip"></span></div>
+          <div class="axis" id="retry-axis" aria-hidden="true">
+            <div class="axis__track"></div>
+            <div class="axis__head" id="retry-head"></div>
+          </div>
+          <ol class="log" id="retry-log"></ol>
+          <div class="retry__act">
+            <button class="btn" type="button" id="replay" disabled>Replay</button>
+            <span class="small" id="replay-note">Enabled once the job is dead-lettered.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 · DASHBOARD: reveal. The quiet act before the peak. -->
+    <section id="dashboard" class="act flow" data-sc-act="flow">
+      <div class="wrap dash" data-sc-in>
+        <div class="prose">
+          <h2>Watch it live.</h2>
+          <p><code>Cronlyn.Dashboard</code> is a real-time Blazor dashboard in the open-source package: retry, cancel, trigger, pause, and an <strong>Explain</strong> button on failed executions. An open page reads the storage again every second.</p>
+          <p>Until you set a policy it answers local requests only.</p>
+<pre class="inline"><code class="cs">app.MapCronlynDashboard(dashboard =&gt;
+{
+    dashboard.AdminPolicy = "CronlynAdmin";
+    dashboard.ViewerPolicy = "CronlynViewer";
+});</code></pre>
+        </div>
+        <!-- SCREENSHOT PLACEHOLDER: assets/dashboard-jobs.webp is the pre-redesign dashboard
+             (captured 2026-12-04 from a local host built on src/). Replace it after the dashboard redesign,
+             keeping the 1600x900 size, and update the caption. -->
+        <figure class="shot" data-sc-reveal="up" data-sc-reveal-at="0.12 0.5">
+          <img src="assets/dashboard-jobs.webp" width="1600" height="900" loading="lazy" decoding="async"
+               alt="The Cronlyn dashboard Jobs page: two recurring jobs, heartbeat and nightly-report, and recent executions where sync-invoices is DeadLettered after 3 attempts and six send-welcome-email jobs Succeeded.">
+          <figcaption>The dashboard today, from a local build. A redesign is in progress.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- 5 · LLM JOBS: pin, the peak, the largest span. -->
+    <section id="llm-jobs" class="act" data-sc-act="pin" data-sc-span="3.4" data-clock="154 188">
+      <div data-sc-stage class="stage two two--llm">
+        <div class="prose">
+          <h2>LLM calls are jobs, with a budget.</h2>
+          <p>Built on <code>IChatClient</code>, so any provider works. Typed output, token budgets, HTTP 429 handling, a daily cost limit, model fallback. The valid output is stored as soon as it arrives, so a retry never pays for the same answer twice.</p>
+          <details class="file" open>
+            <summary>SummarizeTicket.cs</summary>
+<pre><code class="cs">[CronlynJob("summarize-ticket")]
+public sealed class SummarizeTicket(TicketStore tickets) : LlmJob&lt;TicketPayload, TicketSummary&gt;
+{
+    protected override IEnumerable&lt;ChatMessage&gt; BuildPrompt(TicketPayload payload) =&gt;
+    [
+        new(ChatRole.System, "Summarize the support ticket. Use one of: billing, bug, question."),
+        new(ChatRole.User, payload.Text),
+    ];
+
+    protected override Task HandleOutputAsync(TicketPayload payload, TicketSummary output, CancellationToken cancellationToken)
+        =&gt; tickets.SaveSummaryAsync(payload.TicketId, output, cancellationToken);
+}
+
+cronlyn.AddSummarizeTicketJob(job =&gt;
+{
+    job.Queue = "ai";
+    job.TokenBudget = 4_000;
+});</code></pre>
+          </details>
+        </div>
+        <div class="panel llm" aria-label="Demo: one summarize-ticket execution, computed from the simulated clock">
+          <div class="panel__bar"><span>summarize-ticket <span class="dim">#982</span> <span class="dim">queue ai</span></span><span id="llm-chip"></span></div>
+          <div class="meters">
+            <div class="meter">
+              <span class="meter__k">Token budget</span>
+              <span class="meter__v"><b id="m-tokens">0</b> / 4 000</span>
+              <span class="bar"><span class="bar__fill" id="m-tokens-bar"></span></span>
+            </div>
+            <div class="meter" id="m-calls-box">
+              <span class="meter__k">Provider calls billed</span>
+              <span class="meter__v"><b id="m-calls">0</b></span>
+              <span class="flat" id="m-calls-flat">unchanged on retry</span>
+            </div>
+            <div class="meter" id="m-cost-box">
+              <span class="meter__k">Estimated cost</span>
+              <span class="meter__v"><b id="m-cost">€0.0000</b></span>
+              <span class="flat" id="m-cost-flat">unchanged on retry</span>
+            </div>
+          </div>
+          <div class="lanes" aria-hidden="true">
+            <div class="lane"><span class="lane__k">Job</span><div class="lane__t" id="lane-job"></div></div>
+            <div class="lane"><span class="lane__k">Provider</span><div class="lane__t" id="lane-provider"></div></div>
+            <div class="lanes__head" id="lane-head"></div>
+          </div>
+          <ol class="log log--llm" id="llm-log"></ol>
+          <p class="panel__foot">Prices from the docs example: €2.50 in, €10 out, per million tokens.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 · AGENTS: the visitor sends MCP tool calls. -->
+    <section id="agents" class="act flow" data-sc-act="flow">
+      <div class="wrap two" data-sc-in>
+        <div class="prose">
+          <h2>Agents operate it, within limits you set.</h2>
+          <p><code>Cronlyn.Mcp</code> exposes the scheduler as an MCP server. Every caller is authenticated. Reading is allowed; changing needs a permission; every change can be simulated with <code>dryRun</code> and lands in the audit log. Logs sent to an agent have secrets redacted.</p>
+<pre class="inline"><code class="cs">cronlyn.AddMcp(mcp =&gt;
+{
+    mcp.ExposeJobs("send-reminder", "generate-report");
+    mcp.GrantWrite(policy: "CronlynOperator");
+    mcp.GrantDelete(policy: "CronlynAdmin");
+});
+
+app.MapCronlynMcp(); // /cronlyn/mcp</code></pre>
+        </div>
+        <div class="panel mcp">
+          <div class="panel__bar"><span>MCP session</span><span class="panel__meta">caller ops-agent · jobs:read, jobs:write</span></div>
+          <div class="tools" role="group" aria-label="Send a tool call">
+            <button type="button" class="tool" data-tool="list_jobs">list_jobs</button>
+            <button type="button" class="tool" data-tool="explain_failure">explain_failure</button>
+            <button type="button" class="tool" data-tool="dry_run">schedule_job <span class="dim">dryRun</span></button>
+            <button type="button" class="tool" data-tool="not_exposed">schedule_job <span class="dim">charge-order</span></button>
+            <button type="button" class="tool" data-tool="delete_job">delete_job</button>
+          </div>
+          <div class="console" id="mcp-out" aria-live="polite">
+            <p class="console__empty">Pick a tool. The answers are computed in your browser from the page's demo state; nothing is sent anywhere.</p>
+          </div>
+          <div class="audit">
+            <div class="audit__k">Audit log</div>
+            <ol id="audit"><li class="audit__none">No changes yet.</li></ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7 · PACKAGES: what ships, what is v2, what it does not do. -->
+    <section id="packages" class="act flow" data-sc-act="flow">
+      <div class="wrap pk" data-sc-in>
+        <div class="prose">
+          <h2>Take the packages you need.</h2>
+          <p>All MIT, the dashboard included. Version <code>0.1.0-preview.1</code>, not published on nuget.org yet. Targets .NET 11 only.</p>
+        </div>
+        <div class="panel">
+          <table class="pkgs">
+            <caption class="vh">Cronlyn packages</caption>
+            <thead><tr><th scope="col">Package</th><th scope="col">Contains</th><th scope="col">Scope</th></tr></thead>
+            <tbody>
+              <tr><td><code>Cronlyn</code></td><td>Scheduler, source generator, analyzers, natural-language schedules, OpenTelemetry, health checks, in-memory storage</td><td><span class="tag">v1</span></td></tr>
+              <tr><td><code>Cronlyn.EntityFrameworkCore</code></td><td>Storage in your DbContext: PostgreSQL, SQL Server, SQLite, MySQL</td><td><span class="tag">v1</span></td></tr>
+              <tr><td><code>Cronlyn.Redis</code></td><td>Storage in Redis</td><td><span class="tag">v1</span></td></tr>
+              <tr><td><code>Cronlyn.Dashboard</code></td><td>Real-time Blazor dashboard</td><td><span class="tag">v1</span></td></tr>
+              <tr><td><code>Cronlyn.AI</code></td><td>LLM jobs, LLM fallback for natural-language schedules and failure diagnosis</td><td><span class="tag">v1</span></td></tr>
+              <tr><td><code>Cronlyn.Mcp</code></td><td>MCP server for agents</td><td><span class="tag">v1</span></td></tr>
+              <tr><td><code>Cronlyn.Workflows</code></td><td>Durable workflows, human approval, external events</td><td><span class="tag tag--v2">v2</span></td></tr>
+              <tr><td><code>Cronlyn.Templates</code></td><td><code>dotnet new cronlyn-worker</code></td><td><span class="tag tag--v2">v2</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="limits">
+          <h3>Limits, stated</h3>
+          <ul>
+            <li>Delivery is at least once. Idempotency keys stop duplicate enqueues, not duplicate runs.</li>
+            <li>The dashboard runs on Blazor Server, which is not NativeAOT-compatible. Host it in a separate app for AOT services.</li>
+            <li>Fan-out/fan-in, durable workflows, MCP approvals and batch LLM processing are v2.</li>
+            <li>No managed hosting, no containers or non-.NET jobs, no scripts sent by an agent.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8 · TRY: the surface hands over an input. -->
+    <section id="try" class="act flow act--close" data-sc-act="flow">
+      <div class="wrap close">
+        <div class="prose">
+          <h2>Try a schedule.</h2>
+          <p>Type a cron expression: 5 fields, or 6 with seconds first. You get the next 5 runs in UTC from the page's clock, the way an MCP dry run answers.</p>
+        </div>
+        <form class="panel cron" id="cron-form" action="#" onsubmit="return false">
+          <label for="cron" class="cron__k">Cron expression</label>
+          <div class="cron__row">
+            <input id="cron" name="cron" type="text" value="0 2 * * *" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="cron-out">
+          </div>
+          <div class="cron__out" id="cron-out" aria-live="polite"></div>
+        </form>
+        <div class="install">
+<pre class="inline"><code class="sh">dotnet add package Cronlyn
+dotnet add package Cronlyn.EntityFrameworkCore
+dotnet add package Cronlyn.Dashboard</code></pre>
+          <div class="actions">
+            <a class="btn btn--primary" href="docs/getting-started.html">Get started</a>
+            <button class="btn" type="button" data-copy="dotnet add package Cronlyn&#10;dotnet add package Cronlyn.EntityFrameworkCore&#10;dotnet add package Cronlyn.Dashboard">Copy commands</button>
+          </div>
+        </div>
+        <footer class="foot">
+          <span>Cronlyn is MIT-licensed. Built by Atypical Consulting.</span>
+          <nav aria-label="Project links">
+            <a href="docs/index.html">Documentation</a>
+            <a href="tutorial/index.html">Tutorial</a>
+            <a href="compare/index.html">Compare</a>
+            <a href="https://github.com/Atypical-Consulting/Cronlyn">GitHub</a>
+            <a href="llms.txt">llms.txt</a>
+          </nav>
+        </footer>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- Signature move: the status bar is the page's FakeTimeProvider. -->
+<div class="status" id="status" data-sc-verify-state="">
+  <span class="status__clock"><span class="status__k">FakeTimeProvider</span> <time id="clock" datetime="2026-12-04T10:00:00Z">2026-12-04 10:00:00</time> <span class="dim">UTC</span></span>
+  <span class="status__i"><span class="status__k">executions</span> <b id="s-exec">0</b></span>
+  <span class="status__i"><span class="status__k">dead-lettered</span> <b id="s-dead">0</b></span>
+  <span class="status__i status__i--wide"><span class="status__k">LLM tokens</span> <b id="s-tokens">0</b></span>
+  <span class="status__i status__i--wide"><span class="status__k">billed</span> <b id="s-cost">€0.0000</b></span>
+  <span class="status__demo">Demo state. Your scroll is the clock.</span>
+</div>
+
+<script src="vendor/scrollcraft.js"></script>
+<script src="js/cron.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

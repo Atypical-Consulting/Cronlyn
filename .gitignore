@@ -6,3 +6,5 @@ TestResults/
 .vs/
 .idea/
 *.feature.cs
+_site/
+site/node_modules/

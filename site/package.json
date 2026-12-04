@@ -1,0 +1,15 @@
+{
+  "name": "cronlyn-site",
+  "private": true,
+  "type": "module",
+  "description": "Builds the Cronlyn website into _site/: landing, docs rendered from docs/*.md, tutorial, comparison, benchmarks.",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node js/cron.check.mjs",
+    "serve": "node build.mjs && node serve.mjs"
+  },
+  "devDependencies": {
+    "markdown-it": "^14.1.0",
+    "shiki": "^3.0.0"
+  }
+}
