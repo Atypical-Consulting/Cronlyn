@@ -32,7 +32,7 @@ Before calling a change done:
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org): `type(scope): summary`, imperative, lower case, no final period. release-please reads them to choose the next version and write `CHANGELOG.md`.
 
 - Types: `feat` (new behaviour, minor bump), `fix` (bug fix, patch bump), `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`.
-- Scopes are the package or area: `core`, `generators`, `efcore`, `redis`, `aspire`, `dashboard`, `ai`, `mcp`, `workflows`, `templates`, `specs`, `docs`, `brand`, `site`, `demo`.
+- Scopes are the package or area: `core`, `generators`, `efcore`, `redis`, `aspire`, `dashboard`, `ai`, `mcp`, `workflows`, `templates`, `specs`, `benchmarks`, `docs`, `brand`, `site`, `demo`.
 - A breaking change to the public API adds `!` after the type (`feat(core)!: ...`) and a `BREAKING CHANGE:` footer.
 - Example: `feat(mcp): add dry runs to schedule_job`.
 
