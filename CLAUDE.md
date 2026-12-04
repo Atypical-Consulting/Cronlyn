@@ -27,6 +27,11 @@ Before calling a change done:
 2. Every link between docs pages resolves, and `docs/llms.txt` lists every `docs/*.md` page.
 3. Archify `finalize` passes, if the architecture changed.
 
+## Writing tests
+
+- Assertions use [Shouldly](https://github.com/shouldly/shouldly) (`value.ShouldBe(expected)`, `action.ShouldThrow<T>()`, `items.ShouldContain(...)`), never xUnit's `Assert.*`. Shouldly's messages name the expression that failed, which makes a red scenario readable without a debugger.
+- Assert the exact value a scenario states (`ShouldBe(5)`, not `ShouldBeGreaterThan(0)`), and every item it lists.
+
 ## Running the specs
 
 - `dotnet test -- --filter-not-trait "Category=v2"`: the v1 scope (the MVP).
