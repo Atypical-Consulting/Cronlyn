@@ -1,5 +1,6 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
+using System.Globalization;
 using System.Text.Json;
 using Cronlyn.AI;
 using Cronlyn.Storage;
@@ -8,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using OpenAI;
-using static Cronlyn.E2E.E2E;
+using static Cronlyn.E2E.TestHelpers;
 
 namespace Cronlyn.E2E;
 
@@ -39,8 +40,8 @@ public sealed class LiveLlmTests
         var output = JsonSerializer.Deserialize<ReviewClassification>(job.Result!, JsonSerializerOptions.Web)!;
         output.Sentiment.ShouldBeOneOf("positive", "negative", "mixed");
         output.Product.ShouldNotBeNullOrWhiteSpace();
-        var metadata = (await storage.GetAttemptsAsync(id, Cancellation)).Last().Metadata;
-        var tokens = int.Parse(metadata["llm.input_tokens"]) + int.Parse(metadata["llm.output_tokens"]);
+        var metadata = (await storage.GetAttemptsAsync(id, Cancellation))[^1].Metadata;
+        var tokens = int.Parse(metadata["llm.input_tokens"], CultureInfo.InvariantCulture) + int.Parse(metadata["llm.output_tokens"], CultureInfo.InvariantCulture);
         tokens.ShouldBeInRange(1, ClassifyReview.Budget);
         metadata["llm.alias"].ShouldBe("default");
 

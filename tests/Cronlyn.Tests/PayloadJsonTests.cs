@@ -58,7 +58,7 @@ public class PayloadJsonTests
     [Fact]
     public void Attributes_rename_skip_and_conditionally_skip_properties()
     {
-        var info = CronlynJsonMetadata.Get<Envelope>().Options.GetTypeInfo(typeof(Settings));
+        var info = CronlynJsonMetadata.Get<Envelope>().Options.GetTypeInfo<Settings>();
         var json = JsonSerializer.Serialize(new Settings { Name = "n", Secret = "s", Note = null, Retries = 0, Always = null }, info);
         json.ShouldContain("\"display_name\":\"n\"");
         json.ShouldNotContain("Secret", Case.Insensitive);

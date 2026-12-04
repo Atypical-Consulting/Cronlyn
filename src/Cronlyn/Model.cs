@@ -146,7 +146,7 @@ public sealed record JobExecution
     public int? Progress { get; init; }
 
     /// <summary>Free-form metadata: trace parent, chain continuations, LLM usage, workflow ids.</summary>
-    public IReadOnlyDictionary<string, string> Metadata { get; init; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, string> Metadata { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 }
 
 /// <summary>One attempt of a job, with its outcome and exception.</summary>
@@ -186,7 +186,7 @@ public sealed record JobAttempt
     public string? ErrorCode { get; init; }
 
     /// <summary>Free-form metadata of the attempt, for example LLM usage.</summary>
-    public IReadOnlyDictionary<string, string> Metadata { get; init; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, string> Metadata { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 }
 
 /// <summary>A recurring job. Its id is its job name.</summary>

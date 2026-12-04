@@ -25,7 +25,6 @@ namespace Cronlyn.EntityFrameworkCore;
 internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJobStorage
     where TContext : DbContext
 {
-    private const int PageSize = 100;
     private const string Savepoint = "cronlyn";
 
     internal TContext Db { get; } = db;
@@ -144,7 +143,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
 
     public async Task<IReadOnlyList<JobExecution>> GetJobsAsync(IReadOnlyCollection<JobId> jobIds, CancellationToken cancellationToken)
     {
-        var ids = jobIds.Select(Key).Distinct().ToList();
+        var ids = jobIds.Select(Key).Distinct(StringComparer.Ordinal).ToList();
         var rows = ids.Count == 0 ? [] : await Jobs.Where(j => ids.Contains(j.Id)).ToListAsync(cancellationToken);
         return [.. rows.Select(ToModel)];
     }
@@ -283,10 +282,10 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         => InTransactionAsync<IReadOnlyList<JobLease>>(async () =>
     {
         var now = Ticks(request.Now);
-        var names = request.JobNames.ToHashSet();
-        var limits = request.Limits.Where(l => names.Contains(l.Key)).ToDictionary(l => l.Key, l => l.Value);
+        var names = request.JobNames.ToHashSet(StringComparer.Ordinal);
+        var limits = request.Limits.Where(l => names.Contains(l.Key)).ToDictionary(l => l.Key, l => l.Value, StringComparer.Ordinal);
         var running = new Dictionary<(string Name, string? Key), int>();
-        var locked = new HashSet<string>();
+        var locked = new HashSet<string>(StringComparer.Ordinal);
         var leases = new List<JobLease>();
 
         bool RolesAllow(JobRow job) => job.RequiredRoles == "[]" || JsonSerializer.Deserialize<string[]>(job.RequiredRoles)!.All(request.Roles.Contains);

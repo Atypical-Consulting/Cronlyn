@@ -1,5 +1,3 @@
-using CsCheck;
-
 namespace Cronlyn.Properties;
 
 public class RetryPolicyProperties

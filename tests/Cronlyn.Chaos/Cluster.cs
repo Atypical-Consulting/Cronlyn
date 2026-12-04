@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -20,7 +21,7 @@ public sealed record Report(IReadOnlyList<JobLine> Jobs, IReadOnlyList<AttemptLi
 public sealed class Cluster : IAsyncDisposable
 {
     private static readonly string WorkerDll = Path.Combine(
-        AppContext.BaseDirectory.Replace($"{Path.DirectorySeparatorChar}Cronlyn.Chaos{Path.DirectorySeparatorChar}bin", $"{Path.DirectorySeparatorChar}Cronlyn.Chaos.Worker{Path.DirectorySeparatorChar}bin"),
+        AppContext.BaseDirectory.Replace($"{Path.DirectorySeparatorChar}Cronlyn.Chaos{Path.DirectorySeparatorChar}bin", $"{Path.DirectorySeparatorChar}Cronlyn.Chaos.Worker{Path.DirectorySeparatorChar}bin", StringComparison.Ordinal),
         "Cronlyn.Chaos.Worker.dll");
 
     private static int _redisDatabase = -1;
@@ -85,7 +86,7 @@ public sealed class Cluster : IAsyncDisposable
     {
         var output = await RunAsync("enqueue", options);
         var line = output.Split('\n').Single(l => l.StartsWith("ENQUEUED ", StringComparison.Ordinal)).Split(' ');
-        return (long.Parse(line[2]), int.Parse(line[3]), output);
+        return (long.Parse(line[2], CultureInfo.InvariantCulture), int.Parse(line[3], CultureInfo.InvariantCulture), output);
     }
 
     /// <summary>Starts a node and waits until it is running.</summary>
@@ -99,7 +100,7 @@ public sealed class Cluster : IAsyncDisposable
         }
 
         var ready = Stopwatch.StartNew();
-        while (!node.Output.Contains("READY"))
+        while (!node.Output.Contains("READY", StringComparison.Ordinal))
         {
             if (process.HasExited || ready.Elapsed > TimeSpan.FromSeconds(60))
             {
@@ -122,9 +123,9 @@ public sealed class Cluster : IAsyncDisposable
             while (reader.ReadLine() is { } line)
             {
                 var f = line.Split(' ');
-                if (f.Length == 7 && long.TryParse(f[4], out var ms))
+                if (f.Length == 7 && long.TryParse(f[4], CultureInfo.InvariantCulture, out var ms))
                 {
-                    events.Add(new LedgerEvent(f[0][0], f[1], int.Parse(f[2]), f[3], ms, f[5], f[6]));
+                    events.Add(new LedgerEvent(f[0][0], f[1], int.Parse(f[2], CultureInfo.InvariantCulture), f[3], ms, f[5], f[6]));
                 }
             }
         }
@@ -147,10 +148,10 @@ public sealed class Cluster : IAsyncDisposable
             switch (f[0])
             {
                 case "JOB":
-                    jobs.Add(new JobLine(f[1], f[2], f[3], int.Parse(f[4]), f[5], f[6], f[7]));
+                    jobs.Add(new JobLine(f[1], f[2], f[3], int.Parse(f[4], CultureInfo.InvariantCulture), f[5], f[6], f[7]));
                     break;
                 case "ATT":
-                    attempts.Add(new AttemptLine(f[1], int.Parse(f[2]), f[3], f[4], bool.Parse(f[5]), long.TryParse(f[6], out var finished) ? finished : null));
+                    attempts.Add(new AttemptLine(f[1], int.Parse(f[2], CultureInfo.InvariantCulture), f[3], f[4], bool.Parse(f[5]), long.TryParse(f[6], CultureInfo.InvariantCulture, out var finished) ? finished : null));
                     break;
                 case "NODE":
                     nodes[f[1]] = f[2];
@@ -205,7 +206,7 @@ public sealed class Cluster : IAsyncDisposable
 
     /// <summary>The nodes' warnings and errors (stdout of every node), for a failure message.</summary>
     public string Logs(int maxLines = 40)
-        => string.Join('\n', _nodes.SelectMany(n => n.Output.Split('\n').Where(l => l.Contains("warn") || l.Contains("fail") || l.Contains("crit")).Select(l => $"[{n.Name}] {l}")).Take(maxLines));
+        => string.Join('\n', _nodes.SelectMany(n => n.Output.Split('\n').Where(l => l.Contains("warn", StringComparison.Ordinal) || l.Contains("fail", StringComparison.Ordinal) || l.Contains("crit", StringComparison.Ordinal)).Select(l => $"[{n.Name}] {l}")).Take(maxLines));
 
     public async ValueTask DisposeAsync()
     {
@@ -247,7 +248,7 @@ public sealed class Node
         Name = name;
         Process = process;
         var log = new StreamWriter(logFile) { AutoFlush = true };
-        DataReceivedEventHandler append = (_, e) =>
+        void Append(object _, DataReceivedEventArgs e)
         {
             if (e.Data is null)
             {
@@ -259,9 +260,9 @@ public sealed class Node
                 _output.AppendLine(e.Data);
                 log.WriteLine(e.Data);
             }
-        };
-        process.OutputDataReceived += append;
-        process.ErrorDataReceived += append;
+        }
+        process.OutputDataReceived += Append;
+        process.ErrorDataReceived += Append;
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
     }
@@ -302,5 +303,6 @@ public sealed class Node
     }
 
     [DllImport("libc", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static extern int kill(int pid, int sig);
 }

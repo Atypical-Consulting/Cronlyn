@@ -82,10 +82,10 @@ public static class Dotnet
         {
             await process.WaitForExitAsync(timeout.Token);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancelled)
         {
             process.Kill(entireProcessTree: true);
-            throw new TimeoutException($"dotnet {string.Join(' ', arguments)} did not finish within 5 minutes.\n{Text(output)}");
+            throw new TimeoutException($"dotnet {string.Join(' ', arguments)} did not finish within 5 minutes.\n{Text(output)}", cancelled);
         }
 
         if (process.ExitCode != 0)

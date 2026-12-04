@@ -58,7 +58,7 @@ public class ScheduleParserTests
         error.Alternatives.Count.ShouldBeGreaterThanOrEqualTo(2);
         foreach (var alternative in error.Alternatives)
         {
-            var cron = alternative[(alternative.LastIndexOf('(') + 1)..^1];
+            var cron = alternative[(alternative.LastIndexOf('(', StringComparison.Ordinal) + 1)..^1];
             CronSchedule.Parse(cron, null).Next(Now).ShouldNotBeNull();
             error.Message.ShouldContain(alternative);
         }
@@ -81,6 +81,7 @@ public class ScheduleParserTests
     public void Every_ambiguous_phrase_is_refused(string phrase) =>
         Should.Throw<CronlynException>(() => Parser.ParseAsync(phrase).GetAwaiter().GetResult()).Code.ShouldBe(CronlynErrorCodes.ScheduleAmbiguous);
 
+    /// <summary>"every 45 minutes" used to give */45 (runs at :00 and :45) and "every 90 minutes" or "every 24 hours" an exception without a code: an interval must be a proper divisor of its cycle.</summary>
     [Theory]
     [InlineData("every day at 25:00")]
     [InlineData("every day at 13pm")]
@@ -99,7 +100,6 @@ public class ScheduleParserTests
     [InlineData("every -5 minutes")]
     [InlineData("every day at")]
     [InlineData("whenever possible")]
-    /// <summary>"every 45 minutes" used to give */45 (runs at :00 and :45) and "every 90 minutes" or "every 24 hours" an exception without a code: an interval must be a proper divisor of its cycle.</summary>
     public void A_phrase_the_rules_do_not_know_is_unrecognized(string phrase)
     {
         var error = Should.Throw<CronlynException>(() => Parser.ParseAsync(phrase).GetAwaiter().GetResult());

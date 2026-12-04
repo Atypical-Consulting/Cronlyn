@@ -33,7 +33,7 @@ public static partial class DocSamples
     {
         var harness = CSharpSyntaxTree.ParseText(await File.ReadAllTextAsync(HarnessPath)).GetCompilationUnitRoot();
         var outcomes = await Task.WhenAll(samples.Where(s => s.SkipReason is null).Select(s => CompileAsync(s, harness)));
-        return outcomes.OfType<DocSampleFailure>().ToList();
+        return [.. outcomes.OfType<DocSampleFailure>()];
     }
 
     private static string HarnessPath => Path.Combine(Dotnet.RepositoryRoot, "tests", "Cronlyn.Specs", "Steps", "Docs", "DocSampleHarness.cs.txt");

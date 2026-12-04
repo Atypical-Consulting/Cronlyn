@@ -1,5 +1,4 @@
 using System.Data.Common;
-using System.Net.Http.Json;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Networks;
@@ -73,7 +72,7 @@ public static class Infrastructure
         if (provider == "Redis")
         {
             var parts = connectionString.Split(',');
-            parts[0] = $"{parts[0][..parts[0].LastIndexOf(':')]}:{port}";
+            parts[0] = $"{parts[0][..parts[0].LastIndexOf(':', StringComparison.Ordinal)]}:{port}";
             return string.Join(',', parts);
         }
 

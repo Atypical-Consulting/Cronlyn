@@ -14,7 +14,7 @@ namespace Cronlyn.Generators;
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(PassCancellationTokenCodeFix)), Shared]
 public sealed class PassCancellationTokenCodeFix : CodeFixProvider
 {
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(CronlynDiagnostics.PassCancellationToken.Id);
+    public override ImmutableArray<string> FixableDiagnosticIds { get; } = [CronlynDiagnostics.PassCancellationToken.Id];
 
     public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
 

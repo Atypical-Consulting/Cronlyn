@@ -56,9 +56,7 @@ public sealed class TestConfigurationProvider : ConfigurationProvider, IConfigur
 {
     public IConfigurationProvider Build(IConfigurationBuilder builder) => this;
 
-    public IConfigurationRoot Root => _root ??= new ConfigurationBuilder().Add(this).Build();
-
-    private IConfigurationRoot? _root;
+    public IConfigurationRoot Root => field ??= new ConfigurationBuilder().Add(this).Build();
 
     public void Add(string name, string hash, string permissions)
     {

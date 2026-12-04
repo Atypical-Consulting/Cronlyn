@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Web;
 using Microsoft.AspNetCore.Components;
@@ -11,6 +12,8 @@ namespace Cronlyn.Dashboard.Components;
 /// Its filters live in the query string, so a filtered page is a link that can be shared; it reloads when the address changes.
 /// </summary>
 /// <remarks>ponytail: one storage poll per open page per second; push from engine notifications if that load ever matters.</remarks>
+[SuppressMessage("Design", "CA1063:Implement IDisposable Correctly", Justification = "A Blazor component with no unmanaged state; Dispose(bool) would add public API for no finalizer.")]
+[SuppressMessage("Usage", "CA1816:Dispose methods should call SuppressFinalize", Justification = "No finalizer here or in the dashboard pages that derive from it.")]
 public abstract class LivePage : ComponentBase, IDisposable
 {
     internal static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(1);
@@ -99,7 +102,7 @@ public abstract class LivePage : ComponentBase, IDisposable
 
     /// <summary>Goes to this page with these query values (null or empty removes one); the page reloads.</summary>
     private protected void NavigateToQuery(IReadOnlyDictionary<string, object?> values)
-        => Navigator.NavigateTo(Navigator.GetUriWithQueryParameters(values.ToDictionary(v => v.Key, v => v.Value is "" ? null : v.Value)));
+        => Navigator.NavigateTo(Navigator.GetUriWithQueryParameters(values.ToDictionary(v => v.Key, v => v.Value is "" ? null : v.Value, StringComparer.Ordinal)));
 
     /// <summary>This page's address with one query value changed, for links such as the next page.</summary>
     private protected string UriWithQuery(string key, string? value) => Navigator.GetUriWithQueryParameter(key, value);
@@ -129,6 +132,7 @@ public abstract class LivePage : ComponentBase, IDisposable
     }
 
     /// <summary>Runs an action, shows its error if it fails, and reloads.</summary>
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Whatever the action throws is shown to the operator on the page, redacted.")]
     private protected async Task RunAsync(Func<DashboardActions, Task> action)
     {
         Error = null;

@@ -50,7 +50,7 @@ public class JobBuilder
     internal List<PayloadMigration> PayloadMigrations { get; } = [];
 
     /// <summary>Options owned by other packages (for example <c>Cronlyn.AI</c>'s token budget), set through their extension members.</summary>
-    public IDictionary<string, object?> Properties { get; } = new Dictionary<string, object?>();
+    public IDictionary<string, object?> Properties { get; } = new Dictionary<string, object?>(StringComparer.Ordinal);
 
     /// <summary>Runs the job on a cron schedule (5 fields, or 6 with seconds first) in an IANA time zone (UTC by default).</summary>
     public JobBuilder RunOn(string cron, string? timeZone = null)

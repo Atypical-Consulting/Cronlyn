@@ -455,7 +455,7 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     {
         var log = context.FirstNode.Host.Services.GetRequiredService<MiddlewareLog>();
         var id = context.LastJobId;
-        Assert.Equal([$"before test-job {id} attempt 1", "job", $"after test-job {id} attempt 1"], log.Entries.ToArray());
+        Assert.Equal([$"before test-job {id} attempt 1", "job", $"after test-job {id} attempt 1"], [.. log.Entries]);
     }
 
     [Then(@"^the job does not run$")]

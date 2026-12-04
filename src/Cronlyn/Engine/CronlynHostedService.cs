@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Nodes;
 using Cronlyn.Storage;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,7 +19,8 @@ namespace Cronlyn.Engine;
 /// whenever this node enqueues or finishes a job, and on every <see cref="WaitUntilIdleAsync"/> call; nothing depends on the wall clock,
 /// so a <c>FakeTimeProvider</c> drives the node deterministically, including clock jumps over many periods.
 /// </remarks>
-internal sealed class CronlynHostedService(
+[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "Its SemaphoreSlim and CancellationTokenSource never allocate a wait handle or timer; the node lives as long as the host.")]
+internal sealed partial class CronlynHostedService(
     IServiceScopeFactory scopes,
     JobRegistry registry,
     CronlynBuilder options,
@@ -57,13 +59,13 @@ internal sealed class CronlynHostedService(
     private readonly string[] _queues = [.. options.Queues
         .Concat(registry.All.Select(j => j.Options.Queue ?? "default"))
         .Append("default")
-        .Distinct()];
+        .Distinct(StringComparer.Ordinal)];
 
     private readonly string[] _jobNames = [.. registry.All.Select(j => j.Name)];
 
     private readonly Dictionary<string, ConcurrencyLimit> _limits = registry.All
         .Where(j => j.Options.MaxConcurrency is not null || j.Options.MaxConcurrencyPerKey is not null)
-        .ToDictionary(j => j.Name, j => new ConcurrencyLimit(j.Options.MaxConcurrency, j.Options.MaxConcurrencyPerKey));
+        .ToDictionary(j => j.Name, j => new ConcurrencyLimit(j.Options.MaxConcurrency, j.Options.MaxConcurrencyPerKey), StringComparer.Ordinal);
 
     private string NodeId => options.Node.Name;
 
@@ -90,7 +92,7 @@ internal sealed class CronlynHostedService(
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            logger.LogWarning(redactor.ForLogs(exception), "Cronlyn could not seed recurring jobs at startup; it retries on every cycle.");
+            Log.SeedFailed(logger, redactor.ForLogs(exception));
         }
 
         _started = true;
@@ -117,7 +119,7 @@ internal sealed class CronlynHostedService(
     {
         if (_running.TryGetValue(jobId, out var running))
         {
-            running.TryCancel(running.Cancel);
+            RunningJob.TryCancel(running.Cancel);
         }
     }
 
@@ -153,6 +155,9 @@ internal sealed class CronlynHostedService(
         return didWork;
     }
 
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "A failed cycle is logged and the next one retries; the node must keep running whatever storage or a job throws.")]
+    [SuppressMessage("Performance", "CA1849:Call async methods when in an async method", Justification = "Cancel only stops this cycle's poll delay; CancelAsync would add a thread hop to every cycle of the loop.")]
+    [SuppressMessage("Usage", "VSTHRD103:Call async methods when in an async method", Justification = "Cancel only stops this cycle's poll delay; CancelAsync would add a thread hop to every cycle of the loop.")]
     private async Task LoopAsync()
     {
         while (!_stopLoop.IsCancellationRequested)
@@ -175,7 +180,7 @@ internal sealed class CronlynHostedService(
             }
             catch (Exception exception)
             {
-                logger.LogError(redactor.ForLogs(exception), "Cronlyn cycle failed on node {NodeId}.", NodeId);
+                Log.CycleFailed(logger, redactor.ForLogs(exception), NodeId);
             }
 
             using var delay = CancellationTokenSource.CreateLinkedTokenSource(_stopLoop.Token);
@@ -285,7 +290,7 @@ internal sealed class CronlynHostedService(
         var removed = await storage.RemoveRecurringJobsExceptAsync(_jobNames, cancellationToken);
         if (removed.Count > 0)
         {
-            logger.LogInformation("Removed recurring jobs no longer declared in code: {Names}.", string.Join(", ", removed));
+            Log.RecurringJobsRemoved(logger, removed);
         }
 
         _seeded = true;
@@ -313,7 +318,7 @@ internal sealed class CronlynHostedService(
             var released = await storage.MarkDeadNodesAsync(now - options.Cluster.NodeTimeout, now, cancellationToken);
             if (released.Count > 0)
             {
-                logger.LogWarning("Released {Count} jobs held by dead nodes.", released.Count);
+                Log.DeadNodeJobsReleased(logger, released.Count);
             }
         }
 
@@ -338,15 +343,15 @@ internal sealed class CronlynHostedService(
             {
                 // Fenced on node and attempt: a job that finished since the query is left as it is.
                 if (await storage.CompleteAttemptAsync(new JobLease(job, NodeId, job.Attempt), new AttemptCompletion
-                    {
-                        Outcome = AttemptOutcome.Released,
-                        NewState = JobState.Enqueued,
-                        NextDueAt = now,
-                        FinishedAt = now,
-                        CountsTowardRetries = false,
-                    }, cancellationToken))
                 {
-                    logger.LogWarning("Job {JobId} was claimed by node {NodeId}, which never received the claim; released.", job.Id, NodeId);
+                    Outcome = AttemptOutcome.Released,
+                    NewState = JobState.Enqueued,
+                    NextDueAt = now,
+                    FinishedAt = now,
+                    CountsTowardRetries = false,
+                }, cancellationToken))
+                {
+                    Log.UnreceivedClaimReleased(logger, job.Id, NodeId);
                 }
             }
 
@@ -371,7 +376,7 @@ internal sealed class CronlynHostedService(
             }
             catch (ArgumentException exception)
             {
-                logger.LogError(redactor.ForLogs(exception), "Recurring job {Name} has an invalid schedule.", recurring.Name);
+                Log.InvalidSchedule(logger, redactor.ForLogs(exception), recurring.Name);
                 continue;
             }
 
@@ -455,6 +460,7 @@ internal sealed class CronlynHostedService(
         gate.SetResult();
     }
 
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Whatever a job throws is its failure, recorded and retried by policy; a storage failure is retried until the outcome is saved.")]
     private async Task ExecuteAsync(RunningJob running)
     {
         var lease = running.Lease;
@@ -486,7 +492,7 @@ internal sealed class CronlynHostedService(
         var started = timeProvider.GetTimestamp();
         using var timeout = definition.Options.Timeout is { } limit ? new CancellationTokenSource(limit, timeProvider) : null;
         using var token = CancellationTokenSource.CreateLinkedTokenSource(running.Cancel.Token, running.Shutdown.Token, timeout?.Token ?? CancellationToken.None);
-        string? payload = job.Payload;
+        var payload = job.Payload;
         AttemptCompletion completion;
         JobContext? context = null;
         try
@@ -529,7 +535,7 @@ internal sealed class CronlynHostedService(
             redactor.RecordException(activity, exception);
             if (completion.Outcome is AttemptOutcome.Failed or AttemptOutcome.TimedOut)
             {
-                logger.LogWarning(redactor.ForLogs(exception), "Job {JobName} attempt {Attempt} failed; job is now {State}.", job.JobName, lease.Attempt, completion.NewState);
+                Log.AttemptFailed(logger, redactor.ForLogs(exception), job.JobName, lease.Attempt, completion.NewState);
             }
         }
 
@@ -550,7 +556,7 @@ internal sealed class CronlynHostedService(
                 await running.Sink.FlushAsync(storage, CancellationToken.None);
                 if (!await storage.CompleteAttemptAsync(lease, completion, CancellationToken.None))
                 {
-                    logger.LogWarning("Job {JobId} was released or deleted while it ran on {NodeId}; its outcome {Outcome} is discarded.", job.Id, NodeId, completion.Outcome);
+                    Log.OutcomeDiscarded(logger, job.Id, NodeId, completion.Outcome);
                 }
 
                 break;
@@ -558,7 +564,7 @@ internal sealed class CronlynHostedService(
             catch (Exception exception)
             {
                 var delay = TimeSpan.FromSeconds(Math.Min(1 << Math.Min(retry, 5), 30));
-                logger.LogError(redactor.ForLogs(exception), "Could not record the outcome of job {JobId}; retrying in {Delay}.", job.Id, delay);
+                Log.OutcomeNotRecorded(logger, redactor.ForLogs(exception), job.Id, delay);
                 await Task.Delay(delay, timeProvider);
             }
         }
@@ -573,6 +579,7 @@ internal sealed class CronlynHostedService(
         CronlynTelemetry.Duration.Record(timeProvider.GetElapsedTime(started).TotalSeconds, tags);
     }
 
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Retry jitter spreads load; it protects nothing.")]
     private async Task<AttemptCompletion> OnFailureAsync(RunningJob running, JobDefinition definition, string? payload, Exception exception, CancellationTokenSource? timeout)
     {
         var job = running.Lease.Job;
@@ -643,13 +650,13 @@ internal sealed class CronlynHostedService(
         var step = steps[0]!.AsObject();
         if (registry.Find((string)step["job"]!) is not { } definition)
         {
-            logger.LogError("Chain step {Job} after {Parent} is not registered on this node.", (string?)step["job"], job.JobName);
+            Log.ChainStepNotRegistered(logger, (string?)step["job"], job.JobName);
             return [];
         }
 
         var payload = step["payload"] is { } explicitPayload ? (string?)explicitPayload : definition.PayloadType is null ? null : result;
         var child = JobScheduler.CreateJob(definition, payload, null, options, timeProvider);
-        var metadata = new Dictionary<string, string>(child.Metadata);
+        var metadata = new Dictionary<string, string>(child.Metadata, StringComparer.Ordinal);
         if (steps.Count > 1)
         {
             metadata[JobScheduler.ChainKey] = new JsonArray([.. steps.Skip(1).Select(s => s!.DeepClone())]).ToJsonString();
@@ -702,6 +709,9 @@ internal sealed class CronlynHostedService(
         await scope.ServiceProvider.GetRequiredService<IJobStorage>().SetProgressAsync(jobId, percent);
     }
 
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Marking the node stopped is best effort during shutdown: other nodes detect it as dead anyway.")]
+    [SuppressMessage("Performance", "CA1849:Call async methods when in an async method", Justification = "Cancel only stops the grace-period delay that has just lost the race.")]
+    [SuppressMessage("Usage", "VSTHRD103:Call async methods when in an async method", Justification = "Cancel only stops the grace-period delay that has just lost the race.")]
     private async Task StopCoreAsync(CancellationToken cancellationToken)
     {
         await _cycleLock.WaitAsync(CancellationToken.None);
@@ -721,7 +731,7 @@ internal sealed class CronlynHostedService(
         {
             foreach (var running in _running.Values)
             {
-                running.TryCancel(running.Shutdown);
+                RunningJob.TryCancel(running.Shutdown);
             }
 
             // They end as Released; a job that ignores its token is released by force once the host stops waiting.
@@ -756,7 +766,7 @@ internal sealed class CronlynHostedService(
         }
         catch (Exception exception)
         {
-            logger.LogWarning(redactor.ForLogs(exception), "Could not mark node {NodeId} as stopped.", NodeId);
+            Log.NodeStopNotRecorded(logger, redactor.ForLogs(exception), NodeId);
         }
 
         CronlynTelemetry.Nodes.TryRemove(this, out _);
@@ -770,7 +780,7 @@ internal sealed class CronlynHostedService(
         public CancellationTokenSource Shutdown { get; } = new();
         public Task? Task { get; set; }
 
-        public void TryCancel(CancellationTokenSource source)
+        public static void TryCancel(CancellationTokenSource source)
         {
             try
             {
@@ -815,5 +825,42 @@ internal sealed class CronlynHostedService(
         }
 
         return null;
+    }
+
+    /// <summary>The node's log lines, source-generated (no boxing, no parsing of the template at run time).</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Cronlyn could not seed recurring jobs at startup; it retries on every cycle.")]
+        public static partial void SeedFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "Cronlyn cycle failed on node {NodeId}.")]
+        public static partial void CycleFailed(ILogger logger, Exception exception, string nodeId);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "Removed recurring jobs no longer declared in code: {Names}.")]
+        public static partial void RecurringJobsRemoved(ILogger logger, IEnumerable<string> names);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Released {Count} jobs held by dead nodes.")]
+        public static partial void DeadNodeJobsReleased(ILogger logger, int count);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Job {JobId} was claimed by node {NodeId}, which never received the claim; released.")]
+        public static partial void UnreceivedClaimReleased(ILogger logger, JobId jobId, string nodeId);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "Recurring job {Name} has an invalid schedule.")]
+        public static partial void InvalidSchedule(ILogger logger, Exception exception, string name);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Job {JobName} attempt {Attempt} failed; job is now {State}.")]
+        public static partial void AttemptFailed(ILogger logger, Exception exception, string jobName, int attempt, JobState state);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Job {JobId} was released or deleted while it ran on {NodeId}; its outcome {Outcome} is discarded.")]
+        public static partial void OutcomeDiscarded(ILogger logger, JobId jobId, string nodeId, AttemptOutcome outcome);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "Could not record the outcome of job {JobId}; retrying in {Delay}.")]
+        public static partial void OutcomeNotRecorded(ILogger logger, Exception exception, JobId jobId, TimeSpan delay);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "Chain step {Job} after {Parent} is not registered on this node.")]
+        public static partial void ChainStepNotRegistered(ILogger logger, string? job, string parent);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Could not mark node {NodeId} as stopped.")]
+        public static partial void NodeStopNotRecorded(ILogger logger, Exception exception, string nodeId);
     }
 }

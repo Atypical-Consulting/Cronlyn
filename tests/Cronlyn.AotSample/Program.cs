@@ -1,5 +1,6 @@
 // A NativeAOT app that enqueues one job, waits for it and prints "<job id> <state>" (read by the NativeAOT scenario).
 using Cronlyn;
+using Cronlyn.AotSample;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -23,14 +24,3 @@ using (var scope = host.Services.CreateScope())
 }
 
 await host.StopAsync();
-
-public sealed record WelcomeEmailPayload(int UserId, string Email, IReadOnlyList<string> Tags);
-
-[CronlynJob("send-welcome-email")]
-public sealed class SendWelcomeEmail : IJob<WelcomeEmailPayload>
-{
-    public Task ExecuteAsync(WelcomeEmailPayload payload, JobContext context, CancellationToken cancellationToken)
-        => payload is { UserId: 42, Email: "ada@example.com", Tags: ["welcome"] }
-            ? Task.CompletedTask
-            : throw new InvalidOperationException($"The payload did not round-trip: {payload}");
-}

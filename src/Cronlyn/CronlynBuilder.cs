@@ -41,7 +41,7 @@ public sealed class CronlynBuilder
     public NodeOptions Node { get; } = new();
 
     /// <summary>Extra secret patterns, replaced by <c>[REDACTED]</c> whenever logs leave Cronlyn for an LLM or an agent.</summary>
-    public IList<Regex> Redaction { get; } = new List<Regex>();
+    public IList<Regex> Redaction { get; } = [];
 
     /// <summary>The jobs registered so far.</summary>
     public IReadOnlyList<JobDefinition> Jobs => _jobs;
@@ -133,7 +133,7 @@ public sealed class CronlynBuilder
     public CronlynBuilder AddJob<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TJob, TPayload>(
         string name, Action<JobBuilder<TPayload>>? configure = null)
         where TJob : class, IJob<TPayload>
-        => AddJob<TJob, TPayload>(name, (JsonTypeInfo<TPayload>)JsonSerializerOptions.Web.GetTypeInfo(typeof(TPayload)), configure);
+        => AddJob<TJob, TPayload>(name, JsonSerializerOptions.Web.GetTypeInfo<TPayload>(), configure);
 
     /// <summary>Registers a job with a payload and a result using reflection-based JSON. For tests and non-AOT apps.</summary>
     [RequiresUnreferencedCode("Uses reflection-based JSON serialization. Use the generated Add<ClassName>Job method or pass a JsonTypeInfo.")]
@@ -143,14 +143,14 @@ public sealed class CronlynBuilder
         where TJob : class, IJob<TPayload, TResult>
         => AddJob<TJob, TPayload, TResult>(
             name,
-            (JsonTypeInfo<TPayload>)JsonSerializerOptions.Web.GetTypeInfo(typeof(TPayload)),
-            (JsonTypeInfo<TResult>)JsonSerializerOptions.Web.GetTypeInfo(typeof(TResult)),
+            JsonSerializerOptions.Web.GetTypeInfo<TPayload>(),
+            JsonSerializerOptions.Web.GetTypeInfo<TResult>(),
             configure);
 
     private CronlynBuilder Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TJob>(JobDefinition definition)
         where TJob : class
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(definition.Name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(definition.Name, nameof(definition));
         if (_jobs.Any(j => j.Name == definition.Name))
         {
             throw new InvalidOperationException($"CRN001: Duplicate job name '{definition.Name}'.");
@@ -166,7 +166,7 @@ public sealed class CronlynBuilder
 
     private static string SerializePayload<TPayload>(string jobName, object? payload, JsonTypeInfo<TPayload> typeInfo)
     {
-        if (payload is not TPayload typed && !(payload is null && default(TPayload) is null))
+        if (payload is not TPayload && !(payload is null && default(TPayload) is null))
         {
             throw new ArgumentException(
                 $"CRN031: Payload type {payload?.GetType().Name ?? "null"} does not match job '{jobName}', which expects {typeof(TPayload).Name}.",
@@ -264,7 +264,7 @@ internal delegate Task<string?> JobInvoker(IServiceProvider services, JobContext
 /// <summary>The jobs registered in code, by name and by type.</summary>
 public sealed class JobRegistry(IEnumerable<JobDefinition> jobs)
 {
-    private readonly Dictionary<string, JobDefinition> _byName = jobs.ToDictionary(j => j.Name);
+    private readonly Dictionary<string, JobDefinition> _byName = jobs.ToDictionary(j => j.Name, StringComparer.Ordinal);
 
     /// <summary>Every registered job.</summary>
     public IReadOnlyCollection<JobDefinition> All => _byName.Values;

@@ -1,5 +1,6 @@
 using System.ClientModel;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
@@ -83,12 +84,12 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
 
             var options = new ChatOptions
             {
-                ResponseFormat = ChatResponseFormat.ForJsonSchema(typeof(TOutput), typeInfo.Options, typeof(TOutput).Name),
+                ResponseFormat = ChatResponseFormat.ForJsonSchema<TOutput>(typeInfo.Options, typeof(TOutput).Name),
                 MaxOutputTokens = budget is { } total ? (int)(total - used) : null,
             };
 
             var now = time.GetUtcNow();
-            ChatResponse? response = call == 0 && batches is not null
+            var response = call == 0 && batches is not null
                 ? await FromBatchAsync(batches, storage, scope, context, job, messages, options, cancellationToken)
                 : null;
 
@@ -190,7 +191,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
             throw new JobThrottledException(closes, $"Job '{job.Name}' waits for its batch window to close at {closes:O}.");
         }
 
-        var closesAt = new DateTimeOffset(long.Parse(batch[(batch.LastIndexOf(':') + 1)..], CultureInfo.InvariantCulture), TimeSpan.Zero);
+        var closesAt = new DateTimeOffset(long.Parse(batch[(batch.LastIndexOf(':', StringComparison.Ordinal) + 1)..], CultureInfo.InvariantCulture), TimeSpan.Zero);
         if (now < closesAt)
         {
             throw new JobThrottledException(closesAt, $"Job '{job.Name}' waits for its batch window to close at {closesAt:O}.");
@@ -321,6 +322,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
     }
 
     /// <summary>Without <c>Retry-After</c>: the next delay of the job's retry policy, the attempt still not counted.</summary>
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Retry jitter spreads load; it protects nothing.")]
     private static async Task<TimeSpan> NextRetryDelayAsync(IJobStorage storage, JobContext context, JobDefinition job, CancellationToken cancellationToken)
     {
         var execution = await storage.GetJobAsync(context.JobId, cancellationToken);

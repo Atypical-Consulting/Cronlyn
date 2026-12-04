@@ -77,10 +77,8 @@ public sealed class FulfillOrder(ILogger<FulfillOrder> logger) : IWorkflow<Order
 
 public sealed class WorkflowsDemo : IDemo
 {
-    private int? _waitingOrder;
-
     /// <summary>The order whose fulfill-order workflow waits for its payment-confirmed event (the home page's "Confirm payment" button).</summary>
-    public int? WaitingOrder => _waitingOrder;
+    public int? WaitingOrder { get; private set; }
 
     public DemoInfo Info { get; } = new(
         "Durable workflows: human approval and external events",
@@ -118,13 +116,13 @@ public sealed class WorkflowsDemo : IDemo
             await workflows.StartAsync<PublishArticle>(new ArticleRequest($"https://example.com/blog/post-{round.Number}"), cancellationToken);
         }
 
-        if (_waitingOrder is { } previous)
+        if (WaitingOrder is { } previous)
         {
             await workflows.PublishEventAsync("payment-confirmed", $"order-{previous}", new PaymentConfirmed(previous, 42.50m), cancellationToken);
         }
 
-        _waitingOrder = Random.Shared.Next(10_000, 99_999);
-        await workflows.StartAsync<FulfillOrder>(new Order(_waitingOrder.Value), cancellationToken);
-        Facts = [$"Order {_waitingOrder} waits for its payment: curl -X POST http://localhost:5080/demo/orders/{_waitingOrder}/payment"];
+        WaitingOrder = Random.Shared.Next(10_000, 99_999);
+        await workflows.StartAsync<FulfillOrder>(new Order(WaitingOrder.Value), cancellationToken);
+        Facts = [$"Order {WaitingOrder} waits for its payment: curl -X POST http://localhost:5080/demo/orders/{WaitingOrder}/payment"];
     }
 }

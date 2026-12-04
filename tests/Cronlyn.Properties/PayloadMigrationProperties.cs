@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace Cronlyn.Properties;
@@ -23,7 +24,7 @@ public class PayloadMigrationProperties
             var version = c.Stored;
             foreach (var step in JsonSerializer.Deserialize<Trail>(job.Result!, JsonSerializerOptions.Web)!.Path)
             {
-                var (from, to) = (int.Parse(step.Split('-')[0]), int.Parse(step.Split('-')[1]));
+                var (from, to) = (int.Parse(step.Split('-')[0], CultureInfo.InvariantCulture), int.Parse(step.Split('-')[1], CultureInfo.InvariantCulture));
                 c.Migrations.ShouldContain((from, to));
                 from.ShouldBe(version);
                 version = to;

@@ -114,7 +114,7 @@ public sealed class FanOutScheduler(IJobScheduler jobs, IJobStorage storage, Tim
         for (var i = 0; i < payloads.Count; i++)
         {
             var json = branch.SerializePayload(payloads[i]);
-            JsonElement? payload = json is null ? null : JsonDocument.Parse(json).RootElement;
+            JsonElement? payload = json is null ? null : JsonElement.Parse(json);
             branches.Add(await jobs.EnqueueAsync(branch.Name, payload, new EnqueueOptions { IdempotencyKey = $"{KeyPrefix}{id:N}:{i}" }, cancellationToken));
         }
 
@@ -224,7 +224,7 @@ internal sealed class FanInJob(IJobStorage storage, IJobScheduler jobs, FanOutSc
 
         var outputs = $"[{string.Join(",", branches.Select(b => b?.State == JobState.Succeeded ? b.Result ?? "null" : "null"))}]";
         var mergeId = await jobs.EnqueueAsync(
-            status.MergeJobName, JsonDocument.Parse(outputs).RootElement, new EnqueueOptions { IdempotencyKey = FanOutScheduler.MergeKey(status.Id) }, cancellationToken);
+            status.MergeJobName, JsonElement.Parse(outputs), new EnqueueOptions { IdempotencyKey = FanOutScheduler.MergeKey(status.Id) }, cancellationToken);
         await fanOuts.SaveAsync(status with { State = FanOutState.Succeeded, FailedBranches = failed, MergeJobId = mergeId }, cancellationToken);
     }
 

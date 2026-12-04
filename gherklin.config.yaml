@@ -1,0 +1,43 @@
+# Gherklin (npm run lint:gherkin): the specification, tests/Cronlyn.Specs/Features/*.feature.
+# Rules: https://github.com/cjmarkham/Gherklin/blob/main/src/rules/README.md
+# Columns are 1-based: Feature at 1, Scenario at 3, steps at 5, tables at 7 (two spaces per level).
+featureDirectory: ./tests/Cronlyn.Specs/Features
+rules:
+  indentation:
+    - error
+    - feature: 1
+      featureTag: 1
+      background: 3
+      scenario: 3
+      scenarioTag: 3
+      step: 5
+      given: 5
+      when: 5
+      then: 5
+      and: 5
+      but: 5
+      examples: 5
+      exampleTableHeader: 7
+      exampleTableBody: 7
+      dataTable: 7
+  # Tags become xUnit Category traits (CLAUDE.md): a typo would silently move a scenario out of its filter.
+  allowed-tags: [error, ["@v1", "@v2", "@ai", "@infra", "@slow", "@example"]]
+  aligned-datatables: error
+  new-line-at-eof: error
+  no-trailing-spaces: error
+  no-empty-file: error
+  no-dupe-features: error
+  no-dupe-scenarios: error
+  no-unnamed-scenarios: error
+  unique-examples: error
+  given-after-background: error
+  background-setup-only: error
+  no-background-only: error
+  no-scenario-splat: error
+  no-typographer-quotes: error
+  # Every feature states its role, goal and benefit ("As a ... I want ... So that ...").
+  feature-description: error
+  # Off: it rejects valid Gherkin ("Then ... But ...", and "Given ... Then ..." for a static check such as llms.txt).
+  keywords-in-logical-order: off
+  # Off: it counts every apostrophe ("the caller's identity") as a single quote; step arguments always use double quotes.
+  no-inconsistent-quotes: off

@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using Microsoft.Playwright;
-using static Cronlyn.E2E.E2E;
+using static Cronlyn.E2E.TestHelpers;
 using static Microsoft.Playwright.Assertions;
 
 namespace Cronlyn.E2E;
@@ -351,12 +351,12 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
             {
                 await rendered.Task.WaitAsync(TimeSpan.FromSeconds(30), Cancellation);
             }
-            catch (TimeoutException)
+            catch (TimeoutException timeout)
             {
                 lock (seen)
                 {
                     throw new ShouldAssertException(
-                        $"The Blazor circuit of {path} never rendered.\nWebSockets: {string.Join("\n", seen)}\nConsole: {string.Join("\n", _consoleErrors)}\nApp:\n{app.Output[^Math.Min(app.Output.Length, 4000)..]}");
+                        $"The Blazor circuit of {path} never rendered.\nWebSockets: {string.Join("\n", seen)}\nConsole: {string.Join("\n", _consoleErrors)}\nApp:\n{app.Output[^Math.Min(app.Output.Length, 4000)..]}", timeout);
                 }
             }
         }

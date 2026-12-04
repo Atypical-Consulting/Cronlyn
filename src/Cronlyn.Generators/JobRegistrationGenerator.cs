@@ -50,7 +50,7 @@ public sealed class JobRegistrationGenerator : IIncrementalGenerator
         {
             var built = PayloadJson.Build(root!, compilation);
             serializable &= built is not null;
-            jsonTypes = jsonTypes.AddRange(built ?? ImmutableArray<JsonTypeModel>.Empty);
+            jsonTypes = jsonTypes.AddRange(built ?? []);
         }
 
         // A generic, abstract or inaccessible class cannot be registered from generated code.
@@ -71,7 +71,7 @@ public sealed class JobRegistrationGenerator : IIncrementalGenerator
 
     private static void Emit(SourceProductionContext output, ImmutableArray<JobModel> jobs)
     {
-        foreach (var duplicates in jobs.GroupBy(j => j.Name).Where(g => g.Count() > 1))
+        foreach (var duplicates in jobs.GroupBy(j => j.Name, System.StringComparer.Ordinal).Where(g => g.Count() > 1))
         {
             foreach (var job in duplicates)
             {
@@ -110,7 +110,7 @@ public sealed class JobRegistrationGenerator : IIncrementalGenerator
             methods.Append($"            => builder.AddJob<{arguments}>({name}, {metadata}, configure);\n");
         }
 
-        var types = registered.SelectMany(j => j.JsonTypes).GroupBy(t => t.TypeName).Select(g => g.First()).ToList();
+        var types = registered.SelectMany(j => j.JsonTypes).GroupBy(t => t.TypeName, System.StringComparer.Ordinal).Select(g => g.First()).ToList();
         var resolve = string.Concat(types.Select(t => $"        if (type == typeof({t.TypeName})) return Create_{t.Id}(options);\n"));
 
         output.AddSource("CronlynJobs.g.cs", $$"""

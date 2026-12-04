@@ -13,7 +13,7 @@ public class CronlynException : Exception
     {
         Code = code;
         Fix = fix;
-        HelpLink = $"https://cronlyn.dev/errors/{code}";
+        base.HelpLink = $"https://cronlyn.dev/errors/{code}";
     }
 
     /// <summary>A stable code such as <c>CRN-SCHED-AMBIGUOUS</c>, safe to handle in code. See <see cref="CronlynErrorCodes"/>.</summary>

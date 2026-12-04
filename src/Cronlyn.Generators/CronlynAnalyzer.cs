@@ -17,10 +17,7 @@ public sealed class CronlynAnalyzer : DiagnosticAnalyzer
     /// <summary>Diagnostic property: the parameter to name in the added argument, when it cannot be passed positionally.</summary>
     public const string ParameterProperty = "Parameter";
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(
-        CronlynDiagnostics.InvalidCron,
-        CronlynDiagnostics.PassCancellationToken,
-        CronlynDiagnostics.PayloadMismatch);
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [CronlynDiagnostics.InvalidCron, CronlynDiagnostics.PassCancellationToken, CronlynDiagnostics.PayloadMismatch];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -169,7 +166,7 @@ internal static class CronCheck
         var text = expression.Trim();
         if (text.StartsWith("@", System.StringComparison.Ordinal))
         {
-            return Macros.Contains(text.ToLowerInvariant()) ? null : $"unknown macro '{text}'";
+            return Macros.Contains(text.ToLowerInvariant(), System.StringComparer.Ordinal) ? null : $"unknown macro '{text}'";
         }
 
         var fields = text.Split([' ', '\t'], System.StringSplitOptions.RemoveEmptyEntries);
@@ -204,7 +201,7 @@ internal static class CronCheck
         foreach (var item in field.Split(','))
         {
             var parts = item.Split('/');
-            if (parts.Length > 2 || (parts.Length == 2 && (!int.TryParse(parts[1], out var step) || step <= 0)))
+            if (parts.Length > 2 || (parts.Length == 2 && (!int.TryParse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var step) || step <= 0)))
             {
                 return $"{spec.Name} has an invalid value '{item}'";
             }
@@ -219,7 +216,7 @@ internal static class CronCheck
             {
                 var value = spec.Names is not null && System.Array.IndexOf(spec.Names, bound.ToUpperInvariant()) is var index and >= 0
                     ? index + (spec.Name == "month" ? 1 : 0)
-                    : int.TryParse(bound, out var number) ? number : (int?)null;
+                    : int.TryParse(bound, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var number) ? number : (int?)null;
                 if (value is null || range.Split('-').Length > 2)
                 {
                     return $"{spec.Name} has an invalid value '{item}'";

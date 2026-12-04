@@ -116,7 +116,7 @@ public class InMemoryStorageTests
         var storage = new InMemoryJobStorage();
         var job = Job("a") with { CreatedAt = T0, DueAt = T0 };
         await storage.EnqueueAsync(job);
-        AcquireRequest On(string node, DateTimeOffset now) => new() { NodeId = node, Queues = ["default"], JobNames = ["a"], Now = now };
+        static AcquireRequest On(string node, DateTimeOffset now) => new() { NodeId = node, Queues = ["default"], JobNames = ["a"], Now = now };
 
         await storage.HeartbeatAsync(new NodeInfo { NodeId = "n1" }, T0);
         var lease = (await storage.TryAcquireAsync(On("n1", T0)))!;

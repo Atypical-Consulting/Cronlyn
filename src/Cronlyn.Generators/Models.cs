@@ -42,7 +42,7 @@ namespace Cronlyn.Generators
     internal readonly struct EquatableArray<T>(ImmutableArray<T> items) : IEquatable<EquatableArray<T>>, IEnumerable<T>
         where T : IEquatable<T>
     {
-        private ImmutableArray<T> Items => items.IsDefault ? ImmutableArray<T>.Empty : items;
+        private ImmutableArray<T> Items => items.IsDefault ? [] : items;
 
         public bool Equals(EquatableArray<T> other) => Items.SequenceEqual(other.Items);
 

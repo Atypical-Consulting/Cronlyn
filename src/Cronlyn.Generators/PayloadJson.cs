@@ -22,7 +22,7 @@ internal static class PayloadJson
 
     public static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat;
 
-    private static readonly Dictionary<string, string> Converters = new()
+    private static readonly Dictionary<string, string> Converters = new(System.StringComparer.Ordinal)
     {
         ["System.Boolean"] = "BooleanConverter",
         ["System.Byte"] = "ByteConverter",
@@ -60,7 +60,7 @@ internal static class PayloadJson
     };
 
     // Collection shape -> (JsonMetadataServices factory, creates the collection itself)
-    private static readonly Dictionary<string, (string Factory, bool HasCreator)> Collections = new()
+    private static readonly Dictionary<string, (string Factory, bool HasCreator)> Collections = new(System.StringComparer.Ordinal)
     {
         ["System.Collections.Generic.List`1"] = ("CreateListInfo", true),
         ["System.Collections.Generic.IEnumerable`1"] = ("CreateIEnumerableInfo", false),
@@ -78,7 +78,7 @@ internal static class PayloadJson
     public static ImmutableArray<JsonTypeModel>? Build(ITypeSymbol root, Compilation compilation)
     {
         var models = new List<JsonTypeModel>();
-        var seen = new HashSet<string>();
+        var seen = new HashSet<string>(System.StringComparer.Ordinal);
         var pending = new Queue<ITypeSymbol>();
         pending.Enqueue(root);
         while (pending.Count > 0)
@@ -189,9 +189,9 @@ internal static class PayloadJson
 
             pending.Enqueue(property.Type);
             var propertyType = property.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(TypeFormat);
-            var jsonName = property.GetAttributes()
+            var jsonNameArgument = property.GetAttributes()
                 .FirstOrDefault(a => FullName(a.AttributeClass) == "System.Text.Json.Serialization.JsonPropertyNameAttribute")
-                ?.ConstructorArguments.FirstOrDefault().Value as string;
+                ?.ConstructorArguments.FirstOrDefault().Value;
 
             string setter;
             if (property.SetMethod is not { DeclaredAccessibility: Accessibility.Public } set)
@@ -221,7 +221,7 @@ internal static class PayloadJson
                 $"IsProperty = true, IsPublic = true, DeclaringType = typeof({property.ContainingType.ToDisplayString(TypeFormat)}), " +
                 $"Getter = static obj => (({name})obj).{property.Name}, Setter = {setter}, " +
                 (condition is { } c && c != 1 ? $"IgnoreCondition = (global::System.Text.Json.Serialization.JsonIgnoreCondition){c}, " : "") +
-                $"PropertyName = \"{property.Name}\", JsonPropertyName = {(jsonName is null ? "null" : Literal(jsonName))} }})");
+                $"PropertyName = \"{property.Name}\", JsonPropertyName = {(jsonNameArgument is string jsonName ? Literal(jsonName) : "null")} }})");
         }
 
         code.Append($"{Services}CreateObjectInfo<{name}>(options, new {Metadata}JsonObjectInfoValues<{name}> {{ ");
@@ -253,7 +253,7 @@ internal static class PayloadJson
 
     private static IEnumerable<IPropertySymbol> PublicProperties(INamedTypeSymbol type)
     {
-        var names = new HashSet<string>();
+        var names = new HashSet<string>(System.StringComparer.Ordinal);
         for (var current = type; current is { SpecialType: not SpecialType.System_Object and not SpecialType.System_ValueType }; current = current.BaseType)
         {
             foreach (var property in current.GetMembers().OfType<IPropertySymbol>())

@@ -1,0 +1,36 @@
+// markdownlint-cli2 (npm run lint:md): the Markdown of the repository, tuned to the style the docs already use.
+// Rules: https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md
+{
+  "config": {
+    "default": true,
+    // One paragraph per line: the docs never hard-wrap prose, and tables and code samples run long.
+    "MD013": false,
+    // The README opens with a centred logo and badges (raw HTML is the only way to centre on GitHub and nuget.org).
+    "MD033": {
+      "allowed_elements": ["p", "picture", "source", "img", "a", "strong", "br", "details", "summary", "kbd", "sup"]
+    },
+    // The README opens with its logo, the PR template is a fragment GitHub pastes into the description, and
+    // benchmarks/results/load.md is a table the load harness appends to: none of them starts with a heading.
+    "MD041": false
+  },
+  "globs": [
+    "*.md",
+    "docs/**/*.md",
+    "src/**/*.md",
+    "samples/**/*.md",
+    "benchmarks/**/*.md",
+    "brand/**/*.md",
+    "tests/**/*.md",
+    ".github/**/*.md"
+  ],
+  "ignores": [
+    "**/node_modules/**",
+    "**/bin/**",
+    "**/obj/**",
+    "_site/**",
+    // release-please writes it.
+    "CHANGELOG.md",
+    // Roslyn's analyzer release tracking format (RS2000-RS2008), parsed by Microsoft.CodeAnalysis.Analyzers: not documentation.
+    "src/Cronlyn.Generators/AnalyzerReleases.*.md"
+  ]
+}

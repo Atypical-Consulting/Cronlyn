@@ -83,7 +83,9 @@ public class FailingCompletions : DispatchProxy
     private IJobStorage _inner = null!;
     private int _failed;
 
-    public volatile bool Down;
+    private volatile bool _down;
+
+    public bool Down { get => _down; set => _down = value; }
 
     public int FailedCompletions => Volatile.Read(ref _failed);
 

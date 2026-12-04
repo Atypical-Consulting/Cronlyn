@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Claims;
@@ -12,7 +13,6 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
-using ModelContextProtocol.Protocol;
 
 namespace Cronlyn.Specs.Steps.Security;
 
@@ -343,7 +343,7 @@ public sealed class SecuritySteps(CronlynTestContext context, DashboardDriver da
     {
         (await (await ApprovalsAsync()).GetAsync(_approval!.Id))!.State.ShouldBe(ApprovalState.Pending);
         var entry = (await context.JobStorage.QueryAuditAsync(new AuditQuery { Action = "approve" })).Items.ShouldHaveSingleItem();
-        (entry.Actor, entry.Target, entry.Succeeded).ShouldBe(("carol", _approval.Id.ToString(), false));
+        (entry.Actor, entry.Target, entry.Succeeded).ShouldBe(("carol", _approval.Id.ToString(CultureInfo.InvariantCulture), false));
         entry.Result!.ShouldContain(CronlynErrorCodes.ApprovalForbidden);
     }
 

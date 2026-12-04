@@ -1,6 +1,6 @@
 /* Content pages: docs, tutorial, comparison, benchmarks, architecture.
    Colours, type and spacing come from brand/tokens.css; light or dark follows the visitor's system. */
-@font-face { font-family: 'Inter'; src: url(../fonts/inter.woff2) format('woff2'); font-weight: 400 600; font-display: swap; }
+@font-face { font-family: Inter; src: url(../fonts/inter.woff2) format('woff2'); font-weight: 400 600; font-display: swap; }
 @font-face { font-family: 'Instrument Sans'; src: url(../fonts/instrument-sans.woff2) format('woff2'); font-weight: 500 700; font-display: swap; }
 @font-face { font-family: 'JetBrains Mono'; src: url(../fonts/jetbrains-mono.woff2) format('woff2'); font-weight: 400 500; font-display: swap; }
 
@@ -153,8 +153,7 @@ img, svg, iframe { display: block; max-width: 100%; }
 
 /* code blocks: Shiki writes --shiki-light / --shiki-dark on every token; docs.js adds the bar */
 pre.shiki {
-  font-variant-ligatures: none;
-  font: 0.84rem/var(--cr-leading-code) var(--cr-font-mono); margin: 0 0 var(--cr-space-5);
+  font: 0.84rem/var(--cr-leading-code) var(--cr-font-mono); font-variant-ligatures: none; margin: 0 0 var(--cr-space-5);
   padding: var(--cr-space-4) var(--cr-space-5); border-radius: var(--cr-radius-lg); overflow-x: auto;
   background: var(--code-bg); border: 1px solid var(--cr-color-border); tab-size: 4; scrollbar-width: thin;
 }
@@ -177,9 +176,9 @@ pre.shiki, pre.shiki span { color: var(--shiki-light); font-style: var(--shiki-l
 .code__copy:hover { color: var(--cr-color-text); border-color: var(--cr-color-border-strong); }
 
 /* tables */
-.table { overflow-x: auto; margin: 0 0 var(--cr-space-6); border: 1px solid var(--cr-color-border); border-radius: var(--cr-radius-lg); scrollbar-width: thin; }
 /* A table wider than the screen shows a shadow on the side that has more columns. */
 .table {
+  overflow-x: auto; margin: 0 0 var(--cr-space-6); border: 1px solid var(--cr-color-border); border-radius: var(--cr-radius-lg); scrollbar-width: thin;
   background:
     linear-gradient(to right, var(--cr-color-bg) 40%, transparent) left / 2.5rem 100% no-repeat local,
     linear-gradient(to left, var(--cr-color-bg) 40%, transparent) right / 2.5rem 100% no-repeat local,
@@ -331,5 +330,5 @@ pre.shiki, pre.shiki span { color: var(--shiki-light); font-style: var(--shiki-l
 .bench__none { color: var(--cr-color-text-muted); font-style: italic; white-space: nowrap; }
 .vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .layout--wide .toc { display: none; }
-.search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.search input::-webkit-search-cancel-button { appearance: none; }
 @media (max-width: 640px) { .prose h1 + p { font-size: var(--cr-text-base); } }

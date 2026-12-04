@@ -1,7 +1,6 @@
 using Cronlyn.Specs.Steps.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Shouldly;
 
 namespace Cronlyn.Storage.Tests;
 

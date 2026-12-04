@@ -79,16 +79,15 @@ public sealed record SubmittedBatch(string Id, IReadOnlyList<ChatBatchRequest> R
 [Binding]
 public sealed class BatchSteps(CronlynTestContext context)
 {
-    private FakeBatchChatClient? _client;
     private int _toEnqueue;
     private readonly List<JobId> _jobs = [];
 
-    private FakeBatchChatClient Client => _client ?? throw new InvalidOperationException("No batch jobs in this scenario.");
+    private FakeBatchChatClient Client { get => field ?? throw new InvalidOperationException("No batch jobs in this scenario."); set; }
 
     [Given(@"^(\d+) ""([^""]+)"" jobs are enqueued with mode ""([^""]+)""$")]
     public void GivenJobsAreEnqueuedWithMode(int count, string name, string mode)
     {
-        var client = _client = new FakeBatchChatClient(() => context.Clock.GetUtcNow());
+        var client = Client = new FakeBatchChatClient(() => context.Clock.GetUtcNow());
         context.ServiceConfiguration.Add(services => services.AddKeyedChatClient("default", client));
         context.ConfigureAI(ai => ai.AddModel("default", chatClientKey: "default"));
         context.CronlynConfiguration.Add(cronlyn => cronlyn.AddJob<ClassifyReviewJob, ReviewPayload, ReviewClassification>(

@@ -197,7 +197,7 @@ internal sealed class JobScheduler(
             rest.Add((JsonNode)step);
         }
 
-        var metadata = new Dictionary<string, string>(job.Metadata);
+        var metadata = new Dictionary<string, string>(job.Metadata, StringComparer.Ordinal);
         if (rest.Count > 0)
         {
             metadata[ChainKey] = rest.ToJsonString();
@@ -219,7 +219,7 @@ internal sealed class JobScheduler(
         var now = timeProvider.GetUtcNow();
         var due = runAt is { } at && at > now ? at : now;
         var timeToLive = enqueue?.TimeToLive ?? definition.Options.TimeToLive;
-        var metadata = new Dictionary<string, string>();
+        var metadata = new Dictionary<string, string>(StringComparer.Ordinal);
         if (Activity.Current is { Id: { } traceParent } current)
         {
             metadata[TraceParentKey] = traceParent;

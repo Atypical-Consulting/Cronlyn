@@ -241,7 +241,7 @@ public sealed class ApprovalService(
 
         if (approval.ResumeJobName is { } resumeJob)
         {
-            JsonElement? payload = approval.ResumePayload is null ? null : JsonDocument.Parse(approval.ResumePayload).RootElement;
+            JsonElement? payload = approval.ResumePayload is null ? null : JsonElement.Parse(approval.ResumePayload);
             await jobs.EnqueueAsync(resumeJob, payload, cancellationToken: cancellationToken);
         }
 

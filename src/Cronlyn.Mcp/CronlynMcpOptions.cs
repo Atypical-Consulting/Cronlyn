@@ -6,7 +6,7 @@ namespace Cronlyn.Mcp;
 /// </summary>
 public sealed class CronlynMcpOptions
 {
-    private readonly HashSet<string> _exposedJobs = [];
+    private readonly HashSet<string> _exposedJobs = [with(StringComparer.Ordinal)];
 
     /// <summary>The job types <c>schedule_job</c> accepts. Agents can still read every job.</summary>
     internal IReadOnlyCollection<string> ExposedJobs => _exposedJobs;
@@ -18,7 +18,7 @@ public sealed class CronlynMcpOptions
         return this;
     }
 
-    private readonly HashSet<string> _approvalRequiredTools = [];
+    private readonly HashSet<string> _approvalRequiredTools = [with(StringComparer.Ordinal)];
 
     /// <summary>The tools whose calls need a human approval first (v2).</summary>
     internal IReadOnlyCollection<string> ApprovalRequiredTools => _approvalRequiredTools;

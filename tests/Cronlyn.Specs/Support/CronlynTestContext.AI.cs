@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Cronlyn.AI;
 using Cronlyn.Specs.Steps.AI;
-using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Cronlyn.Specs.Support;

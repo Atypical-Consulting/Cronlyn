@@ -1,6 +1,6 @@
 # Cronlyn: notes for coding assistants
 
-Cronlyn is a job scheduler for .NET 11. Jobs are registered by a source generator (no reflection), stored in your EF Core DbContext, Redis or memory, and run at least once. Full docs: https://cronlyn.dev (index for LLMs: `llms.txt`).
+Cronlyn is a job scheduler for .NET 11. Jobs are registered by a source generator (no reflection), stored in your EF Core DbContext, Redis or memory, and run at least once. Full docs: <https://cronlyn.dev> (index for LLMs: `llms.txt`).
 
 ## Define a job
 

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Cronlyn.AI;
 using Cronlyn.Storage;
 using Microsoft.Extensions.AI;
@@ -118,6 +119,7 @@ public static class CronlynAIExtensions
     }
 
     /// <summary>Keys of <see cref="JobBuilder.Properties"/> owned by Cronlyn.AI.</summary>
+    [SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "CronlynAIExtensions.Keys is the documented, shipped name of these constants.")]
     public static class Keys
     {
         /// <summary>The key of <c>job.Model</c>.</summary>

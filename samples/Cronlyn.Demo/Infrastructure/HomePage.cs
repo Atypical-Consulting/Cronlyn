@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Security.Claims;
 using System.Text;
@@ -83,7 +84,8 @@ public static class HomePage
         foreach (var state in StateOrder)
         {
             var count = await storage.CountJobsAsync(new JobQuery { States = [state] }, cancellationToken);
-            var latest = count == 0 ? null : (await storage.QueryJobsAsync(new JobQuery { States = [state], Limit = 1 }, cancellationToken)).Items.FirstOrDefault();
+            var page = count == 0 ? null : await storage.QueryJobsAsync(new JobQuery { States = [state], Limit = 1 }, cancellationToken);
+            var latest = page?.Items.Count > 0 ? page.Items[0] : null;
             totals.Add(new StateTotal(state.ToString(), count, latest?.Id.ToString()));
         }
 
@@ -113,7 +115,7 @@ public static class HomePage
         var now = status.At;
         var html = new StringBuilder();
 
-        html.Append($"""
+        html.Append(CultureInfo.InvariantCulture, $"""
             <!DOCTYPE html>
             <html lang="en">
             <head>
@@ -187,7 +189,7 @@ public static class HomePage
     private static void RenderLedger(StringBuilder html, Status status)
     {
         var total = status.Totals.Sum(t => t.Count);
-        html.Append($"""
+        html.Append(CultureInfo.InvariantCulture, $"""
             <figure class="ledger" id="ledger" data-live aria-labelledby="ledger-title">
               <figcaption class="ledger-head">
                 <h2 id="ledger-title">In storage now</h2>
@@ -197,7 +199,7 @@ public static class HomePage
             """);
         foreach (var t in status.Totals.Where(t => t.Count > 0))
         {
-            html.Append($"""<span class="{Css(t.State)}" style="flex-grow:{t.Count}"></span>""");
+            html.Append(CultureInfo.InvariantCulture, $"""<span class="{Css(t.State)}" style="flex-grow:{t.Count}"></span>""");
         }
 
         html.Append("</div>\n<table class=\"ledger-table\"><thead class=\"sr-only\"><tr><th scope=\"col\">State</th><th scope=\"col\">Executions</th><th scope=\"col\">Latest</th></tr></thead><tbody>");
@@ -206,7 +208,7 @@ public static class HomePage
             var latest = t.LatestId is null
                 ? "<span class=\"none\">none</span>"
                 : $"""<a href="/cronlyn/executions/{t.LatestId}" aria-label="Open the latest {Words(t.State)} execution">Latest{Icon("arrow-right")}</a>""";
-            html.Append($"""<tr class="{Css(t.State)}{(t.Count == 0 ? " zero" : "")}"><th scope="row">{Glyph(t.State)}{Words(t.State)}</th><td class="num">{t.Count:N0}</td><td>{latest}</td></tr>""");
+            html.Append(CultureInfo.InvariantCulture, $"""<tr class="{Css(t.State)}{(t.Count == 0 ? " zero" : "")}"><th scope="row">{Glyph(t.State)}{Words(t.State)}</th><td class="num">{t.Count:N0}</td><td>{latest}</td></tr>""");
         }
 
         html.Append("</tbody></table>\n</figure>\n");
@@ -224,16 +226,16 @@ public static class HomePage
             """);
         if (paid is { } order)
         {
-            html.Append($"""<p class="notice" role="status">{Icon("check")}<span>Payment confirmed for order {order}. <a href="/cronlyn/jobs/fulfill-order">fulfill-order</a> resumes and ships it.</span></p>""");
+            html.Append(CultureInfo.InvariantCulture, $"""<p class="notice" role="status">{Icon("check")}<span>Payment confirmed for order {order}. <a href="/cronlyn/jobs/fulfill-order">fulfill-order</a> resumes and ships it.</span></p>""");
         }
 
         // One panel, one row per action: what it shows on the left, the live state and the control on the right (the ledger's row language).
         html.Append("<ol class=\"try-list\">\n");
 
         // 1. Approve: the workflow's pending request, behind the dev-only approver sign-in.
-        var approval = status.PendingApprovals.FirstOrDefault(a => a.Source == "workflow") ?? status.PendingApprovals.FirstOrDefault();
+        var approval = status.PendingApprovals.FirstOrDefault(a => a.Source == "workflow") ?? (status.PendingApprovals is [var first, ..] ? first : null);
         var signedIn = user.Identity?.IsAuthenticated == true;
-        html.Append($"""
+        html.Append(CultureInfo.InvariantCulture, $"""
             <li class="try-row" id="try-approve" data-live>
               <div class="try-copy">
                 <h3>Approve a workflow step</h3>
@@ -245,7 +247,7 @@ public static class HomePage
             """);
         if (signedIn)
         {
-            html.Append($"""
+            html.Append(CultureInfo.InvariantCulture, $"""
                 <div class="try-action">
                   {(approval is null ? "" : $"""<a class="btn btn-primary" href="{E(approval.Link)}">Review request #{approval.Id}{Icon("arrow-right")}</a>""")}
                   <form method="post" action="/demo/sign-out" class="signed">Signed in as <strong>{E(user.Identity!.Name)}</strong>. <button class="link">Sign out</button></form>
@@ -254,7 +256,7 @@ public static class HomePage
         }
         else
         {
-            html.Append($"""
+            html.Append(CultureInfo.InvariantCulture, $"""
                 <form class="try-action" method="post" action="/demo/sign-in">
                   <input type="hidden" name="returnUrl" value="{E(approval?.Link ?? "/cronlyn/approvals")}">
                   <button class="btn btn-primary">Sign in as the demo approver</button>
@@ -266,7 +268,7 @@ public static class HomePage
         html.Append("</div></li>\n");
 
         // 2. Fail: enqueue a job that always times out, then press Explain on its page.
-        html.Append($"""
+        html.Append(CultureInfo.InvariantCulture, $"""
             <li class="try-row" id="try-fail">
               <div class="try-copy">
                 <h3>Break a job, then ask why</h3>
@@ -290,7 +292,7 @@ public static class HomePage
             """);
         if (status.WaitingOrder is { } waiting)
         {
-            html.Append($"""
+            html.Append(CultureInfo.InvariantCulture, $"""
                     <p><code>fulfill-order</code> for order {waiting} is suspended until a <code>payment-confirmed</code> event arrives. Send it
                       the way a payment provider's webhook would.</p>
                   </div>
@@ -316,7 +318,7 @@ public static class HomePage
         // 4. MCP: the commands to connect Claude Code or the MCP Inspector.
         var mcp = $"{origin}/cronlyn/mcp";
         var token = DemoAuth.Token(configuration);
-        html.Append($"""
+        html.Append(CultureInfo.InvariantCulture, $"""
             <li class="try-row" id="try-mcp">
               <div class="try-copy">
                 <h3>Connect an agent over MCP</h3>
@@ -345,7 +347,7 @@ public static class HomePage
 
     private static void RenderDemos(StringBuilder html, Status status, DateTimeOffset now)
     {
-        html.Append($"""
+        html.Append(CultureInfo.InvariantCulture, $"""
             <section class="demos wrap" id="demos" aria-labelledby="demos-title">
               <div class="section-head">
                 <h2 id="demos-title">{status.Demos.Count} demos, by feature</h2>
@@ -357,13 +359,13 @@ public static class HomePage
             """);
         foreach (var area in status.Areas)
         {
-            html.Append($"""<a href="#{Slug(area.Name)}">{E(area.Name)}<span class="num">{status.Demos.Count(d => d.Area == area.Name)}</span></a>""");
+            html.Append(CultureInfo.InvariantCulture, $"""<a href="#{Slug(area.Name)}">{E(area.Name)}<span class="num">{status.Demos.Count(d => d.Area == area.Name)}</span></a>""");
         }
 
         html.Append("</nav>\n<ul class=\"legend\" aria-label=\"Job states\">");
         foreach (var state in StateOrder)
         {
-            html.Append($"""<li class="{Css(state.ToString())}">{Glyph(state.ToString())}{Words(state.ToString())}</li>""");
+            html.Append(CultureInfo.InvariantCulture, $"""<li class="{Css(state.ToString())}">{Glyph(state.ToString())}{Words(state.ToString())}</li>""");
         }
 
         html.Append("</ul>\n</div>\n");
@@ -371,7 +373,7 @@ public static class HomePage
         foreach (var area in status.Areas)
         {
             var slug = Slug(area.Name);
-            html.Append($"""
+            html.Append(CultureInfo.InvariantCulture, $"""
                 <section class="area" id="{slug}" aria-labelledby="{slug}-title">
                   <header class="area-head"><h3 id="{slug}-title">{E(area.Name)}</h3><p>{E(area.Summary)}</p></header>
                   <div class="demo-grid">
@@ -390,7 +392,7 @@ public static class HomePage
     private static void RenderDemo(StringBuilder html, DemoStatus demo, DateTimeOffset now)
     {
         var id = "demo-" + Slug(demo.Title);
-        html.Append($"""
+        html.Append(CultureInfo.InvariantCulture, $"""
             <article class="demo" id="{id}" data-live aria-labelledby="{id}-title">
               <header class="demo-head"><h4 id="{id}-title">{E(demo.Title)}</h4><code class="file">{E(demo.File)}</code></header>
               <p class="shows">{E(demo.Shows)}</p>
@@ -400,7 +402,7 @@ public static class HomePage
             html.Append("<ul class=\"facts\">");
             foreach (var fact in demo.Facts)
             {
-                html.Append($"<li>{E(fact)}</li>");
+                html.Append(CultureInfo.InvariantCulture, $"<li>{E(fact)}</li>");
             }
 
             html.Append("</ul>");
@@ -417,25 +419,25 @@ public static class HomePage
             html.Append("</ul>");
         }
 
-        html.Append($"""<p class="look"><span>Where to look</span>{E(demo.WhereToLook)}</p></article>""");
+        html.Append(CultureInfo.InvariantCulture, $"""<p class="look"><span>Where to look</span>{E(demo.WhereToLook)}</p></article>""");
     }
 
     private static void RenderJob(StringBuilder html, JobStatus job, DateTimeOffset now)
     {
         var name = Uri.EscapeDataString(job.Name);
         var last = job.LastRun is { } run ? $"""last run <time datetime="{run:O}">{Ago(run, now)}</time>""" : "not run yet";
-        html.Append($"""
+        html.Append(CultureInfo.InvariantCulture, $"""
             <li class="job">
               <div class="job-head"><a class="job-name" href="/cronlyn/jobs/{name}">{E(job.Name)}</a><span class="last">{last}</span></div>
             """);
 
         if (job.Latest.Count > 0)
         {
-            html.Append($"""<ol class="strip" aria-label="Latest executions of {E(job.Name)}, newest first">""");
+            html.Append(CultureInfo.InvariantCulture, $"""<ol class="strip" aria-label="Latest executions of {E(job.Name)}, newest first">""");
             foreach (var e in job.Latest.Take(Strip))
             {
                 var label = Label(e, now);
-                html.Append($"""<li><a class="cell {Css(e.State)}" href="/cronlyn/executions/{e.Id}" title="{E(label)}" aria-label="{E(label)}">{Glyph(e.State)}</a></li>""");
+                html.Append(CultureInfo.InvariantCulture, $"""<li><a class="cell {Css(e.State)}" href="/cronlyn/executions/{e.Id}" title="{E(label)}" aria-label="{E(label)}">{Glyph(e.State)}</a></li>""");
             }
 
             html.Append("</ol>\n<p class=\"tally\">");
@@ -443,14 +445,14 @@ public static class HomePage
             {
                 if (job.Counts.TryGetValue(state.ToString(), out var n))
                 {
-                    html.Append($"""<span class="t {Css(state.ToString())}" title="{n} {Words(state.ToString())}">{Glyph(state.ToString())}<span class="num">{n}</span><span class="sr-only"> {Words(state.ToString())}</span></span>""");
+                    html.Append(CultureInfo.InvariantCulture, $"""<span class="t {Css(state.ToString())}" title="{n} {Words(state.ToString())}">{Glyph(state.ToString())}<span class="num">{n}</span><span class="sr-only"> {Words(state.ToString())}</span></span>""");
                 }
             }
 
-            html.Append($"""<span class="window">in the last {job.Latest.Count}</span>""");
+            html.Append(CultureInfo.InvariantCulture, $"""<span class="window">in the last {job.Latest.Count}</span>""");
             if (job.Latest.FirstOrDefault(e => e.ErrorCode is not null)?.ErrorCode is { } code)
             {
-                html.Append($"""<code class="code">{E(code)}</code>""");
+                html.Append(CultureInfo.InvariantCulture, $"""<code class="code">{E(code)}</code>""");
             }
 
             html.Append("</p>");

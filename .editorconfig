@@ -1,0 +1,324 @@
+# Cronlyn code style. The build enforces it (EnforceCodeStyleInBuild, warnings as errors): `dotnet build` fails on a
+# violation, `dotnet format` fixes most of them, `dotnet format --verify-no-changes` checks them in CI.
+# The rules describe the style the code base already uses; they were not chosen to rewrite it.
+# A rule turned off or down below carries the reason on the line above it.
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{json,jsonc,yml,yaml,js,mjs,css,html,props,targets,csproj,slnx,xml,resx,feature}]
+indent_size = 2
+
+[*.md]
+# Two trailing spaces are a hard line break in Markdown.
+trim_trailing_whitespace = false
+
+[*.{csproj,props,targets,slnx}]
+indent_size = 2
+
+[*.cs]
+
+#### Layout ####
+
+max_line_length = off
+csharp_new_line_before_open_brace = all
+csharp_new_line_before_else = true
+csharp_new_line_before_catch = true
+csharp_new_line_before_finally = true
+# Short initializers put several members on one line (`JobName = ..., Queue = ...,`); the formatter keeps existing line breaks.
+csharp_new_line_before_members_in_object_initializers = false
+csharp_new_line_before_members_in_anonymous_types = false
+csharp_new_line_between_query_expression_clauses = true
+csharp_indent_case_contents = true
+csharp_indent_switch_labels = true
+csharp_indent_labels = one_less_than_current
+csharp_indent_block_contents = true
+csharp_indent_braces = false
+csharp_indent_case_contents_when_block = false
+csharp_space_after_cast = false
+csharp_space_after_keywords_in_control_flow_statements = true
+csharp_space_between_method_declaration_parameter_list_parentheses = false
+csharp_space_between_method_call_parameter_list_parentheses = false
+csharp_space_between_parentheses = false
+csharp_space_before_colon_in_inheritance_clause = true
+csharp_space_after_colon_in_inheritance_clause = true
+csharp_space_around_binary_operators = before_and_after
+csharp_space_between_method_declaration_empty_parameter_list_parentheses = false
+csharp_space_between_method_call_name_and_opening_parenthesis = false
+csharp_space_between_method_call_empty_parameter_list_parentheses = false
+csharp_space_after_comma = true
+csharp_space_after_dot = false
+csharp_space_after_semicolon_in_for_statement = true
+csharp_space_before_open_square_brackets = false
+# One-line members and statements (`if (x) return;` on its own line, `{ get; init; }`) are used throughout.
+csharp_preserve_single_line_statements = true
+csharp_preserve_single_line_blocks = true
+
+#### Usings and namespaces ####
+
+# System.* first, then the rest alphabetically, outside the namespace, one block.
+dotnet_sort_system_directives_first = true
+dotnet_separate_import_directive_groups = false
+csharp_using_directive_placement = outside_namespace:warning
+# File-scoped namespaces everywhere; the few files that declare two namespaces (extension methods in Microsoft.* namespaces) need blocks.
+csharp_style_namespace_declarations = file_scoped:warning
+dotnet_style_namespace_match_folder = false
+# IDE0005: an unused using is an error (it needs GenerateDocumentationFile, which Directory.Build.props sets for every project).
+dotnet_diagnostic.IDE0005.severity = warning
+
+#### this. and predefined types ####
+
+dotnet_style_qualification_for_field = false:warning
+dotnet_style_qualification_for_property = false:warning
+dotnet_style_qualification_for_method = false:warning
+dotnet_style_qualification_for_event = false:warning
+dotnet_style_predefined_type_for_locals_parameters_members = true:warning
+dotnet_style_predefined_type_for_member_access = true:warning
+
+#### Modifiers ####
+
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:warning
+csharp_preferred_modifier_order = public,private,protected,internal,file,static,extern,new,virtual,abstract,sealed,override,readonly,unsafe,required,volatile,async:warning
+dotnet_style_readonly_field = true:warning
+csharp_style_prefer_readonly_struct = true:warning
+csharp_style_prefer_readonly_struct_member = true:warning
+csharp_prefer_static_local_function = true:warning
+csharp_prefer_static_anonymous_function = true:suggestion
+
+#### var ####
+
+# `var` everywhere: 2,600 locals use it, a handful spell the type.
+csharp_style_var_for_built_in_types = true:warning
+csharp_style_var_when_type_is_apparent = true:warning
+csharp_style_var_elsewhere = true:warning
+
+#### Expression bodies ####
+
+# Expression bodies for one-expression members, block bodies for constructors (both are common; this is what the code does).
+csharp_style_expression_bodied_methods = when_on_single_line:silent
+csharp_style_expression_bodied_constructors = false:silent
+csharp_style_expression_bodied_operators = when_on_single_line:silent
+csharp_style_expression_bodied_properties = true:warning
+csharp_style_expression_bodied_indexers = true:warning
+csharp_style_expression_bodied_accessors = true:warning
+csharp_style_expression_bodied_lambdas = true:warning
+csharp_style_expression_bodied_local_functions = when_on_single_line:silent
+
+#### Braces and blocks ####
+
+# Braces may be omitted for a single-line body (`if (x) return;` on the next line): half the if statements do that.
+csharp_prefer_braces = when_multiline:warning
+csharp_prefer_simple_using_statement = true:warning
+csharp_style_prefer_primary_constructors = true:suggestion
+csharp_style_prefer_top_level_statements = true:silent
+csharp_style_prefer_method_group_conversion = true:silent
+
+#### Newlines (IDE2000-IDE2006) ####
+
+dotnet_style_allow_multiple_blank_lines_experimental = false:warning
+dotnet_style_allow_statement_immediately_after_block_experimental = true:silent
+csharp_style_allow_embedded_statements_on_same_line_experimental = true:silent
+csharp_style_allow_blank_lines_between_consecutive_braces_experimental = false:warning
+csharp_style_allow_blank_line_after_colon_in_constructor_initializer_experimental = false:warning
+csharp_style_allow_blank_line_after_token_in_conditional_expression_experimental = true:silent
+csharp_style_allow_blank_line_after_token_in_arrow_expression_clause_experimental = true:silent
+
+#### Language features ####
+
+dotnet_style_object_initializer = true:warning
+dotnet_style_collection_initializer = true:warning
+dotnet_style_prefer_collection_expression = when_types_loosely_match:warning
+dotnet_style_coalesce_expression = true:warning
+dotnet_style_null_propagation = true:warning
+dotnet_style_prefer_is_null_check_over_reference_equality_method = true:warning
+dotnet_style_prefer_auto_properties = true:warning
+dotnet_style_explicit_tuple_names = true:warning
+dotnet_style_prefer_inferred_tuple_names = true:silent
+dotnet_style_prefer_inferred_anonymous_type_member_names = true:silent
+dotnet_style_prefer_conditional_expression_over_assignment = true:silent
+dotnet_style_prefer_conditional_expression_over_return = true:silent
+dotnet_style_prefer_compound_assignment = true:warning
+dotnet_style_prefer_simplified_interpolation = true:warning
+dotnet_style_prefer_simplified_boolean_expressions = true:warning
+dotnet_style_operator_placement_when_wrapping = beginning_of_line
+dotnet_style_parentheses_in_arithmetic_binary_operators = always_for_clarity:silent
+dotnet_style_parentheses_in_relational_binary_operators = always_for_clarity:silent
+dotnet_style_parentheses_in_other_binary_operators = always_for_clarity:silent
+dotnet_style_parentheses_in_other_operators = never_if_unnecessary:silent
+dotnet_code_quality_unused_parameters = all:warning
+csharp_style_unused_value_expression_statement_preference = discard_variable:silent
+csharp_style_unused_value_assignment_preference = discard_variable:warning
+csharp_style_pattern_matching_over_is_with_cast_check = true:warning
+csharp_style_pattern_matching_over_as_with_null_check = true:warning
+csharp_style_prefer_not_pattern = true:warning
+csharp_style_prefer_pattern_matching = true:silent
+csharp_style_prefer_extended_property_pattern = true:warning
+csharp_style_prefer_switch_expression = true:suggestion
+csharp_style_inlined_variable_declaration = true:warning
+csharp_style_deconstructed_variable_declaration = true:silent
+csharp_style_throw_expression = true:suggestion
+csharp_style_conditional_delegate_call = true:warning
+csharp_prefer_simple_default_expression = true:warning
+csharp_style_prefer_local_over_anonymous_function = true:warning
+csharp_style_prefer_index_operator = true:warning
+csharp_style_prefer_range_operator = true:warning
+csharp_style_implicit_object_creation_when_type_is_apparent = true:warning
+csharp_style_prefer_null_check_over_type_check = true:warning
+csharp_style_prefer_tuple_swap = true:warning
+csharp_style_prefer_utf8_string_literals = true:warning
+csharp_style_prefer_unbound_generic_type_in_nameof = true:warning
+csharp_prefer_system_threading_lock = true:warning
+
+#### Naming ####
+
+# Types, members, constant and static readonly fields, local functions: PascalCase. Local constants are camelCase like other locals. Interfaces: IPascalCase. Type parameters: TPascalCase.
+# Private and internal instance fields, and mutable static fields: _camelCase. Locals and parameters: camelCase.
+dotnet_naming_rule.interfaces.symbols = interfaces
+dotnet_naming_rule.interfaces.style = i_pascal
+dotnet_naming_rule.interfaces.severity = warning
+dotnet_naming_symbols.interfaces.applicable_kinds = interface
+dotnet_naming_style.i_pascal.required_prefix = I
+dotnet_naming_style.i_pascal.capitalization = pascal_case
+
+dotnet_naming_rule.type_parameters.symbols = type_parameters
+dotnet_naming_rule.type_parameters.style = t_pascal
+dotnet_naming_rule.type_parameters.severity = warning
+dotnet_naming_symbols.type_parameters.applicable_kinds = type_parameter
+dotnet_naming_style.t_pascal.required_prefix = T
+dotnet_naming_style.t_pascal.capitalization = pascal_case
+
+dotnet_naming_rule.constants.symbols = constants
+dotnet_naming_rule.constants.style = pascal
+dotnet_naming_rule.constants.severity = warning
+dotnet_naming_symbols.constants.applicable_kinds = field
+dotnet_naming_symbols.constants.required_modifiers = const
+
+dotnet_naming_rule.static_readonly_fields.symbols = static_readonly_fields
+dotnet_naming_rule.static_readonly_fields.style = pascal
+dotnet_naming_rule.static_readonly_fields.severity = warning
+dotnet_naming_symbols.static_readonly_fields.applicable_kinds = field
+dotnet_naming_symbols.static_readonly_fields.required_modifiers = static, readonly
+
+dotnet_naming_rule.non_public_fields.symbols = non_public_fields
+dotnet_naming_rule.non_public_fields.style = underscore_camel
+dotnet_naming_rule.non_public_fields.severity = warning
+dotnet_naming_symbols.non_public_fields.applicable_kinds = field
+dotnet_naming_symbols.non_public_fields.applicable_accessibilities = private, internal, protected, private_protected, protected_internal
+dotnet_naming_style.underscore_camel.required_prefix = _
+dotnet_naming_style.underscore_camel.capitalization = camel_case
+
+dotnet_naming_rule.locals_and_parameters.symbols = locals_and_parameters
+dotnet_naming_rule.locals_and_parameters.style = camel
+dotnet_naming_rule.locals_and_parameters.severity = warning
+dotnet_naming_symbols.locals_and_parameters.applicable_kinds = parameter, local
+dotnet_naming_style.camel.capitalization = camel_case
+
+dotnet_naming_rule.members.symbols = members
+dotnet_naming_rule.members.style = pascal
+dotnet_naming_rule.members.severity = warning
+dotnet_naming_symbols.members.applicable_kinds = namespace, class, struct, enum, delegate, method, local_function, property, event, field
+dotnet_naming_style.pascal.capitalization = pascal_case
+
+#### Analyzers (AnalysisMode=All, Meziantou.Analyzer, Microsoft.VisualStudio.Threading.Analyzers) ####
+# Every rule is on as a warning (an error in the build). The rules below are off or scoped, each for the reason above it.
+
+# CA2007, MA0004 (ConfigureAwait): the packages run in the generic host and ASP.NET Core, which have no SynchronizationContext,
+# and the Blazor dashboard must resume on its renderer's context; xUnit advises against ConfigureAwait(false) in tests (xUnit1030).
+dotnet_diagnostic.CA2007.severity = none
+dotnet_diagnostic.MA0004.severity = none
+# CA1062: nullable reference types are on and annotated everywhere; the compiler's nullable warnings (errors here) do this job.
+dotnet_diagnostic.CA1062.severity = none
+# MA0048: small related types share a file on purpose (Model.cs, Jobs.cs, Schedules.cs).
+dotnet_diagnostic.MA0048.severity = none
+# MA0006: `==` on strings is ordinal in C#; culture-sensitive comparisons are caught by CA1307, CA1309 and CA1310.
+dotnet_diagnostic.MA0006.severity = none
+# MA0061: IJobStorage implementations leave out the interface's `= default` tokens; only a different default would mislead, and none exists.
+dotnet_diagnostic.MA0061.severity = none
+# MA0051: method length is a review question, not a count: the claim loop, the EF model and the LLM runtime read better whole.
+dotnet_diagnostic.MA0051.severity = none
+# CA1303: the product is English-only; no message is localized.
+dotnet_diagnostic.CA1303.severity = none
+# CA1308: values are lower-cased for display, CSS classes and canonical keys, never to compare them.
+dotnet_diagnostic.CA1308.severity = none
+# CA1812: internal classes created by dependency injection, MapMcp or AddScheme look never instantiated.
+dotnet_diagnostic.CA1812.severity = none
+# CA1032, CA1064: Cronlyn's exceptions take the data they exist to carry (code, fix, retry time) in their constructors; the internal
+# ones are thrown and caught inside the engine and never cross the assembly boundary.
+dotnet_diagnostic.CA1032.severity = none
+dotnet_diagnostic.CA1064.severity = none
+# VSTHRD003, VSTHRD011: written for Visual Studio's JoinableTaskFactory and main thread, which do not exist here; awaiting a task the
+# node started earlier (its loop, its stop) and Lazy<Task> for one-time setup are the intended patterns.
+dotnet_diagnostic.VSTHRD003.severity = none
+dotnet_diagnostic.VSTHRD011.severity = none
+
+# Generated code (Reqnroll's *.feature.cs, Razor, source generators) is not linted.
+[{**/obj/**,*.feature.cs,*.g.cs}]
+generated_code = true
+
+# Tests, samples and benchmarks are not a shipped API, and test frameworks impose their own shape.
+[{tests,samples,benchmarks}/**/*.cs]
+# CA1515: xUnit, Reqnroll and BenchmarkDotNet need public classes; the sample's types are not an API either.
+dotnet_diagnostic.CA1515.severity = none
+# CA1707, VSTHRD200: test methods are sentences (Retry_waits_for_the_backoff) and BenchmarkDotNet prints method names in its reports.
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.VSTHRD200.severity = none
+# Library design guidelines (collection types, nested types, array properties, Uri overloads, names that shadow namespaces): no API here.
+dotnet_diagnostic.CA1002.severity = none
+dotnet_diagnostic.CA1034.severity = none
+dotnet_diagnostic.CA1724.severity = none
+dotnet_diagnostic.CA1819.severity = none
+dotnet_diagnostic.CA2227.severity = none
+dotnet_diagnostic.CA2234.severity = none
+dotnet_diagnostic.CA1054.severity = none
+dotnet_diagnostic.CA1056.severity = none
+dotnet_diagnostic.MA0016.severity = none
+# CA1848, CA1873: LoggerMessage source generation is for hot paths; the samples log the readable way users will copy.
+dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1873.severity = none
+# CA5394: random values here pick test data and jitter, never secrets.
+dotnet_diagnostic.CA5394.severity = none
+# CA1849, VSTHRD103: Console output and in-memory readers in tools and tests; their async overloads would add nothing.
+dotnet_diagnostic.CA1849.severity = none
+dotnet_diagnostic.VSTHRD103.severity = none
+# MA0002: test data uses fixed ASCII keys; the default comparer's choice is irrelevant to what a test proves.
+dotnet_diagnostic.MA0002.severity = none
+# CA1031: a test harness catches everything to report it or retry it.
+dotnet_diagnostic.CA1031.severity = none
+# MA0009: the regular expressions of tests and samples only see the test's own text.
+dotnet_diagnostic.MA0009.severity = none
+# VSTHRD002: BenchmarkDotNet setups, CsCheck properties and Should.Throw lambdas are synchronous by API; no context to deadlock on.
+dotnet_diagnostic.VSTHRD002.severity = none
+# CA2000: fixtures hand their disposables to the host or to the scenario context, which disposes them at the end of the test.
+dotnet_diagnostic.CA2000.severity = none
+# IDE0060: Reqnroll step methods take every value their step text captures, even when the step does not need it.
+dotnet_diagnostic.IDE0060.severity = none
+# MA0015, CA2208, CA2201: test jobs throw sample exceptions on purpose, to exercise retry and failure rules.
+dotnet_diagnostic.MA0015.severity = none
+dotnet_diagnostic.CA2208.severity = none
+dotnet_diagnostic.CA2201.severity = none
+# CA1711, CA1716, CA1815, CA1859: xUnit collection names (WorkerAppCollection), the Steps.Shared namespace, payload types that model
+# user code, and parameters typed as the interface under test.
+dotnet_diagnostic.CA1711.severity = none
+dotnet_diagnostic.CA1716.severity = none
+dotnet_diagnostic.CA1815.severity = none
+dotnet_diagnostic.CA1859.severity = none
+# CA1822: Reqnroll creates step classes and binds their step methods as instance methods.
+dotnet_diagnostic.CA1822.severity = none
+# CA1001, CA2213: step classes dispose scenario resources in Reqnroll [AfterScenario] hooks, not in Dispose.
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA2213.severity = none
+
+[src/Cronlyn.EntityFrameworkCore/**.cs]
+# CA1309: these comparisons are LINQ that EF Core translates to SQL (the column collation decides); string.CompareOrdinal does not translate.
+dotnet_diagnostic.CA1309.severity = none
+
+[tests/Cronlyn.Tests/Payloads.cs]
+# IDE0005: PayloadJsonTests also compiles this file on its own (embedded resource), without the project's implicit usings.
+dotnet_diagnostic.IDE0005.severity = none

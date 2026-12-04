@@ -3,7 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using ModelContextProtocol.Client;
-using static Cronlyn.E2E.E2E;
+using static Cronlyn.E2E.TestHelpers;
 
 namespace Cronlyn.E2E;
 
@@ -168,14 +168,17 @@ public sealed class McpTests(WorkerApp app)
         response.StatusCode.ShouldBe(HttpStatusCode.MethodNotAllowed);
     }
 
+    private static readonly string[] NpxPaths = ["/opt/homebrew/bin/npx", "/usr/local/bin/npx", "/usr/bin/npx"];
+
     [Fact]
     public async Task The_MCP_Inspector_CLI_lists_the_tools()
     {
-        var npx = new[] { "/opt/homebrew/bin/npx", "/usr/local/bin/npx", "/usr/bin/npx" }.FirstOrDefault(File.Exists);
+        var npx = NpxPaths.FirstOrDefault(File.Exists);
         Assert.SkipWhen(npx is null, "npx is not installed.");
 
         var info = new ProcessStartInfo(npx!)
         {
+            UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             WorkingDirectory = Path.GetTempPath(),
@@ -208,7 +211,7 @@ public sealed class McpTests(WorkerApp app)
         var errors = await stderr;
         Assert.SkipWhen(output.Length == 0 && errors.Contains("npm", StringComparison.OrdinalIgnoreCase), $"npx could not run the MCP Inspector: {errors}");
         process.ExitCode.ShouldBe(0, $"{output}\n{errors}");
-        JsonDocument.Parse(output).RootElement.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).Order().ShouldBe(Tools);
+        JsonElement.Parse(output).GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).Order().ShouldBe(Tools);
     }
 
     private static async Task<int> CountAsync(McpClient client, string jobName)

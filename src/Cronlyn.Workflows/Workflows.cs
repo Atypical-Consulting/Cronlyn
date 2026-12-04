@@ -172,7 +172,7 @@ public sealed class WorkflowContext
             await _store.SetValueAsync($"approval:{step}", approval.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), cancellationToken);
             if (approval.ExpiresAt is { } expiresAt)
             {
-                await _jobs.ScheduleAsync(Name, JsonDocument.Parse(WorkflowStore.ResumePayload(Id)).RootElement, expiresAt, cancellationToken: cancellationToken);
+                await _jobs.ScheduleAsync(Name, JsonElement.Parse(WorkflowStore.ResumePayload(Id)), expiresAt, cancellationToken: cancellationToken);
             }
 
             await SaveAsync(Instance with

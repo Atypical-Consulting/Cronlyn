@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Cronlyn.Generated;
-using Cronlyn.Tests;
 using Cronlyn.Tests.Payloads;
 
 namespace Cronlyn.Properties;

@@ -43,6 +43,10 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - Warnings are errors in `src/`.
 - Every new public member goes into its project's `PublicAPI.Unshipped.txt` (PublicApiAnalyzers).
 - Package versions live only in `Directory.Packages.props`. Do not add a package for what a few lines do.
+- Linting:
+  - C#: `.editorconfig` holds the style and analyzer rules (every .NET analyzer, Meziantou, VS Threading), enforced by the build in every project; `dotnet format` fixes, `dotnet format --verify-no-changes` checks.
+  - Markdown, Gherkin, JS and CSS: `npm ci && npm run lint` at the root (`lint:md`, `lint:gherkin`, `lint:js`, `lint:css`).
+  - A suppression carries its justification: a commented severity in `.editorconfig`, or `[SuppressMessage(..., Justification = "...")]` on the member, or the reason on the line above a `#pragma warning disable`.
 
 ## Writing tests
 

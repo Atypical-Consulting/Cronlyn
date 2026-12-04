@@ -52,7 +52,7 @@ public sealed record NewJob
     public IReadOnlyList<string> RequiredRoles { get; init; } = [];
 
     /// <summary>Free-form metadata: trace parent, chain continuations, LLM usage, workflow ids.</summary>
-    public IReadOnlyDictionary<string, string> Metadata { get; init; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, string> Metadata { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 }
 
 /// <summary>The outcome of <see cref="IJobStorage.EnqueueAsync"/>.</summary>
@@ -76,7 +76,7 @@ public sealed record AcquireRequest
     public required IReadOnlyCollection<string> JobNames { get; init; }
 
     /// <summary>Concurrency limits by job name.</summary>
-    public IReadOnlyDictionary<string, ConcurrencyLimit> Limits { get; init; } = new Dictionary<string, ConcurrencyLimit>();
+    public IReadOnlyDictionary<string, ConcurrencyLimit> Limits { get; init; } = new Dictionary<string, ConcurrencyLimit>(StringComparer.Ordinal);
 
     /// <summary>The current time: a scheduled job is claimable once due at or before it, and it becomes the attempt's start time.</summary>
     public required DateTimeOffset Now { get; init; }

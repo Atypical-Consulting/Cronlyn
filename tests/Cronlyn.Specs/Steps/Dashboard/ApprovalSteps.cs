@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bunit;
 using Cronlyn.Dashboard;
 using Cronlyn.Dashboard.Components.Pages;
@@ -32,11 +33,11 @@ public sealed class ApprovalSteps(CronlynTestContext context, DashboardDriver da
         Assert.Equal(_request.Link, list.Find($"tr[data-approval-id='{_request.Id}'] a").GetAttribute("href"));
 
         // Without the approver role the page offers no decision.
-        var page = await dashboard.RenderAsync<ApprovalPage>((nameof(ApprovalPage.Id), _request.Id.ToString()));
+        var page = await dashboard.RenderAsync<ApprovalPage>((nameof(ApprovalPage.Id), _request.Id.ToString(CultureInfo.InvariantCulture)));
         Assert.DoesNotContain(page.FindAll("button"), b => b.TextContent.Trim() == button);
 
         dashboard.Authorization!.SetRoles(ApprovalService.DefaultApproverRole);
-        page = await dashboard.RenderAsync<ApprovalPage>((nameof(ApprovalPage.Id), _request.Id.ToString()));
+        page = await dashboard.RenderAsync<ApprovalPage>((nameof(ApprovalPage.Id), _request.Id.ToString(CultureInfo.InvariantCulture)));
         page.Find("textarea").Change(_comment = comment);
         await page.FindAll("button").Single(b => b.TextContent.Trim() == button).ClickAsync(new MouseEventArgs());
         Assert.Empty(page.FindAll(".alert"));

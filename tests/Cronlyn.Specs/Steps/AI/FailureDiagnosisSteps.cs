@@ -72,9 +72,9 @@ public sealed class FailureDiagnosisSteps(CronlynTestContext context)
 
         // The model wrote it from those facts.
         var prompt = string.Join('\n', context.ChatClient!.Calls.Single().Messages.Select(m => m.Text));
-        Assert.All(explanation.Attempts, a => Assert.Contains($"#{a.Number} ", prompt));
-        Assert.Contains("[9] ", prompt);
-        Assert.Contains("batch 5", prompt);
+        Assert.All(explanation.Attempts, a => prompt.ShouldContain($"#{a.Number} ", Case.Sensitive));
+        prompt.ShouldContain("[9] ", Case.Sensitive);
+        prompt.ShouldContain("batch 5", Case.Sensitive);
     }
 
     [Then(@"^it contains the errors grouped by type, the first and last failure and the retry history$")]
@@ -93,8 +93,8 @@ public sealed class FailureDiagnosisSteps(CronlynTestContext context)
     public void ThenThePasswordIsReplaced(string replacement)
     {
         var text = context.LastResult as string ?? JsonSerializer.Serialize(context.LastResult);
-        Assert.DoesNotContain(LoggedPassword, text);
-        Assert.Contains($"Password={replacement}", text);
+        text.ShouldNotContain(LoggedPassword, Case.Sensitive);
+        text.ShouldContain($"Password={replacement}", Case.Sensitive);
     }
 
     private static readonly string ScriptedExplanation = JsonSerializer.Serialize(new

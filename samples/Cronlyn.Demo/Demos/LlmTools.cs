@@ -1,4 +1,3 @@
-using Cronlyn.AI;
 using Microsoft.Extensions.AI;
 
 namespace Cronlyn.Demo.Demos;

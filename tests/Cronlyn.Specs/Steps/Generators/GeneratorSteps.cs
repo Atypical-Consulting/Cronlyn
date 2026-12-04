@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.Loader;
 using System.Text.Json;
 using Cronlyn.Generators;
@@ -13,6 +14,8 @@ namespace Cronlyn.Specs.Steps.Generators;
 [Binding]
 public sealed class GeneratorSteps(CronlynTestContext context)
 {
+    private static readonly string[] WelcomeTags = ["welcome"];
+
     private const string Usings = "using Microsoft.Extensions.DependencyInjection;\n";
 
     private readonly Dictionary<string, string> _classOfJob = [];
@@ -68,7 +71,7 @@ public sealed class GeneratorSteps(CronlynTestContext context)
 
             var job = Assert.Single(builder!.Jobs);
             Assert.Equal(assembly.GetType(_className!), job.JobType);
-            var payload = Activator.CreateInstance(assembly.GetType(_payloadName!)!, 42, "ada@example.com", new[] { "welcome" })!;
+            var payload = Activator.CreateInstance(assembly.GetType(_payloadName!)!, 42, "ada@example.com", WelcomeTags)!;
             var json = job.SerializePayload(payload);
             Assert.Equal("""{"userId":42,"email":"ada@example.com","tags":["welcome"]}""", json);
             Assert.Equal(json, JsonSerializer.Serialize(JsonSerializer.Deserialize(json!, job.PayloadTypeInfo!), job.PayloadTypeInfo!));
@@ -171,21 +174,21 @@ public sealed class GeneratorSteps(CronlynTestContext context)
         var outcome = Compiled();
         Assert.False(outcome.Succeeded);
         Assert.Contains(message, outcome.Messages);
-        Assert.Contains(outcome.Diagnostics, d => d.Severity == DiagnosticSeverity.Error && $"{d.Id}: {d.GetMessage()}" == message);
+        Assert.Contains(outcome.Diagnostics, d => d.Severity == DiagnosticSeverity.Error && $"{d.Id}: {d.GetMessage(CultureInfo.InvariantCulture)}" == message);
     }
 
     [Then(@"^warning ""([^""]+)"" is reported$")]
     public void ThenWarningIsReported(string message)
     {
         var outcome = Compiled();
-        Assert.Contains(outcome.Diagnostics, d => d.Severity == DiagnosticSeverity.Warning && $"{d.Id}: {d.GetMessage()}" == message);
+        Assert.Contains(outcome.Diagnostics, d => d.Severity == DiagnosticSeverity.Warning && $"{d.Id}: {d.GetMessage(CultureInfo.InvariantCulture)}" == message);
     }
 
     [Then(@"^a code fix adds the token to the call$")]
     public async Task ThenACodeFixAddsTheTokenToTheCall()
     {
         var fixedSources = await CompilationHarness.ApplyCodeFixAsync(context.Sources, CronlynDiagnostics.PassCancellationToken.Id);
-        Assert.Contains("await email.SendWelcomeAsync(42, cancellationToken);", fixedSources[0]);
+        fixedSources[0].ShouldContain("await email.SendWelcomeAsync(42, cancellationToken);", Case.Sensitive);
 
         var recompiled = await CompilationHarness.CompileAsync(fixedSources);
         Assert.True(recompiled.Succeeded, string.Join("\n", recompiled.Messages));

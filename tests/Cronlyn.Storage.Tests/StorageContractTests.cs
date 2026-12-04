@@ -27,14 +27,14 @@ public abstract class StorageContractTests
 
     protected static AcquireRequest Acquire(string node = "node-1", DateTimeOffset? now = null, IReadOnlyList<string>? queues = null,
         IReadOnlyList<string>? roles = null, IReadOnlyDictionary<string, ConcurrencyLimit>? limits = null, IReadOnlyCollection<string>? names = null) => new()
-    {
-        NodeId = node,
-        Now = now ?? T0,
-        Queues = queues ?? ["default"],
-        JobNames = names ?? Names,
-        Roles = roles ?? [],
-        Limits = limits ?? new Dictionary<string, ConcurrencyLimit>(),
-    };
+        {
+            NodeId = node,
+            Now = now ?? T0,
+            Queues = queues ?? ["default"],
+            JobNames = names ?? Names,
+            Roles = roles ?? [],
+            Limits = limits ?? new Dictionary<string, ConcurrencyLimit>(),
+        };
 
     private static AttemptCompletion Completion(JobState state, DateTimeOffset? at = null, AttemptOutcome? outcome = null) => new()
     {
