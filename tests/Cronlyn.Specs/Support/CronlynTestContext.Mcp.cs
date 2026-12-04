@@ -87,6 +87,8 @@ public sealed partial class CronlynTestContext
                 mcp.GrantWrite(policy: "CronlynOperator");
                 mcp.GrantDelete(policy: "CronlynAdmin");
             });
+
+            ApplyAIToMcpHost(cronlyn);
         });
 
         if (Storage is null)

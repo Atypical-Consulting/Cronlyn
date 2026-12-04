@@ -433,6 +433,7 @@ internal sealed class CronlynHostedService(
         using var token = CancellationTokenSource.CreateLinkedTokenSource(running.Cancel.Token, running.Shutdown.Token, timeout?.Token ?? CancellationToken.None);
         string? payload = job.Payload;
         AttemptCompletion completion;
+        JobContext? context = null;
         try
         {
             payload = MigratePayload(definition, job);
@@ -440,7 +441,7 @@ internal sealed class CronlynHostedService(
             var invoked = false;
             await using (var scope = scopes.CreateAsyncScope())
             {
-                var context = new JobContext(job.Id, job.JobName, lease.Attempt, job.Queue, scope.ServiceProvider, percent => SetProgressAsync(job.Id, percent));
+                context = new JobContext(job.Id, job.JobName, lease.Attempt, job.Queue, scope.ServiceProvider, percent => SetProgressAsync(job.Id, percent));
                 JobDelegate pipeline = async ctx =>
                 {
                     invoked = true;
@@ -476,6 +477,12 @@ internal sealed class CronlynHostedService(
             {
                 logger.LogWarning(exception, "Job {JobName} attempt {Attempt} failed; job is now {State}.", job.JobName, lease.Attempt, completion.NewState);
             }
+        }
+
+        // Values the job or a middleware added for this attempt (Cronlyn.AI: model, token usage, fallback).
+        if (context is not null && AttemptMetadata.Get(context) is { } metadata)
+        {
+            completion = completion with { AttemptMetadata = metadata };
         }
 
         try

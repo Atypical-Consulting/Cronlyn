@@ -19,6 +19,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     private ActivityListener? _listener;
     private DateTimeOffset _throttledAt;
     private JobId _firstJob;
+    private Func<AIFunction>? _asAIFunction;
 
     private ScriptedChatClient Client => context.ChatClient ?? throw new InvalidOperationException("No chat client in this scenario.");
 
@@ -454,15 +455,36 @@ public sealed class LlmJobSteps(CronlynTestContext context)
 
     [Given(@"^""([^""]+)"" is allow-listed as a tool$")]
     public void GivenAllowListedAsTool(string name)
-        => context.CronlynConfiguration.Add(cronlyn => cronlyn.AddJob<GenerateReportJob, ReportPayload>(
+    {
+        context.CronlynConfiguration.Add(cronlyn => cronlyn.AddJob<GenerateReportJob, ReportPayload>(
             name, job => job.AllowAsTool("Generates the monthly sales report for a region")));
+        _asAIFunction = () => context.Scheduler.AsAIFunction<GenerateReportJob>();
+    }
+
+    [Given(@"^""([^""]+)"" is not allow-listed as a tool$")]
+    public void GivenNotAllowListedAsTool(string name)
+    {
+        context.CronlynConfiguration.Add(cronlyn => cronlyn.AddJob<ChargeOrderJob, OrderPayload>(name));
+        _asAIFunction = () => context.Scheduler.AsAIFunction<ChargeOrderJob>();
+    }
 
     [When(@"^I call AsAIFunction\(\) on it$")]
     public async Task WhenICallAsAIFunction()
     {
         await context.EnsureStartedAsync();
-        context.LastResult = context.Scheduler.AsAIFunction<GenerateReportJob>();
+        try
+        {
+            context.LastResult = _asAIFunction!();
+        }
+        catch (CronlynException exception)
+        {
+            context.LastException = exception;
+        }
     }
+
+    [Then(@"^it fails with code ""([^""]+)""$")]
+    public void ThenItFailsWithCode(string code)
+        => Assert.Equal(code, Assert.IsType<CronlynException>(context.LastException).Code);
 
     [Then(@"^I get an AIFunction whose JSON schema matches the job payload$")]
     public void ThenTheSchemaMatchesThePayload()

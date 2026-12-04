@@ -49,6 +49,14 @@ public sealed class GenerateReportJob : IJob<ReportPayload>
     public Task ExecuteAsync(ReportPayload payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
+public sealed record OrderPayload(int OrderId);
+
+/// <summary>A job registered without <c>AllowAsTool</c>.</summary>
+public sealed class ChargeOrderJob : IJob<OrderPayload>
+{
+    public Task ExecuteAsync(OrderPayload payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
 /// <summary>Provider errors as the SDKs throw them.</summary>
 public static class ProviderErrors
 {
