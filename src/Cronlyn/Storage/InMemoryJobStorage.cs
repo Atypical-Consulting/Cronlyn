@@ -23,6 +23,10 @@ public sealed class InMemoryJobStorage : IJobStorage
     private readonly Dictionary<(string JobName, string Key), JobId> _idempotencyHolders = [];
     private long _sequence;
 
+    // Tenant turns per (queue, tenant), "" for the jobs without a tenant: the claim that served each last. A queue is listed once it held a tenant job.
+    private readonly Dictionary<(string Queue, string Tenant), long> _turns = [];
+    private long _turn;
+
     private static readonly JobState[] FinalStates = [JobState.Succeeded, JobState.Skipped, JobState.Expired, JobState.Cancelled, JobState.DeadLettered];
 
     /// <inheritdoc />
@@ -36,6 +40,21 @@ public sealed class InMemoryJobStorage : IJobStorage
         lock (_lock)
         {
             return Task.FromResult(Insert(job));
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<EnqueueResult>> EnqueueBatchAsync(IReadOnlyList<NewJob> jobs, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            var ids = new HashSet<JobId>();
+            if (jobs.FirstOrDefault(j => !ids.Add(j.Id) || _jobs.ContainsKey(j.Id)) is { } duplicate)
+            {
+                throw new InvalidOperationException($"Job {duplicate.Id} already exists or appears twice in the batch; nothing was stored.");
+            }
+
+            return Task.FromResult<IReadOnlyList<EnqueueResult>>([.. jobs.Select(Insert)]);
         }
     }
 
@@ -154,7 +173,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         {
             var now = request.Now;
             var running = _jobs.Values.Where(s => s.Job.State == JobState.Running).Select(s => s.Job).ToList();
-            var candidate = _jobs.Values
+            var candidates = _jobs.Values
                 .Select(s => s.Job)
                 .Where(j => j.State == JobState.Enqueued || (j.State == JobState.Scheduled && j.DueAt <= now))
                 .Where(j => !(j.ExpiresAt <= now))
@@ -163,11 +182,22 @@ public sealed class InMemoryJobStorage : IJobStorage
                 .Where(c => c.Priority >= 0)
                 .OrderBy(c => c.Priority).ThenBy(c => c.Job.DueAt).ThenBy(c => _jobs[c.Job.Id].Sequence)
                 .Select(c => c.Job)
-                .FirstOrDefault(j => WithinLimits(j, running, request.Limits));
-
-            if (candidate is null)
+                .Where(j => WithinLimits(j, running, request.Limits))
+                .ToList();
+            if (candidates.Count == 0)
             {
                 return Task.FromResult<JobLease?>(null);
+            }
+
+            // Tenants: in the queue of the first candidate, the first candidate of the tenant claimed least recently.
+            var candidate = candidates[0];
+            var queue = candidate.Queue;
+            if (_turns.ContainsKey((queue, "")))
+            {
+                candidate = candidates.Where(j => j.Queue == queue)
+                    .GroupBy(j => j.Tenant ?? "", StringComparer.Ordinal).Select(g => g.First())
+                    .OrderBy(j => _turns[(queue, j.Tenant ?? "")]).ThenBy(j => j.Tenant ?? "", StringComparer.Ordinal).First();
+                _turns[(queue, candidate.Tenant ?? "")] = ++_turn;
             }
 
             var attempt = candidate.Attempt + 1;
@@ -676,6 +706,12 @@ public sealed class InMemoryJobStorage : IJobStorage
             _idempotencyHolders[(job.JobName, key)] = job.Id;
         }
 
+        if (job.Tenant is { } tenant)
+        {
+            _turns.TryAdd((job.Queue, tenant), 0);
+            _turns.TryAdd((job.Queue, ""), 0);
+        }
+
         var skipped = job.SkipIfRecurringJobRunning && _jobs.Values.Any(s =>
             s.Job.State == JobState.Running && s.Job.RecurringJobName == job.RecurringJobName);
 
@@ -695,6 +731,7 @@ public sealed class InMemoryJobStorage : IJobStorage
             OccurrenceKey = job.OccurrenceKey,
             RecurringJobName = job.RecurringJobName,
             ConcurrencyKey = job.ConcurrencyKey,
+            Tenant = job.Tenant,
             RequiredRoles = job.RequiredRoles,
             Metadata = job.Metadata,
         });

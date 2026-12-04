@@ -26,6 +26,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
     where TContext : DbContext
 {
     private const string Savepoint = "cronlyn";
+    private const string BatchSavepoint = "cronlyn_batch";
 
     internal TContext Db { get; } = db;
 
@@ -38,6 +39,52 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
 
     public Task<EnqueueResult> EnqueueAsync(NewJob job, CancellationToken cancellationToken)
         => InTransactionAsync(() => EnqueueCoreAsync(job, cancellationToken), cancellationToken);
+
+    public Task<IReadOnlyList<EnqueueResult>> EnqueueBatchAsync(IReadOnlyList<NewJob> jobs, CancellationToken cancellationToken)
+    {
+        var ids = new HashSet<JobId>();
+        if (jobs.FirstOrDefault(j => !ids.Add(j.Id)) is { } repeated)
+        {
+            throw new InvalidOperationException($"Job {repeated.Id} appears twice in the batch; nothing was stored.");
+        }
+
+        // Inside the caller's transaction, a savepoint undoes the batch alone; in our own, a failure rolls the whole transaction back.
+        var ambient = Db.Database.CurrentTransaction;
+        return InTransactionAsync<IReadOnlyList<EnqueueResult>>(async () =>
+        {
+            if (ambient is not null)
+            {
+                await ambient.CreateSavepointAsync(BatchSavepoint, cancellationToken);
+            }
+
+            try
+            {
+                var keys = jobs.Select(j => Key(j.Id)).ToList();
+                if (await Jobs.Where(j => keys.Contains(j.Id)).Select(j => j.Id).FirstOrDefaultAsync(cancellationToken) is { } existing)
+                {
+                    throw new InvalidOperationException($"Job {existing} already exists; nothing was stored.");
+                }
+
+                var results = new List<EnqueueResult>(jobs.Count);
+                foreach (var job in jobs)
+                {
+                    results.Add(await EnqueueCoreAsync(job, cancellationToken));
+                }
+
+                if (ambient is not null)
+                {
+                    await ambient.ReleaseSavepointAsync(BatchSavepoint, cancellationToken);
+                }
+
+                return results;
+            }
+            catch when (ambient is not null)
+            {
+                await ambient.RollbackToSavepointAsync(BatchSavepoint, CancellationToken.None);
+                throw;
+            }
+        }, cancellationToken);
+    }
 
     private async Task<EnqueueResult> EnqueueCoreAsync(NewJob job, CancellationToken cancellationToken)
     {
@@ -75,9 +122,21 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             OccurrenceKey = job.OccurrenceKey,
             RecurringJobName = job.RecurringJobName,
             ConcurrencyKey = job.ConcurrencyKey,
+            Tenant = job.Tenant,
             RequiredRoles = JsonSerializer.Serialize(job.RequiredRoles),
             Metadata = JsonSerializer.Serialize(job.Metadata),
         };
+
+        if (job.Tenant is { } tenant)
+        {
+            foreach (var name in (string[])[tenant, ""])
+            {
+                if (!await Db.Set<TenantRow>().AsNoTracking().AnyAsync(t => t.Queue == job.Queue && t.Tenant == name, cancellationToken))
+                {
+                    await TryInsertAsync(new TenantRow { Queue = job.Queue, Tenant = name }, cancellationToken); // false: another node inserted it
+                }
+            }
+        }
 
         if (job.OccurrenceKey is null)
         {
@@ -346,15 +405,17 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             return true;
         }
 
-        foreach (var queue in request.Queues)
+        // Claims up to `most` jobs of the queue (of one tenant when `tenant` is set, "" for the jobs without one); returns how many.
+        async Task<int> ClaimFromAsync(string queue, string? tenant, int most)
         {
+            var claimed = 0;
             (long Due, string Id)? after = null;
-            while (leases.Count < maxJobs && names.Count > 0)
+            while (claimed < most && names.Count > 0)
             {
                 // Enqueued jobs, and Scheduled ones already due (not promoted yet): two index ranges in (DueAt, Id) order, merged.
-                var take = maxJobs - leases.Count;
-                var enqueued = await LockCandidatesAsync(queue, names, request.Roles, JobState.Enqueued, now, after, take, cancellationToken);
-                var due = await LockCandidatesAsync(queue, names, request.Roles, JobState.Scheduled, now, after, take, cancellationToken);
+                var take = most - claimed;
+                var enqueued = await LockCandidatesAsync(queue, names, request.Roles, JobState.Enqueued, now, after, take, tenant, cancellationToken);
+                var due = await LockCandidatesAsync(queue, names, request.Roles, JobState.Scheduled, now, after, take, tenant, cancellationToken);
                 var merged = enqueued.Concat(due).OrderBy(j => j.DueAt).ThenBy(j => j.Id, StringComparer.Ordinal).ToList();
                 var page = merged.Take(take).ToList();
                 var chosen = new List<JobRow>();
@@ -366,13 +427,54 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
                     }
                 }
 
-                leases.AddRange(await ClaimAsync(chosen, request.NodeId, now, cancellationToken));
+                var leased = await ClaimAsync(chosen, request.NodeId, now, cancellationToken);
+                leases.AddRange(leased);
+                claimed += leased.Count;
                 if (page.Count == 0 || (enqueued.Count < take && due.Count < take && merged.Count <= take))
                 {
                     break;
                 }
 
                 after = (page[^1].DueAt, page[^1].Id);
+            }
+
+            return claimed;
+        }
+
+        // One read for every queue: a queue without rows (no tenant job ever) is claimed as before.
+        var queues = request.Queues.ToList();
+        var tenantRows = await Db.Set<TenantRow>().AsNoTracking().Where(t => queues.Contains(t.Queue)).ToListAsync(cancellationToken);
+        foreach (var queue in request.Queues)
+        {
+            var turns = tenantRows.Where(t => t.Queue == queue).ToDictionary(t => t.Tenant, t => t.Turn, StringComparer.Ordinal);
+            if (turns.Count == 0)
+            {
+                await ClaimFromAsync(queue, null, maxJobs - leases.Count);
+                continue;
+            }
+
+            // Round-robin: one job at a time from the tenant served least recently; a tenant with nothing claimable leaves the round.
+            // ponytail: two or more queries per job claimed in such a queue; a per-tenant read of several jobs at once if claims get hot.
+            var turn = turns.Values.Max();
+            var served = new SortedDictionary<string, long>(StringComparer.Ordinal);
+            var round = turns.Keys.ToList();
+            while (leases.Count < maxJobs && names.Count > 0 && round.Count > 0)
+            {
+                var tenant = round.OrderBy(t => turns[t]).ThenBy(t => t, StringComparer.Ordinal).First();
+                if (await ClaimFromAsync(queue, tenant, 1) == 0)
+                {
+                    round.Remove(tenant);
+                    continue;
+                }
+
+                turns[tenant] = served[tenant] = ++turn;
+            }
+
+            // In tenant order, so that two nodes never wait for each other's rows in opposite orders.
+            foreach (var (tenant, last) in served)
+            {
+                await Db.Set<TenantRow>().Where(t => t.Queue == queue && t.Tenant == tenant)
+                    .ExecuteUpdateAsync(s => s.SetProperty(t => t.Turn, last), cancellationToken);
             }
         }
 
@@ -384,7 +486,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
     /// skipped. Jobs that need a role the node lacks are left out in SQL, so that it never locks, and hides from the nodes that could run them,
     /// rows it cannot claim.
     /// </summary>
-    private Task<List<JobRow>> LockCandidatesAsync(string queue, IReadOnlyCollection<string> names, IReadOnlyCollection<string> roles, JobState state, long now, (long Due, string Id)? after, int take, CancellationToken cancellationToken)
+    private Task<List<JobRow>> LockCandidatesAsync(string queue, IReadOnlyCollection<string> names, IReadOnlyCollection<string> roles, JobState state, long now, (long Due, string Id)? after, int take, string? tenant, CancellationToken cancellationToken)
     {
         var (table, column) = Table<JobRow>();
         var args = new List<object>();
@@ -407,6 +509,11 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         }
 
         where += $" AND REPLACE({requiredRoles}, {P(",")}, {P("")}) = {P("[]")}";
+        if (tenant is not null)
+        {
+            where += tenant.Length == 0 ? $" AND {column(nameof(JobRow.Tenant))} IS NULL" : $" AND {column(nameof(JobRow.Tenant))} = {P(tenant)}";
+        }
+
         var dueAt = column(nameof(JobRow.DueAt));
         var id = column(nameof(JobRow.Id));
         if (state == JobState.Scheduled)
@@ -1176,6 +1283,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         OccurrenceKey = r.OccurrenceKey,
         RecurringJobName = r.RecurringJobName,
         ConcurrencyKey = r.ConcurrencyKey,
+        Tenant = r.Tenant,
         RequiredRoles = JsonSerializer.Deserialize<string[]>(r.RequiredRoles)!,
         Result = r.Result,
         ErrorCode = r.ErrorCode,

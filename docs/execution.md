@@ -141,6 +141,20 @@ await jobs.ResumeQueueAsync("emails");  // its waiting jobs start again, in thei
 
 A paused queue still accepts jobs: they wait, and their [time-to-live](#time-to-live) keeps running. Running jobs finish. Every node reads which queues are paused at each poll, so a pause holds on all nodes within a second. `GetQueuesAsync` lists the queues the application knows (`Queues`, the queues of its jobs and `default`), in priority order, each with `IsPaused`. Each pause and resume is recorded in the audit log (`pause-queue`, `resume-queue`, the queue as target). The dashboard home page has the same **Pause** and **Resume** buttons, and agents have the MCP tool [`pause_queue`](mcp.md#tools). Pausing one recurring job instead is in [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime).
 
+### Share the workers between tenants (v2)
+
+In a multi-tenant app, one tenant that enqueues 10,000 jobs should not make every other tenant wait for them. Give each job the tenant it runs for:
+
+```csharp
+await jobs.EnqueueAsync<SendOtp>(payload, new EnqueueOptions { Tenant = "acme" });
+```
+
+Once a queue has held a job with a tenant, its workers are shared round-robin between tenants: a free worker takes the next job of the tenant served least recently, then of the next one, and so on. With 1 worker, 4 jobs of `acme` waiting and 2 of `globex` due after them, the jobs run for `acme`, `globex`, `acme`, `globex`, `acme`, `acme`. Within a tenant, jobs keep their usual order (by due time), and a tenant with nothing to run is skipped. The jobs without a tenant share one turn, like one more tenant. Queue priority comes first: `critical` is still emptied before `default`, and the round-robin applies inside each queue.
+
+The tenant is stored on the job (`JobExecution.Tenant`). A queue that never held a job with a tenant is claimed exactly as before, at no extra cost. The tenant cannot be empty. Retries, releases and replays keep the job's tenant; chain continuations do not inherit it.
+
+Every storage provider shares the workers the same way, across all the nodes: each remembers, per queue and tenant, the claim that served the tenant last. With EF Core it is the `tenants` table (and the `Tenant` column of `jobs`, indexed with the state, queue and due time); with Redis, each tenant's jobs wait in their own sets and `tenants:{queue}` holds the turns. Concurrency limits, roles and time-to-live apply as usual.
+
 ## Time-to-live
 
 ```csharp

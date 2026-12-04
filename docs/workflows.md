@@ -71,7 +71,21 @@ The fan-in policy decides when the merge job runs:
 | `AllMustSucceed` (default) | Runs once every branch has succeeded. If one branch is dead-lettered, it never runs and the fan-out is `Failed`, with the failing branch in `FailedBranches`. |
 | `AllComplete` | Runs once every branch has finished; a branch that did not succeed gives `null` in its place. |
 
-`FanOutStatus` has the fan-out's `State` (`Running`, `Succeeded` once the merge job is enqueued, `Failed`), its `Branches` (job ids, in the order of the payloads), its `FailedBranches` and its `MergeJobId`. Each branch is an ordinary job: it follows its own retry policy, and a dead-lettered branch can be replayed from the dashboard. The merge job is enqueued at most once, even when several branches finish at the same time.
+`FanOutStatus` has the fan-out's `State` (`Running`, `Succeeded` once the merge job is enqueued, `Failed`, `Cancelled`), its `Branches` (job ids, in the order of the payloads), its `FailedBranches` and its `MergeJobId`. Each branch is an ordinary job: it follows its own retry policy, and a dead-lettered branch can be replayed from the dashboard. The merge job is enqueued at most once, even when several branches finish at the same time.
+
+`EnqueueAsync` stores the branches in one atomic batch: either all 10 are stored or none is, so a storage failure half-way never leaves 6 branches running for a fan-out that will never merge. When the storage refuses the batch, for example because a job with the same id already exists, `EnqueueAsync` throws `InvalidOperationException`, no branch is stored and there is no fan-out to cancel. Every provider stores a batch atomically: in-memory under its lock, EF Core in one transaction (inside yours behind a savepoint, so a refused batch leaves the rest of your transaction usable), Redis in one Lua script. A custom provider implements `IJobStorage.EnqueueBatchAsync`; without it, `EnqueueAsync` throws `NotSupportedException` rather than store a batch that could stop half-way.
+
+Cancel a whole fan-out with its id:
+
+```csharp
+Guid fanOutId = await fanOut.FanOut<ProcessBatch>(Enumerable.Range(1, 10).Select(n => new CatalogBatch(n)))
+    .FanIn<MergeResults>()
+    .EnqueueAsync();
+
+bool cancelled = await fanOut.CancelAsync(fanOutId);
+```
+
+The fan-out becomes `Cancelled` and its merge job never runs. Each branch is then cancelled as `IJobScheduler.CancelAsync` cancels one job: a branch that is still waiting is `Cancelled` at once and never runs; a running branch is asked to stop through its `CancellationToken` and ends `Cancelled` when it honours it. With 3 branches running and 7 waiting, the 7 are cancelled without running and the 3 stop. Every cancellation is recorded in the audit log. `CancelAsync` returns false, and changes nothing, when the fan-out does not exist or is no longer `Running`.
 
 ## Durable workflows (v2, `Cronlyn.Workflows`)
 
@@ -115,13 +129,34 @@ string workflowId = await workflows.StartAsync<PublishArticle>(new ArticleReques
 WorkflowInstance? run = await workflows.GetAsync(workflowId);
 ```
 
-A workflow runs as a job of its name. `AddWorkflow` takes the same options as a job (`job => job.Retry = ...`), and never runs two executions of the same workflow run at once. `WorkflowInstance` has the run's `State` (`Running`, `WaitingForApproval`, `WaitingForEvent`, `Succeeded`), the step it waits at, its pending `ApprovalRequestId`, and its `History`: `Started`, `StepCompleted`, `ApprovalRequested`, `Approved`, `Rejected`, `ApprovalExpired`, `EventReceived`, `Succeeded`.
+A workflow runs as a job of its name. `AddWorkflow` takes the same options as a job (`job => job.Retry = ...`), and never runs two executions of the same workflow run at once. `WorkflowInstance` has the run's `State` (`Running`, `WaitingForApproval`, `WaitingForEvent`, `Succeeded`, `Failed`), the `Version` it started with, the step it waits at, its pending `ApprovalRequestId`, and its `History`: `Started`, `StepCompleted`, `ApprovalRequested`, `Approved`, `Rejected`, `ApprovalExpired`, `EventReceived`, `Succeeded`, `Failed`.
 
 ### Resume after a crash
 
 `RunAsync` is replayed from the start each time the workflow resumes: a step that has completed returns its stored result and does not run again. A workflow with steps `fetch`, `summarize` and `publish`, where the first two have completed, resumes at `publish` after a crash and restart. `summarize` is not executed again.
 
 Because of the replay, keep the code between steps deterministic (no `DateTime.Now`, no random numbers outside a step), give each step a unique name, and do not catch exceptions around `WaitForApprovalAsync` and `WaitForEventAsync`: they end the current execution while the workflow waits. A step that keeps failing dead-letters the workflow's job; replaying it resumes the workflow at that step.
+
+### Change a workflow's code: versions
+
+A run can wait for days, and is replayed from the start each time it resumes: if you change the steps of a workflow while runs are in flight, a replay would meet steps that did not exist when the run started. So every run records the version of the workflow it started with, and resumes only with the code of that version.
+
+Give the new code a new class and a new version number, and keep the old version registered next to it until its runs finish:
+
+```csharp
+cronlyn.AddWorkflow<PublishArticle, ArticleRequest>("publish-article");                // version 1
+cronlyn.AddWorkflow<PublishArticleV2, ArticleRequest>("publish-article", version: 2);
+```
+
+```csharp
+string workflowId = await workflows.StartAsync<PublishArticleV2>(new ArticleRequest("https://example.com/post"));
+```
+
+`StartAsync` starts a run on the version of the class you pass, and `WorkflowInstance.Version` records it. A run started on version 1 and waiting for approval when version 2 is deployed resumes on version 1 when it is approved: the steps that only version 2 has never run for it. `AddWorkflow` without a version registers version 1, so the runs started before you used versions are version 1 runs.
+
+When a run resumes and its version is no longer registered, it fails with code `CRN-WORKFLOW-VERSION-MISSING`: its job is dead-lettered at once, without retries, the run's state is `Failed` and its history records `Failed`. Nothing of the new version runs for it. To finish it, register its version again and replay the job from the dashboard or with `RetryAsync`: the run resumes where it stopped. Find the runs of a version still in flight before you remove it.
+
+The versions of a name share one job: its options (retry policy, queue, timeout) come from the first `AddWorkflow` call for that name. Registering the same name and version twice throws at startup.
 
 ### Wait for human approval
 

@@ -25,6 +25,7 @@ Every Cronlyn error is a `CronlynException` with:
 | `CRN-MCP-RATE-LIMITED` | An agent made more changes this minute than `MaxChangesPerMinute` allows; nothing changes; audited | [MCP server](mcp.md#cap-changes-per-caller) |
 | `CRN-MCP-JOB-NOT-EXPOSED` | An agent tried to schedule a job type not exposed to MCP | [MCP server](mcp.md#exposed-job-types) |
 | `CRN-MCP-APPROVAL-INVALID` | An agent called a tool with an `approvalRequestId` that is not approved, already used, created by another caller, or for another tool or other arguments (v2); nothing changes | [MCP server](mcp.md#human-approval-for-destructive-actions-v2) |
+| `CRN-WORKFLOW-VERSION-MISSING` | A durable workflow run resumes but the version it started with is no longer registered (v2); its job is dead-lettered without retries and the run is `Failed` | [Chaining and workflows](workflows.md#change-a-workflows-code-versions) |
 | `CRN-APPROVAL-FORBIDDEN` | A user without `approvals:decide`, refused by an `Authorize` rule, or who created the request (four-eyes) tried to approve it, or one of the first two tried to reject it (v2); the request stays pending; audited | [Security](security.md#four-eyes-approvals) |
 
 ## Analyzers
@@ -72,14 +73,17 @@ The analyzers ship inside the `Cronlyn` package.
 | Rate limit (`job.RateLimit`) | None; fixed windows aligned on the UTC clock, one counter per rate-limit key (`*` without a key) |
 | Queue | `default` |
 | Paused queues | None; every node reads them at each poll (`PauseQueueAsync`, audit actions `pause-queue` and `resume-queue`) |
+| Tenant claims (v2) | Round-robin between the tenants of a queue once it held a job with a tenant; jobs without a tenant share one turn |
 | Cron time zone | UTC |
 | Idempotency window | 24 hours |
+| Redis keys | Prefixed `{cronlyn}:`, one hash slot of a Redis Cluster; every Lua script declares the prefix as its key |
 | Finished execution retention | 30 days, every final state except `DeadLettered` |
 | Dead node delay | 60 seconds without a heartbeat |
 | Lost-claim check | Every half `NodeTimeout` (30 seconds): a node releases the jobs `Running` under its name that it is not running |
 | Recording an outcome while the storage is down | Retried after 1, 2, 4, 8, 16 seconds, then every 30 seconds, until the storage answers |
 | Shutdown grace period | The host's `HostOptions.ShutdownTimeout` |
 | Dashboard path | `/cronlyn`, local requests only until `cronlyn.Security` is configured |
+| Aspire dashboard link (`WithCronlynDashboard`) | `/cronlyn` on each HTTP and HTTPS endpoint of the resource, named "Cronlyn dashboard" |
 | Dashboard refresh | Every second: an open page reads the storage again |
 | MCP endpoint | `/cronlyn/mcp`, authentication required, read-only (`jobs:read`) until `cronlyn.Security` is configured |
 | Permissions with `cronlyn.Security` | Only those of the rules a user matches; none implied |
@@ -97,6 +101,8 @@ The analyzers ship inside the `Cronlyn` package.
 | Approving your own approval request | Refused (four-eyes), whatever your permissions |
 | Approval timeout (v2) | None: a request without a timeout never expires |
 | Fan-in policy (v2) | `AllMustSucceed` |
+| Fan-out branches (v2) | Stored in one atomic batch (`IJobStorage.EnqueueBatchAsync`): all or none |
+| Workflow version (v2) | 1 (`AddWorkflow` without a version); a run resumes only with the version it started with |
 | Published workflow events kept (v2) | The finished-execution retention, 30 days |
 | Structured-output retries | 2 |
 | Throttling limit for HTTP 429 | 1 hour in total |

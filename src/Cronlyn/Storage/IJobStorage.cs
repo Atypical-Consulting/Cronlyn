@@ -39,6 +39,16 @@ public interface IJobStorage
     /// </summary>
     Task<EnqueueResult> EnqueueAsync(NewJob job, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Inserts several jobs, each with the rules of <see cref="EnqueueAsync"/>, in order (a later job of the batch sees the earlier ones).
+    /// <b>Atomic</b> as a whole: either every job is stored or none is. A job whose <see cref="NewJob.Id"/> already exists, or appears twice in
+    /// the batch, fails the whole batch with <see cref="InvalidOperationException"/> before anything is stored. Returns one result per job, in
+    /// order. Fan-out stores its branches with it. The default throws <see cref="NotSupportedException"/>: a provider that cannot store a batch
+    /// atomically does not pretend to.
+    /// </summary>
+    Task<IReadOnlyList<EnqueueResult>> EnqueueBatchAsync(IReadOnlyList<NewJob> jobs, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException($"{GetType().Name} cannot store a batch of jobs atomically: implement IJobStorage.EnqueueBatchAsync.");
+
     /// <summary>The job with this id, or null when it does not exist (never created, or deleted).</summary>
     Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken = default);
 
@@ -78,6 +88,9 @@ public interface IJobStorage
     /// <item>has a name in <see cref="AcquireRequest.JobNames"/> and all its <see cref="JobExecution.RequiredRoles"/> in <see cref="AcquireRequest.Roles"/>;</item>
     /// <item>would not exceed <see cref="ConcurrencyLimit.MaxConcurrency"/> running jobs of its name, nor <see cref="ConcurrencyLimit.MaxPerKey"/> running jobs of its name and <see cref="JobExecution.ConcurrencyKey"/>.</item>
     /// </list>
+    /// <b>Tenants.</b> Once a queue has held a job with a <see cref="NewJob.Tenant"/>, its claims go round-robin between tenants: the job is the
+    /// first claimable one, in the order above, of the tenant of that queue claimed least recently (never claimed first; ties by tenant, ordinal,
+    /// the jobs without a tenant counting as the tenant <c>""</c>). A queue that never held a tenant job is claimed exactly as above.
     /// The claimed job becomes <see cref="JobState.Running"/> with <c>NodeId</c>, <c>StartedAt = Now</c> and <c>Attempt + 1</c>, and a new
     /// <see cref="JobAttempt"/> row is started. Returns null when nothing is claimable.
     /// </summary>

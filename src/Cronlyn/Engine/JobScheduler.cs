@@ -326,6 +326,7 @@ internal sealed class JobScheduler(
             DueAt = due,
             ExpiresAt = timeToLive is { } ttl ? due + ttl : null,
             IdempotencyKey = enqueue?.IdempotencyKey,
+            Tenant = enqueue?.Tenant is { } tenant ? (string.IsNullOrWhiteSpace(tenant) ? throw new ArgumentException("A tenant cannot be empty.", nameof(enqueue)) : tenant) : null,
             IdempotencyWindowStart = enqueue?.IdempotencyKey is null ? null : now - cronlyn.IdempotencyWindow,
             Debounce = enqueue is { IdempotencyKey: not null, Debounce: true },
             ConcurrencyKey = definition.Options.ConcurrencyKeySelector is { } selector
@@ -334,6 +335,15 @@ internal sealed class JobScheduler(
             RequiredRoles = [.. definition.Options.RequiredRoles],
             Metadata = metadata,
         };
+    }
+
+    /// <summary>Stores several jobs atomically (all or none) through <see cref="IJobStorage.EnqueueBatchAsync"/>; returns their ids, in order.</summary>
+    internal async Task<IReadOnlyList<JobId>> EnqueueBatchAsync(
+        IReadOnlyList<(JobDefinition Definition, string? Payload, EnqueueOptions? Options)> jobs, CancellationToken cancellationToken)
+    {
+        var results = await storage.EnqueueBatchAsync([.. jobs.Select(j => CreateJob(j.Definition, j.Payload, j.Options, options, timeProvider))], cancellationToken);
+        engine.Wake();
+        return [.. results.Select(r => r.Id)];
     }
 
     private async Task<JobId> StoreAsync(JobDefinition definition, string? payload, EnqueueOptions? enqueue, DateTimeOffset? runAt, CancellationToken cancellationToken)

@@ -134,6 +134,13 @@ Feature: Execution and reliability
     When I resume the queue "emails"
     Then "send-newsletter" has run 2 times
 
+  @v2
+  Scenario: Share the workers fairly between tenants
+    Given one worker
+    And tenant "acme" has 4 "build-report" jobs waiting, all due before the 2 of tenant "globex"
+    When the worker runs every waiting job
+    Then the jobs run for the tenants "acme", "globex", "acme", "globex", "acme", "acme" in this order
+
   Scenario: Expire a job that waited too long in the queue
     Given "send-otp" has a time-to-live of 5 minutes
     And every worker is busy

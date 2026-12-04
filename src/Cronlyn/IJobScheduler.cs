@@ -123,6 +123,12 @@ public sealed class EnqueueOptions
     /// staying as it was; once it has started, this call creates a new job.
     /// </summary>
     public bool Debounce { get; init; }
+
+    /// <summary>
+    /// The tenant the job runs for (v2). The workers of a queue are shared round-robin between the tenants with waiting jobs, so one tenant's
+    /// burst cannot hold back the others; jobs without a tenant share one turn. Null: no tenant.
+    /// </summary>
+    public string? Tenant { get; init; }
 }
 
 /// <summary>Which dead-lettered jobs <see cref="IJobScheduler.RetryManyAsync"/> replays. Every filter set must match; an empty filter matches every dead-lettered job.</summary>

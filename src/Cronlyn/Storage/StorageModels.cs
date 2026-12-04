@@ -55,6 +55,12 @@ public sealed record NewJob
     /// <summary>The key that <see cref="ConcurrencyLimit.MaxPerKey"/> counts running jobs by; null when the job has no per-key limit.</summary>
     public string? ConcurrencyKey { get; init; }
 
+    /// <summary>
+    /// The tenant the job belongs to, or null. Once a queue holds a job with a tenant, claims in that queue go round-robin between its tenants
+    /// (see <see cref="IJobStorage.TryAcquireAsync"/>); the jobs without a tenant share one turn.
+    /// </summary>
+    public string? Tenant { get; init; }
+
     /// <summary>Roles a node must all have to claim the job.</summary>
     public IReadOnlyList<string> RequiredRoles { get; init; } = [];
 

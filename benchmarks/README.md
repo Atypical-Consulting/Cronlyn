@@ -26,7 +26,7 @@ CRONLYN_BENCH_PROVIDERS=PostgreSQL,Redis dotnet run -c Release --project benchma
 
 | Class | Benchmarks |
 | --- | --- |
-| `StorageBenchmarks` | `Enqueue`, `Claim` (one job per call, `TryAcquireAsync`), `ClaimBatch` (20 jobs per call, `AcquireBatchAsync`, as a node with 20 free workers), `Complete`, `ClaimAndComplete`. Each invocation does 50 operations on a queue of about 1000 waiting jobs; times are per job. |
+| `StorageBenchmarks` | `Enqueue`, `Claim` (one job per call, `TryAcquireAsync`), `ClaimBatch` (20 jobs per call, `AcquireBatchAsync`, as a node with 20 free workers), `Complete`, `ClaimAndComplete`, `ClaimBatchTenants` (as `ClaimBatch`, in a second queue whose jobs belong to 10 tenants, claimed round-robin; not measured yet: the machine was too loaded when it was added, so no number is published for it). Each invocation does 50 operations on a queue of about 1000 waiting jobs; times are per job. |
 | `CoreBenchmarks` | cron parsing and next occurrences (UTC and a time zone), the scheduler loop's per-cycle occurrence check, and the client's `EnqueueAsync` with payload serialization on in-memory storage. |
 
 Reports: `benchmarks/results/micro/results/*-report-github.md` (Markdown) and `*-report-full.json`.

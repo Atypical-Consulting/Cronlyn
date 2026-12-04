@@ -4,6 +4,7 @@
     <Project Path="src/Cronlyn.Generators/Cronlyn.Generators.csproj" />
     <Project Path="src/Cronlyn.EntityFrameworkCore/Cronlyn.EntityFrameworkCore.csproj" />
     <Project Path="src/Cronlyn.Redis/Cronlyn.Redis.csproj" />
+    <Project Path="src/Cronlyn.Aspire.Hosting/Cronlyn.Aspire.Hosting.csproj" />
     <Project Path="src/Cronlyn.Dashboard/Cronlyn.Dashboard.csproj" />
     <Project Path="src/Cronlyn.AI/Cronlyn.AI.csproj" />
     <Project Path="src/Cronlyn.Mcp/Cronlyn.Mcp.csproj" />

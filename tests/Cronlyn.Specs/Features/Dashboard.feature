@@ -156,3 +156,8 @@ Feature: Dashboard
     When a user in the role "ops" opens the audit page
     Then the page lists the retry of "sync-invoices" but not the retry of "charge-card"
     And "Retry all" on the dead-lettered jobs counts "sync-invoices" only
+
+  Scenario: Link the dashboard from the Aspire dashboard
+    Given an Aspire AppHost with a resource "worker" listening on "http://localhost:5080" and "https://localhost:7080"
+    When the AppHost calls WithCronlynDashboard() on "worker"
+    Then the Aspire dashboard links "Cronlyn dashboard" to "http://localhost:5080/cronlyn" and "https://localhost:7080/cronlyn" on "worker"

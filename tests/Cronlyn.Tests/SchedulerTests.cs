@@ -56,4 +56,15 @@ public class SchedulerTests
         var done = (await host.Storage.GetJobAsync(id))!;
         (done.State, done.StartedAt).ShouldBe((JobState.Succeeded, (DateTimeOffset?)due));
     }
+
+    [Fact]
+    public async Task The_tenant_of_an_enqueue_is_stored_on_the_job_and_cannot_be_empty()
+    {
+        await using var host = await TestHost.StartAsync(cronlyn => cronlyn.AddPingJob());
+
+        var id = await host.Jobs.EnqueueAsync<Ping>(new Ticket("T"), new EnqueueOptions { Tenant = "acme" });
+
+        (await host.Storage.GetJobAsync(id))!.Tenant.ShouldBe("acme");
+        await Should.ThrowAsync<ArgumentException>(() => host.Jobs.EnqueueAsync<Ping>(new Ticket("T"), new EnqueueOptions { Tenant = " " }));
+    }
 }
