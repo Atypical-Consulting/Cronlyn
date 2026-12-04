@@ -1,0 +1,165 @@
+# Security
+
+The dashboard, the MCP server and `ApprovalService` share one permission model. You map your users' roles, OAuth scopes or claims to Cronlyn permissions, from any ASP.NET Core authentication scheme (cookies, JWT bearer, OpenID Connect...). Apps without authentication of their own get two turnkey schemes: API keys for agents and automation, and an OpenID Connect sign-in for the dashboard. A rule of your own can refuse any action on any job, and the server enforces it everywhere.
+
+```csharp
+builder.Services.AddCronlyn(cronlyn => cronlyn.Security(s =>
+{
+    s.MapRole("ops-admin", CronlynPermissions.All);                              // any ASP.NET Core scheme
+    s.MapScope("cronlyn.read", CronlynPermissions.JobsRead);                     // OAuth scope of a JWT
+    s.MapClaim("groups", "sre", CronlynPermissions.JobsRead | CronlynPermissions.JobsWrite);
+    s.AddApiKeys(builder.Configuration.GetSection("Cronlyn:ApiKeys"));          // agents and automation (Cronlyn.Mcp)
+    s.AddOidc("Entra", o =>                                                      // dashboard sign-in (Cronlyn.Dashboard)
+    {
+        o.Authority = "https://login.microsoftonline.com/<tenant-id>/v2.0";
+        o.ClientId = "<client-id>";
+        o.ClientSecret = builder.Configuration["Entra:ClientSecret"];
+    });
+    s.Authorize((user, action, job) => job.Queue != "billing" || user.IsInRole("finance"));
+}));
+```
+
+## Permissions
+
+`CronlynPermissions` is a flags enum. In configuration (API keys) and in error messages, each permission has a name.
+
+| Permission | Name | Grants |
+| --- | --- | --- |
+| `JobsRead` | `jobs:read` | Open the dashboard; see jobs, executions, logs and failure explanations; the MCP read tools (`list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `list_approvals`) |
+| `JobsWrite` | `jobs:write` | Schedule, retry (one or in bulk), cancel, trigger, pause and resume jobs, change schedules |
+| `JobsDelete` | `jobs:delete` | Delete jobs |
+| `ApprovalsDecide` | `approvals:decide` | Approve or reject approval requests (v2), in the dashboard or with `ApprovalService` |
+| `AuditRead` | `audit:read` | Read the dashboard's [audit page](dashboard.md#audit-log) |
+| `All` | | Every permission above |
+
+Each action needs one permission:
+
+| `CronlynAction` | Permission | Dashboard | MCP tool | Code |
+| --- | --- | --- | --- | --- |
+| `Read` | `jobs:read` | lists and pages | `list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `list_approvals` | |
+| `Schedule` | `jobs:write` | | `schedule_job` | |
+| `Retry` | `jobs:write` | Retry, Retry all | `retry_job`, `retry_jobs` | |
+| `Cancel` | `jobs:write` | Cancel | | |
+| `Trigger` | `jobs:write` | Trigger | | |
+| `Pause`, `Resume` | `jobs:write` | Pause, Resume | `pause_job` (`resume: true`) | |
+| `ChangeSchedule` | `jobs:write` | Change schedule | | |
+| `Delete` | `jobs:delete` | Delete | `delete_job` | |
+| `Approve`, `Reject` | `approvals:decide` | Approve, Reject | | `ApprovalService.ApproveAsync`, `RejectAsync` |
+
+## Where permissions come from
+
+A user has the union of the permissions of every rule they match. Only authenticated identities count: an anonymous user has no permission.
+
+| Rule | Matches |
+| --- | --- |
+| `MapRole(role, permissions)` | `user.IsInRole(role)`: the role claim type of the identity's scheme |
+| `MapScope(scope, permissions)` | A `scope`, `scp` or `http://schemas.microsoft.com/identity/claims/scope` claim containing `scope`, space-separated or one claim each |
+| `MapClaim(type, value, permissions)` | A claim of that type with exactly that value |
+| An [API key](#api-keys) | The permissions configured for the key |
+
+`CronlynAuthorization`, a singleton, answers the same questions in your own code: `GetPermissions(user)`, `IsAllowed(user, action, job)` and `CronlynAuthorization.RequiredPermission(action)`.
+
+## Defaults
+
+Without `cronlyn.Security(...)`, Cronlyn behaves as it always has:
+
+| Where | Without `Security` | With `Security` |
+| --- | --- | --- |
+| Dashboard | Local requests only, which can do every job action and read the audit log; remote requests get HTTP 403 | An authenticated user with `jobs:read`; anyone else is challenged (anonymous) or gets HTTP 403. The local-only shortcut is off, whatever address the request comes from |
+| MCP endpoint | Any authenticated caller has `jobs:read`, nothing more | The caller's mapped permissions, nothing more |
+| Approvals | Users in the role `CronlynApprover` (`ApprovalService.DefaultApproverRole`) | Users with `approvals:decide` |
+
+Once `Security` is configured, nothing is implicit: a signed-in user who matches no rule can do nothing. To keep approvers in their usual role, map it: `s.MapRole("CronlynApprover", CronlynPermissions.ApprovalsDecide)`.
+
+## API keys
+
+`AddApiKeys` (in `Cronlyn.Mcp`) lets agents, CI pipelines and scripts call the MCP endpoint with a key. Each key has a name, the SHA-256 of the key (never the key itself) and its permissions:
+
+```json
+{
+  "Cronlyn": {
+    "ApiKeys": {
+      "ci-2026-12": { "Hash": "<64 hex digits>", "Permissions": [ "jobs:read", "jobs:write" ] },
+      "claude-desktop": { "Hash": "<64 hex digits>", "Permissions": "jobs:read" }
+    }
+  }
+}
+```
+
+`Permissions` is an array or one comma- or space-separated string of the names in [Permissions](#permissions). A key with a missing or malformed hash, or an unknown permission, stops the app at startup with a message that names the key.
+
+Generate a key and its hash with `CronlynApiKeys`:
+
+```csharp
+string key = CronlynApiKeys.NewKey();    // crn_ + 32 random bytes, base64url: give it to the client once
+string hash = CronlynApiKeys.Hash(key);  // SHA-256, 64 lowercase hex digits: put it in the configuration
+```
+
+or from a shell:
+
+```bash
+key="crn_$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"
+printf %s "$key" | shasum -a 256 | cut -d' ' -f1
+```
+
+```powershell
+$key = "crn_" + [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).TrimEnd('=').Replace('+','-').Replace('/','_')
+[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($key))).ToLower()
+```
+
+Use random keys like these: a SHA-256 is safe to store for a 32-byte random key, not for a password a human chose.
+
+A client sends the key as `Authorization: Bearer <key>` or `X-Api-Key: <key>`. A bearer token that is not a configured key is left to your app's own scheme, so JWT callers and API keys share the endpoint. The presented key is hashed and compared with every configured hash in constant time. A wrong, revoked or malformed key gets HTTP 401 with the same answer whatever was wrong.
+
+The key is never logged or audited. The audit log records the caller as `api-key:<name>`, for example `api-key:ci-2026-12`, so you can tell when each key was last used.
+
+**Rotate** a key by adding the new one next to the old, moving the client, then removing the old entry: several keys can be active at once. **Revoke** a key by removing its entry. The section is read again whenever the configuration reloads (`reloadOnChange` files, Azure App Configuration, Key Vault refresh), so neither needs a restart; a reload with an invalid entry accepts no key at all until it is fixed.
+
+`AddApiKeys` adds the authentication scheme `CronlynApiKey` (`CronlynApiKeys.Scheme`). If your app had a single scheme of its own and no default scheme, that scheme stays the default. Only the MCP endpoint accepts API keys; the dashboard does not.
+
+## OpenID Connect sign-in for the dashboard
+
+`AddOidc` (in `Cronlyn.Dashboard`) signs dashboard users in with an OpenID Connect provider (Microsoft Entra ID, Auth0, Keycloak, Google...) for apps that have no sign-in of their own. It is a thin preset over ASP.NET Core's `OpenIdConnect` and cookie handlers:
+
+- the authorization code flow with PKCE, under the scheme name you give (`Entra`);
+- a cookie named `cronlyn.<scheme>`, HTTP-only, `SameSite=Lax`, valid 8 hours with sliding expiration;
+- the claims keep the names of the token (`MapInboundClaims = false`): the role claim is `roles`, so `MapRole` matches app roles, and `MapClaim("groups", ...)` and `MapScope` work as written;
+- the dashboard authenticates with that cookie only, so your app's own default scheme is untouched; a signed-in user without `jobs:read` gets HTTP 403.
+
+Set at least `Authority`, `ClientId` and `ClientSecret` in the delegate, and register `https://<your app>/signin-oidc` as the redirect URI at the provider. The preset needs the `Microsoft.AspNetCore.Authentication.OpenIdConnect` package, which is not part of the ASP.NET Core shared framework: `Cronlyn.Dashboard` references it. An app that already signs users in does not need the preset: map its roles and claims instead.
+
+## Rules for single jobs
+
+`Authorize` adds a rule that every action must pass on top of its permission: `(ClaimsPrincipal user, CronlynAction action, JobTarget job) => bool`. With several rules, all must allow the action.
+
+`JobTarget` describes the job:
+
+| Member | Content |
+| --- | --- |
+| `Name` | The job's name; for a workflow's approval request, the workflow's name |
+| `Queue` | The execution's queue, or for a job type or a recurring job the queue of its registration (`default` when none is set). Null when unknown: a recurring job that never ran, seen from an app that does not register it |
+| `Id` | The execution's id, when the action is about one execution |
+
+The rules run on the server, wherever an action happens: every dashboard action, every MCP tool, and `ApprovalService.ApproveAsync` and `RejectAsync` called from your code. For an approval, the job is the one the request is about: the execution or recurring job an agent's call names, or the workflow.
+
+A job the rules refuse for `CronlynAction.Read` is left out of lists: the dashboard's executions, recurring jobs, history and approval list, and the MCP tools `list_jobs` and `list_approvals`; its pages show "not found". The lists are filtered after paging, so a page can hold fewer items than its size. Bulk replays (**Retry all**, `retry_jobs`) only replay, and only count, the jobs the rules let the user retry.
+
+A refusal keeps the usual answer: `CRN-MCP-FORBIDDEN` for an MCP tool, `CRN-APPROVAL-FORBIDDEN` for an approval, an error on the dashboard page. Every refusal is recorded in the audit log as a failed action, with the user's identity.
+
+## Secrets
+
+Secrets in logs, exception messages and audit entries are replaced by `[REDACTED]` before they leave Cronlyn, for every user, admins included: in the dashboard's pages, the MCP tools and the facts sent to an LLM. See [Secret redaction](mcp.md#secret-redaction).
+
+## Migrating from earlier previews
+
+Earlier previews configured the dashboard, the MCP server and approvals separately. Those settings are gone:
+
+| Before | Now |
+| --- | --- |
+| `app.MapCronlynDashboard(d => d.AdminPolicy = "CronlynAdmin")` | `s.MapRole("<admin role>", CronlynPermissions.All)` |
+| `d.ViewerPolicy = "CronlynViewer"` | `s.MapRole("<viewer role>", CronlynPermissions.JobsRead \| CronlynPermissions.AuditRead)` |
+| `mcp.GrantWrite(policy: ...)`, `mcp.GrantDelete(policy: ...)` | `MapRole`, `MapScope`, `MapClaim` or an API key with `jobs:write`, `jobs:delete` |
+| `McpPermissions.Read`, `Write`, `Delete` | `CronlynPermissions.JobsRead`, `JobsWrite`, `JobsDelete` |
+| `mcp.ApproverRole`, `WaitForApprovalAsync(..., approverRole: ...)`, `ApprovalRequest.ApproverRole` | `approvals:decide`, plus an `Authorize` rule on `CronlynAction.Approve` and `Reject` for per-workflow approvers |
+
+A policy that only required a role maps one to one. A policy with other requirements becomes a claim (`MapClaim`) or an `Authorize` rule.

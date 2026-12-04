@@ -165,14 +165,6 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
 
     // ---------------------------------------------------------------- authorization
 
-    [Given(@"^the dashboard requires the policy ""([^""]+)""$")]
-    public void GivenTheDashboardRequiresThePolicy(string policy)
-        => dashboard.Configure = options => options.AdminPolicy = policy;
-
-    [Given(@"^no authorization policy is configured for the dashboard$")]
-    public void GivenNoAuthorizationPolicyIsConfiguredForTheDashboard()
-        => dashboard.Configure = _ => { };
-
     [When(@"^an anonymous user opens ""([^""]+)""$")]
     public async Task WhenAnAnonymousUserOpens(string path)
         => dashboard.Response = await dashboard.GetAsync(path, user: null);
@@ -196,10 +188,10 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
 
     // ---------------------------------------------------------------- read-only role
 
-    [Given(@"^a user who meets the policy ""([^""]+)"" but not ""([^""]+)""$")]
-    public void GivenAUserWhoMeetsThePolicyButNot(string viewerPolicy, string adminPolicy)
+    [Given(@"^a user whose role maps to ""([^""]+)"" only$")]
+    public void GivenAUserWhoseRoleMapsToOnly(string permission)
     {
-        dashboard.Configure = options => (options.ViewerPolicy, options.AdminPolicy) = (viewerPolicy, adminPolicy);
+        dashboard.UseViewerAndAdmin(CronlynAuthorization.Parse(permission)!.Value);
         context.RegisterJob(Recurring, job => job.RunOn("0 1 * * *"));
     }
 
@@ -264,7 +256,57 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
         Assert.NotNull(await context.Scheduler.GetJobAsync(id));
         var recurring = await context.JobStorage.GetRecurringJobAsync(Recurring);
         Assert.Equal(("0 1 * * *", false), (recurring!.Cron, recurring.IsPaused));
-        var audit = await context.JobStorage.QueryAuditAsync(new AuditQuery());
-        Assert.DoesNotContain(audit.Items, entry => entry.Source == DashboardActions.Source);
+        // Each refusal is audited as a failed action of the viewer, and nothing else came from the dashboard.
+        var audit = (await context.JobStorage.QueryAuditAsync(new AuditQuery { Source = DashboardActions.Source })).Items;
+        audit.Count.ShouldBe(calls.Length);
+        audit.ShouldAllBe(entry => !entry.Succeeded && entry.Actor == "viewer@example.com");
+        audit.Select(e => e.Action).Order().ShouldBe(["cancel", "delete", "pause", "resume", "retry", "trigger", "update-schedule"]);
+    }
+
+    // ---------------------------------------------------------------- secrets in logs
+
+    private const string Secret = Cronlyn.Specs.Steps.AI.FailureDiagnosisSteps.LoggedPassword;
+
+    [Given(@"^an execution whose log line, logged exception and attempt error contain a connection string with a password$")]
+    public async Task GivenAnExecutionWithSecretsInItsLogsAndError()
+    {
+        var connection = $"Server=sql01;Database=billing;User Id=sync;Password={Secret};";
+        var storage = context.SharedInMemoryStorage;
+        var at = context.Clock.GetUtcNow();
+        var id = JobId.New(context.Clock);
+        await storage.EnqueueAsync(new NewJob { Id = id, JobName = Failing, State = JobState.Enqueued, CreatedAt = at, DueAt = at });
+        var lease = await storage.TryAcquireAsync(new AcquireRequest { NodeId = "node-1", Queues = ["default"], JobNames = [Failing], Now = at });
+        await storage.AppendLogsAsync(
+        [
+            new ExecutionLogEntry { JobId = id, Attempt = 1, Timestamp = at, Level = LogLevel.Information, Message = $"Connecting with {connection}" },
+            new ExecutionLogEntry
+            {
+                JobId = id, Attempt = 1, Timestamp = at.AddSeconds(1), Level = LogLevel.Error, Message = "The connection failed",
+                Exception = $"System.InvalidOperationException: Cannot open {connection}",
+            },
+        ]);
+        await storage.CompleteAttemptAsync(lease!, new AttemptCompletion
+        {
+            Outcome = AttemptOutcome.Failed,
+            NewState = JobState.DeadLettered,
+            FinishedAt = at.AddSeconds(2),
+            ExceptionType = "System.InvalidOperationException",
+            ExceptionMessage = $"Cannot open {connection}",
+            ExceptionDetails = $"System.InvalidOperationException: Cannot open {connection}",
+        });
+        context.LastJobId = id;
+    }
+
+    [When(@"^a user with ""([^""]+)"" opens the execution$")]
+    public async Task WhenAUserWithOpensTheExecution(string permissions)
+    {
+        var granted = permissions.Split(',').Aggregate(CronlynPermissions.None, (p, name) => p | CronlynAuthorization.Parse(name)!.Value);
+        context.ConfigureSecurity(s => s.MapRole("reader", granted));
+        var response = await dashboard.GetAsync($"/cronlyn/executions/{context.LastJobId}", "reader@example.com;reader");
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var html = await response.Content.ReadAsStringAsync();
+        html.ShouldContain("Cannot open"); // the attempt error and the logged exception are on the page...
+        html.ShouldContain("Connecting with");
+        context.LastResult = html; // ...and the shared step checks that no password is left
     }
 }

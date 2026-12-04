@@ -139,8 +139,23 @@
 
         var recurring = await Storage.GetRecurringJobsAsync();
         _recurring = _filter.JobName is { } name ? [.. recurring.Where(r => r.Name == name)] : recurring;
+        if (Actions.HasRules)
+        {
+            var visible = new List<RecurringJob>();
+            foreach (var job in _recurring)
+            {
+                if (Can(CronlynAction.Read, await Actions.TargetAsync(job.Name)))
+                {
+                    visible.Add(job);
+                }
+            }
+
+            _recurring = visible;
+        }
+
+        // ponytail: jobs an Authorize rule hides are dropped after paging, so a page can list fewer than 50; filter in storage if that matters.
         var page = await Storage.QueryJobsAsync(_filter with { Cursor = _cursor, Limit = 50 });
-        (_executions, _next) = (page.Items, page.NextCursor);
+        (_executions, _next) = ([.. page.Items.Where(CanSee)], page.NextCursor);
         _matching = _deadLetteredOnly ? await Storage.CountJobsAsync(_filter) : 0;
     }
 

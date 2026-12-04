@@ -19,7 +19,9 @@ internal sealed class CronlynMcpTools(
     SecretRedactor redactor,
     IFailureExplainer explainer,
     ApprovalService approvals,
-    TimeProvider clock)
+    TimeProvider clock,
+    CronlynAuthorization authorization,
+    CronlynActor actor)
 {
     private const int PageSize = 50;
 
@@ -44,8 +46,9 @@ internal sealed class CronlynMcpTools(
             Cursor = cursor,
             Limit = Math.Clamp(limit, 1, PageSize),
         }, cancellationToken);
+        // ponytail: jobs an Authorize rule hides are dropped after paging, so a page can hold fewer items; filter in storage if that bothers agents.
         return new JobListPage(
-            [.. page.Items.Select(j => new JobSummary(j.Id.ToString(), j.JobName, j.State, j.State is JobState.Scheduled or JobState.Enqueued ? j.DueAt : null))],
+            [.. page.Items.Where(j => Allows(CronlynAction.Read, j)).Select(j => new JobSummary(j.Id.ToString(), j.JobName, j.State, j.State is JobState.Scheduled or JobState.Enqueued ? j.DueAt : null))],
             page.NextCursor);
     }
 
@@ -206,16 +209,34 @@ internal sealed class CronlynMcpTools(
         [Description("Only requests in this state. Pending by default.")] ApprovalState state = ApprovalState.Pending,
         CancellationToken cancellationToken = default)
     {
-        var items = await approvals.ListAsync(state, PageSize, cancellationToken);
-        return new ApprovalList([.. items.Select(a => new ApprovalSummary(a.Id, a.Source, a.RequestedBy, a.Action, a.Target, a.State, a.CreatedAt, a.ExpiresAt, a.Link))]);
+        var visible = new List<ApprovalRequest>();
+        foreach (var approval in await approvals.ListAsync(state, PageSize, cancellationToken))
+        {
+            var target = await JobTargets.OfApprovalAsync(approval, storage, registry, cancellationToken);
+            if (authorization.RulesAllow(actor.User ?? new System.Security.Claims.ClaimsPrincipal(), CronlynAction.Read, target))
+            {
+                visible.Add(approval);
+            }
+        }
+
+        return new ApprovalList([.. visible.Select(a => new ApprovalSummary(a.Id, a.Source, a.RequestedBy, a.Action, a.Target, a.State, a.CreatedAt, a.ExpiresAt, a.Link))]);
     }
 
-    internal static CronlynException Forbidden(string tool, string permission) => new(
+    internal static CronlynException Forbidden(string tool, CronlynPermissions permission, bool configured) => new(
         CronlynErrorCodes.McpForbidden,
-        $"The tool '{tool}' needs the permission '{permission}', which this caller does not have.",
-        permission == McpPermissions.Delete
-            ? "Grant it to callers who meet a policy: cronlyn.AddMcp(mcp => mcp.GrantDelete(policy: \"...\"))."
-            : "Grant it to callers who meet a policy: cronlyn.AddMcp(mcp => mcp.GrantWrite(policy: \"...\")).");
+        $"The tool '{tool}' needs the permission '{CronlynAuthorization.Name(permission)}', which this caller does not have.",
+        configured
+            ? $"Map one of the caller's roles, scopes or claims, or its API key, to CronlynPermissions.{permission} in cronlyn.Security(...)."
+            : $"Configure cronlyn.Security(...) and map one of the caller's roles, scopes or claims, or an API key, to CronlynPermissions.{permission}.");
+
+    internal static CronlynException ForbiddenByRule(string tool, JobTarget target) => new(
+        CronlynErrorCodes.McpForbidden,
+        $"The tool '{tool}' is not allowed on '{target.Name}' for this caller: an Authorize rule refuses it.",
+        "Ask an operator whose rules allow it, or change the rule given to cronlyn.Security(s => s.Authorize(...)).");
+
+    /// <summary>The <c>Authorize</c> rules for the caller on one job (the permission was checked before the call).</summary>
+    private bool Allows(CronlynAction action, JobExecution job)
+        => authorization.RulesAllow(actor.User ?? new System.Security.Claims.ClaimsPrincipal(), action, JobTargets.Of(job));
 
     private static async Task<ActionResult> ActAsync(string target, IReadOnlyList<string> errors, bool dryRun, Func<Task> act)
     {
@@ -267,10 +288,29 @@ internal sealed class CronlynMcpTools(
             CreatedAtOrAfter = createdAtOrAfter,
             CreatedBefore = createdBefore,
             OldestFirst = true,
-            Limit = Math.Clamp(limit, 1, PageSize),
         };
-        var matching = await storage.CountJobsAsync(query, cancellationToken);
-        var page = (await storage.QueryJobsAsync(query, cancellationToken)).Items;
+
+        // Only the jobs the Authorize rules let this caller retry count: the others are neither replayed nor reported as remaining.
+        var take = Math.Clamp(limit, 1, PageSize);
+        var page = new List<JobExecution>();
+        long matching = 0;
+        string? next = null;
+        do
+        {
+            var chunk = await storage.QueryJobsAsync(query with { Cursor = next, Limit = 500 }, cancellationToken);
+            foreach (var job in chunk.Items.Where(j => Allows(CronlynAction.Retry, j)))
+            {
+                matching++;
+                if (page.Count < take)
+                {
+                    page.Add(job);
+                }
+            }
+
+            next = chunk.NextCursor;
+        }
+        while (next is not null);
+
         var replayed = new List<string>();
         foreach (var job in page)
         {

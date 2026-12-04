@@ -224,8 +224,7 @@ public sealed partial class DashboardSearchSteps(CronlynTestContext context, Das
         _nextPage = document.QuerySelector("a[rel=next]")?.GetAttribute("href");
     }
 
-    private void UseViewerAndAdminPolicies()
-        => dashboard.Configure = options => (options.ViewerPolicy, options.AdminPolicy) = (DashboardDriver.ViewerPolicy, DashboardDriver.AdminPolicy);
+    private void UseViewerAndAdminPolicies() => dashboard.UseViewerAndAdmin(CronlynPermissions.JobsRead | CronlynPermissions.AuditRead);
 
     private async Task<IDocument> GetAsViewerAsync(string address)
     {

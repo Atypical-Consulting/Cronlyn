@@ -201,7 +201,7 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
         // A viewer sees the request but cannot decide.
         var viewer = await PageAsync("vic");
         await GotoAsync(viewer, $"/cronlyn/approvals/{approvalId}");
-        await Expect(viewer.GetByText("Only a user in the role")).ToBeVisibleAsync();
+        await Expect(viewer.GetByText("Only a user with the permission")).ToBeVisibleAsync();
         await Expect(viewer.GetByRole(AriaRole.Button, new() { Name = "Approve" })).ToHaveCountAsync(0);
 
         var page = await PageAsync("ada");
@@ -238,10 +238,10 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
         (await context.APIRequest.GetAsync(app.Url + "/cronlyn/approvals")).Status.ShouldBe(401);
         (await context.APIRequest.PostAsync(app.Url + "/cronlyn/_blazor/negotiate?negotiateVersion=1")).Status.ShouldBe(401);
 
-        // An authenticated user who meets no dashboard policy is forbidden.
+        // An authenticated user without jobs:read is forbidden.
         var outsider = await context.APIRequest.GetAsync(
             app.Url + "/cronlyn",
-            new() { Headers = new Dictionary<string, string> { ["Authorization"] = "Bearer " + await app.TokenAsync("rita") } });
+            new() { Headers = new Dictionary<string, string> { ["Authorization"] = "Bearer " + await app.TokenAsync("nora") } });
         outsider.Status.ShouldBe(403);
     }
 

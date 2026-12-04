@@ -20,9 +20,9 @@ Every Cronlyn error is a `CronlynException` with:
 | `CRN-LLM-BUDGET-EXCEEDED` | An execution used its whole token budget; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#token-budget-per-execution) |
 | `CRN-LLM-RATE-LIMITED` | A job was throttled by the provider for more than 1 hour in total; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#provider-rate-limits-http-429) |
 | `CRN-LLM-TOOL-NOT-ALLOWED` | `AsAIFunction` was called on a job type not allowed as a tool (`job.AllowAsTool`) | [LLM jobs](llm-jobs.md#jobs-as-tools-for-an-llm) |
-| `CRN-MCP-FORBIDDEN` | An agent called a tool without the permission; the error names it | [MCP server](mcp.md#permissions) |
+| `CRN-MCP-FORBIDDEN` | An agent called a tool without the permission (the error names it), or on a job an `Authorize` rule refuses; audited | [MCP server](mcp.md#permissions) |
 | `CRN-MCP-JOB-NOT-EXPOSED` | An agent tried to schedule a job type not exposed to MCP | [MCP server](mcp.md#exposed-job-types) |
-| `CRN-APPROVAL-FORBIDDEN` | A user without the request's approver role tried to approve or reject it (v2); the request stays pending | [Workflows](workflows.md#wait-for-human-approval) |
+| `CRN-APPROVAL-FORBIDDEN` | A user without `approvals:decide`, or refused by an `Authorize` rule, tried to approve or reject a request (v2); the request stays pending; audited | [Security](security.md#rules-for-single-jobs) |
 
 ## Analyzers
 
@@ -69,12 +69,16 @@ The analyzers ship inside the `Cronlyn` package.
 | Finished execution retention | 30 days, every final state except `DeadLettered` |
 | Dead node delay | 60 seconds without a heartbeat |
 | Shutdown grace period | The host's `HostOptions.ShutdownTimeout` |
-| Dashboard path | `/cronlyn`, local requests only until a policy is set |
+| Dashboard path | `/cronlyn`, local requests only until `cronlyn.Security` is configured |
 | Dashboard refresh | Every second: an open page reads the storage again |
-| MCP endpoint | `/cronlyn/mcp`, authentication required, read-only |
+| MCP endpoint | `/cronlyn/mcp`, authentication required, read-only (`jobs:read`) until `cronlyn.Security` is configured |
+| Permissions with `cronlyn.Security` | Only those of the rules a user matches; none implied |
+| Secrets in the dashboard | Redacted for every user (logs, attempt errors, audit page) |
 | MCP page size | 50 items (`list_jobs`, `get_execution_logs`, `list_approvals`, `retry_jobs`) |
 | Dashboard page size | 50 items (executions list, audit log) |
-| Approver role (v2) | `CronlynApprover` |
+| Approver role without `cronlyn.Security` (v2) | `CronlynApprover` |
+| API key scheme | `CronlynApiKey`; keys in `Authorization: Bearer` or `X-Api-Key`; audit actor `api-key:<name>` |
+| OIDC preset cookie | `cronlyn.<scheme>`, HTTP-only, `SameSite=Lax`, 8 hours, sliding |
 | Approval timeout (v2) | None: a request without a timeout never expires |
 | Fan-in policy (v2) | `AllMustSucceed` |
 | Published workflow events kept (v2) | The finished-execution retention, 30 days |
@@ -83,6 +87,13 @@ The analyzers ship inside the `Cronlyn` package.
 | Model fallback | After 3 consecutive attempts with the provider unavailable (HTTP 429 and invalid output excluded) |
 | LLM prompt and response in traces | Off |
 | LLM job mode (v2) | `Realtime`; with `Batch`, a batch window of 10 minutes |
+
+## Configuration keys
+
+| Key | Content |
+| --- | --- |
+| `<section>:<name>:Hash` | An API key's SHA-256, 64 hex digits (`CronlynApiKeys.Hash`); the section is the one given to `s.AddApiKeys`, for example `Cronlyn:ApiKeys` |
+| `<section>:<name>:Permissions` | Its permissions: an array, or one comma- or space-separated string of `jobs:read`, `jobs:write`, `jobs:delete`, `approvals:decide`, `audit:read` |
 
 ## Documentation for coding assistants
 

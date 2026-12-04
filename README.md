@@ -112,7 +112,7 @@ public sealed class NightlyReport(ReportService reports) : IJob
 cronlyn.AddNightlyReportJob(job => job.RunOn("0 2 * * *", timeZone: "Europe/Brussels"));
 ```
 
-**6. Open the dashboard** at `/cronlyn`. Until you set an authorization policy it only answers requests from the local machine; [protect it](https://atypical-consulting.github.io/Cronlyn/docs/dashboard.html#authorization) before you deploy.
+**6. Open the dashboard** at `/cronlyn`. Until you configure `cronlyn.Security` it only answers requests from the local machine; [protect it](https://atypical-consulting.github.io/Cronlyn/docs/security.html) before you deploy.
 
 Prefer a ready-made project? The template creates a worker with a sample job, SQLite storage, the dashboard and the MCP server:
 
@@ -145,7 +145,7 @@ dotnet new cronlyn-worker -n Acme.Jobs --CronlynVersion 0.1.0-preview.1
 | Storage | EF Core (PostgreSQL, SQL Server, SQLite, MySQL) inside your transaction, Redis, in-memory; multi-node with no extra server | [Storage and clustering](https://atypical-consulting.github.io/Cronlyn/docs/storage-and-clustering.html) |
 | LLM jobs | `LlmJob<TPayload, TOutput>`, token budget per execution, tokens per minute, HTTP 429, daily cost limit, model fallback | [LLM jobs](https://atypical-consulting.github.io/Cronlyn/docs/llm-jobs.html) |
 | MCP server | List, schedule, retry and diagnose jobs from an agent, with permissions, dry runs, audit log and secret redaction | [MCP server](https://atypical-consulting.github.io/Cronlyn/docs/mcp.html) |
-| Dashboard | Live activity, logs and progress, retry and cancel, authorization through your policies | [Dashboard](https://atypical-consulting.github.io/Cronlyn/docs/dashboard.html) |
+| Dashboard | Live activity, logs and progress, retry and cancel, one permission model shared with the MCP server | [Dashboard](https://atypical-consulting.github.io/Cronlyn/docs/dashboard.html) |
 | Observability | `ActivitySource` and `Meter` named `Cronlyn`, structured logs, health checks | [Observability](https://atypical-consulting.github.io/Cronlyn/docs/observability.html) |
 | Testing | `FakeTimeProvider` drives cron, delays and DST in tests; `WaitUntilIdleAsync` | [Testing](https://atypical-consulting.github.io/Cronlyn/docs/testing.html) |
 

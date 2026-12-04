@@ -29,7 +29,7 @@ using (var scope = app.Services.CreateScope())
     scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();
 }
 
-// Answers local requests only until you set AdminPolicy or ViewerPolicy.
+// Answers local requests only until you configure cronlyn.Security(...): see the Security page of the docs.
 app.MapCronlynDashboard();
 
 app.MapCronlynMcp(); // /cronlyn/mcp

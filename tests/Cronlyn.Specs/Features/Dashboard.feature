@@ -25,18 +25,18 @@ Feature: Dashboard
     When an operator clicks "Explain"
     Then the page shows a summary, the probable cause and suggested fixes
 
-  Scenario: Protect the dashboard with the application's authorization
-    Given the dashboard requires the policy "CronlynAdmin"
+  Scenario: Protect the dashboard with the application's authentication
+    Given the security maps the role "ops-admin" to "jobs:read, jobs:write"
     When an anonymous user opens "/cronlyn"
     Then access is denied
 
-  Scenario: Deny remote access when no policy is configured
-    Given no authorization policy is configured for the dashboard
+  Scenario: Deny remote access when no security is configured
+    Given no security is configured
     When a request to "/cronlyn" comes from a non-local address
     Then access is denied
 
   Scenario: Read-only role
-    Given a user who meets the policy "CronlynViewer" but not "CronlynAdmin"
+    Given a user whose role maps to "jobs:read" only
     When they open a job
     Then they can see its history
     But the "Retry", "Cancel", "Delete", "Trigger", "Pause", "Resume" and "Change schedule" actions are hidden
@@ -81,6 +81,16 @@ Feature: Dashboard
     Then at most 50 entries are listed, all by "alice@example.com" from the dashboard, newest first, with a link to the next page
     When they follow the next-page links to the last page
     Then they have seen the 120 entries once each
+
+  Scenario Outline: Execution logs in the dashboard hide secrets
+    Given an execution whose log line, logged exception and attempt error contain a connection string with a password
+    When a user with "<permissions>" opens the execution
+    Then the password is replaced by "[REDACTED]"
+
+    Examples:
+      | permissions                                                      |
+      | jobs:read                                                        |
+      | jobs:read, jobs:write, jobs:delete, approvals:decide, audit:read |
 
   Scenario: Redact secrets in the audit log
     Given an audit entry whose arguments contain a connection string with a password

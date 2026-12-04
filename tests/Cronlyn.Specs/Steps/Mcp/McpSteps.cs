@@ -23,9 +23,9 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
     [Given(@"^the MCP server is configured with default permissions$")]
     public void GivenDefaultPermissions()
     {
-        // No GrantWrite/GrantDelete: the refusal must come from the default configuration, so the agent even carries the write claim.
+        // No cronlyn.Security: the refusal must come from the default configuration, so the agent even carries the write claim.
         context.McpDefaultPermissions = true;
-        context.AgentPermissions.Add(McpPermissions.Write);
+        context.AgentPermissions.Add("jobs:write");
     }
 
     [Given(@"^the MCP server exposes job types (.+) only$")]
@@ -273,7 +273,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
             await context.JobStorage.SeedRecurringJobAsync(new RecurringJobSeed { Name = name, Cron = "0 1 * * *", Now = context.Clock.GetUtcNow() });
         }
 
-        context.AgentPermissions.Add(McpPermissions.Write);
+        context.AgentPermissions.Add("jobs:write");
         var result = await context.CallMcpToolAsync(McpToolNames.PauseJob, new Dictionary<string, object?> { ["name"] = name });
         result.IsError.ShouldNotBe(true, Text(result));
         context.Clock.Advance(TimeSpan.FromSeconds(1));

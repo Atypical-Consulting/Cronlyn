@@ -35,3 +35,57 @@ override Cronlyn.RetryFilter.GetHashCode() -> int
 override Cronlyn.RetryFilter.ToString() -> string!
 static Cronlyn.RetryFilter.operator !=(Cronlyn.RetryFilter? left, Cronlyn.RetryFilter? right) -> bool
 static Cronlyn.RetryFilter.operator ==(Cronlyn.RetryFilter? left, Cronlyn.RetryFilter? right) -> bool
+Cronlyn.ApprovalService.ApprovalService(Cronlyn.Storage.IJobStorage! storage, Cronlyn.IJobScheduler! jobs, System.TimeProvider! clock, Cronlyn.CronlynActor! actor, Cronlyn.CronlynAuthorization! authorization, Cronlyn.JobRegistry! registry) -> void
+Cronlyn.CronlynAction
+Cronlyn.CronlynAction.Approve = 9 -> Cronlyn.CronlynAction
+Cronlyn.CronlynAction.Cancel = 3 -> Cronlyn.CronlynAction
+Cronlyn.CronlynAction.ChangeSchedule = 7 -> Cronlyn.CronlynAction
+Cronlyn.CronlynAction.Delete = 8 -> Cronlyn.CronlynAction
+Cronlyn.CronlynAction.Pause = 5 -> Cronlyn.CronlynAction
+Cronlyn.CronlynAction.Read = 0 -> Cronlyn.CronlynAction
+Cronlyn.CronlynAction.Reject = 10 -> Cronlyn.CronlynAction
+Cronlyn.CronlynAction.Resume = 6 -> Cronlyn.CronlynAction
+Cronlyn.CronlynAction.Retry = 2 -> Cronlyn.CronlynAction
+Cronlyn.CronlynAction.Schedule = 1 -> Cronlyn.CronlynAction
+Cronlyn.CronlynAction.Trigger = 4 -> Cronlyn.CronlynAction
+Cronlyn.CronlynAuthorization
+Cronlyn.CronlynAuthorization.GetPermissions(System.Security.Claims.ClaimsPrincipal! user) -> Cronlyn.CronlynPermissions
+Cronlyn.CronlynAuthorization.IsAllowed(System.Security.Claims.ClaimsPrincipal! user, Cronlyn.CronlynAction action, Cronlyn.JobTarget! job) -> bool
+Cronlyn.CronlynAuthorization.IsConfigured.get -> bool
+Cronlyn.CronlynBuilder.Security(System.Action<Cronlyn.CronlynSecurityBuilder!>! configure) -> Cronlyn.CronlynBuilder!
+Cronlyn.CronlynPermissions
+Cronlyn.CronlynPermissions.All = Cronlyn.CronlynPermissions.JobsRead | Cronlyn.CronlynPermissions.JobsWrite | Cronlyn.CronlynPermissions.JobsDelete | Cronlyn.CronlynPermissions.ApprovalsDecide | Cronlyn.CronlynPermissions.AuditRead -> Cronlyn.CronlynPermissions
+Cronlyn.CronlynPermissions.ApprovalsDecide = 8 -> Cronlyn.CronlynPermissions
+Cronlyn.CronlynPermissions.AuditRead = 16 -> Cronlyn.CronlynPermissions
+Cronlyn.CronlynPermissions.JobsDelete = 4 -> Cronlyn.CronlynPermissions
+Cronlyn.CronlynPermissions.JobsRead = 1 -> Cronlyn.CronlynPermissions
+Cronlyn.CronlynPermissions.JobsWrite = 2 -> Cronlyn.CronlynPermissions
+Cronlyn.CronlynPermissions.None = 0 -> Cronlyn.CronlynPermissions
+Cronlyn.CronlynSecurityBuilder
+Cronlyn.CronlynSecurityBuilder.Authorize(System.Func<System.Security.Claims.ClaimsPrincipal!, Cronlyn.CronlynAction, Cronlyn.JobTarget!, bool>! rule) -> Cronlyn.CronlynSecurityBuilder!
+Cronlyn.CronlynSecurityBuilder.MapClaim(string! type, string! value, Cronlyn.CronlynPermissions permissions) -> Cronlyn.CronlynSecurityBuilder!
+Cronlyn.CronlynSecurityBuilder.MapRole(string! role, Cronlyn.CronlynPermissions permissions) -> Cronlyn.CronlynSecurityBuilder!
+Cronlyn.CronlynSecurityBuilder.MapScope(string! scope, Cronlyn.CronlynPermissions permissions) -> Cronlyn.CronlynSecurityBuilder!
+Cronlyn.CronlynSecurityBuilder.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Cronlyn.JobTarget
+Cronlyn.JobTarget.<Clone>$() -> Cronlyn.JobTarget!
+Cronlyn.JobTarget.Deconstruct(out string! Name, out string? Queue, out Cronlyn.JobId? Id) -> void
+Cronlyn.JobTarget.Equals(Cronlyn.JobTarget? other) -> bool
+Cronlyn.JobTarget.Id.get -> Cronlyn.JobId?
+Cronlyn.JobTarget.Id.init -> void
+Cronlyn.JobTarget.JobTarget(string! Name, string? Queue, Cronlyn.JobId? Id = null) -> void
+Cronlyn.JobTarget.Name.get -> string!
+Cronlyn.JobTarget.Name.init -> void
+Cronlyn.JobTarget.Queue.get -> string?
+Cronlyn.JobTarget.Queue.init -> void
+override Cronlyn.JobTarget.Equals(object? obj) -> bool
+override Cronlyn.JobTarget.GetHashCode() -> int
+override Cronlyn.JobTarget.ToString() -> string!
+static Cronlyn.CronlynAuthorization.RequiredPermission(Cronlyn.CronlynAction action) -> Cronlyn.CronlynPermissions
+static Cronlyn.JobTarget.operator !=(Cronlyn.JobTarget? left, Cronlyn.JobTarget? right) -> bool
+static Cronlyn.JobTarget.operator ==(Cronlyn.JobTarget? left, Cronlyn.JobTarget? right) -> bool
+*REMOVED*Cronlyn.ApprovalRequest.ApproverRole.get -> string!
+*REMOVED*Cronlyn.ApprovalRequest.ApproverRole.init -> void
+*REMOVED*Cronlyn.ApprovalService.ApprovalService(Cronlyn.Storage.IJobStorage! storage, Cronlyn.IJobScheduler! jobs, System.TimeProvider! clock, Cronlyn.CronlynActor! actor) -> void
+*REMOVED*Cronlyn.NewApprovalRequest.ApproverRole.get -> string?
+*REMOVED*Cronlyn.NewApprovalRequest.ApproverRole.init -> void

@@ -9,11 +9,12 @@ dotnet add package Cronlyn.Mcp
 ```csharp
 builder.Services.AddCronlyn(cronlyn =>
 {
-    cronlyn.AddMcp(mcp =>
+    cronlyn.AddMcp(mcp => mcp.ExposeJobs("send-reminder", "generate-report"));
+    cronlyn.Security(s =>
     {
-        mcp.ExposeJobs("send-reminder", "generate-report");
-        mcp.GrantWrite(policy: "CronlynOperator");
-        mcp.GrantDelete(policy: "CronlynAdmin");
+        s.MapScope("cronlyn.write", CronlynPermissions.JobsRead | CronlynPermissions.JobsWrite);
+        s.MapRole("ops-admin", CronlynPermissions.All);
+        s.AddApiKeys(builder.Configuration.GetSection("Cronlyn:ApiKeys"));
     });
 });
 
@@ -23,7 +24,7 @@ app.MapCronlynMcp(); // /cronlyn/mcp
 
 ## Authentication
 
-The MCP endpoint always requires an authenticated caller, through your application's authentication schemes. A client that connects without valid credentials is refused with HTTP 401. The caller's identity is what the audit log records.
+The MCP endpoint always requires an authenticated caller, through your application's default authentication scheme (a JWT bearer scheme, for example) or a Cronlyn [API key](security.md#api-keys) sent as `Authorization: Bearer <key>` or `X-Api-Key: <key>`. A client that connects without valid credentials is refused with HTTP 401. The caller's identity is what the audit log records: the user name, or `api-key:<name>` for a key.
 
 ## Tools
 
@@ -44,9 +45,13 @@ Each tool has a JSON schema for its input and its output.
 
 ## Permissions
 
-- Any authenticated caller has `jobs:read`. Without anything more, an agent can look but not touch.
-- `jobs:write` and `jobs:delete` go to callers who meet the policies given to `GrantWrite` and `GrantDelete`.
+Permissions come from [Security](security.md), the model the dashboard shares:
+
+- Without `cronlyn.Security`, any authenticated caller has `jobs:read`. Without anything more, an agent can look but not touch.
+- With it, a caller has the permissions its roles, scopes, claims or API key are mapped to, and nothing else.
 - A call without the permission is refused with code `CRN-MCP-FORBIDDEN`, and the error names the permission it needs.
+- [Rules for single jobs](security.md#rules-for-single-jobs) apply to every tool: a call on a job a rule refuses is refused with `CRN-MCP-FORBIDDEN`, and `list_jobs`, `list_approvals` and `retry_jobs` leave such jobs out.
+- Every refusal is recorded in the audit log, read tools included.
 
 ## Exposed job types
 
@@ -66,24 +71,24 @@ Every tool that changes something accepts `dryRun: true`. Nothing changes; the r
 
 ## Audit log
 
-Every call to a tool that changes something is recorded with the caller's authenticated identity, the tool, its arguments and its result. The audit log is visible in the dashboard's [audit page](dashboard.md#audit-log).
+Every call to a tool that changes something, and every refused call, is recorded with the caller's authenticated identity, the tool, its arguments and its result. The audit log is visible in the dashboard's [audit page](dashboard.md#audit-log).
 
 ## Human approval for destructive actions (v2)
 
 When the policy requires approval for a tool such as `delete_job`, an agent's call does not delete anything. It creates an approval request, shown in the dashboard, and the tool returns the request's id.
 
 ```csharp
-cronlyn.AddMcp(mcp =>
+cronlyn.AddMcp(mcp => mcp.RequireApproval(McpToolNames.DeleteJob));
+cronlyn.Security(s =>
 {
-    mcp.GrantDelete(policy: "CronlynAdmin");
-    mcp.RequireApproval(McpToolNames.DeleteJob);
-    mcp.ApproverRole = "CronlynAdmin"; // CronlynApprover by default
+    s.MapScope("cronlyn.admin", CronlynPermissions.JobsRead | CronlynPermissions.JobsDelete); // the agent
+    s.MapRole("ops-lead", CronlynPermissions.JobsRead | CronlynPermissions.ApprovalsDecide);  // the approvers
 });
 ```
 
 `RequireApproval` accepts `retry_job`, `pause_job` and `delete_job`. The agent still needs the tool's permission: without it the call is refused with `CRN-MCP-FORBIDDEN` and no request is created. With it, the result is the usual one with `approvalRequestId` set, and nothing changes. A `dryRun` call creates no request.
 
-A user in the approver role approves or rejects the request in the dashboard (or in code with `ApprovalService`; see [Wait for human approval](workflows.md#wait-for-human-approval)). Once it is approved, the agent calls the tool again with the same arguments and `approvalRequestId`; the call goes ahead only if that request is approved, for the same tool and the same job. The agent can follow its requests with `list_approvals`. Both calls are in the audit log.
+A user with `approvals:decide` approves or rejects the request in the dashboard (or in code with `ApprovalService`; see [Wait for human approval](workflows.md#wait-for-human-approval)). Once it is approved, the agent calls the tool again with the same arguments and `approvalRequestId`; the call goes ahead only if that request is approved, for the same tool and the same job. The agent can follow its requests with `list_approvals`. Both calls are in the audit log.
 
 ## Failure diagnosis
 
@@ -98,7 +103,7 @@ Without an LLM, the explanation is built from rules: error grouping, first and l
 
 ## Secret redaction
 
-Secrets are removed whenever logs leave Cronlyn for an LLM or an agent: in `get_execution_logs` results and in the facts sent to the model for a diagnosis. A password in a connection string, for example, is replaced by `[REDACTED]`.
+Secrets are removed whenever logs leave Cronlyn for an LLM, an agent or a person: in `get_execution_logs` results, in the facts sent to the model for a diagnosis, and in the dashboard's logs, attempt errors and audit page. A password in a connection string, for example, is replaced by `[REDACTED]`.
 
 Cronlyn knows the common patterns (connection-string passwords, bearer tokens, API keys). Add your own:
 
