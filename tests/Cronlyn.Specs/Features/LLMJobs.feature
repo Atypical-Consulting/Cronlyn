@@ -85,3 +85,8 @@ Feature: LLM jobs
     When I call AsAIFunction() on it
     Then I get an AIFunction whose JSON schema matches the job payload
     And calling the function enqueues the job and returns its id
+
+  Scenario: Refuse to expose a job type that is not allow-listed
+    Given "charge-order" is not allow-listed as a tool
+    When I call AsAIFunction() on it
+    Then it fails with code "CRN-LLM-TOOL-NOT-ALLOWED"

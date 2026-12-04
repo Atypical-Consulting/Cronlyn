@@ -25,6 +25,13 @@ Feature: Natural language schedules
     When I parse the schedule "whenever the moon is full"
     Then parsing fails with code "CRN-SCHED-UNRECOGNIZED"
 
+  Scenario: Fall back to the LLM for a phrase the rules do not recognize
+    Given an IChatClient is registered for the model alias "default"
+    And the model translates "on the first Monday of every month at 8am" to cron "0 8 1-7 * 1"
+    When I parse the schedule "on the first Monday of every month at 8am"
+    Then the result is cron "0 8 1-7 * 1"
+    And the result includes the next 5 occurrences for confirmation
+
   Scenario: Describe a cron expression in plain English
     When I describe the cron "0 2 * * 0"
     Then the description is "Every Sunday at 02:00"
