@@ -62,6 +62,14 @@ Feature: LLM jobs
     Then jobs in the queue "ai" that have not started wait until the next UTC day
     And a "CostLimitReached" event is logged at warning level
 
+  Scenario: Record the estimated cost of each call
+    Given an IChatClient is registered for the model alias "default"
+    And the model alias "default" costs 2.50 EUR per million input tokens and 10 EUR per million output tokens
+    And a job "summarize-ticket" of type LlmJob<TicketPayload, TicketSummary>
+    When the job runs
+    Then the attempt's metadata records an estimated cost of "0.000125" "EUR"
+    And today's LLM spend is 0.000125 EUR
+
   Scenario: Fall back to another model
     Given the model alias "default" falls back to "backup"
     When the primary provider is unavailable for 3 consecutive attempts

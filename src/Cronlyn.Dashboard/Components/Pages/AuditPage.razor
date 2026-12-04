@@ -2,72 +2,83 @@
 @inject IJobStorage Storage
 @inject SecretRedactor Redactor
 
-<PageHeader Title="Audit log" Subtitle="Every change, newest first" />
+<PageHeader Title="Audit log" Subtitle="Every action from code, the dashboard and the MCP server, newest first." />
 
 @if (_denied)
 {
-    <Alert Severity="Severity.Warning">Reading the audit log needs the permission audit:read.</Alert>
+    <Alert Kind="warning">Reading the audit log needs the permission <code>audit:read</code>.</Alert>
 }
-
-<section class="card bg-base-100 shadow">
-    <div class="card-body space-y-2">
+else
+{
+    <section class="panel" aria-label="Audit entries">
         @* The filter is the page's query string, so a filtered audit log is a link that can be shared. Every filter is an exact match. *@
-        <form role="search" aria-label="Filter the audit log" class="flex flex-wrap items-end gap-2" @onsubmit="ApplyFilter">
-            <label>Actor <input name="actor" class="input input-sm input-bordered" @bind="_actor" /></label>
-            <label>
+        <form role="search" aria-label="Filter the audit log" class="filters" @onsubmit="ApplyFilter">
+            <label class="field">Actor <input name="actor" class="input" autocomplete="off" spellcheck="false" @bind="_actor" /></label>
+            <label class="field">
                 Source
-                <select name="source" class="select select-sm select-bordered" @bind="_source">
+                <select name="source" class="input" @bind="_source">
                     <option value="">Any</option>
                     <option value="code">code</option>
                     <option value="dashboard">dashboard</option>
                     <option value="mcp">mcp</option>
                 </select>
             </label>
-            <label>Action <input name="action" class="input input-sm input-bordered" @bind="_action" /></label>
-            <label>Target <input name="target" class="input input-sm input-bordered" @bind="_target" /></label>
-            <label>From <input name="from" type="datetime-local" class="input input-sm input-bordered" value="@_from" @onchange="@(e => _from = e.Value as string)" /></label>
-            <label>to <input name="to" type="datetime-local" class="input input-sm input-bordered" value="@_to" @onchange="@(e => _to = e.Value as string)" /></label>
-            <button type="submit" class="btn btn-sm">Filter</button>
-            <a class="btn btn-sm btn-ghost" href="audit">Clear</a>
+            <label class="field">Action <input name="action" class="input mono" autocomplete="off" spellcheck="false" @bind="_action" /></label>
+            <label class="field">Target <input name="target" class="input mono" autocomplete="off" spellcheck="false" @bind="_target" /></label>
+            <label class="field">From (UTC) <input name="from" type="datetime-local" class="input" value="@_from" @onchange="@(e => _from = e.Value as string)" /></label>
+            <label class="field">to <input name="to" type="datetime-local" class="input" value="@_to" @onchange="@(e => _to = e.Value as string)" /></label>
+            <div class="filter-actions">
+                <button type="submit" class="btn">@Ui.Icon("search")Filter</button>
+                @if (_filtered)
+                {
+                    <a class="btn btn-ghost" href="audit">Clear</a>
+                }
+            </div>
         </form>
+        <p class="hint">Each criterion matches exactly: an actor's full identity, a job id or name as the target.</p>
 
         @if (_entries.Count == 0)
         {
-            <p class="opacity-60">No audit entry matches.</p>
+            <p class="empty">@(_filtered ? "No audit entry matches the filter." : "No audit entry yet: actions taken from code, this dashboard or the MCP server appear here.")</p>
         }
         else
         {
-            <SimpleTable Dense="true" Hover="true">
-                <thead><tr><th>Time</th><th>Actor</th><th>Source</th><th>Action</th><th>Target</th><th>Result</th><th>Arguments</th></tr></thead>
-                <tbody>
-                    @foreach (var entry in _entries)
-                    {
-                        <tr data-audit-id="@entry.Id.ToString("N")" data-succeeded="@entry.Succeeded">
-                            <td><time datetime="@entry.Timestamp.ToString("O", CultureInfo.InvariantCulture)">@entry.Timestamp.ToString("u", CultureInfo.InvariantCulture)</time></td>
-                            <td>@entry.Actor</td>
-                            <td>@entry.Source</td>
-                            <td><code>@entry.Action</code></td>
-                            <td>@entry.Target</td>
-                            <td>@(Redact(entry.Result) ?? (entry.Succeeded ? "succeeded" : "failed"))</td>
-                            <td><code class="text-xs">@Redact(entry.Arguments)</code></td>
-                        </tr>
-                    }
-                </tbody>
-            </SimpleTable>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead><tr><th scope="col">Time</th><th scope="col">Actor</th><th scope="col">Source</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Result</th><th scope="col">Arguments</th></tr></thead>
+                    <tbody>
+                        @foreach (var entry in _entries)
+                        {
+                            <tr @key="entry.Id" data-audit-id="@entry.Id.ToString("N")" data-succeeded="@entry.Succeeded">
+                                <td data-label="Time">@Ui.When(entry.Timestamp, Now)</td>
+                                <td data-label="Actor">@entry.Actor</td>
+                                <td data-label="Source"><span class="tag">@entry.Source</span></td>
+                                <td data-label="Action"><code>@entry.Action</code></td>
+                                <td data-label="Target" class="mono wrap">@if (TargetLink(entry.Target) is { } link) { <a href="@link">@entry.Target</a> } else { @entry.Target }</td>
+                                <td data-label="Result" class="@(entry.Succeeded ? "ok" : "failed")">@Ui.Icon(entry.Succeeded ? "check" : "x")@(Redact(entry.Result) ?? (entry.Succeeded ? "succeeded" : "failed"))</td>
+                                <td data-label="Arguments"><code class="args">@Redact(entry.Arguments)</code></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
 
-        <nav aria-label="Pages" class="flex gap-2">
-            @if (Query("cursor") is not null)
-            {
-                <a class="link" href="@UriWithQuery("cursor", null)">Newest</a>
-            }
-            @if (_next is not null)
-            {
-                <a class="link" rel="next" href="@UriWithQuery("cursor", _next)">Older</a>
-            }
-        </nav>
-    </div>
-</section>
+        @if (Query("cursor") is not null || _next is not null)
+        {
+            <nav aria-label="Pages" class="pager">
+                @if (Query("cursor") is not null)
+                {
+                    <a class="btn" href="@UriWithQuery("cursor", null)">Newest</a>
+                }
+                @if (_next is not null)
+                {
+                    <a class="btn" rel="next" href="@UriWithQuery("cursor", _next)">Older@Ui.Icon("arrow-right")</a>
+                }
+            </nav>
+        }
+    </section>
+}
 
 @code {
     private IReadOnlyList<AuditEntry> _entries = [];
@@ -75,6 +86,7 @@
     private string? _formFor;
     private string? _actor, _source, _action, _target, _from, _to;
     private bool _denied;
+    private bool _filtered;
 
     protected override async Task LoadAsync()
     {
@@ -92,7 +104,7 @@
             return;
         }
 
-        var page = await Storage.QueryAuditAsync(new AuditQuery
+        var query = new AuditQuery
         {
             Actor = Query("actor"),
             Source = Query("source"),
@@ -102,7 +114,10 @@
             Before = QueryTime("to"),
             Cursor = Query("cursor"),
             Limit = 50,
-        });
+        };
+        _filtered = query is { Actor: not null } or { Source: not null } or { Action: not null } or { Target: not null } or { AtOrAfter: not null } or { Before: not null };
+        var page = await Storage.QueryAuditAsync(query);
+
         // The rules hide the entries about a job the user may not see, as they hide the job itself. ponytail: filtered after paging (a page
         // can list fewer than 50) and one storage read per entry; filter in storage if that matters.
         var entries = page.Items;
@@ -122,6 +137,9 @@
 
         (_entries, _next) = (entries, page.NextCursor);
     }
+
+    /// <summary>An execution id links to its page; other targets (job names, approval ids) stay text: the audit log outlives what it names.</summary>
+    private static string? TargetLink(string? target) => target is not null && JobId.TryParse(target, out _) ? $"executions/{target}" : null;
 
     private string? Redact(string? text) => text is null ? null : Redactor.Redact(text);
 

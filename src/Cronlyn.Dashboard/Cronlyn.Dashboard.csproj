@@ -4,23 +4,25 @@
     <Description>Cronlyn real-time Blazor dashboard, open source: operators see every job, retry or cancel it, and follow executions live.</Description>
     <PackageTags>$(PackageTags);dashboard;blazor;monitoring</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <!-- wwwroot/cronlyn.css is committed, compiled from Styles/main.css (Tailwind + daisyUI). After changing classes in the markup, regenerate it:
-         dotnet build src/Cronlyn.Dashboard -p:DaisyBlazorBuildCss=true   (add -p:DaisyBlazorTailwindPath=... to use a local Tailwind binary).
-         Not on every build: it downloads the Tailwind CLI, which an offline or locked-down machine cannot run. -->
-    <DaisyBlazorCssOutput>wwwroot/cronlyn.css</DaisyBlazorCssOutput>
     <!-- Razor generates the components public, with a nullable-oblivious BuildRenderTree: they stay in the API baseline, without RS0041. -->
     <NoWarn>$(NoWarn);RS0041</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="DaisyBlazor.Components" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Cronlyn\Cronlyn.csproj" />
   </ItemGroup>
+
+  <!-- The brand's design tokens and favicon, served at _content/Cronlyn.Dashboard/: wwwroot holds a copy of brand/ (a linked file is not
+       served while developing), refreshed by every build, so brand/ stays the one source. wwwroot/cronlyn.css composes the tokens; the
+       fonts in wwwroot/fonts are the brand's (SIL OFL), self-hosted so the dashboard works offline. -->
+  <Target Name="CopyBrandAssets" BeforeTargets="BeforeBuild">
+    <Copy SourceFiles="..\..\brand\tokens.css;..\..\brand\favicon.svg" DestinationFolder="wwwroot" SkipUnchangedFiles="true" />
+  </Target>
 
   <ItemGroup>
     <None Include="build/Cronlyn.Dashboard.props" Pack="true" PackagePath="build;buildTransitive" />

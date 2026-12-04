@@ -1,54 +1,83 @@
 @inherits LivePage
 @inject ApprovalService Approvals
+@inject IJobStorage Storage
 
 @if (_request is not { } request)
 {
-    <Alert Severity="Severity.Warning">Approval request @Id not found.</Alert>
+    <PageHeader Title="Approval request not found" Trail="@([("Approvals", "approvals")])" />
+    <Alert Kind="warning">Approval request <code>@Id</code> not found, or you may not see it. <a href="approvals">Back to the approvals</a></Alert>
 }
 else
 {
-    <PageHeader Title="@($"Approval request {request.Id}")" Subtitle="@($"{request.Action} on {request.Target}")" />
+    <PageHeader Title="@($"Approval request {request.Id}")" Trail="@([("Approvals", "approvals")])" Current="@($"Request #{request.Id}")">
+        <Badges>
+            <span class="chip @ApprovalTarget.Css(request.State)" data-approval-state="@request.State">@Ui.Icon(ApprovalTarget.Glyph(request.State))@request.State</span>
+        </Badges>
+    </PageHeader>
 
     @if (_error is not null)
     {
-        <Alert Severity="Severity.Error">@_error</Alert>
+        <Alert>@_error</Alert>
     }
 
-    <section class="card bg-base-100 shadow">
-        <div class="card-body space-y-2">
-            <p><span class="badge" data-approval-state="@request.State">@request.State</span></p>
-            <p>Requested by @request.RequestedBy (@request.Source) at @request.CreatedAt.ToString("u", CultureInfo.InvariantCulture).</p>
-            @if (request.ExpiresAt is { } expiresAt)
+    <div class="approval">
+        <section class="panel" aria-labelledby="request">
+            <div class="panel-head"><h2 id="request">What is asked</h2></div>
+            <p class="ask">
+                <span class="tag">@request.Source</span>
+                <strong>@request.RequestedBy</strong> asks to run <code>@request.Action</code>@if (_target is not null) {<text> on </text><a class="mono strong" href="@_target.Href">@_target.Name</a>}
+                else if (request.Target is not null) {<text> on </text><code>@request.Target</code>}.
+            </p>
+            @if (_target?.Execution is { } execution)
             {
-                <p>Expires at @expiresAt.ToString("u", CultureInfo.InvariantCulture).</p>
+                <dl class="facts">
+                    <div><dt>Execution</dt><dd><a class="id" href="@_target.Href">@execution.Id</a></dd></div>
+                    <div><dt>State</dt><dd><StateBadge State="execution.State" /></dd></div>
+                    <div><dt>Queue</dt><dd class="mono">@execution.Queue</dd></div>
+                    <div><dt>Created</dt><dd>@Ui.When(execution.CreatedAt, Now)</dd></div>
+                </dl>
             }
+            <dl class="facts">
+                <div><dt>Requested</dt><dd>@Ui.When(request.CreatedAt, Now)</dd></div>
+                <div><dt>Expires</dt><dd>@if (request.ExpiresAt is { } expiresAt) { @Ui.When(expiresAt, Now) } else { <text>Never</text> }</dd></div>
+            </dl>
+        </section>
+
+        <section class="panel decision" aria-labelledby="decision">
+            <div class="panel-head"><h2 id="decision">Decision</h2></div>
             @if (request.DecidedBy is not null)
             {
-                <p>Decided by @request.DecidedBy at @request.DecidedAt?.ToString("u", CultureInfo.InvariantCulture)@(request.Comment is null ? "" : $": {request.Comment}")</p>
+                <p class="decided">Decided by @request.DecidedBy @Ui.When(request.DecidedAt, Now)@(request.Comment is null ? "." : $": {request.Comment}")</p>
             }
-            @if (request.State == ApprovalState.Pending)
+            else if (request.State != ApprovalState.Pending)
             {
-                @if (_canDecide)
-                {
-                    <textarea class="textarea w-full" aria-label="Comment" placeholder="Comment" @bind="_comment"></textarea>
-                    <div class="flex gap-2">
-                        <Button Size="Size.Small" Color="Color.Success" OnClick="@(() => DecideAsync(approve: true))">Approve</Button>
-                        <Button Size="Size.Small" Color="Color.Error" OnClick="@(() => DecideAsync(approve: false))">Reject</Button>
-                    </div>
-                }
-                else
-                {
-                    <p class="opacity-60">Only a user with the permission <code>approvals:decide</code> can decide.</p>
-                }
+                <p class="decided">@(request.State == ApprovalState.Expired ? "Nobody decided before the request expired." : $"{request.State}.")</p>
             }
-        </div>
-    </section>
+            else if (_canDecide)
+            {
+                <form class="decide" @onsubmit:preventDefault="true">
+                    <label class="label" for="approval-comment">Comment <span class="hint">(optional, kept in the audit log)</span></label>
+                    <textarea id="approval-comment" name="comment" class="input" rows="3" @bind="_comment"></textarea>
+                    <div class="decide-actions">
+                        <button type="button" class="btn btn-lg btn-primary" @onclick="@(() => DecideAsync(approve: true))">@Ui.Icon("check")Approve</button>
+                        <button type="button" class="btn btn-lg btn-quiet-danger btn-reject" @onclick="@(() => DecideAsync(approve: false))">@Ui.Icon("x")Reject</button>
+                    </div>
+                    <p class="hint">Approving runs <code>@request.Action</code> at once@(request.ResumeJobName is null ? "" : " and resumes the workflow"). Rejecting refuses it@(request.Source == "workflow" ? " and tells the workflow" : " and tells the agent").</p>
+                </form>
+            }
+            else
+            {
+                <p class="hint">Only a user with the permission <code>approvals:decide</code> can decide. Ask an approver, or an administrator to grant it in <code>cronlyn.Security</code>.</p>
+            }
+        </section>
+    </div>
 }
 
 @code {
     [Parameter] public string Id { get; set; } = "";
 
     private ApprovalRequest? _request;
+    private ApprovalTarget? _target;
     private bool _canDecide;
     private string? _comment;
     private string? _error;
@@ -58,6 +87,7 @@ else
         _request = long.TryParse(Id, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? await Approvals.GetAsync(id) : null;
         _request = _request is not null && Can(CronlynAction.Read, await Actions.TargetAsync(_request)) ? _request : null;
         _canDecide = _request is not null && await Actions.CanDecideAsync(_request);
+        _target = _request is null ? null : await ApprovalTarget.OfAsync(_request, Storage);
     }
 
     private async Task DecideAsync(bool approve)
@@ -66,7 +96,7 @@ else
         try
         {
             var comment = string.IsNullOrWhiteSpace(_comment) ? null : _comment;
-            _request = approve ? await Actions.ApproveAsync(_request!.Id, comment) : await Actions.RejectAsync(_request!.Id, comment);
+            _request = approve ? await Actions.ApproveAsync(_request!.Id, comment!) : await Actions.RejectAsync(_request!.Id, comment!);
         }
         catch (CronlynException exception)
         {
