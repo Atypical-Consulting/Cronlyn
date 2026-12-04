@@ -62,7 +62,7 @@ v1 is the job scheduler, with LLM jobs and the MCP server. v2 adds:
 - batch LLM processing through provider batch APIs (`Cronlyn.AI`),
 - the `dotnet new cronlyn-worker` template (`Cronlyn.Templates`).
 
-Pages describe v2 behaviour in sections marked **v2**. Their APIs are not designed yet.
+Pages describe v2 behaviour in sections marked **v2**. The APIs of fan-out/fan-in, durable workflows and MCP approvals are designed ([Chaining and workflows](workflows.md), [MCP server](mcp.md#human-approval-for-destructive-actions-v2)); the others are not designed yet.
 
 ## Out of scope
 

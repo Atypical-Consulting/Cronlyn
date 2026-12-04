@@ -17,6 +17,7 @@ internal sealed class CronlynMcpTools(
     CronlynMcpOptions options,
     SecretRedactor redactor,
     IFailureExplainer explainer,
+    ApprovalService approvals,
     TimeProvider clock)
 {
     private const int PageSize = 50;
@@ -157,6 +158,7 @@ internal sealed class CronlynMcpTools(
     public async Task<ActionResult> RetryJob(
         [Description("The job id.")] string jobId,
         [Description("Validate only; nothing changes.")] bool dryRun = false,
+        [Description("The id of an approved approval request, when the operator's policy requires approval for this tool.")] long? approvalRequestId = null,
         CancellationToken cancellationToken = default)
     {
         var job = await FindJobAsync(jobId, cancellationToken);
@@ -170,6 +172,7 @@ internal sealed class CronlynMcpTools(
         [Description("The recurring job's name.")] string name,
         [Description("Resume instead of pausing.")] bool resume = false,
         [Description("Validate only; nothing changes.")] bool dryRun = false,
+        [Description("The id of an approved approval request, when the operator's policy requires approval for this tool.")] long? approvalRequestId = null,
         CancellationToken cancellationToken = default)
     {
         string[] errors = await storage.GetRecurringJobAsync(name, cancellationToken) is null ? [$"No recurring job named '{name}'."] : [];
@@ -183,10 +186,21 @@ internal sealed class CronlynMcpTools(
     public async Task<ActionResult> DeleteJob(
         [Description("The job id.")] string jobId,
         [Description("Validate only; nothing changes.")] bool dryRun = false,
+        [Description("The id of an approved approval request, when the operator's policy requires approval for this tool.")] long? approvalRequestId = null,
         CancellationToken cancellationToken = default)
     {
         var job = await FindJobAsync(jobId, cancellationToken);
         return await ActAsync(job.Id.ToString(), [], dryRun, () => scheduler.DeleteAsync(job.Id, cancellationToken));
+    }
+
+    [McpServerTool(Name = McpToolNames.ListApprovals, ReadOnly = true, UseStructuredContent = true)]
+    [Description("Approval requests, newest first, at most 50: agents' destructive calls and workflow approval steps waiting for a human. Each has a link to its dashboard page, relative to the dashboard's path.")]
+    public async Task<ApprovalList> ListApprovals(
+        [Description("Only requests in this state. Pending by default.")] ApprovalState state = ApprovalState.Pending,
+        CancellationToken cancellationToken = default)
+    {
+        var items = await approvals.ListAsync(state, PageSize, cancellationToken);
+        return new ApprovalList([.. items.Select(a => new ApprovalSummary(a.Id, a.Source, a.RequestedBy, a.Action, a.Target, a.State, a.CreatedAt, a.ExpiresAt, a.Link))]);
     }
 
     internal static CronlynException Forbidden(string tool, string permission) => new(
@@ -249,4 +263,11 @@ internal sealed record ExecutionLogLine(int Attempt, DateTimeOffset Timestamp, s
 internal sealed record ScheduleJobResult(bool DryRun, bool Valid, IReadOnlyList<string> Errors, string? JobId, IReadOnlyList<DateTimeOffset> NextOccurrences);
 
 /// <summary>The result of <c>retry_job</c>, <c>pause_job</c> and <c>delete_job</c>. With <see cref="DryRun"/>, nothing changed.</summary>
-internal sealed record ActionResult(string Target, bool DryRun, bool Valid, IReadOnlyList<string> Errors);
+/// <remarks>With <see cref="ApprovalRequestId"/>, the call needs a human approval first and nothing changed (v2).</remarks>
+internal sealed record ActionResult(string Target, bool DryRun, bool Valid, IReadOnlyList<string> Errors, long? ApprovalRequestId = null);
+
+/// <summary>The result of <c>list_approvals</c>.</summary>
+internal sealed record ApprovalList(IReadOnlyList<ApprovalSummary> Items);
+
+internal sealed record ApprovalSummary(
+    long Id, string Source, string RequestedBy, string Action, string? Target, ApprovalState State, DateTimeOffset CreatedAt, DateTimeOffset? ExpiresAt, string Link);

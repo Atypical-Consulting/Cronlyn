@@ -22,6 +22,7 @@ Every Cronlyn error is a `CronlynException` with:
 | `CRN-LLM-TOOL-NOT-ALLOWED` | `AsAIFunction` was called on a job type not allowed as a tool (`job.AllowAsTool`) | [LLM jobs](llm-jobs.md#jobs-as-tools-for-an-llm) |
 | `CRN-MCP-FORBIDDEN` | An agent called a tool without the permission; the error names it | [MCP server](mcp.md#permissions) |
 | `CRN-MCP-JOB-NOT-EXPOSED` | An agent tried to schedule a job type not exposed to MCP | [MCP server](mcp.md#exposed-job-types) |
+| `CRN-APPROVAL-FORBIDDEN` | A user without the request's approver role tried to approve or reject it (v2); the request stays pending | [Workflows](workflows.md#wait-for-human-approval) |
 
 ## Analyzers
 
@@ -71,6 +72,10 @@ The analyzers ship inside the `Cronlyn` package.
 | Dashboard refresh | Every second: an open page reads the storage again |
 | MCP endpoint | `/cronlyn/mcp`, authentication required, read-only |
 | MCP page size | 50 items |
+| Approver role (v2) | `CronlynApprover` |
+| Approval timeout (v2) | None: a request without a timeout never expires |
+| Fan-in policy (v2) | `AllMustSucceed` |
+| Published workflow events kept (v2) | The finished-execution retention, 30 days |
 | Structured-output retries | 2 |
 | Throttling limit for HTTP 429 | 1 hour in total |
 | Model fallback | After 3 consecutive attempts with the provider unavailable (HTTP 429 and invalid output excluded) |

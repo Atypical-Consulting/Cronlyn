@@ -32,6 +32,11 @@ Each work package owns its `Steps/<Package>/` folder (add files freely) and may 
 `CronlynTestContext.AI.cs` (AI), `CronlynTestContext.Mcp.cs` (MCP), `CronlynTestContext.Compilation.cs` (GEN).
 The rest of `Support/` and `Steps/Shared/` belongs to CORE; other packages change them additively and say so in their report.
 
+**V2.** `Steps/V2/DurableWorkflowSteps.cs` (DurableWorkflows), `FanOutSteps.cs` (JobChaining `@v2`), `McpApprovalSteps.cs` (the `@v2`
+scenario of MCPServer). Scenario state lives in `V2Scenario` (`Steps/V2/WorkflowSupport.cs`, injected by Reqnroll), with `TestWorkflow`, a
+workflow that interprets a plan of steps (`step`, `approval`, `event`) and records each step run. The MCP host applies
+`context.McpConfiguration` (in `CronlynTestContext.Mcp.cs`) after its defaults, for `RequireApproval`.
+
 ## Shared steps
 
 All are regular expressions (anchored with `^...$`). Optional parts are captured as a whole, possibly empty, because Reqnroll drops unmatched groups.

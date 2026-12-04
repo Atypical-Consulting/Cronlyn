@@ -46,7 +46,7 @@ Open a running execution to see its `ILogger` lines and its progress (reported w
 - **Cancel** a running or waiting job.
 - **Delete** a job.
 - **Trigger** a recurring job now, **pause** or **resume** it, or **change its schedule**; see [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime).
-- **Approve or reject** an agent's approval request (v2); see [MCP server](mcp.md#human-approval-for-destructive-actions-v2).
+- **Approve or reject** an approval request (v2): an agent's destructive call, see [MCP server](mcp.md#human-approval-for-destructive-actions-v2), or a workflow's approval step, see [Workflows](workflows.md#wait-for-human-approval). The approval list shows the pending requests, newest first, and each request has its page at `<dashboard path>/approvals/<id>`. Only a user in the request's approver role (`CronlynApprover` by default) can decide.
 - **Explain** a failure; see [Failure diagnosis](mcp.md#failure-diagnosis).
 
 Every action that changes a job is recorded in the audit log with the operator's identity.

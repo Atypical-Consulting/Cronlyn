@@ -15,6 +15,7 @@ global using Cronlyn.AI;
 global using Cronlyn.Dashboard;
 global using Cronlyn.EntityFrameworkCore;
 global using Cronlyn.Mcp;
+global using Cronlyn.Workflows;
 global using Microsoft.AspNetCore.Builder;
 global using Microsoft.AspNetCore.Http;
 global using Microsoft.AspNetCore.Routing;
@@ -44,6 +45,11 @@ public sealed partial class Snippet
     private readonly IChatClient ollamaChatClient = null!;
     private readonly List<ChatMessage> messages = [];
     private readonly CancellationToken cancellationToken = default;
+    private readonly WorkflowClient workflows = null!;
+    private readonly ApprovalService approvals = null!;
+    private readonly FanOutScheduler fanOut = null!;
+    private readonly System.Security.Claims.ClaimsPrincipal user = null!;
+    private readonly string workflowId = "";
 }
 
 // Application types
@@ -252,4 +258,37 @@ namespace Microsoft.Extensions.DependencyInjection
     {
         public static OpenTelemetry.OpenTelemetryBuilder AddOpenTelemetry(this IServiceCollection services) => new();
     }
+}
+
+// v2: fan-out and durable workflows
+
+public sealed record CatalogBatch(int Number);
+public sealed record BatchResult(int Number, int Products);
+
+[CronlynJob("process-batch")]
+public sealed class ProcessBatch : IJob<CatalogBatch, BatchResult>
+{
+    public Task<BatchResult> ExecuteAsync(CatalogBatch payload, JobContext context, CancellationToken cancellationToken)
+        => Task.FromResult(new BatchResult(payload.Number, 0));
+}
+
+[CronlynJob("merge-results")]
+public sealed class MergeResults : IJob<BatchResult[]>
+{
+    public Task ExecuteAsync(BatchResult[] payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+public sealed record ArticleRequest(string Url);
+
+public interface IArticles
+{
+    Task<string> FetchAsync(string url, CancellationToken cancellationToken);
+    Task<string> SummarizeAsync(string text, CancellationToken cancellationToken);
+    Task PublishAsync(string summary, string? comment, CancellationToken cancellationToken);
+    Task NotifyAuthorAsync(string url, ApprovalState decision, CancellationToken cancellationToken);
+}
+
+public sealed class PublishArticle : IWorkflow<ArticleRequest>
+{
+    public Task RunAsync(ArticleRequest input, WorkflowContext workflow, CancellationToken cancellationToken) => Task.CompletedTask;
 }
