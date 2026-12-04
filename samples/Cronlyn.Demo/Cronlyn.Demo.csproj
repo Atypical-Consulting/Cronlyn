@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    The Cronlyn demo: one `dotnet run` (SQLite, no API key, no Docker) fills the dashboard with live activity that shows every feature.
+    See README.md. Not packable; references the src projects the way package references would.
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The dashboard needs Blazor's script (_framework/blazor.web.js); a project without .razor files of its own must ask for it. -->
+    <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Exporter.Console" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Cronlyn\Cronlyn.csproj" />
+    <ProjectReference Include="..\..\src\Cronlyn.EntityFrameworkCore\Cronlyn.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\src\Cronlyn.Dashboard\Cronlyn.Dashboard.csproj" />
+    <ProjectReference Include="..\..\src\Cronlyn.AI\Cronlyn.AI.csproj" />
+    <ProjectReference Include="..\..\src\Cronlyn.Mcp\Cronlyn.Mcp.csproj" />
+    <ProjectReference Include="..\..\src\Cronlyn.Workflows\Cronlyn.Workflows.csproj" />
+    <!-- As a package reference would: the generator and analyzers. -->
+    <ProjectReference Include="..\..\src\Cronlyn.Generators\Cronlyn.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The brand's design tokens, served to the home page at /demo/tokens.css: one source, no copy to keep in sync. -->
+    <EmbeddedResource Include="..\..\brand\tokens.css" LogicalName="tokens.css" Link="brand\tokens.css" />
+  </ItemGroup>
+
+</Project>
