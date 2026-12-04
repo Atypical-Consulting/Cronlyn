@@ -80,6 +80,23 @@ pick up due work immediately when called and return once no job is due or runnin
 - `RunPendingAsync(max)` steps through scheduled jobs only (retries, delays): use it in Then steps that need the retries to have happened.
 The engine must stay correct when the clock jumps (several timer periods elapse in one `SetUtcNow`).
 
+**Jobs that wait on the scenario.** A behaviour that must stay running (a held job, a job "needing 60 more seconds") waits through
+`run.BlockOn(task)`: a gate, or `Task.Delay(span, context.Clock, run.CancellationToken)`. `run.BlockUntilCancelled()` waits for the job's
+token (cancellation, timeout, shutdown). While a run is blocked, `context.WaitUntilIdleAsync()` does not wait for it (the engine's internal
+`WaitUntilIdleAsync(isBlocked)`); once its task completes (clock moved, token cancelled) it waits for the run to end again. Blocked runs are
+released when the scenario ends. Then:
+- `await context.Runs.WaitForRunAsync(r => r.JobId == id)` waits until a run has started;
+- `CronlynTestContext.EventuallyAsync(condition, because)` waits (10 s real time at most) for something the engine does asynchronously after a
+  direct clock move (`context.Clock.Advance`/`SetUtcNow`), for example a shutdown releasing a job.
+
+**Engine internals for tests** (`node.Engine`, `InternalsVisibleTo`): `IsStopping` (graceful shutdown began), `WaitUntilIdleAsync(isBlocked, ct)`.
+A node only declares other nodes dead if its own previous heartbeat is at most `NodeTimeout / 2` old: to test dead nodes, advance the clock in
+steps of at most 30 seconds. To simulate a crash (no graceful release), dispose the node's host without `StopAsync` and remove it from
+`context.Nodes`: its engine stops heartbeating and its jobs stay `Running` until another node marks it dead.
+
+**Core test doubles** (`Steps/Core/CoreTestDoubles.cs`): `ParentTestJob` (returns an output, for chains), `ChildTestJob`, `CompensationTestJob`,
+`CapturingLoggerProvider` (log lines with their scope properties), `UnreachableStorage.Wrap(storage)` (a storage whose `PingAsync` fails).
+
 **Multi-node.** Each node is a separate `IHost` with its own DI container and `Node.Name` (`node-1`, `node-2`, ...), sharing the clock, the
 `TestJobRegistry` and the storage. With the default in-memory storage, all nodes share one `InMemoryJobStorage` instance (kept across restarts,
 which stands in for a persistent database). With `context.Storage = c => c.UseEntityFrameworkCore<...>()` the nodes share the database.

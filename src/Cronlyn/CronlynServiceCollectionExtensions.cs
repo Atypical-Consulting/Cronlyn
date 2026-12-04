@@ -1,7 +1,9 @@
 using Cronlyn;
 using Cronlyn.Engine;
+using Cronlyn.Storage;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Logging;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -28,10 +30,13 @@ public static class CronlynServiceCollectionExtensions
         services.TryAddSingleton<IScheduleParser, RuleBasedScheduleParser>();
         services.TryAddSingleton<IFailureExplainer, RuleBasedFailureExplainer>();
         services.TryAddSingleton(new SecretRedactor(builder.Redaction));
+        services.TryAddSingleton<IJobStorage, InMemoryJobStorage>();
+        services.TryAddSingleton<CronlynHostedService>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, ExecutionLoggerProvider>());
 
         if (!isClient)
         {
-            services.AddHostedService<CronlynHostedService>();
+            services.AddHostedService(sp => sp.GetRequiredService<CronlynHostedService>());
         }
 
         return services;

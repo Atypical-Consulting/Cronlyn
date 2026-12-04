@@ -75,6 +75,8 @@ cronlyn.AddSyncCustomerJob(job => job.LimitConcurrency(1, perKey: p => p.Custome
 
 Limits hold across all nodes. With a per-key limit, jobs for customer 42 run one after the other while the job for customer 7 runs alongside them.
 
+Each node also runs at most `cronlyn.Node.Workers` jobs at a time, whatever their type: 5 per processor, at most 20, by default.
+
 ## Queues and priority
 
 ```csharp

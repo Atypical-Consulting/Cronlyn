@@ -1,102 +1,677 @@
+using System.Globalization;
+
 namespace Cronlyn.Storage;
 
-/// <summary>In-memory storage for tests and single-process tools. Single node; everything is lost on restart.</summary>
-/// <remarks>Skeleton: the engine work package implements it (one lock around plain collections is enough).</remarks>
+/// <summary>In-memory storage for tests and single-process tools. Everything is lost on restart.</summary>
+/// <remarks>
+/// The reference implementation of <see cref="IJobStorage"/>: every method runs under one lock, which makes each of them atomic, so
+/// several in-process nodes sharing one instance get the same guarantees as nodes sharing a database. Other providers mirror its semantics.
+/// </remarks>
 public sealed class InMemoryJobStorage : IJobStorage
 {
-    public Task PingAsync(CancellationToken cancellationToken)
-        => Task.CompletedTask;
+    // ponytail: one global lock and linear scans; fine for tests and single-process tools, not for large backlogs.
+    private readonly Lock _lock = new();
+    private readonly Dictionary<JobId, StoredJob> _jobs = [];
+    private readonly Dictionary<JobId, List<JobAttempt>> _attempts = [];
+    private readonly Dictionary<JobId, List<ExecutionLogEntry>> _logs = [];
+    private readonly Dictionary<string, NodeInfo> _nodes = [];
+    private readonly Dictionary<string, RecurringJob> _recurring = [];
+    private readonly List<AuditEntry> _audit = [];
+    private readonly Dictionary<(string Scope, string Key), (string Value, DateTimeOffset? ExpiresAt)> _values = [];
+    private readonly Dictionary<string, (long Value, DateTimeOffset ExpiresAt)> _counters = [];
+    private long _sequence;
 
-    public Task<EnqueueResult> EnqueueAsync(NewJob job, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    private static readonly JobState[] FinalStates = [JobState.Succeeded, JobState.Skipped, JobState.Expired, JobState.Cancelled, JobState.DeadLettered];
 
-    public Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public Task PingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public Task<IReadOnlyList<JobAttempt>> GetAttemptsAsync(JobId jobId, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    // ---------------------------------------------------------------- jobs
 
-    public Task<Page<JobExecution>> QueryJobsAsync(JobQuery query, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public Task<EnqueueResult> EnqueueAsync(NewJob job, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult(Insert(job));
+        }
+    }
 
-    public Task<long> CountJobsAsync(JobQuery query, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult(_jobs.GetValueOrDefault(jobId)?.Job);
+        }
+    }
 
-    public Task<bool> DeleteJobAsync(JobId jobId, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public Task<IReadOnlyList<JobAttempt>> GetAttemptsAsync(JobId jobId, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult<IReadOnlyList<JobAttempt>>(_attempts.TryGetValue(jobId, out var list) ? [.. list] : []);
+        }
+    }
 
-    public Task<int> PromoteDueJobsAsync(DateTimeOffset now, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public Task<Page<JobExecution>> QueryJobsAsync(JobQuery query, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            var matches = Filter(query);
+            IEnumerable<StoredJob> ordered = query.OldestFirst ? matches.OrderBy(j => j.Sequence) : matches.OrderByDescending(j => j.Sequence);
+            if (query.Cursor is { } cursor)
+            {
+                var after = long.Parse(cursor, CultureInfo.InvariantCulture);
+                ordered = ordered.Where(j => query.OldestFirst ? j.Sequence > after : j.Sequence < after);
+            }
 
-    public Task<IReadOnlyList<JobId>> ExpireJobsAsync(DateTimeOffset now, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+            var page = ordered.Take(query.Limit + 1).ToList();
+            var next = page.Count > query.Limit ? page[query.Limit - 1].Sequence.ToString(CultureInfo.InvariantCulture) : null;
+            return Task.FromResult(new Page<JobExecution>([.. page.Take(query.Limit).Select(j => j.Job)], next));
+        }
+    }
 
-    public Task<JobLease?> TryAcquireAsync(AcquireRequest request, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public Task<long> CountJobsAsync(JobQuery query, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult((long)Filter(query).Count());
+        }
+    }
 
-    public Task<bool> CompleteAttemptAsync(JobLease lease, AttemptCompletion completion, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public Task<bool> DeleteJobAsync(JobId jobId, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult(Delete(jobId));
+        }
+    }
 
-    public Task<CancelResult> RequestCancellationAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public Task<int> PromoteDueJobsAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            var due = _jobs.Values.Where(s => s.Job.State == JobState.Scheduled && s.Job.DueAt <= now).ToList();
+            foreach (var stored in due)
+            {
+                stored.Job = stored.Job with { State = JobState.Enqueued };
+            }
 
-    public Task<bool> ReplayAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+            return Task.FromResult(due.Count);
+        }
+    }
 
-    public Task<IReadOnlyList<JobId>> HeartbeatAsync(NodeInfo node, DateTimeOffset now, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public Task<IReadOnlyList<JobId>> ExpireJobsAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            var expired = _jobs.Values
+                .Where(s => s.Job.State is JobState.Scheduled or JobState.Enqueued && s.Job.ExpiresAt <= now)
+                .ToList();
+            foreach (var stored in expired)
+            {
+                stored.Job = stored.Job with { State = JobState.Expired, FinishedAt = now };
+            }
 
-    public Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(DateTimeOffset silentSince, DateTimeOffset now, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+            return Task.FromResult<IReadOnlyList<JobId>>([.. expired.Select(s => s.Job.Id)]);
+        }
+    }
 
-    public Task StopNodeAsync(string nodeId, DateTimeOffset now, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    // ---------------------------------------------------------------- leasing
 
-    public Task<IReadOnlyList<NodeInfo>> GetNodesAsync(CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public Task<JobLease?> TryAcquireAsync(AcquireRequest request, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            var now = request.Now;
+            var running = _jobs.Values.Where(s => s.Job.State == JobState.Running).Select(s => s.Job).ToList();
+            var candidate = _jobs.Values
+                .Select(s => s.Job)
+                .Where(j => j.State == JobState.Enqueued || (j.State == JobState.Scheduled && j.DueAt <= now))
+                .Where(j => !(j.ExpiresAt <= now))
+                .Where(j => request.JobNames.Contains(j.JobName) && j.RequiredRoles.All(request.Roles.Contains))
+                .Select(j => (Job: j, Priority: IndexOf(request.Queues, j.Queue)))
+                .Where(c => c.Priority >= 0)
+                .OrderBy(c => c.Priority).ThenBy(c => c.Job.DueAt).ThenBy(c => _jobs[c.Job.Id].Sequence)
+                .Select(c => c.Job)
+                .FirstOrDefault(j => WithinLimits(j, running, request.Limits));
 
-    public Task<RecurringJob> SeedRecurringJobAsync(RecurringJobSeed seed, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+            if (candidate is null)
+            {
+                return Task.FromResult<JobLease?>(null);
+            }
 
-    public Task<RecurringJob?> GetRecurringJobAsync(string name, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+            var attempt = candidate.Attempt + 1;
+            var claimed = candidate with
+            {
+                State = JobState.Running,
+                NodeId = request.NodeId,
+                StartedAt = now,
+                FinishedAt = null,
+                Attempt = attempt,
+                CancelRequested = false,
+                Progress = null,
+            };
+            _jobs[claimed.Id].Job = claimed;
+            AttemptsOf(claimed.Id).Add(new JobAttempt { JobId = claimed.Id, Number = attempt, NodeId = request.NodeId, StartedAt = now });
+            return Task.FromResult<JobLease?>(new JobLease(claimed, request.NodeId, attempt));
+        }
+    }
 
-    public Task<IReadOnlyList<RecurringJob>> GetRecurringJobsAsync(CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public Task<bool> CompleteAttemptAsync(JobLease lease, AttemptCompletion completion, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            if (!_jobs.TryGetValue(lease.Job.Id, out var stored)
+                || stored.Job.State != JobState.Running
+                || stored.Job.NodeId != lease.NodeId
+                || stored.Job.Attempt != lease.Attempt)
+            {
+                return Task.FromResult(false);
+            }
 
-    public Task<bool> UpdateRecurringJobAsync(RecurringJobUpdate update, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+            FinishAttempt(lease.Job.Id, lease.Attempt, completion);
+            var final = FinalStates.Contains(completion.NewState);
+            stored.Job = stored.Job with
+            {
+                State = completion.NewState,
+                DueAt = completion.NextDueAt ?? stored.Job.DueAt,
+                FinishedAt = final ? completion.FinishedAt : null,
+                NodeId = final ? stored.Job.NodeId : null,
+                CancelRequested = false,
+                Result = completion.Result ?? stored.Job.Result,
+                ErrorCode = completion.ErrorCode,
+            };
 
-    public Task<bool> TryAdvanceRecurringJobAsync(string name, DateTimeOffset? expectedLastOccurrence, DateTimeOffset occurrence, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+            foreach (var followUp in completion.FollowUpJobs)
+            {
+                Insert(followUp);
+            }
 
-    public Task<IReadOnlyList<string>> RemoveRecurringJobsExceptAsync(IReadOnlyCollection<string> keep, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+            return Task.FromResult(true);
+        }
+    }
 
-    public Task AppendLogsAsync(IReadOnlyList<ExecutionLogEntry> entries, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public Task<CancelResult> RequestCancellationAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            if (!_jobs.TryGetValue(jobId, out var stored))
+            {
+                return Task.FromResult(CancelResult.NotFound);
+            }
 
-    public Task<IReadOnlyList<ExecutionLogEntry>> GetLogsAsync(JobId jobId, int? attempt, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+            switch (stored.Job.State)
+            {
+                case JobState.Scheduled or JobState.Enqueued:
+                    stored.Job = stored.Job with { State = JobState.Cancelled, FinishedAt = now };
+                    return Task.FromResult(CancelResult.Cancelled);
+                case JobState.Running:
+                    stored.Job = stored.Job with { CancelRequested = true };
+                    return Task.FromResult(CancelResult.Requested);
+                default:
+                    return Task.FromResult(CancelResult.AlreadyFinished);
+            }
+        }
+    }
 
-    public Task SetProgressAsync(JobId jobId, int percent, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public Task<bool> ReplayAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            if (!_jobs.TryGetValue(jobId, out var stored) || stored.Job.State != JobState.DeadLettered)
+            {
+                return Task.FromResult(false);
+            }
 
-    public Task AppendAuditAsync(AuditEntry entry, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+            stored.Job = stored.Job with
+            {
+                State = JobState.Enqueued,
+                DueAt = now,
+                FinishedAt = null,
+                RetryBudgetStart = stored.Job.Attempt,
+                ErrorCode = null,
+            };
+            return Task.FromResult(true);
+        }
+    }
 
-    public Task<Page<AuditEntry>> QueryAuditAsync(AuditQuery query, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    // ---------------------------------------------------------------- nodes
 
-    public Task<string?> GetValueAsync(string scope, string key, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public Task<IReadOnlyList<JobId>> HeartbeatAsync(NodeInfo node, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            var existing = _nodes.GetValueOrDefault(node.NodeId);
+            _nodes[node.NodeId] = node with
+            {
+                Status = NodeStatus.Active,
+                StartedAt = existing is { Status: NodeStatus.Active } ? existing.StartedAt : node.StartedAt,
+                LastHeartbeatAt = now,
+            };
 
-    public Task SetValueAsync(string scope, string key, string value, DateTimeOffset? expiresAt, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+            return Task.FromResult<IReadOnlyList<JobId>>([.. _jobs.Values
+                .Select(s => s.Job)
+                .Where(j => j.State == JobState.Running && j.NodeId == node.NodeId && j.CancelRequested)
+                .Select(j => j.Id)]);
+        }
+    }
 
-    public Task<long> IncrementCounterAsync(string key, long delta, DateTimeOffset expiresAt, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(DateTimeOffset silentSince, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            var released = new List<JobId>();
+            foreach (var node in _nodes.Values.Where(n => n.Status == NodeStatus.Active && n.LastHeartbeatAt < silentSince).ToList())
+            {
+                _nodes[node.NodeId] = node with { Status = NodeStatus.Dead };
+                foreach (var stored in _jobs.Values.Where(s => s.Job.State == JobState.Running && s.Job.NodeId == node.NodeId))
+                {
+                    FinishAttempt(stored.Job.Id, stored.Job.Attempt, new AttemptCompletion
+                    {
+                        Outcome = AttemptOutcome.Released,
+                        NewState = JobState.Enqueued,
+                        FinishedAt = now,
+                        CountsTowardRetries = false,
+                    });
+                    stored.Job = stored.Job with { State = JobState.Enqueued, DueAt = now, NodeId = null, CancelRequested = false };
+                    released.Add(stored.Job.Id);
+                }
+            }
 
-    public Task<int> PurgeFinishedJobsAsync(DateTimeOffset finishedBefore, IReadOnlyCollection<JobState> states, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+            return Task.FromResult<IReadOnlyList<JobId>>(released);
+        }
+    }
+
+    public Task StopNodeAsync(string nodeId, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            if (_nodes.TryGetValue(nodeId, out var node))
+            {
+                _nodes[nodeId] = node with { Status = NodeStatus.Stopped };
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+
+    public Task<IReadOnlyList<NodeInfo>> GetNodesAsync(CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult<IReadOnlyList<NodeInfo>>([.. _nodes.Values]);
+        }
+    }
+
+    // ---------------------------------------------------------------- recurring jobs
+
+    public Task<RecurringJob> SeedRecurringJobAsync(RecurringJobSeed seed, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            if (!_recurring.TryGetValue(seed.Name, out var job))
+            {
+                job = new RecurringJob
+                {
+                    Name = seed.Name,
+                    Cron = seed.Cron,
+                    TimeZone = seed.TimeZone,
+                    Payload = seed.Payload,
+                    CodeCron = seed.Cron,
+                    CodeTimeZone = seed.TimeZone,
+                    CreatedAt = seed.Now,
+                    UpdatedAt = seed.Now,
+                    UpdatedBy = "code",
+                };
+            }
+            else if (job.CodeCron != seed.Cron || job.CodeTimeZone != seed.TimeZone)
+            {
+                job = job with
+                {
+                    Cron = seed.Cron,
+                    TimeZone = seed.TimeZone,
+                    CodeCron = seed.Cron,
+                    CodeTimeZone = seed.TimeZone,
+                    Payload = seed.Payload,
+                    UpdatedAt = seed.Now,
+                    UpdatedBy = "code",
+                };
+            }
+            else
+            {
+                job = job with { Payload = seed.Payload };
+            }
+
+            _recurring[seed.Name] = job;
+            return Task.FromResult(job);
+        }
+    }
+
+    public Task<RecurringJob?> GetRecurringJobAsync(string name, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult(_recurring.GetValueOrDefault(name));
+        }
+    }
+
+    public Task<IReadOnlyList<RecurringJob>> GetRecurringJobsAsync(CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult<IReadOnlyList<RecurringJob>>([.. _recurring.Values.OrderBy(r => r.Name, StringComparer.Ordinal)]);
+        }
+    }
+
+    public Task<bool> UpdateRecurringJobAsync(RecurringJobUpdate update, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            if (!_recurring.TryGetValue(update.Name, out var job))
+            {
+                return Task.FromResult(false);
+            }
+
+            _recurring[update.Name] = job with
+            {
+                Cron = update.Cron ?? job.Cron,
+                TimeZone = update.TimeZone ?? job.TimeZone,
+                IsPaused = update.IsPaused ?? job.IsPaused,
+                LastOccurrence = update.LastOccurrence ?? job.LastOccurrence,
+                UpdatedAt = update.Now,
+                UpdatedBy = update.UpdatedBy ?? job.UpdatedBy,
+            };
+            return Task.FromResult(true);
+        }
+    }
+
+    public Task<bool> TryAdvanceRecurringJobAsync(string name, DateTimeOffset? expectedLastOccurrence, DateTimeOffset occurrence, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            if (!_recurring.TryGetValue(name, out var job) || job.LastOccurrence != expectedLastOccurrence)
+            {
+                return Task.FromResult(false);
+            }
+
+            _recurring[name] = job with { LastOccurrence = occurrence };
+            return Task.FromResult(true);
+        }
+    }
+
+    public Task<IReadOnlyList<string>> RemoveRecurringJobsExceptAsync(IReadOnlyCollection<string> keep, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            var removed = _recurring.Keys.Where(name => !keep.Contains(name)).ToList();
+            removed.ForEach(name => _recurring.Remove(name));
+            return Task.FromResult<IReadOnlyList<string>>(removed);
+        }
+    }
+
+    // ---------------------------------------------------------------- logs, progress, audit
+
+    public Task AppendLogsAsync(IReadOnlyList<ExecutionLogEntry> entries, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            foreach (var entry in entries.Where(e => _jobs.ContainsKey(e.JobId)))
+            {
+                if (!_logs.TryGetValue(entry.JobId, out var list))
+                {
+                    _logs[entry.JobId] = list = [];
+                }
+
+                list.Add(entry);
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+
+    public Task<IReadOnlyList<ExecutionLogEntry>> GetLogsAsync(JobId jobId, int? attempt, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult<IReadOnlyList<ExecutionLogEntry>>(_logs.TryGetValue(jobId, out var list)
+                ? [.. list.Where(e => attempt is null || e.Attempt == attempt)]
+                : []);
+        }
+    }
+
+    public Task SetProgressAsync(JobId jobId, int percent, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            if (_jobs.TryGetValue(jobId, out var stored))
+            {
+                stored.Job = stored.Job with { Progress = Math.Clamp(percent, 0, 100) };
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+
+    public Task AppendAuditAsync(AuditEntry entry, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            _audit.Add(entry);
+            return Task.CompletedTask;
+        }
+    }
+
+    public Task<Page<AuditEntry>> QueryAuditAsync(AuditQuery query, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            // Index from the end: newest first, and the cursor (the index of the last item returned) stays valid as entries are appended.
+            var start = query.Cursor is { } cursor ? int.Parse(cursor, CultureInfo.InvariantCulture) - 1 : _audit.Count - 1;
+            var items = new List<AuditEntry>();
+            var index = start;
+            for (; index >= 0 && items.Count < query.Limit; index--)
+            {
+                if (query.Target is null || _audit[index].Target == query.Target)
+                {
+                    items.Add(_audit[index]);
+                }
+            }
+
+            var hasMore = Enumerable.Range(0, index + 1).Any(i => query.Target is null || _audit[i].Target == query.Target);
+            return Task.FromResult(new Page<AuditEntry>(items, hasMore ? (index + 1).ToString(CultureInfo.InvariantCulture) : null));
+        }
+    }
+
+    // ---------------------------------------------------------------- key-value and counters
+
+    public Task<string?> GetValueAsync(string scope, string key, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult(_values.TryGetValue((scope, key), out var value) ? value.Value : null);
+        }
+    }
+
+    public Task SetValueAsync(string scope, string key, string value, DateTimeOffset? expiresAt, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            _values[(scope, key)] = (value, expiresAt);
+            return Task.CompletedTask;
+        }
+    }
+
+    public Task<long> IncrementCounterAsync(string key, long delta, DateTimeOffset expiresAt, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            var value = (_counters.TryGetValue(key, out var counter) ? counter.Value : 0) + delta;
+            _counters[key] = (value, expiresAt);
+            return Task.FromResult(value);
+        }
+    }
+
+    // ---------------------------------------------------------------- retention
+
+    public Task<int> PurgeFinishedJobsAsync(DateTimeOffset finishedBefore, IReadOnlyCollection<JobState> states, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            var purged = _jobs.Values
+                .Where(s => states.Contains(s.Job.State) && s.Job.FinishedAt < finishedBefore)
+                .Select(s => s.Job.Id)
+                .ToList();
+            purged.ForEach(id => Delete(id));
+
+            // The provider never reads the clock, so expired values and counters are dropped here, once they are older than the retention period.
+            foreach (var key in _values.Where(v => v.Value.ExpiresAt < finishedBefore).Select(v => v.Key).ToList())
+            {
+                _values.Remove(key);
+            }
+
+            foreach (var key in _counters.Where(c => c.Value.ExpiresAt < finishedBefore).Select(c => c.Key).ToList())
+            {
+                _counters.Remove(key);
+            }
+
+            return Task.FromResult(purged.Count);
+        }
+    }
+
+    // ---------------------------------------------------------------- helpers (called under the lock)
+
+    private EnqueueResult Insert(NewJob job)
+    {
+        if (job.IdempotencyKey is { } key)
+        {
+            var duplicate = _jobs.Values.Select(s => s.Job).FirstOrDefault(j =>
+                j.JobName == job.JobName && j.IdempotencyKey == key && !(j.CreatedAt < job.IdempotencyWindowStart));
+            if (duplicate is not null)
+            {
+                return new EnqueueResult(duplicate.Id, false);
+            }
+        }
+
+        if (job.OccurrenceKey is { } occurrence)
+        {
+            var duplicate = _jobs.Values.Select(s => s.Job).FirstOrDefault(j => j.OccurrenceKey == occurrence);
+            if (duplicate is not null)
+            {
+                return new EnqueueResult(duplicate.Id, false);
+            }
+        }
+
+        var skipped = job.SkipIfRecurringJobRunning && _jobs.Values.Any(s =>
+            s.Job.State == JobState.Running && s.Job.RecurringJobName == job.RecurringJobName);
+
+        _jobs[job.Id] = new StoredJob(++_sequence, new JobExecution
+        {
+            Id = job.Id,
+            JobName = job.JobName,
+            State = skipped ? JobState.Skipped : job.State,
+            Queue = job.Queue,
+            Payload = job.Payload,
+            PayloadVersion = job.PayloadVersion,
+            CreatedAt = job.CreatedAt,
+            DueAt = job.DueAt,
+            ExpiresAt = job.ExpiresAt,
+            FinishedAt = skipped || job.State == JobState.Skipped ? job.CreatedAt : null,
+            IdempotencyKey = job.IdempotencyKey,
+            OccurrenceKey = job.OccurrenceKey,
+            RecurringJobName = job.RecurringJobName,
+            ConcurrencyKey = job.ConcurrencyKey,
+            RequiredRoles = job.RequiredRoles,
+            Metadata = job.Metadata,
+        });
+        return new EnqueueResult(job.Id, true);
+    }
+
+    private bool Delete(JobId jobId)
+    {
+        _attempts.Remove(jobId);
+        _logs.Remove(jobId);
+        var scope = $"job:{jobId}";
+        foreach (var key in _values.Keys.Where(k => k.Scope == scope).ToList())
+        {
+            _values.Remove(key);
+        }
+
+        return _jobs.Remove(jobId);
+    }
+
+    private IEnumerable<StoredJob> Filter(JobQuery query) => _jobs.Values.Where(s =>
+        (query.JobName is null || s.Job.JobName == query.JobName)
+        && (query.States is null || query.States.Contains(s.Job.State))
+        && (query.Queue is null || s.Job.Queue == query.Queue)
+        && (query.RecurringJobName is null || s.Job.RecurringJobName == query.RecurringJobName)
+        && (query.DueAtOrBefore is null || s.Job.DueAt <= query.DueAtOrBefore));
+
+    private List<JobAttempt> AttemptsOf(JobId jobId)
+    {
+        if (!_attempts.TryGetValue(jobId, out var list))
+        {
+            _attempts[jobId] = list = [];
+        }
+
+        return list;
+    }
+
+    private void FinishAttempt(JobId jobId, int number, AttemptCompletion completion)
+    {
+        var list = AttemptsOf(jobId);
+        var index = list.FindIndex(a => a.Number == number);
+        if (index < 0)
+        {
+            return;
+        }
+
+        var attempt = list[index];
+        var metadata = new Dictionary<string, string>(attempt.Metadata);
+        foreach (var (key, value) in completion.AttemptMetadata ?? new Dictionary<string, string>())
+        {
+            metadata[key] = value;
+        }
+
+        list[index] = attempt with
+        {
+            FinishedAt = completion.FinishedAt,
+            Outcome = completion.Outcome,
+            CountsTowardRetries = completion.CountsTowardRetries,
+            ExceptionType = completion.ExceptionType,
+            ExceptionMessage = completion.ExceptionMessage,
+            ExceptionDetails = completion.ExceptionDetails,
+            ErrorCode = completion.ErrorCode,
+            Metadata = metadata,
+        };
+    }
+
+    private static bool WithinLimits(JobExecution job, List<JobExecution> running, IReadOnlyDictionary<string, ConcurrencyLimit> limits)
+    {
+        if (!limits.TryGetValue(job.JobName, out var limit))
+        {
+            return true;
+        }
+
+        var sameName = running.Where(r => r.JobName == job.JobName).ToList();
+        return !(sameName.Count >= limit.MaxConcurrency)
+            && !(job.ConcurrencyKey is not null && sameName.Count(r => r.ConcurrencyKey == job.ConcurrencyKey) >= limit.MaxPerKey);
+    }
+
+    private static int IndexOf(IReadOnlyList<string> queues, string queue)
+    {
+        for (var i = 0; i < queues.Count; i++)
+        {
+            if (queues[i] == queue)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private sealed class StoredJob(long sequence, JobExecution job)
+    {
+        public long Sequence { get; } = sequence;
+        public JobExecution Job { get; set; } = job;
+    }
 }

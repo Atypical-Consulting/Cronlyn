@@ -1,0 +1,138 @@
+using System.Diagnostics;
+using Cronlyn.Storage;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Logging;
+
+namespace Cronlyn.Specs.Steps.Core;
+
+/// <summary>CORE: Observability.feature.</summary>
+[Binding]
+public sealed class ObservabilitySteps(CronlynTestContext context, CoreState state)
+{
+    private const string TracedJob = "traced-job";
+    private static readonly string[] MetricJobs = ["metrics-ok", "metrics-failing"];
+
+    [Given(@"^a job is enqueued while the current trace id is ""([0-9a-f]{32})""$")]
+    public async Task GivenAJobIsEnqueuedInATrace(string traceId)
+    {
+        // node-1 enqueues; only node-2 has the role the job requires, so it runs "on another node".
+        context.NodeCount = 2;
+        context.RegisterJob(TracedJob, job => job.RequireRole("worker"));
+        context.NodeConfiguration.Add((index, cronlyn) => cronlyn.Node.Roles = index == 1 ? ["worker"] : []);
+        state.ListenToActivities();
+        await context.EnsureStartedAsync();
+
+        using var request = new Activity("POST /orders");
+        request.SetParentId(ActivityTraceId.CreateFromString(traceId), ActivitySpanId.CreateRandom(), ActivityTraceFlags.Recorded);
+        request.Start();
+        context.LastJobId = await context.Scheduler.EnqueueAsync(TracedJob);
+        request.Stop();
+    }
+
+    [When(@"^the job runs later on another node$")]
+    public async Task WhenTheJobRunsOnAnotherNode()
+    {
+        await context.WaitUntilIdleAsync();
+        Assert.Equal("node-2", Assert.Single(context.Runs.Of(TracedJob)).Node);
+    }
+
+    [Then(@"^the job span has a link to trace ""([0-9a-f]{32})""$")]
+    public void ThenTheJobSpanHasALink(string traceId)
+    {
+        var span = Assert.Single(state.Activities, a => a.GetTagItem("cronlyn.job.id") as string == context.LastJobId.ToString());
+        Assert.Contains(span.Links, link => link.Context.TraceId.ToHexString() == traceId);
+        Assert.NotEqual(traceId, span.TraceId.ToHexString()); // a link, not a parent
+    }
+
+    [When(@"^jobs run$")]
+    public async Task WhenJobsRun()
+    {
+        context.RegisterJob(MetricJobs[0]);
+        context.RegisterJob(MetricJobs[1], job => job.Retry = RetryPolicy.Exponential(1, TimeSpan.FromSeconds(1)));
+        context.Runs.Throw(MetricJobs[1], () => new InvalidOperationException("Simulated failure."));
+        var listener = state.ListenToMetrics();
+        foreach (var name in MetricJobs)
+        {
+            await context.EnqueueAsync(name);
+        }
+
+        await context.WaitUntilIdleAsync();
+        listener.RecordObservableInstruments();
+    }
+
+    [Then(@"^the meter ""([^""]+)"" publishes (.+)$")]
+    public void ThenTheMeterPublishes(string meter, string list)
+    {
+        Assert.Equal(CronlynTelemetry.MeterName, meter);
+        foreach (var instrument in list.Split('"').Where((_, i) => i % 2 == 1))
+        {
+            Assert.Contains(OurMeasurements(), m => m.Instrument == instrument);
+        }
+    }
+
+    [Then(@"^each metric is tagged with the job name and the queue$")]
+    public void ThenEachMetricIsTagged()
+    {
+        var measurements = OurMeasurements().ToList();
+        Assert.NotEmpty(measurements);
+        Assert.All(measurements, m => Assert.Equal("default", m.Tags[CronlynTelemetry.QueueNameTag]));
+    }
+
+    [Given(@"^Cronlyn health checks are registered$")]
+    public void GivenHealthChecksAreRegistered() => context.ServiceConfiguration.Add(services => services.AddHealthChecks().AddCronlyn());
+
+    [When(@"^the storage provider is unreachable$")]
+    public Task WhenTheStorageIsUnreachable()
+    {
+        context.Storage = cronlyn =>
+        {
+            cronlyn.Services.RemoveAll<IJobStorage>();
+            cronlyn.Services.AddSingleton(UnreachableStorage.Wrap(context.SharedInMemoryStorage));
+        };
+        return context.EnsureStartedAsync();
+    }
+
+    [Then(@"^the ""([^""]+)"" health check reports ""([^""]+)""$")]
+    public async Task ThenTheHealthCheckReports(string check, string status)
+    {
+        var report = await context.FirstNode.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync();
+        Assert.Equal(Enum.Parse<HealthStatus>(status), report.Entries[check].Status);
+    }
+
+    [When(@"^a job logs through ILogger$")]
+    public async Task WhenAJobLogs()
+    {
+        context.ServiceConfiguration.Add(services => services.AddSingleton<ILoggerProvider>(state.Logs));
+        context.Runs.SetBehaviour(CronlynTestContext.DefaultJobName, run =>
+        {
+            var logger = run.Context.Services.GetRequiredService<ILogger<TestJob>>();
+            logger.LogInformation("Importing {Count} items", 3);
+            logger.LogWarning("Item {Id} skipped", 7);
+            return Task.CompletedTask;
+        });
+        await context.EnqueueAsync(CronlynTestContext.DefaultJobName);
+        await context.WaitUntilIdleAsync();
+    }
+
+    [Then(@"^each log entry includes the job id, job name and attempt number$")]
+    public async Task ThenEachLogEntryIncludesTheScope()
+    {
+        var entries = state.Logs.Entries.Where(e => e.Category == typeof(TestJob).FullName).ToList();
+        Assert.Equal(2, entries.Count);
+        Assert.All(entries, entry =>
+        {
+            Assert.Equal(context.LastJobId.ToString(), entry.Scope["JobId"]);
+            Assert.Equal(CronlynTestContext.DefaultJobName, entry.Scope["JobName"]);
+            Assert.Equal(1, entry.Scope["Attempt"]);
+        });
+
+        // The same lines are stored with the execution, for the dashboard and failure diagnosis.
+        var stored = await context.JobStorage.GetLogsAsync(context.LastJobId!.Value);
+        Assert.Contains(stored, l => l.Message == "Importing 3 items" && l.Attempt == 1);
+    }
+
+    private IEnumerable<(string Instrument, Dictionary<string, object?> Tags)> OurMeasurements()
+        => state.Measurements.Where(m => m.Tags.TryGetValue(CronlynTelemetry.JobNameTag, out var name) && MetricJobs.Contains(name as string));
+}

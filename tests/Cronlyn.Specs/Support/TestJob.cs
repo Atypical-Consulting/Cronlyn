@@ -29,6 +29,32 @@ public sealed class TestJobRegistry
 {
     private readonly ConcurrentDictionary<string, Func<TestRun, Task>> _behaviours = new();
     private readonly ConcurrentQueue<TestRun> _runs = new();
+    private readonly CancellationTokenSource _scenarioEnd = new();
+    private TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Cancelled when the scenario ends: releases every run still blocked in <see cref="TestRun.BlockOn"/>.</summary>
+    public CancellationToken ScenarioEnd => _scenarioEnd.Token;
+
+    /// <summary>True while a run of this job waits in <see cref="TestRun.BlockOn"/> on something the scenario controls (a gate, the fake clock).</summary>
+    public bool IsBlocked(JobId jobId) => _runs.Any(r => r.JobId == jobId && r.IsBlocked);
+
+    public void EndScenario() => _scenarioEnd.Cancel();
+
+    /// <summary>Waits (up to 10 seconds of real time) until a run matching <paramref name="predicate"/> has started.</summary>
+    public async Task<TestRun> WaitForRunAsync(Func<TestRun, bool> predicate)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (true)
+        {
+            var started = Volatile.Read(ref _started).Task;
+            if (_runs.FirstOrDefault(predicate) is { } run)
+            {
+                return run;
+            }
+
+            await started.WaitAsync(timeout.Token);
+        }
+    }
 
     public IReadOnlyList<TestRun> All => [.. _runs];
 
@@ -44,15 +70,18 @@ public sealed class TestJobRegistry
 
     internal TestRun Start(JobContext context, string node, JsonObject? payload, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var run = new TestRun(context, node, payload, now, cancellationToken);
+        var run = new TestRun(context, node, payload, now, cancellationToken, ScenarioEnd);
         _runs.Enqueue(run);
+        Interlocked.Exchange(ref _started, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
         return run;
     }
 }
 
 /// <summary>One recorded execution attempt of a test job.</summary>
-public sealed class TestRun(JobContext context, string node, JsonObject? payload, DateTimeOffset startedAt, CancellationToken cancellationToken)
+public sealed class TestRun(JobContext context, string node, JsonObject? payload, DateTimeOffset startedAt, CancellationToken cancellationToken, CancellationToken scenarioEnd)
 {
+    private Task? _blocking;
+
     public JobContext Context { get; } = context;
     public string JobName => Context.JobName;
     public JobId JobId => Context.JobId;
@@ -64,6 +93,22 @@ public sealed class TestRun(JobContext context, string node, JsonObject? payload
     public DateTimeOffset? EndedAt { get; private set; }
     public Exception? Exception { get; private set; }
     public bool IsRunning => EndedAt is null;
+
+    /// <summary>True while the run waits in <see cref="BlockOn"/>: the engine's idle wait does not wait for it.</summary>
+    public bool IsBlocked => IsRunning && _blocking is { IsCompleted: false };
+
+    /// <summary>
+    /// Waits for <paramref name="task"/> (a gate, a delay on the fake clock), which the scenario completes later. While it waits, the run does
+    /// not keep <see cref="CronlynTestContext.WaitUntilIdleAsync"/> busy. Released when the scenario ends.
+    /// </summary>
+    public Task BlockOn(Task task)
+    {
+        _blocking = task;
+        return task.WaitAsync(scenarioEnd);
+    }
+
+    /// <summary>Blocks until the job's token is cancelled (cancellation, timeout or shutdown).</summary>
+    public Task BlockUntilCancelled() => BlockOn(Task.Delay(Timeout.Infinite, CancellationToken));
 
     internal void End(DateTimeOffset now, Exception? exception)
     {

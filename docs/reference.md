@@ -53,6 +53,9 @@ The analyzers ship inside the `Cronlyn` package.
 | Timeout | None |
 | Time-to-live | None |
 | Misfire policy | `RunOnce` |
+| Misfire threshold | An occurrence more than 1 minute late is misfired |
+| Workers per node (`cronlyn.Node.Workers`) | 5 per processor, at most 20 |
+| Node polling and heartbeat interval | 1 second |
 | Overlap policy | `Skip` |
 | Queue | `default` |
 | Cron time zone | UTC |

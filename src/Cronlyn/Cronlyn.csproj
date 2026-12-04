@@ -9,6 +9,7 @@
   <ItemGroup>
     <PackageReference Include="Cronos" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
 
   <!-- The source generator and analyzers ship inside this package, not as a separate one. -->
@@ -20,6 +21,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Cronlyn.Specs" />
+    <InternalsVisibleTo Include="Cronlyn.AI" />
   </ItemGroup>
 
 </Project>

@@ -178,6 +178,9 @@ public sealed class NodeOptions
 
     /// <summary>A job that requires a role only runs on nodes with that role.</summary>
     public IReadOnlyList<string> Roles { get; set; } = [];
+
+    /// <summary>How many jobs this node runs at the same time. 5 per processor, at most 20, by default.</summary>
+    public int Workers { get; set; } = Math.Min(Environment.ProcessorCount * 5, 20);
 }
 
 /// <summary>A job registered in code.</summary>
