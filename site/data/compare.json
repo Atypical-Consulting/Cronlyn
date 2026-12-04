@@ -38,7 +38,7 @@
         },
         {
           "feature": "Cap on agent changes per minute",
-          "cronlyn": { "mark": "no" },
+          "cronlyn": { "mark": "yes", "text": "<code>MaxChangesPerMinute</code>, per caller, across all nodes; refusals audited", "docs": [["../docs/mcp.html#cap-changes-per-caller", "cap changes per caller"]] },
           "hangfire": { "mark": "unknown" },
           "quartz": { "mark": "yes", "text": "<code>MaxChangesPerMinute</code>", "src": ["quartz-mcp"] },
           "tickerq": { "mark": "unknown" }

@@ -18,6 +18,13 @@ public sealed class CronlynMcpOptions
         return this;
     }
 
+    /// <summary>
+    /// At most this many changes per caller per minute (fixed windows aligned on the UTC clock, counted across all nodes): every call to a tool
+    /// that changes something, dry runs excepted. A call over the limit changes nothing and is refused with <c>CRN-MCP-RATE-LIMITED</c>.
+    /// Null, the default: no limit.
+    /// </summary>
+    public int? MaxChangesPerMinute { get; set; }
+
     private readonly HashSet<string> _approvalRequiredTools = [with(StringComparer.Ordinal)];
 
     /// <summary>The tools whose calls need a human approval first (v2).</summary>

@@ -70,6 +70,14 @@ Every tool that changes something accepts `dryRun: true`. Nothing changes; the r
 
 `retry_jobs` replays dead-lettered jobs in bulk, one page per call: at most 50 (or its `limit`, if lower), oldest first. With `dryRun: true` it lists the jobs it would replay and changes nothing. The response's `remaining` says how many matching jobs are left; call it again until it is 0. Each replay is recorded in the audit log as a `retry` of its job, with the agent's identity, on top of the `retry_jobs` call itself.
 
+## Cap changes per caller
+
+```csharp
+cronlyn.AddMcp(mcp => mcp.MaxChangesPerMinute = 20);
+```
+
+An agent in a loop can change many jobs fast. `MaxChangesPerMinute` caps how many changes each caller (its authenticated identity) makes per minute, across all nodes: every call to a tool that changes something counts, a dry run does not, nor a call refused for its permission. Minutes are aligned on the UTC clock. A call over the cap changes nothing: it is refused with `CRN-MCP-RATE-LIMITED`, whose message says when the next minute starts, and the refusal is recorded in the audit log. To replay many jobs, one `retry_jobs` call counts as one change. Without `MaxChangesPerMinute` (the default), there is no cap.
+
 ## Audit log
 
 Every call to a tool that changes something, and every refused call, is recorded with the caller's authenticated identity, the tool, its arguments and its result. The audit log is visible in the dashboard's [audit page](dashboard.md#audit-log).

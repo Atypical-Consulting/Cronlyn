@@ -82,6 +82,17 @@ Feature: MCP server
     Then the queue "emails" is paused
     And the audit log records the authenticated caller's identity, the tool, the arguments and the result
 
+  Scenario: Cap the changes an agent makes per minute
+    Given the current time is 2026-12-04T10:00:00Z
+    And the MCP server allows 2 changes per minute per caller
+    And the agent has the permission "jobs:write"
+    When the agent calls "pause_queue" for the queue "emails" 3 times
+    Then the last call is refused with code "CRN-MCP-RATE-LIMITED" and the queue "emails" was changed 2 times
+    And the refusal is recorded in the audit log with the agent's identity
+    When the clock advances to 2026-12-04T10:01:00Z
+    And the agent calls "pause_queue" for the queue "emails"
+    Then the call succeeds
+
   Scenario: Require human approval for destructive actions
     Given the policy requires approval for "delete_job"
     And the agent has the permission "jobs:delete"

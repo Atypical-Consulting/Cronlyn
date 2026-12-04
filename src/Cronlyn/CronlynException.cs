@@ -50,6 +50,9 @@ public static class CronlynErrorCodes
     /// <summary>An agent called an MCP tool without the permission; the error names it.</summary>
     public const string McpForbidden = "CRN-MCP-FORBIDDEN";
 
+    /// <summary>An agent made more changes in the current minute than <c>CronlynMcpOptions.MaxChangesPerMinute</c> allows; nothing changed.</summary>
+    public const string McpRateLimited = "CRN-MCP-RATE-LIMITED";
+
     /// <summary>An agent tried to schedule a job type not exposed to MCP.</summary>
     public const string McpJobNotExposed = "CRN-MCP-JOB-NOT-EXPOSED";
 

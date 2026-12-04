@@ -120,6 +120,41 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
     public async Task WhenTheAgentCallsForTheQueue(string tool, string queue)
         => context.LastResult = await context.CallMcpToolAsync(tool, new Dictionary<string, object?> { ["queue"] = queue });
 
+    [Given(@"^the MCP server allows (\d+) changes per minute per caller$")]
+    public void GivenMaxChangesPerMinute(int limit) => context.McpConfiguration.Add(mcp => mcp.MaxChangesPerMinute = limit);
+
+    [When(@"^the agent calls ""([^""]+)"" for the queue ""([^""]+)"" (\d+) times$")]
+    public async Task WhenTheAgentCallsForTheQueueTimes(string tool, string queue, int times)
+    {
+        for (var i = 0; i < times; i++)
+        {
+            context.LastResult = await context.CallMcpToolAsync(tool, new Dictionary<string, object?> { ["queue"] = queue });
+        }
+    }
+
+    [Then(@"^the last call is refused with code ""([^""]+)"" and the queue ""([^""]+)"" was changed (\d+) times$")]
+    public async Task ThenTheLastCallIsRefusedAndTheQueueWasChanged(string code, string queue, int changes)
+    {
+        Error(context.ResultAs<CallToolResult>())["code"]!.GetValue<string>().ShouldBe(code);
+        var audit = await Storage.QueryAuditAsync(new AuditQuery { Target = queue, Action = "pause-queue" });
+        audit.Items.Count.ShouldBe(changes);
+    }
+
+    [Then(@"^the refusal is recorded in the audit log with the agent's identity$")]
+    public async Task ThenTheRefusalIsRecorded()
+    {
+        var audit = await Storage.QueryAuditAsync(new AuditQuery { Source = "mcp", Action = context.LastMcpTool });
+        var refusal = audit.Items.Where(e => !e.Succeeded).ShouldHaveSingleItem();
+        (refusal.Actor, refusal.Result!.Contains(CronlynErrorCodes.McpRateLimited, StringComparison.Ordinal)).ShouldBe((CronlynTestContext.McpAgentName, true));
+    }
+
+    [Then(@"^the call succeeds$")]
+    public void ThenTheCallSucceeds()
+    {
+        var result = context.ResultAs<CallToolResult>();
+        result.IsError.ShouldNotBe(true, Text(result));
+    }
+
     [When(@"^the agent calls ""schedule_job"" for ""([^""]+)"" with the cron ""([^""]+)"" and dryRun=(true|false)$")]
     public async Task WhenTheAgentSchedulesWithCron(string jobName, string cron, bool dryRun)
     {

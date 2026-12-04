@@ -147,3 +147,4 @@ override Cronlyn.QueueStatus.GetHashCode() -> int
 override Cronlyn.QueueStatus.ToString() -> string!
 static Cronlyn.QueueStatus.operator !=(Cronlyn.QueueStatus? left, Cronlyn.QueueStatus? right) -> bool
 static Cronlyn.QueueStatus.operator ==(Cronlyn.QueueStatus? left, Cronlyn.QueueStatus? right) -> bool
+const Cronlyn.CronlynErrorCodes.McpRateLimited = "CRN-MCP-RATE-LIMITED" -> string!
