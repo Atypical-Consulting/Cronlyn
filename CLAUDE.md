@@ -27,6 +27,15 @@ Before calling a change done:
 2. Every link between docs pages resolves, and `docs/llms.txt` lists every `docs/*.md` page.
 3. Archify `finalize` passes, if the architecture changed.
 
+## Commits
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org): `type(scope): summary`, imperative, lower case, no final period. release-please reads them to choose the next version and write `CHANGELOG.md`.
+
+- Types: `feat` (new behaviour, minor bump), `fix` (bug fix, patch bump), `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`.
+- Scopes are the package or area: `core`, `generators`, `efcore`, `redis`, `dashboard`, `ai`, `mcp`, `workflows`, `templates`, `specs`, `docs`, `brand`, `site`, `demo`.
+- A breaking change to the public API adds `!` after the type (`feat(core)!: ...`) and a `BREAKING CHANGE:` footer.
+- Example: `feat(mcp): add dry runs to schedule_job`.
+
 ## Writing tests
 
 - Assertions use [Shouldly](https://github.com/shouldly/shouldly) (`value.ShouldBe(expected)`, `action.ShouldThrow<T>()`, `items.ShouldContain(...)`), never xUnit's `Assert.*`. Shouldly's messages name the expression that failed, which makes a red scenario readable without a debugger.
