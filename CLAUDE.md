@@ -79,5 +79,9 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ## Continuous integration
 
+- Workflows live in `.github/workflows/` (`ci.yml`, `release.yml`, `pages.yml`). Pin every action to a full commit SHA with its version in a comment, give each job only the `permissions` it needs, and keep actionlint green.
+- Renovate (`renovate.json`) updates dependencies; do not add Dependabot.
+- Every public member has a real XML doc comment (CS1591 is an error): one accurate sentence, checked against `docs/`, not a restated name.
+- Releases go through release-please and nuget.org trusted publishing (OIDC, environment `nuget`); never push a package or a tag by hand.
 - Mutation testing (Stryker.NET) never runs in CI, not even on a schedule or by hand: it is extremely expensive. Run it locally only.
 - Property-based tests live in `tests/Cronlyn.Properties`, a project that `dotnet test` does not run (`IsTestProject` false). Like mutation testing, they never run in CI or in the ordinary test runs: run them on demand with `dotnet run --project tests/Cronlyn.Properties`. A counterexample they find becomes an ordinary regression test or scenario.
