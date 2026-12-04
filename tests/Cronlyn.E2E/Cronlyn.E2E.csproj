@@ -2,7 +2,7 @@
 
   <!--
     End-to-end tests against a real app: generated with `dotnet new cronlyn-worker` from the packed src projects, run with `dotnet run`,
-    driven by a real browser (Playwright on the installed Google Chrome) and the official MCP C# client. Traits: Category=slow, and
+    driven by a real browser (Playwright on the installed Google Chrome) and the official MCP C# client; plus a smoke test of samples/Cronlyn.Demo. Traits: Category=slow, and
     Category=live for the smoke tests against a real LLM (they skip unless CRONLYN_LIVE_LLM_* is set).
   -->
   <PropertyGroup>
@@ -26,6 +26,8 @@
     <ProjectReference Include="..\..\src\Cronlyn\Cronlyn.csproj" />
     <ProjectReference Include="..\..\src\Cronlyn.AI\Cronlyn.AI.csproj" />
     <ProjectReference Include="..\..\src\Cronlyn.Generators\Cronlyn.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <!-- Built first: DemoTests runs it with dotnet run without building it. -->
+    <ProjectReference Include="..\..\samples\Cronlyn.Demo\Cronlyn.Demo.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>
