@@ -74,7 +74,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 ## Release and generated files
 
 - release-please alone writes versions and `CHANGELOG.md`; never edit them by hand.
-- Do not commit machine-specific generated files (absolute paths, local evidence), such as Archify's `*.browser-check.json`.
+- Do not commit machine-specific generated files (absolute paths, local evidence), such as Archify's receipts (`*.browser-check.json`, `*.delivery.json`, `*.finalize*.json`).
 
 ## Continuous integration
 

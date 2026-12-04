@@ -9,3 +9,6 @@ TestResults/
 _site/
 site/node_modules/
 *.browser-check.json
+docs/architecture/*.delivery.json
+docs/architecture/*.finalize.json
+docs/architecture/*.finalize-summary.json
