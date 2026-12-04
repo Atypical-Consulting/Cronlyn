@@ -6,7 +6,8 @@ namespace Cronlyn.Redis;
 /// </summary>
 /// <remarks>
 /// Layout: <c>job:{id}</c> hash; indexes <c>jobs</c>, <c>jobs:name:{name}</c>, <c>state:{state}</c> (by creation, scored with <c>cs</c>, see <c>RedisJobStorage.CreatedScore</c>), <c>ready:{queue}</c>,
-/// <c>sched:{queue}</c>, <c>sched</c> (by due time), <c>expiring</c>, <c>finished</c>; running sets per name, per name and key, per recurring job
+/// <c>sched:{queue}</c>, <c>sched</c> (by due time), <c>held:{name}\n{key}</c> (enqueued jobs taken out of <c>ready:{queue}</c> while their
+/// concurrency key is at its limit, put back when a job of that key stops running), <c>expiring</c>, <c>finished</c>; running sets per name, per name and key, per recurring job
 /// and per node; <c>occ:{key}</c>, <c>idem:{name}\n{key}</c>; <c>attempt:{id}:{n}</c> hashes; <c>logs:{id}</c> lists; <c>node:{id}</c>,
 /// <c>rec:{name}</c> hashes. Instants are UTC ticks, stored as strings (exact) and compared as Lua numbers (to about 13 µs).
 /// </remarks>
@@ -33,6 +34,16 @@ internal static class RedisScripts
           if j.node then sets[#sets + 1] = P .. 'node:jobs:' .. j.node end
           return sets
         end
+        -- A job of this name and key stops running: its held jobs go back to their queues, to be checked against the limit again.
+        local function wake(name, ckey)
+          local key = P .. 'held:' .. name .. '\n' .. ckey
+          local held = redis.call('ZRANGE', key, 0, -1, 'WITHSCORES')
+          for i = 1, #held, 2 do
+            local queue = redis.call('HGET', P .. 'job:' .. held[i], 'queue')
+            if queue then redis.call('ZADD', P .. 'ready:' .. queue, held[i + 1], held[i]) end
+          end
+          if #held > 0 then redis.call('DEL', key) end
+        end
         local function unindex(id, j)
           local s = j.state
           redis.call('ZREM', P .. 'state:' .. s, id)
@@ -42,9 +53,11 @@ internal static class RedisScripts
             redis.call('ZREM', P .. 'expiring', id)
           elseif s == '1' then
             redis.call('ZREM', P .. 'ready:' .. j.queue, id)
+            if j.ckey then redis.call('ZREM', P .. 'held:' .. j.name .. '\n' .. j.ckey, id) end
             redis.call('ZREM', P .. 'expiring', id)
           elseif s == '2' then
             for _, k in ipairs(runningSets(j)) do redis.call('SREM', k, id) end
+            if j.ckey then wake(j.name, j.ckey) end
           else
             redis.call('ZREM', P .. 'finished', id)
           end
@@ -126,30 +139,33 @@ internal static class RedisScripts
     /// <summary>ARGV[1]: the job as JSON. Returns { id, created (0|1) }.</summary>
     public const string Enqueue = Prelude + "return enqueue(cjson.decode(ARGV[1]))";
 
-    /// <summary>ARGV[1]: the request as JSON. Returns the claimed job hash, or nil.</summary>
+    /// <summary>ARGV[1]: the request as JSON (with <c>max</c>, the most jobs to claim). Returns the claimed job hashes, in claim order.</summary>
     public const string Acquire = Prelude + """
         local r = cjson.decode(ARGV[1])
+        local max = tonumber(r.max)
+        local claimed = {}
         local names, roles = {}, {}
         for _, n in ipairs(r.names) do names[n] = true end
         for _, n in ipairs(r.roles) do roles[n] = true end
         local now = tonumber(r.now)
+        -- Returns true, or false and whether the only obstacle is the job's concurrency key being at its limit.
         local function allowed(j)
           if not names[j.name] then return false end
           if j.expires and tonumber(j.expires) <= now then return false end
           for _, role in ipairs(cjson.decode(j.roles)) do if not roles[role] then return false end end
           local limit = r.limits[j.name]
           if limit then
-            local max, per = nn(limit.max), nn(limit.perKey)
-            if max and redis.call('SCARD', P .. 'running:name:' .. j.name) >= max then return false end
-            if per and j.ckey and redis.call('SCARD', P .. 'running:key:' .. j.name .. '\n' .. j.ckey) >= per then return false end
+            local most, per = nn(limit.max), nn(limit.perKey)
+            if most and redis.call('SCARD', P .. 'running:name:' .. j.name) >= most then return false end
+            if per and j.ckey and redis.call('SCARD', P .. 'running:key:' .. j.name .. '\n' .. j.ckey) >= per then return false, true end
           end
           return true
         end
         -- Pages through a sorted set by score (only up to max when given).
-        local function stream(key, max)
-          local s = { off = 0, i = 1 }
+        local function stream(key, upto)
+          local s = { off = 0, i = 1, gone = 0 }
           local function fetch()
-            if max then s.buf = redis.call('ZRANGEBYSCORE', key, '-inf', max, 'WITHSCORES', 'LIMIT', s.off, 100)
+            if upto then s.buf = redis.call('ZRANGEBYSCORE', key, '-inf', upto, 'WITHSCORES', 'LIMIT', s.off, 100)
             else s.buf = redis.call('ZRANGE', key, s.off, s.off + 99, 'WITHSCORES') end
             s.i = 1
           end
@@ -157,35 +173,46 @@ internal static class RedisScripts
           function s.peek()
             if s.i > #s.buf then
               if #s.buf < 200 then return nil end
-              s.off = s.off + 100
+              -- The entries of this page that left the set (claimed or held) shift the next ones down.
+              s.off = s.off + 100 - s.gone
+              s.gone = 0
               fetch()
               if #s.buf == 0 then return nil end
             end
             return s.buf[s.i], tonumber(s.buf[s.i + 1])
           end
-          function s.skip() s.i = s.i + 2 end
+          function s.skip(removed) s.i = s.i + 2; if removed then s.gone = s.gone + 1 end end
           return s
         end
-        -- ponytail: scans every candidate of a queue in one script; jobs held back by roles or limits are rescanned on each acquire.
+        -- ponytail: jobs held back by roles or a job-wide limit are rescanned on each acquire; only those held back by their key leave the queue.
         for _, q in ipairs(r.queues) do
           local ready, sched = stream(P .. 'ready:' .. q, nil), stream(P .. 'sched:' .. q, r.now)
-          while true do
+          while #claimed < max do
             local a, sa = ready.peek()
             local b, sb = sched.peek()
-            local id
-            if a and (not b or sa < sb or (sa == sb and a < b)) then id = a; ready.skip()
-            elseif b then id = b; sched.skip()
+            local id, from, score
+            if a and (not b or sa < sb or (sa == sb and a < b)) then id, from, score = a, ready, sa
+            elseif b then id, from, score = b, sched, sb
             else break end
             local j = load(id)
-            if j and allowed(j) then
+            local ok, byKey = false, false
+            if j then ok, byKey = allowed(j) end
+            if ok then
+              from.skip(true)
               local attempt = tostring(tonumber(j.attempt) + 1)
               update(id, j, { state = '2', node = r.node, started = r.now, finished = false, attempt = attempt })
               redis.call('HSET', P .. 'attempt:' .. id .. ':' .. attempt, 'number', attempt, 'node', r.node, 'started', r.now, 'counts', '1', 'meta', '{}')
-              return redis.call('HGETALL', P .. 'job:' .. id)
+              claimed[#claimed + 1] = redis.call('HGETALL', P .. 'job:' .. id)
+            elseif byKey and from == ready then
+              from.skip(true)
+              redis.call('ZREM', P .. 'ready:' .. q, id)
+              redis.call('ZADD', P .. 'held:' .. j.name .. '\n' .. j.ckey, score, id)
+            else
+              from.skip(false)
             end
           end
         end
-        return false
+        return claimed
         """;
 
     /// <summary>ARGV[1]: the lease and completion as JSON. Returns 1, or 0 when fenced.</summary>
