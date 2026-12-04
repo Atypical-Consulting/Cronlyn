@@ -2,12 +2,14 @@
 
 `dotnet new` templates for Cronlyn. The projects they create reference the Cronlyn packages at the version of this package.
 
+<!-- x-release-please-start-version -->
 ```bash
 dotnet new install Cronlyn.Templates::0.1.0-preview.1
 dotnet new cronlyn-worker -n Acme.Jobs
 cd Acme.Jobs
 dotnet run
 ```
+<!-- x-release-please-end -->
 
 | Template | Creates |
 | --- | --- |

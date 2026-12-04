@@ -60,6 +60,47 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 A pull request is ready when `dotnet test` is green (at least the v1 scope without Docker), the specs, docs and architecture agree, and the pull request template is filled in. Keep it to one change; smaller pull requests get reviewed faster.
 
+## Continuous integration
+
+[`ci.yml`](.github/workflows/ci.yml) runs on every pull request and push to `main`: actionlint on the workflows, the build with warnings as errors, the tests without Docker, the `infra` tests on Docker, `dotnet pack` with package validation, and a dependency audit that fails on a high or critical vulnerability. The `slow` suites (E2E in Chrome, chaos, the demo smoke test) run nightly and on manual dispatch only. Mutation testing never runs in CI: run Stryker.NET locally.
+
+Dependencies are updated by [Renovate](renovate.json) (weekly, with a dependency dashboard issue); there is no Dependabot. Actions are pinned to a full commit SHA with the version in a comment.
+
+## Releasing
+
+Releases are automated by [release-please](https://github.com/googleapis/release-please) ([`release.yml`](.github/workflows/release.yml)). All packages share one version, in `src/Directory.Build.props`.
+
+1. Every push to `main` updates a release pull request, "chore(main): release X", built from the Conventional Commits since the last release: `feat` and `fix` bump the preview number (`0.1.0-preview.1`, `0.1.0-preview.2`, ...), `build`, `ci`, `docs`, `test` and `chore` do not open one. The release pull request writes `CHANGELOG.md`, the version in `src/Directory.Build.props` and the install commands in the READMEs. Never edit those by hand.
+2. Merging it tags `vX.Y.Z`, creates the GitHub release (marked as a prerelease), and the `publish` job builds, tests, packs, pushes every `.nupkg` and `.snupkg` to nuget.org, and attaches them to the GitHub release.
+
+The first release is `0.1.0-preview.1`: the release pull request appears with the first `feat` or `fix` commit on `main` after the release setup (`bootstrap-sha` in `release-please-config.json`, so the changelog starts there).
+
+### One-time setup (maintainers)
+
+On GitHub (Settings of `Atypical-Consulting/Cronlyn`):
+
+1. **Environments → New environment `nuget`.** Restrict its deployment branches to `main`; add required reviewers if you want to approve each publish.
+2. **Secrets and variables → Actions → Variables:** `NUGET_USER` = the nuget.org profile name (not the email) of the account that owns the trusted publishing policy below.
+3. **Actions → General:** allow GitHub Actions to create and approve pull requests (release-please opens the release pull request).
+4. Optional: a secret `RELEASE_PLEASE_TOKEN` (a fine-grained PAT or GitHub App token with contents and pull requests write). A pull request opened with the default `GITHUB_TOKEN` does not trigger CI, so without it the release pull request has no checks; required status checks would block it.
+5. Install the [Renovate GitHub App](https://github.com/apps/renovate) on the repository. Renovate automerges only patch updates of dev dependencies (tests, analyzers, actions, site dev dependencies), so require the CI checks on `main` in branch protection.
+
+On nuget.org (signed in as the owner of the packages, or an organization member):
+
+1. **Trusted Publishing → Create policy** (nuget.org, account menu), with exactly these values:
+
+   | Field | Value |
+   | --- | --- |
+   | Policy owner | the nuget.org user or organization that will own the `Cronlyn.*` packages |
+   | Repository owner | `Atypical-Consulting` |
+   | Repository | `Cronlyn` |
+   | Workflow file | `release.yml` |
+   | Environment | `nuget` |
+
+   No API key is stored anywhere: [`NuGet/login`](https://github.com/NuGet/login) exchanges the job's OIDC token for an API key valid one hour.
+2. **After the first publish, reserve the `Cronlyn.` ID prefix.** Prefix reservation cannot be requested for packages that do not exist yet, and nobody else should be able to publish `Cronlyn.*` packages. Email `account@nuget.org` from the owner account (see [ID prefix reservation](https://learn.microsoft.com/nuget/nuget-org/id-prefix-reservation)), asking to reserve the prefix `Cronlyn.` (and the exact ID `Cronlyn`) for that owner, and list the packages already published: `Cronlyn`, `Cronlyn.AI`, `Cronlyn.Dashboard`, `Cronlyn.EntityFrameworkCore`, `Cronlyn.Mcp`, `Cronlyn.Redis`, `Cronlyn.Templates`, `Cronlyn.Workflows`. Once granted, the packages show the verified check mark.
+3. **After the first publish, turn on the package validation baseline:** set `PackageValidationBaselineVersion` in `src/Directory.Build.props` to the published version, so `dotnet pack` fails on an unintended breaking change against it.
+
 ## License
 
 Cronlyn is [MIT](LICENSE). By contributing, you agree that your contribution is licensed under the same terms.

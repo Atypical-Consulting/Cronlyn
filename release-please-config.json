@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "40bc26ead237f6c8f51d300cddef1bb5cfd7c427",
+  "include-component-in-tag": false,
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "package-name": "Cronlyn",
+      "versioning": "prerelease",
+      "prerelease": true,
+      "prerelease-type": "preview",
+      "bump-minor-pre-major": true,
+      "extra-files": [
+        "src/Directory.Build.props",
+        "README.md",
+        "src/Cronlyn.Templates/README.md"
+      ]
+    }
+  }
+}

@@ -116,12 +116,14 @@ cronlyn.AddNightlyReportJob(job => job.RunOn("0 2 * * *", timeZone: "Europe/Brus
 
 Prefer a ready-made project? The template creates a worker with a sample job, SQLite storage, the dashboard and the MCP server (`--storage postgres|sqlserver|mysql|redis|inmemory`, `--no-dashboard`, `--no-mcp` and `--ai` change that), and two item templates add jobs:
 
+<!-- x-release-please-start-version -->
 ```bash
 dotnet new install Cronlyn.Templates::0.1.0-preview.1
 dotnet new cronlyn-worker -n Acme.Jobs
 cd Acme.Jobs
 dotnet new cronlyn-job -n SendReport
 ```
+<!-- x-release-please-end -->
 
 ## Packages
 
