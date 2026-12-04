@@ -104,20 +104,12 @@
             Limit = 50,
         });
         // The rules hide the entries about a job the user may not see, as they hide the job itself. ponytail: filtered after paging (a page
-        // can list fewer than 50) and one storage read per entry; filter in storage if that matters.
+        // can list fewer than 50); the page's jobs are read in one storage call.
         var entries = page.Items;
         if (Actions.HasRules)
         {
-            var visible = new List<AuditEntry>();
-            foreach (var entry in entries)
-            {
-                if (await Actions.TargetAsync(entry) is not { } target || Can(CronlynAction.Read, target))
-                {
-                    visible.Add(entry);
-                }
-            }
-
-            entries = visible;
+            var targets = await Actions.TargetsAsync(entries);
+            entries = [.. entries.Where((_, i) => targets[i] is not { } target || Can(CronlynAction.Read, target))];
         }
 
         (_entries, _next) = (entries, page.NextCursor);

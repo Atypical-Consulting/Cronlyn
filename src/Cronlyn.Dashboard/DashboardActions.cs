@@ -22,7 +22,8 @@ internal sealed class DashboardActions(
     AuthenticationStateProvider authenticationState,
     CronlynAuthorization authorization,
     ApprovalService approvals,
-    TimeProvider clock)
+    TimeProvider clock,
+    IServiceProvider services)
 {
     public const string Source = "dashboard";
 
@@ -49,28 +50,60 @@ internal sealed class DashboardActions(
     public Task<JobTarget> TargetAsync(ApprovalRequest request) => JobTargets.OfApprovalAsync(request, storage, registry);
 
     /// <summary>
-    /// The job an audit entry is about, for the <c>Authorize</c> rules: an approval's job, an execution (a deleted one keeps its id and an
-    /// unknown queue), or a job type or recurring job by name. Null for an entry about no single job (a bulk replay call).
+    /// The job each audit entry is about, for the <c>Authorize</c> rules, in the order of <paramref name="entries"/>: an approval's job, an
+    /// execution (a deleted one keeps its id and an unknown queue), or a job type or recurring job by name. Null for an entry about no single
+    /// job (a bulk replay call). The executions of the page are read in one storage call, each approval and name once.
     /// </summary>
-    public async Task<JobTarget?> TargetAsync(AuditEntry entry)
+    public async Task<IReadOnlyList<JobTarget?>> TargetsAsync(IReadOnlyList<AuditEntry> entries)
     {
-        if (entry.Target is not { } target)
+        static bool IsApproval(AuditEntry e, out long id)
         {
-            return null;
+            id = 0;
+            return e.Action is "approve" or "reject" && long.TryParse(e.Target, NumberStyles.None, CultureInfo.InvariantCulture, out id);
         }
 
-        if (entry.Action is "approve" or "reject" && long.TryParse(target, NumberStyles.None, CultureInfo.InvariantCulture, out var approvalId)
-            && await approvals.GetAsync(approvalId) is { } approval)
+        var ids = entries.Select(e => !IsApproval(e, out _) && JobId.TryParse(e.Target, out var id) ? id : (JobId?)null).OfType<JobId>().ToHashSet();
+        var jobs = ids.Count == 0 ? [] : (await storage.GetJobsAsync(ids)).ToDictionary(j => j.Id);
+        var byName = new Dictionary<string, JobTarget>();
+        var byApproval = new Dictionary<long, JobTarget?>();
+        var targets = new List<JobTarget?>(entries.Count);
+        foreach (var entry in entries)
         {
-            return await TargetAsync(approval);
+            if (entry.Target is not { } target)
+            {
+                targets.Add(null);
+                continue;
+            }
+
+            if (IsApproval(entry, out var approvalId))
+            {
+                if (!byApproval.TryGetValue(approvalId, out var approvalTarget))
+                {
+                    byApproval[approvalId] = approvalTarget = await approvals.GetAsync(approvalId) is { } approval ? await TargetAsync(approval) : null;
+                }
+
+                if (approvalTarget is not null)
+                {
+                    targets.Add(approvalTarget);
+                    continue;
+                }
+            }
+
+            if (JobId.TryParse(target, out var jobId))
+            {
+                targets.Add(jobs.TryGetValue(jobId, out var job) ? JobTargets.Of(job) : new JobTarget(target, null, jobId));
+                continue;
+            }
+
+            if (!byName.TryGetValue(target, out var named))
+            {
+                byName[target] = named = await TargetAsync(target);
+            }
+
+            targets.Add(named);
         }
 
-        if (JobId.TryParse(target, out var jobId))
-        {
-            return await TargetAsync(jobId);
-        }
-
-        return await TargetAsync(target);
+        return targets;
     }
 
     public async Task RetryAsync(JobId jobId) => await ActAsync(CronlynAction.Retry, await TargetAsync(jobId), "retry", () => scheduler.RetryAsync(jobId));
@@ -100,7 +133,7 @@ internal sealed class DashboardActions(
                 return;
             }
 
-            foreach (var id in await RetryableAsync(filter, await AccessAsync()))
+            await foreach (var id in RetryableAsync(filter, await AccessAsync()))
             {
                 try
                 {
@@ -118,24 +151,39 @@ internal sealed class DashboardActions(
 
     /// <summary>How many jobs "Retry all" would replay for this user: a count of the jobs the rules hide would reveal them.</summary>
     public async Task<long> CountRetryableAsync(RetryFilter filter)
-        => HasRules
-            ? (await RetryableAsync(filter, await AccessAsync())).Count
-            : await storage.CountJobsAsync(Query(filter));
-
-    // ponytail: with rules, every matching dead-lettered job is read to check them; filter in storage if dead letters pile up.
-    private async Task<List<JobId>> RetryableAsync(RetryFilter filter, (ClaimsPrincipal User, CronlynPermissions Permissions) access)
     {
-        var allowed = new List<JobId>();
+        if (!HasRules)
+        {
+            return await storage.CountJobsAsync(Query(filter));
+        }
+
+        long count = 0;
+        await foreach (var _ in RetryableAsync(filter, await AccessAsync()))
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// The matching dead-lettered jobs the rules let the user retry, streamed one page of 500 at a time (keyset cursor: replaying a page never
+    /// shifts the next). ponytail: with rules, every matching job is read to check them; filter in storage if dead letters pile up.
+    /// </summary>
+    private async IAsyncEnumerable<JobId> RetryableAsync(RetryFilter filter, (ClaimsPrincipal User, CronlynPermissions Permissions) access)
+    {
         string? cursor = null;
         do
         {
             var page = await storage.QueryJobsAsync(Query(filter) with { Cursor = cursor, Limit = 500 });
-            allowed.AddRange(page.Items.Where(j => Allows(access, CronlynAction.Retry, JobTargets.Of(j))).Select(j => j.Id));
+            foreach (var job in page.Items.Where(j => Allows(access, CronlynAction.Retry, JobTargets.Of(j))))
+            {
+                yield return job.Id;
+            }
+
             cursor = page.NextCursor;
         }
         while (cursor is not null);
-
-        return allowed;
     }
 
     private static JobQuery Query(RetryFilter filter) => new()
@@ -160,7 +208,55 @@ internal sealed class DashboardActions(
         return await decide(user, CancellationToken.None);
     }
 
-    private async Task<ClaimsPrincipal> UserAsync() => (await authenticationState.GetAuthenticationStateAsync()).User;
+    private DateTimeOffset? _validatedAt;
+
+    /// <summary>
+    /// True once the circuit's user failed a revalidation (sign-in cookie expired, or a <c>RevalidateDashboardUser</c> check said no): from
+    /// then on the user is anonymous here, and the pages reload so that the next request authenticates again.
+    /// </summary>
+    public bool SignedOut { get; private set; }
+
+    /// <summary>
+    /// The circuit's user, revalidated: the sign-in cookie's expiry on every call, the app's checks every
+    /// <c>DashboardRevalidationInterval</c>. A circuit keeps the claims of the request that opened it, so this is what notices a revoked user.
+    /// </summary>
+    private async Task<ClaimsPrincipal> UserAsync()
+    {
+        var user = (await authenticationState.GetAuthenticationStateAsync()).User;
+        if (SignedOut)
+        {
+            return new ClaimsPrincipal(new ClaimsIdentity());
+        }
+
+        if (!authorization.IsConfigured || user.Identity?.IsAuthenticated != true)
+        {
+            return user;
+        }
+
+        var now = clock.GetUtcNow();
+        if (CookieExpiry.Of(user) is { } expires && now >= expires)
+        {
+            SignedOut = true;
+        }
+        else if (_validatedAt is not { } validated)
+        {
+            _validatedAt = now; // the request that opened the circuit just authenticated this user
+        }
+        else if (now - validated >= authorization.DashboardRevalidationInterval)
+        {
+            _validatedAt = now;
+            foreach (var isValid in authorization.DashboardRevalidations)
+            {
+                if (!await isValid(user, services, CancellationToken.None))
+                {
+                    SignedOut = true;
+                    break;
+                }
+            }
+        }
+
+        return SignedOut ? new ClaimsPrincipal(new ClaimsIdentity()) : user;
+    }
 
     private async Task<JobTarget> TargetAsync(JobId jobId)
         => await storage.GetJobAsync(jobId) is { } job ? JobTargets.Of(job) : new JobTarget(jobId.ToString(), null, jobId);
