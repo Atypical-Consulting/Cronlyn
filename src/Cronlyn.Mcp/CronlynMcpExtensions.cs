@@ -93,7 +93,7 @@ namespace Cronlyn
         {
             McpToolNames.ScheduleJob => CronlynAction.Schedule,
             McpToolNames.RetryJob or McpToolNames.RetryJobs => CronlynAction.Retry,
-            McpToolNames.PauseJob => arguments is not null && arguments.TryGetValue("resume", out var resume) && resume.ValueKind == JsonValueKind.True
+            McpToolNames.PauseJob => Argument(arguments, "resume") is { ValueKind: JsonValueKind.True }
                 ? CronlynAction.Resume
                 : CronlynAction.Pause,
             McpToolNames.DeleteJob => CronlynAction.Delete,
@@ -124,40 +124,43 @@ namespace Cronlyn
         }
 
         private static string? String(IDictionary<string, JsonElement>? arguments, string key)
-            => arguments is not null && arguments.TryGetValue(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+            => Argument(arguments, key) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
 
-        private static string? Target(IDictionary<string, JsonElement>? arguments) => arguments is null ? null
-            : new[] { "jobId", "jobName", "name" }.Select(k => arguments.TryGetValue(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null)
-                .FirstOrDefault(v => v is not null);
+        private static string? Target(IDictionary<string, JsonElement>? arguments)
+            => new[] { "jobId", "jobName", "name" }.Select(k => String(arguments, k)).FirstOrDefault(v => v is not null);
 
         /// <summary>
-        /// A call to a tool that requires approval: without <c>approvalRequestId</c>, creates an approval request and returns its id (null: none
-        /// created, the call goes on). With the id of a request approved for the same tool and target, the call goes on.
+        /// A call to a tool that requires approval: without <c>approvalRequestId</c>, creates an approval request for the call's exact
+        /// arguments and returns its id (null: none created, the call goes on). With the id of an unused request this caller asked for, approved
+        /// for the same tool and the same arguments, the call goes on; any other id is refused with <see cref="CronlynErrorCodes.McpApprovalInvalid"/>.
         /// </summary>
         private static async Task<CallToolResult?> RequireApprovalAsync(
             IServiceProvider services, CronlynMcpOptions options, string caller, string tool, IDictionary<string, JsonElement>? arguments, CancellationToken cancellationToken)
         {
-            if (arguments is not null && arguments.TryGetValue("dryRun", out var dryRun) && dryRun.ValueKind == JsonValueKind.True)
+            if (Argument(arguments, "dryRun") is { ValueKind: JsonValueKind.True })
             {
                 return null;
             }
 
             var target = Target(arguments);
+            var canonical = CanonicalArguments(arguments);
             var approvals = services.GetRequiredService<ApprovalService>();
-            if (arguments is not null && arguments.TryGetValue("approvalRequestId", out var idArgument) && idArgument.ValueKind == JsonValueKind.Number
-                && idArgument.TryGetInt64(out var id))
+            if (Argument(arguments, "approvalRequestId") is { ValueKind: JsonValueKind.Number } idArgument && idArgument.TryGetInt64(out var id))
             {
-                // An approval is good for one call, by the caller that asked for it: the redemption counter is atomic across nodes.
+                // An approval is good for one call, by the caller that asked for it, with the arguments it was asked for: the redemption
+                // counter is atomic across nodes.
                 var approved = await approvals.GetAsync(id, cancellationToken);
-                return approved is { Source: "mcp", State: ApprovalState.Approved } && approved.Action == tool && approved.Target == target && approved.RequestedBy == caller
+                if (approved is { Source: "mcp", State: ApprovalState.Approved } && approved.Action == tool && approved.Arguments == canonical && approved.RequestedBy == caller
                     && await services.GetRequiredService<IJobStorage>().IncrementCounterAsync(
-                        $"cronlyn:approvals:{id}:redeemed", 1, DateTimeOffset.MaxValue, cancellationToken) == 1
-                    ? null
-                    : new CallToolResult
-                    {
-                        IsError = true,
-                        Content = [new TextContentBlock { Text = $"Approval request {id} is not an unused approved request of this caller for {tool} on '{target}' (state: {approved?.State.ToString() ?? "not found"})." }],
-                    };
+                        $"cronlyn:approvals:{id}:redeemed", 1, DateTimeOffset.MaxValue, cancellationToken) == 1)
+                {
+                    return null;
+                }
+
+                throw new CronlynException(
+                    CronlynErrorCodes.McpApprovalInvalid,
+                    $"Approval request {id} is not an unused approved request of this caller for {tool} with these arguments (state: {approved?.State.ToString() ?? "not found"}); nothing changed.",
+                    $"Call {tool} again without approvalRequestId to ask for a new approval, then repeat the same call with the new id once a user approves it.");
             }
 
             var approval = await approvals.RequestAsync(new NewApprovalRequest
@@ -166,14 +169,41 @@ namespace Cronlyn
                 RequestedBy = caller,
                 Action = tool,
                 Target = target,
+                Arguments = canonical,
             }, cancellationToken);
             var pending = new ActionResult(target ?? "", DryRun: false, Valid: true, [], approval.Id);
             return new CallToolResult
             {
-                Content = [new TextContentBlock { Text = $"Approval request {approval.Id} was created; nothing changed. Once a user approves it, call {tool} again with approvalRequestId={approval.Id}." }],
+                Content = [new TextContentBlock { Text = $"Approval request {approval.Id} was created; nothing changed. Once a user approves it, call {tool} again with the same arguments and approvalRequestId={approval.Id}." }],
                 StructuredContent = JsonSerializer.SerializeToElement(pending, CronlynMcpTools.SerializerOptions),
             };
         }
+
+        /// <summary>
+        /// The arguments an approval is bound to: names in lower case (the SDK binds them without regard to case), sorted, without
+        /// <c>approvalRequestId</c> and <c>dryRun</c>; values as the caller sent them.
+        /// </summary>
+        internal static string CanonicalArguments(IDictionary<string, JsonElement>? arguments)
+        {
+            var bound = new SortedDictionary<string, JsonElement>(StringComparer.Ordinal);
+            foreach (var (name, value) in arguments ?? new Dictionary<string, JsonElement>())
+            {
+                var key = name.ToLowerInvariant();
+                if (key is not ("approvalrequestid" or "dryrun") && !bound.TryAdd(key, value))
+                {
+                    throw new CronlynException(
+                        CronlynErrorCodes.McpApprovalInvalid,
+                        $"The argument '{name}' is given twice, in different cases; nothing changed.",
+                        "Give each argument once.");
+                }
+            }
+
+            return JsonSerializer.Serialize(bound, CronlynMcpTools.SerializerOptions);
+        }
+
+        /// <summary>An argument by name, whatever its case (the SDK binds names that way).</summary>
+        private static JsonElement? Argument(IDictionary<string, JsonElement>? arguments, string name)
+            => arguments?.FirstOrDefault(a => string.Equals(a.Key, name, StringComparison.OrdinalIgnoreCase)) is { Key: not null } found ? found.Value : null;
 
         private static CallToolResult ErrorResult(CronlynException e)
         {
