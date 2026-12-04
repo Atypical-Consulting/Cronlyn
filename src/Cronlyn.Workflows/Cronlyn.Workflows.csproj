@@ -3,10 +3,15 @@
   <!-- v2: durable workflows, human approval, external events. Designed in docs/workflows.md; frozen in PublicAPI.Shipped.txt. -->
   <PropertyGroup>
     <Description>Cronlyn durable workflows (v2).</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Cronlyn\Cronlyn.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
 </Project>

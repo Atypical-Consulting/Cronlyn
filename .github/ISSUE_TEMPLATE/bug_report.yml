@@ -1,0 +1,74 @@
+name: Bug report
+description: Something in Cronlyn does not behave as the docs say.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. To report a security vulnerability, do not use this form: follow [SECURITY.md](https://github.com/Atypical-Consulting/Cronlyn/blob/main/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: Cronlyn version
+      placeholder: 0.1.0-preview.1
+    validations:
+      required: true
+  - type: dropdown
+    id: packages
+    attributes:
+      label: Packages involved
+      multiple: true
+      options:
+        - Cronlyn
+        - Cronlyn.EntityFrameworkCore
+        - Cronlyn.Redis
+        - Cronlyn.Dashboard
+        - Cronlyn.AI
+        - Cronlyn.Mcp
+        - Cronlyn.Workflows
+        - Cronlyn.Templates
+    validations:
+      required: true
+  - type: dropdown
+    id: storage
+    attributes:
+      label: Storage
+      options:
+        - In memory
+        - PostgreSQL
+        - SQL Server
+        - SQLite
+        - MySQL
+        - Redis
+        - Not relevant
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Include the error code (`CRN...`) and the full exception or log output if there is one.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: Link the docs page that describes the expected behaviour, if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: The smallest job, registration and calls that show the problem, or a link to a repository.
+      render: csharp
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: .NET SDK version, OS, number of nodes, NativeAOT or not.
+      placeholder: .NET 11.0.100, Ubuntu 24.04, 2 nodes, JIT
