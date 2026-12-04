@@ -70,3 +70,43 @@ Feature: Security
     Given the security adds the OIDC preset "Entra" and maps the role "ops-admin" to "jobs:read"
     When an anonymous user opens "/cronlyn"
     Then they are redirected to the identity provider's sign-in page
+
+  Scenario: An API key is refused by the dashboard when keys are the app's only scheme
+    Given an app whose only authentication scheme is Cronlyn's API keys, with the key "ci-pipeline" for "jobs:read, jobs:write"
+    When a client sends the key "ci-pipeline" to the dashboard, to an endpoint of the app and to the MCP endpoint
+    Then the dashboard and the app's endpoint refuse it with HTTP 401
+    And the MCP endpoint accepts it
+
+  Scenario Outline: A request with forwarding headers is not treated as local
+    Given no security is configured
+    When a loopback request to "/cronlyn" carries the header "<header>: <value>"
+    Then access is denied
+
+    Examples:
+      | header          | value          |
+      | X-Forwarded-For | 127.0.0.1      |
+      | X-Original-For  | 127.0.0.1:5000 |
+      | Forwarded       | for=127.0.0.1  |
+
+  Scenario: A request for a host name other than localhost is not treated as local
+    Given no security is configured
+    When a loopback request to "/cronlyn" carries the header "Host: rebind.attacker.example"
+    Then access is denied
+
+  Scenario: An open dashboard stops working once the app revokes its user
+    Given the security maps the role "ops-admin" to "jobs:read, jobs:write"
+    And the app revalidates dashboard users every minute with a check of its own
+    And "sync-invoices" is dead-lettered
+    And a user in the role "ops-admin" has the dashboard open
+    When the app revokes the user
+    And the clock advances by 1 minute
+    Then the open dashboard refuses the user's retry of "sync-invoices"
+    And it reloads the page so the user signs in again
+
+  Scenario: An open dashboard stops working once its sign-in cookie expires
+    Given the security maps the role "ops-admin" to "jobs:read, jobs:write"
+    And "sync-invoices" is dead-lettered
+    And a user in the role "ops-admin" whose sign-in cookie expires in 30 minutes has the dashboard open
+    When the clock advances by 30 minutes
+    Then the open dashboard refuses the user's retry of "sync-invoices"
+    And it reloads the page so the user signs in again

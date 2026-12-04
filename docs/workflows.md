@@ -127,7 +127,7 @@ Because of the replay, keep the code between steps deterministic (no `DateTime.N
 
 `WaitForApprovalAsync` creates an approval request and puts the workflow in `WaitingForApproval`. The execution ends, so it does not occupy a worker while it waits. The request is available:
 
-- from code: `run.ApprovalRequestId`, and `ApprovalService` (`GetAsync`, `ListAsync`, `ApproveAsync`, `RejectAsync`);
+- from code: `run.ApprovalRequestId`, and `ApprovalService` (`GetAsync`, `ListAsync`, `QueryAsync` for a state and a page, `ApproveAsync`, `RejectAsync`);
 - from the dashboard: its approval list, at `<dashboard path>/approvals/<id>` (`ApprovalRequest.Link`);
 - from the MCP server: the `list_approvals` tool.
 

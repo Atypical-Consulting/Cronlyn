@@ -108,6 +108,12 @@ Cronlyn estimates the cost of each call from the token counts the provider repor
 - jobs in that queue that have not started wait until the next UTC day; running jobs finish,
 - a `CostLimitReached` event is logged at warning level.
 
+The limit holds across concurrent jobs and nodes. Before each provider call, Cronlyn reserves the call's estimated cost in one atomic increment of the queue's daily counter in storage, and settles the reservation with the real cost when the provider answers (or releases it when the call fails). The estimate is the prompt's characters / 4 as input tokens and the call's `MaxOutputTokens` (the rest of the [token budget](#token-budget-per-execution)) as output tokens, or as many output tokens as input tokens without a budget. A call goes ahead only if the counter, settled costs and in-flight reservations together, was below the limit before its reservation. So:
+
+- the day's total is at most the limit plus the estimate of one call, as long as no call costs more than its estimate; a call that costs more adds the difference (set a token budget to make the estimate an upper bound);
+- with a limit of 1 EUR and calls estimated and charged at 0.30 EUR each, 10 jobs started at once make 4 calls (1.20 EUR), and the 6 others wait until the next UTC day;
+- [batch](#batch-processing-v2) results are charged when they arrive, with no reservation.
+
 ## Model fallback
 
 With `model.FallbackTo = "backup"`, when the primary provider is unavailable for 3 consecutive attempts (the call throws, for example a timeout or an HTTP 5xx), the job's next attempts run on the `backup` model. These attempts go through the [retry policy](execution.md#retries) as usual; HTTP 429 and invalid output do not count. The fallback is recorded on the execution: the attempts that run on the fallback model carry `llm.fallback` (for example `default -> backup`) in their metadata. Change the count with `model.FallbackAfter`.

@@ -22,6 +22,10 @@ public sealed partial class CronlynTestContext
     public const string McpAgentName = "test-agent";
     public const string McpAgentToken = "test-agent-token";
 
+    /// <summary>A second agent, <c>other-agent</c>, with the same permissions as the test agent.</summary>
+    public const string OtherAgentName = "other-agent";
+    public const string OtherAgentToken = "other-agent-token";
+
     private WebApplication? _mcpHost;
     private McpClient? _mcpClient;
 
@@ -147,6 +151,17 @@ public sealed partial class CronlynTestContext
         return _mcpClient = await McpClient.CreateAsync(transport);
     }
 
+    /// <summary>A new MCP client authenticated with <paramref name="token"/> (for example <see cref="OtherAgentToken"/>); the caller disposes it.</summary>
+    public async Task<McpClient> CreateMcpClientAsync(string token)
+    {
+        var http = await CreateMcpHttpClientAsync(token);
+        var transport = new HttpClientTransport(
+            new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, McpPattern), TransportMode = HttpTransportMode.StreamableHttp },
+            http,
+            ownsHttpClient: true);
+        return await McpClient.CreateAsync(transport);
+    }
+
     /// <summary>Calls an MCP tool as the test agent. A refused call is a result with <c>IsError</c>, not an exception.</summary>
     public async Task<CallToolResult> CallMcpToolAsync(string tool, IReadOnlyDictionary<string, object?>? arguments = null)
     {
@@ -189,14 +204,17 @@ public sealed class TestAgentAuthenticationHandler(
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        if (header != $"Bearer {CronlynTestContext.McpAgentToken}")
+        var name = header == $"Bearer {CronlynTestContext.McpAgentToken}" ? CronlynTestContext.McpAgentName
+            : header == $"Bearer {CronlynTestContext.OtherAgentToken}" ? CronlynTestContext.OtherAgentName
+            : null;
+        if (name is null)
         {
             return Task.FromResult(AuthenticateResult.Fail("Invalid token."));
         }
 
         Claim[] claims =
         [
-            new(ClaimTypes.Name, CronlynTestContext.McpAgentName),
+            new(ClaimTypes.Name, name),
             new("permission", "jobs:read"),
             .. context.AgentPermissions.Select(p => new Claim("permission", p)),
             .. context.AgentClaims,

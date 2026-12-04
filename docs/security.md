@@ -148,9 +148,32 @@ A job the rules refuse for `CronlynAction.Read` is left out of lists: the dashbo
 
 A refusal keeps the usual answer: `CRN-MCP-FORBIDDEN` for an MCP tool, `CRN-APPROVAL-FORBIDDEN` for an approval, an error on the dashboard page. Every refusal is recorded in the audit log as a failed action, with the user's identity.
 
+## Four-eyes approvals
+
+An approval request needs a second person: whoever asked for it cannot approve it, even with `approvals:decide`. Cronlyn compares the approver's name (`Identity.Name`) and the `NameIdentifier` claim with the request's `RequestedBy`, ignoring case, so an agent whose identity is also mapped to `approvals:decide` (or a user signed in under the same name as the agent) is refused with `CRN-APPROVAL-FORBIDDEN`. The request stays pending, and the refusal is in the audit log. Rejecting your own request is allowed: it only withdraws it.
+
+## Open dashboards
+
+A Blazor dashboard keeps the user of the request that opened it: its circuit never sees the cookie again. So that a revoked user does not keep an open tab working, the dashboard revalidates its user:
+
+- the expiry of the sign-in cookie, on every action: Cronlyn stamps it on the user of every cookie scheme (the [OpenID Connect preset](#openid-connect-sign-in-for-the-dashboard) and your app's own), so a tab stops working when its cookie expires;
+- your own checks, every `DashboardRevalidationInterval` (1 minute by default):
+
+```csharp
+cronlyn.Security(s =>
+{
+    s.DashboardRevalidationInterval = TimeSpan.FromMinutes(1);
+    // IUserDirectory is your user store (ASP.NET Core Identity's UserManager, your database...), resolved from the circuit's services.
+    s.RevalidateDashboardUser((user, services, cancellationToken) =>
+        services.GetRequiredService<IUserDirectory>().IsActiveAsync(user.Identity?.Name, cancellationToken));
+});
+```
+
+A check returns false for a user who is no longer valid: disabled, role revoked, security stamp changed. Once a check fails or the cookie expires, the dashboard refuses every action of that user, and the page reloads, so the next request authenticates again (and signs the user in again or refuses them). A user whose roles changed but who is still valid keeps the claims of their sign-in until the cookie is renewed: return false to force it.
+
 ## Secrets
 
-Secrets in logs, exception messages and audit entries are replaced by `[REDACTED]` before they leave Cronlyn, for every user, admins included: in the dashboard's pages, the MCP tools and the facts sent to an LLM. See [Secret redaction](mcp.md#secret-redaction).
+Secrets in logs, exception messages and audit entries are replaced by `[REDACTED]` before they leave Cronlyn, for every user, admins included: in the dashboard's pages, the MCP tools, the facts sent to an LLM, and the exceptions Cronlyn records on spans and in its own logs (see [Observability](observability.md#traces)). See [Secret redaction](mcp.md#secret-redaction).
 
 ## Migrating from earlier previews
 

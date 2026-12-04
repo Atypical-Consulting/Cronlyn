@@ -211,6 +211,60 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
         (await context.JobStorage.GetJobAsync(id)).ShouldNotBeNull().State.ShouldBe(JobState.Succeeded);
     }
 
+    // ---------------------------------------------------------------- a claim whose answer was lost
+
+    [Given(@"^node ""([^""]+)"" is running$")]
+    public async Task GivenNodeIsRunning(string node)
+    {
+        _nodes[0] = (node, []);
+        context.NodeCount = 1;
+        await context.EnsureStartedAsync();
+    }
+
+    /// <summary>
+    /// The claim is made in the node's name through the storage, as the node's own acquisition would commit it, but the node never learns of it
+    /// (the connection was cut at commit). The job is due in an hour, so the node cannot claim it itself first.
+    /// </summary>
+    [Given(@"^a claim of ""([^""]+)"" by ""([^""]+)"" committed in the storage, but its answer never reached the node$")]
+    public async Task GivenAClaimWhoseAnswerWasLost(string jobName, string node)
+    {
+        context.EnsureJobRegistered(jobName);
+        context.Runs.SetBehaviour(jobName, _ => Task.CompletedTask);
+        var due = context.Clock.GetUtcNow().AddHours(1);
+        var id = await context.Scheduler.ScheduleAsync(jobName, null, due);
+        context.LastJobId = id;
+        _orphanedJob = jobName;
+        var lease = await context.JobStorage.TryAcquireAsync(new AcquireRequest
+        {
+            NodeId = node, Queues = ["default"], JobNames = [jobName], Now = due,
+        });
+        lease.ShouldNotBeNull().Job.Id.ShouldBe(id);
+        (await context.JobStorage.GetJobAsync(id)).ShouldNotBeNull().State.ShouldBe(JobState.Running);
+        _crashedAt = context.Clock.GetUtcNow();
+    }
+
+    [When(@"^(\d+) seconds pass while ""([^""]+)"" keeps sending heartbeats$")]
+    public async Task WhenSecondsPassWithHeartbeats(int seconds, string node)
+    {
+        for (var i = 0; i < seconds; i++)
+        {
+            await context.AdvanceAsync(TimeSpan.FromSeconds(1));
+        }
+
+        (await StatusOfAsync(node)).ShouldBe(NodeStatus.Active);
+    }
+
+    [Then(@"^""([^""]+)"" releases ""([^""]+)"" itself, without being marked ""Dead""$")]
+    public async Task ThenTheNodeReleasesTheJobItself(string node, string jobName)
+    {
+        await context.WaitUntilIdleAsync();
+        var id = context.LastJobId!.Value;
+        var attempts = await context.JobStorage.GetAttemptsAsync(id);
+        (attempts[0].NodeId, attempts[0].Outcome, attempts[0].CountsTowardRetries).ShouldBe((node, AttemptOutcome.Released, false));
+        (await StatusOfAsync(node)).ShouldBe(NodeStatus.Active);
+        (await context.JobStorage.GetJobAsync(id)).ShouldNotBeNull().JobName.ShouldBe(jobName);
+    }
+
     private async Task<NodeStatus?> StatusOfAsync(string node)
         => (await context.JobStorage.GetNodesAsync()).FirstOrDefault(n => n.NodeId == node)?.Status;
 

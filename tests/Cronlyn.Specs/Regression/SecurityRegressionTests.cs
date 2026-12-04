@@ -18,7 +18,10 @@ using ModelContextProtocol.Client;
 
 namespace Cronlyn.Specs.Regression;
 
-/// <summary>Regressions found by the security review; each test fails on the code before its fix.</summary>
+/// <summary>
+/// Regressions found by the security review; each test fails on the code before its fix. The fixes a scenario describes moved to
+/// Security.feature, MCPServer.feature and Dashboard.feature; their steps reuse the helpers below.
+/// </summary>
 public sealed class SecurityRegressionTests
 {
     private static CancellationToken Ct => Xunit.TestContext.Current.CancellationToken;
@@ -63,82 +66,7 @@ public sealed class SecurityRegressionTests
         attempt.ExceptionDetails!.ShouldNotContain("hunter2");
     }
 
-    // ------------------------------------------------------------------ API keys only on the MCP endpoint
-
-    [Fact]
-    public async Task When_API_keys_are_the_only_scheme_the_dashboard_and_app_endpoints_refuse_a_key()
-    {
-        var key = CronlynApiKeys.NewKey();
-        await using var app = await WebAppAsync(ApiKeys(("ci", key, "jobs:read, jobs:write")), security: null);
-        var http = app.GetTestClient();
-        http.DefaultRequestHeaders.Add(CronlynApiKeys.Header, key);
-
-        (await http.GetAsync("/cronlyn", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        (await http.GetAsync("/app", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-
-        await using var mcp = await McpClientAsync(app, key);
-        (await mcp.ListToolsAsync(cancellationToken: Ct)).ShouldContain(t => t.Name == McpToolNames.ListJobs);
-    }
-
-    // ------------------------------------------------------------------ the dashboard's local-only shortcut
-
-    [Theory]
-    [InlineData(null, null, HttpStatusCode.OK)]
-    [InlineData("X-Forwarded-For", "127.0.0.1", HttpStatusCode.Forbidden)]
-    [InlineData("X-Original-For", "127.0.0.1:5000", HttpStatusCode.Forbidden)]
-    [InlineData("Forwarded", "for=127.0.0.1", HttpStatusCode.Forbidden)]
-    [InlineData("Host", "rebind.attacker.example", HttpStatusCode.Forbidden)]
-    public async Task Without_security_the_dashboard_refuses_proxied_and_rebound_requests(string? header, string? value, HttpStatusCode expected)
-    {
-        await using var app = await WebAppAsync(apiKeys: null, security: null, configure: false);
-
-        var context = await app.GetTestServer().SendAsync(c =>
-        {
-            c.Request.Method = HttpMethods.Get;
-            c.Request.Path = "/cronlyn";
-            c.Connection.RemoteIpAddress = IPAddress.IPv6Loopback;
-            if (header is "Host")
-            {
-                c.Request.Host = new HostString(value!);
-            }
-            else if (header is not null)
-            {
-                c.Request.Headers[header] = value;
-            }
-        }, Ct);
-
-        ((HttpStatusCode)context.Response.StatusCode).ShouldBe(expected);
-    }
-
-    // ------------------------------------------------------------------ MCP approvals
-
-    [Fact]
-    public async Task An_approval_is_good_for_one_call_by_the_agent_that_requested_it()
-    {
-        var (agent, other) = (CronlynApiKeys.NewKey(), CronlynApiKeys.NewKey());
-        await using var app = await WebAppAsync(
-            ApiKeys(("agent", agent, "jobs:read, jobs:write"), ("other", other, "jobs:read, jobs:write")),
-            security: s => s.MapRole("approver", CronlynPermissions.ApprovalsDecide),
-            mcp: m => m.RequireApproval(McpToolNames.PauseJob));
-        await app.Services.GetRequiredService<IJobStorage>().SeedRecurringJobAsync(new RecurringJobSeed { Name = "nightly-report", Cron = "0 3 * * *", Now = Now }, Ct);
-
-        await using var agentClient = await McpClientAsync(app, agent);
-        await using var otherClient = await McpClientAsync(app, other);
-        var requested = await agentClient.CallToolAsync(McpToolNames.PauseJob, new Dictionary<string, object?> { ["name"] = "nightly-report" }, cancellationToken: Ct);
-        var approvalId = requested.StructuredContent!.Value.GetProperty("approvalRequestId").GetInt64();
-        using (var scope = app.Services.CreateScope())
-        {
-            var approver = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "lead"), new Claim(ClaimTypes.Role, "approver")], "test"));
-            (await scope.ServiceProvider.GetRequiredService<ApprovalService>().ApproveAsync(approvalId, approver, cancellationToken: Ct)).State.ShouldBe(ApprovalState.Approved);
-        }
-
-        var redeem = new Dictionary<string, object?> { ["name"] = "nightly-report", ["approvalRequestId"] = approvalId };
-        (await otherClient.CallToolAsync(McpToolNames.PauseJob, redeem, cancellationToken: Ct)).IsError.ShouldBe(true);
-        (await agentClient.CallToolAsync(McpToolNames.PauseJob, redeem, cancellationToken: Ct)).IsError.ShouldNotBe(true);
-        (await agentClient.CallToolAsync(McpToolNames.PauseJob, new Dictionary<string, object?>(redeem) { ["resume"] = true }, cancellationToken: Ct)).IsError.ShouldBe(true);
-
-        (await app.Services.GetRequiredService<IJobStorage>().GetRecurringJobAsync("nightly-report", Ct))!.IsPaused.ShouldBeTrue();
-    }
+    // ------------------------------------------------------------------ MCP arguments
 
     [Theory]
     [InlineData("jobId")]
@@ -159,42 +87,6 @@ public sealed class SecurityRegressionTests
         result.StructuredContent?.GetRawText().ShouldNotContain("charge-card");
     }
 
-    // ------------------------------------------------------------------ Authorize rules on the dashboard's counts and audit page
-
-    [Fact]
-    public async Task The_dashboard_hides_jobs_a_rule_refuses_from_the_retry_all_count_and_the_audit_page()
-    {
-        await using var provider = Services(s => s
-            .MapRole("ops", CronlynPermissions.All)
-            .Authorize((user, action, job) => job.Queue != "billing" || user.IsInRole("finance")));
-        var storage = provider.GetRequiredService<IJobStorage>();
-        var billing = await DeadLetterAsync(storage, "charge-card", "billing", "declined");
-        var sync = await DeadLetterAsync(storage, "sync-invoices", "default", "timeout");
-        foreach (var id in (JobId[])[billing, sync])
-        {
-            await storage.AppendAuditAsync(new AuditEntry { Timestamp = Now, Actor = "code", Source = "code", Action = "retry", Target = id.ToString() }, Ct);
-        }
-
-        using var scope = provider.CreateScope();
-        await using var bunit = new BunitContext();
-        bunit.JSInterop.Mode = JSRuntimeMode.Loose;
-        foreach (var type in (Type[])[typeof(IJobStorage), typeof(IJobScheduler), typeof(CronlynActor), typeof(IFailureExplainer), typeof(SecretRedactor), typeof(CronlynAuthorization), typeof(JobRegistry), typeof(TimeProvider)])
-        {
-            bunit.Services.AddSingleton(type, scope.ServiceProvider.GetRequiredService(type));
-        }
-
-        bunit.Services.AddCronlynDashboardComponents();
-        bunit.AddAuthorization().SetAuthorized("auditor").SetRoles("ops");
-
-        bunit.Services.GetRequiredService<NavigationManager>().NavigateTo("http://localhost/?state=DeadLettered");
-        var home = bunit.Render<Home>();
-        home.Markup.ShouldContain("1 dead-lettered job matches the filter.");
-
-        var audit = bunit.Render<AuditPage>();
-        audit.Markup.ShouldContain(sync.ToString());
-        audit.Markup.ShouldNotContain(billing.ToString());
-    }
-
     // ------------------------------------------------------------------ helpers
 
     private static ServiceProvider Services(Action<CronlynSecurityBuilder>? security)
@@ -213,7 +105,7 @@ public sealed class SecurityRegressionTests
     }
 
     /// <summary>A job of <paramref name="name"/> in <paramref name="queue"/>, dead-lettered after one failed attempt.</summary>
-    private static async Task<JobId> DeadLetterAsync(IJobStorage storage, string name, string queue, string error)
+    internal static async Task<JobId> DeadLetterAsync(IJobStorage storage, string name, string queue, string error)
     {
         var id = JobId.New(TimeProvider.System);
         await storage.EnqueueAsync(new NewJob { Id = id, JobName = name, State = JobState.Enqueued, Queue = queue, CreatedAt = Now, DueAt = Now });
@@ -230,7 +122,7 @@ public sealed class SecurityRegressionTests
         return id;
     }
 
-    private static IConfiguration ApiKeys(params (string Name, string Key, string Permissions)[] keys)
+    internal static IConfiguration ApiKeys(params (string Name, string Key, string Permissions)[] keys)
         => new ConfigurationBuilder().AddInMemoryCollection(keys.SelectMany(k => new KeyValuePair<string, string?>[]
         {
             new($"{k.Name}:Hash", CronlynApiKeys.Hash(k.Key)),
@@ -242,7 +134,7 @@ public sealed class SecurityRegressionTests
     /// authentication scheme is Cronlyn's API keys (when <paramref name="apiKeys"/> is set). <paramref name="configure"/> false: no
     /// <c>cronlyn.Security</c> at all.
     /// </summary>
-    private static async Task<WebApplication> WebAppAsync(
+    internal static async Task<WebApplication> WebAppAsync(
         IConfiguration? apiKeys, Action<CronlynSecurityBuilder>? security, Action<CronlynMcpOptions>? mcp = null, bool configure = true)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
@@ -275,7 +167,7 @@ public sealed class SecurityRegressionTests
         return app;
     }
 
-    private static async Task<McpClient> McpClientAsync(WebApplication app, string key)
+    internal static async Task<McpClient> McpClientAsync(WebApplication app, string key)
     {
         var http = app.GetTestClient();
         http.DefaultRequestHeaders.Add(CronlynApiKeys.Header, key);

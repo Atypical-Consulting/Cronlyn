@@ -14,7 +14,7 @@ namespace Cronlyn.Specs.Steps.Storage;
 public sealed class StorageSteps(CronlynTestContext context)
 {
     /// <summary>The tables <c>ApplyCronlynConfiguration</c> adds, without schema or prefix.</summary>
-    private static readonly string[] CronlynTables = ["jobs", "attempts", "idempotency_keys", "nodes", "recurring_jobs", "logs", "audit", "values", "counters", "locks"];
+    private static readonly string[] CronlynTables = ["jobs", "attempts", "idempotency_keys", "nodes", "recurring_jobs", "logs", "audit", "approvals", "values", "counters", "locks"];
 
     private const string OrderConfirmation = "send-order-confirmation";
 

@@ -23,7 +23,7 @@ A step text is bound **exactly once** in this project. Before adding a binding, 
 | `BatchLLMProcessing.feature` (v2) | AI | `Steps/AI/` |
 | `MCPServer.feature` | MCP | `Steps/Mcp/` |
 | `Dashboard.feature` | DASH | `Steps/Dashboard/` |
-| `Security.feature`: permissions shared by the dashboard, MCP and approvals, API keys, OIDC, `Authorize` rules | AUTH | `Steps/Security/` |
+| `Security.feature`: permissions shared by the dashboard, MCP and approvals, API keys, OIDC, `Authorize` rules, the local-only shortcut, open-dashboard revalidation (`HardeningSteps`); also the audit-page rule scenario of `Dashboard.feature` | AUTH | `Steps/Security/` |
 | `DurableWorkflows.feature` (v2) | V2 | `Steps/V2/` |
 | `ProjectScaffolding.feature` | TEMPLATES | `Steps/Templates/ProjectScaffoldingSteps.cs` |
 | `AIReadableDocumentation.feature` | DOCS | `Steps/Docs/` |

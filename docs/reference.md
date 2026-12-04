@@ -22,7 +22,8 @@ Every Cronlyn error is a `CronlynException` with:
 | `CRN-LLM-TOOL-NOT-ALLOWED` | `AsAIFunction` was called on a job type not allowed as a tool (`job.AllowAsTool`) | [LLM jobs](llm-jobs.md#jobs-as-tools-for-an-llm) |
 | `CRN-MCP-FORBIDDEN` | An agent called a tool without the permission (the error names it), or on a job an `Authorize` rule refuses; audited | [MCP server](mcp.md#permissions) |
 | `CRN-MCP-JOB-NOT-EXPOSED` | An agent tried to schedule a job type not exposed to MCP | [MCP server](mcp.md#exposed-job-types) |
-| `CRN-APPROVAL-FORBIDDEN` | A user without `approvals:decide`, or refused by an `Authorize` rule, tried to approve or reject a request (v2); the request stays pending; audited | [Security](security.md#rules-for-single-jobs) |
+| `CRN-MCP-APPROVAL-INVALID` | An agent called a tool with an `approvalRequestId` that is not approved, already used, created by another caller, or for another tool or other arguments (v2); nothing changes | [MCP server](mcp.md#human-approval-for-destructive-actions-v2) |
+| `CRN-APPROVAL-FORBIDDEN` | A user without `approvals:decide`, refused by an `Authorize` rule, or who created the request (four-eyes) tried to approve it, or one of the first two tried to reject it (v2); the request stays pending; audited | [Security](security.md#four-eyes-approvals) |
 
 ## Analyzers
 
@@ -68,22 +69,28 @@ The analyzers ship inside the `Cronlyn` package.
 | Idempotency window | 24 hours |
 | Finished execution retention | 30 days, every final state except `DeadLettered` |
 | Dead node delay | 60 seconds without a heartbeat |
+| Lost-claim check | Every half `NodeTimeout` (30 seconds): a node releases the jobs `Running` under its name that it is not running |
+| Recording an outcome while the storage is down | Retried after 1, 2, 4, 8, 16 seconds, then every 30 seconds, until the storage answers |
 | Shutdown grace period | The host's `HostOptions.ShutdownTimeout` |
 | Dashboard path | `/cronlyn`, local requests only until `cronlyn.Security` is configured |
 | Dashboard refresh | Every second: an open page reads the storage again |
 | MCP endpoint | `/cronlyn/mcp`, authentication required, read-only (`jobs:read`) until `cronlyn.Security` is configured |
 | Permissions with `cronlyn.Security` | Only those of the rules a user matches; none implied |
 | Secrets in the dashboard | Redacted for every user (logs, attempt errors, audit page) |
+| Secrets in exceptions on spans and in Cronlyn's logs | Redacted (`exception.message`, `exception.stacktrace`, the span status, the logged exception) |
 | MCP page size | 50 items (`list_jobs`, `get_execution_logs`, `list_approvals`, `retry_jobs`) |
 | Dashboard page size | 50 items (executions list, audit log) |
 | Approver role without `cronlyn.Security` (v2) | `CronlynApprover` |
 | API key scheme | `CronlynApiKey`; keys in `Authorization: Bearer` or `X-Api-Key`; audit actor `api-key:<name>` |
 | OIDC preset cookie | `cronlyn.<scheme>`, HTTP-only, `SameSite=Lax`, 8 hours, sliding |
+| Open dashboard revalidation (`s.DashboardRevalidationInterval`) | The sign-in cookie's expiry on every action; `RevalidateDashboardUser` checks every 1 minute |
+| Approving your own approval request | Refused (four-eyes), whatever your permissions |
 | Approval timeout (v2) | None: a request without a timeout never expires |
 | Fan-in policy (v2) | `AllMustSucceed` |
 | Published workflow events kept (v2) | The finished-execution retention, 30 days |
 | Structured-output retries | 2 |
 | Throttling limit for HTTP 429 | 1 hour in total |
+| Daily cost limit overshoot | At most one call's estimated cost (prompt characters / 4 in, `MaxOutputTokens` out), reserved before each call |
 | Model fallback | After 3 consecutive attempts with the provider unavailable (HTTP 429 and invalid output excluded) |
 | LLM prompt and response in traces | Off |
 | LLM job mode (v2) | `Realtime`; with `Batch`, a batch window of 10 minutes |

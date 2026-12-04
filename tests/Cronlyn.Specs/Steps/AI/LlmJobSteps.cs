@@ -119,7 +119,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
         Assert.Single(Client.Calls);
     }
 
-    [Then(@"^the job is rescheduled in (\d+) seconds$")]
+    [Then(@"^the job is rescheduled in (\d+) seconds?$")]
     public async Task ThenTheJobIsRescheduledIn(int seconds)
     {
         var job = await context.GetJobOrThrowAsync(_firstJob);
@@ -322,6 +322,76 @@ public sealed class LlmJobSteps(CronlynTestContext context)
         await context.AdvanceToAsync(tomorrow);
         Assert.Equal(JobState.Succeeded, (await context.GetJobOrThrowAsync(waiting)).State);
         Assert.Equal(2, Client.Calls.Count);
+    }
+
+    private readonly List<JobId> _concurrent = [];
+    private int _outputTokens;
+
+    [Given(@"^each call may produce (\d+) output tokens and uses them all, for ([\d.]+) EUR$")]
+    public void GivenEachCallUsesItsOutputBudget(int tokens, decimal cost)
+    {
+        (tokens * 10m / 1_000_000m).ShouldBe(cost); // 10 EUR per million output tokens
+        _outputTokens = tokens;
+        context.RegisterSummarizeTicket(job => job.TokenBudget = tokens); // the call's MaxOutputTokens, so its reserved estimate
+    }
+
+    /// <summary>
+    /// The provider holds every call until each job has either called it or been throttled, so all the calls are in flight at once: a
+    /// limit checked before the call and charged after it would let all 10 through.
+    /// </summary>
+    [When(@"^(\d+) jobs in the queue ""([^""]+)"" call the model at the same time$")]
+    public async Task WhenJobsCallTheModelAtTheSameTime(int count, string queue)
+    {
+        using var gate = new ManualResetEventSlim();
+        Client.Default = (_, _) =>
+        {
+            gate.Wait(TimeSpan.FromSeconds(30));
+            return ScriptedChatClient.Respond(CronlynTestContext.ValidSummaryJson, 0, _outputTokens);
+        };
+        context.CronlynConfiguration.Add(cronlyn => cronlyn.Node.Workers = count);
+        for (var i = 0; i < count; i++)
+        {
+            _concurrent.Add(await context.EnqueueTicketAsync());
+        }
+
+        await CronlynTestContext.EventuallyAsync(async () => Client.Calls.Count + (await WaitingAsync()).Count == count,
+            "every job has called the provider or been throttled");
+        gate.Set();
+        await context.WaitUntilIdleAsync();
+        (await context.GetJobOrThrowAsync(_concurrent[0])).Queue.ShouldBe(queue);
+    }
+
+    [Then(@"^(\d+) calls are made, ([\d.]+) EUR in all: the limit is exceeded by less than one call's estimate$")]
+    public async Task ThenCallsAreMade(int calls, decimal total)
+    {
+        Client.Calls.Count.ShouldBe(calls);
+        (calls * _outputTokens * 10m / 1_000_000m).ShouldBe(total);
+        total.ShouldBeLessThan(1m + (_outputTokens * 10m / 1_000_000m));
+        var succeeded = 0;
+        foreach (var id in _concurrent)
+        {
+            succeeded += (await context.GetJobOrThrowAsync(id)).State == JobState.Succeeded ? 1 : 0;
+        }
+
+        succeeded.ShouldBe(calls);
+    }
+
+    [Then(@"^the (\d+) other jobs wait until the next UTC day$")]
+    public async Task ThenTheOtherJobsWait(int count) => (await WaitingAsync()).Count.ShouldBe(count);
+
+    private async Task<List<JobId>> WaitingAsync()
+    {
+        var tomorrow = new DateTimeOffset(context.Clock.GetUtcNow().UtcDateTime.Date.AddDays(1), TimeSpan.Zero);
+        var waiting = new List<JobId>();
+        foreach (var id in _concurrent)
+        {
+            if (await context.GetJobOrThrowAsync(id) is { State: JobState.Scheduled } job && job.DueAt == tomorrow)
+            {
+                waiting.Add(id);
+            }
+        }
+
+        return waiting;
     }
 
     [Then(@"^a ""([^""]+)"" event is logged at warning level$")]

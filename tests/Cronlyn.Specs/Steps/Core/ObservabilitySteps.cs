@@ -149,6 +149,47 @@ public sealed class ObservabilitySteps(CronlynTestContext context, CoreState sta
         Assert.Contains(stored, l => l.Message == "Importing 3 items" && l.Attempt == 1);
     }
 
+    // ---------------------------------------------------------------- secrets in a failure
+
+    private const string Password = "Hunter2-span-secret";
+
+    [Given(@"^""([^""]+)"" throws an exception whose message holds a connection string with a password$")]
+    public void GivenAJobThrowsWithASecret(string name)
+    {
+        context.RegisterJob(name, job => job.Retry = RetryPolicy.Exponential(1, TimeSpan.FromSeconds(1)));
+        context.Runs.Throw(name, () => new InvalidOperationException($"Login failed for Server=sql01;Database=billing;User Id=sync;Password={Password};"));
+        context.ServiceConfiguration.Add(services => services.AddSingleton<ILoggerProvider>(state.Logs));
+        state.ListenToActivities();
+    }
+
+    [When(@"^""([^""]+)"" runs and fails$")]
+    public async Task WhenTheJobRunsAndFails(string name)
+    {
+        await context.EnqueueAsync(name);
+        await context.WaitUntilIdleAsync();
+        (await context.JobStorage.GetJobAsync(context.LastJobId!.Value))!.State.ShouldBe(JobState.DeadLettered);
+    }
+
+    [Then(@"^its span's status and exception event replace the password with ""([^""]+)""$")]
+    public void ThenTheSpanIsRedacted(string replacement)
+    {
+        var span = state.Activities.Single(a => a.GetTagItem("cronlyn.job.id") as string == context.LastJobId.ToString());
+        span.StatusDescription.ShouldNotBeNull().ShouldContain($"Password={replacement}");
+        var exception = span.Events.Single(e => e.Name == "exception");
+        var tags = exception.Tags.ToDictionary(t => t.Key, t => t.Value as string);
+        tags["exception.message"].ShouldNotBeNull().ShouldContain($"Password={replacement}");
+        tags["exception.stacktrace"].ShouldNotBeNull().ShouldContain($"Password={replacement}");
+        string.Concat(tags.Values, span.StatusDescription).ShouldNotContain(Password);
+    }
+
+    [Then(@"^Cronlyn's log of the failure replaces the password with ""([^""]+)""$")]
+    public void ThenCronlynsLogIsRedacted(string replacement)
+    {
+        var failures = state.Logs.Entries.Where(e => e.Category.StartsWith("Cronlyn", StringComparison.Ordinal) && e.Exception is not null).ToList();
+        failures.ShouldNotBeEmpty();
+        failures.ShouldAllBe(e => e.Exception!.Contains($"Password={replacement}") && !e.Exception.Contains(Password) && !e.Message.Contains(Password));
+    }
+
     private IEnumerable<(string Instrument, Dictionary<string, object?> Tags)> OurMeasurements()
         => state.Measurements.Where(m => m.Tags.TryGetValue(CronlynTelemetry.JobNameTag, out var name) && MetricJobs.Contains(name as string));
 }

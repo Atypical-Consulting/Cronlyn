@@ -34,3 +34,10 @@ Feature: Multi-node coordination
     When it enqueues a job
     Then the job is stored
     And the client never executes jobs itself
+
+  Scenario: A claim the node never received is released
+    Given node "api-1" is running
+    And a claim of "import-catalog" by "api-1" committed in the storage, but its answer never reached the node
+    When 30 seconds pass while "api-1" keeps sending heartbeats
+    Then "api-1" releases "import-catalog" itself, without being marked "Dead"
+    And it runs again to completion

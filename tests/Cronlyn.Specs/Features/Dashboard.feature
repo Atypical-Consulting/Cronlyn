@@ -109,3 +109,13 @@ Feature: Dashboard
     When an approver opens it and clicks "Reject" with the comment "Not this week"
     Then the request is rejected with the approver's identity and the comment
     And the workflow records "Rejected"
+
+  Scenario: The audit page hides entries for jobs a rule refuses
+    Given the security maps the role "ops" to all permissions
+    And an Authorize rule refuses jobs in the queue "billing" to users outside the role "finance"
+    And "charge-card" in the queue "billing" is dead-lettered
+    And "sync-invoices" in the queue "default" is dead-lettered
+    And both jobs were retried from code
+    When a user in the role "ops" opens the audit page
+    Then the page lists the retry of "sync-invoices" but not the retry of "charge-card"
+    And "Retry all" on the dead-lettered jobs counts "sync-invoices" only

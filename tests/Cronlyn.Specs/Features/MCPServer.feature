@@ -16,6 +16,12 @@ Feature: MCP server
     Then the call is refused with code "CRN-MCP-FORBIDDEN"
     And the error names the permission "jobs:write"
 
+  Scenario: Answer GET on the MCP endpoint with 405
+    Given the MCP endpoint is mapped at "/cronlyn/mcp"
+    When an authenticated client sends GET "/cronlyn/mcp"
+    Then the request is refused with HTTP 405
+    And the response allows only POST
+
   Scenario: Reject unauthenticated MCP clients
     Given the MCP endpoint is mapped at "/cronlyn/mcp"
     When a client sends an MCP request without valid credentials
@@ -76,6 +82,44 @@ Feature: MCP server
     Then the job is not deleted
     And an approval request is created and shown in the dashboard
     And the tool returns the approval request id
+
+  @v2
+  Scenario: A used approval cannot be redeemed again
+    Given the policy requires approval for "pause_job"
+    And the agent has the permission "jobs:write"
+    And a user approved the agent's call to "pause_job" for the recurring job "nightly-report"
+    When the agent repeats the call with the approval request id
+    Then "nightly-report" is paused
+    When the agent repeats the call with the approval request id
+    Then the call is refused with code "CRN-MCP-APPROVAL-INVALID"
+
+  @v2
+  Scenario: An approval belongs to the agent that asked for it
+    Given the policy requires approval for "pause_job"
+    And the agent has the permission "jobs:write"
+    And a user approved the agent's call to "pause_job" for the recurring job "nightly-report"
+    When another agent with the permission "jobs:write" repeats the call with the approval request id
+    Then the call is refused with code "CRN-MCP-APPROVAL-INVALID"
+    And "nightly-report" is not paused
+
+  @v2
+  Scenario: An approval is good only for the arguments it approved
+    Given the policy requires approval for "pause_job"
+    And the agent has the permission "jobs:write"
+    And a user approved the agent's call to "pause_job" for the recurring job "nightly-report"
+    When the agent calls "pause_job" for "nightly-report" with resume=true and the approval request id
+    Then the call is refused with code "CRN-MCP-APPROVAL-INVALID"
+    And "nightly-report" is not paused
+
+  @v2
+  Scenario: An agent cannot approve its own request
+    Given the policy requires approval for "pause_job"
+    And the agent has the permission "jobs:write"
+    And the agent's identity may also decide approvals
+    When the agent calls "pause_job" for the recurring job "nightly-report"
+    And the agent's identity approves the request with ApprovalService
+    Then the approval is refused with code "CRN-APPROVAL-FORBIDDEN"
+    And the approval request is still pending
 
   Scenario: Only expose allowed job types
     Given the MCP server exposes job types "send-reminder" and "generate-report" only

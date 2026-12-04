@@ -17,6 +17,8 @@ Cronlyn's delivery guarantee is **at least once**: a job can run more than once,
 
 Each attempt is recorded with its outcome and exception. `TimedOut` is the outcome of an attempt, not a job state.
 
+If the storage is down when an attempt ends, the node keeps the outcome and tries again to record it, after 1, 2, 4, 8 and 16 seconds and then every 30 seconds, until the storage answers; the job stays `Running` meanwhile. The outcome is recorded once the storage is back, unless the node was declared dead in the meantime and the job released, in which case it is discarded (the job runs again elsewhere).
+
 ## Retries
 
 ```csharp

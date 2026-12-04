@@ -761,6 +761,62 @@ public abstract class StorageContractTests
         seen.ShouldBe(["job-8", "job-7", "job-5", "job-4", "job-2", "job-1"]);
     }
 
+    // ---------------------------------------------------------------- approvals
+
+    [Fact]
+    public async Task Approvals_are_paged_newest_first_and_filtered_by_their_current_state()
+    {
+        await using var h = await CreateAsync();
+        for (var id = 1L; id <= 7; id++)
+        {
+            await h.Storage.SaveApprovalAsync(new ApprovalRequest
+            {
+                Id = id, Source = "mcp", RequestedBy = "agent", Action = "pause_job", Target = $"job-{id}", CreatedAt = T0.AddMinutes(id),
+                Arguments = """{"name":"nightly"}""",
+            }, Ct);
+        }
+
+        // Deciding a request moves it from one state's list to the other's.
+        var decided = (await h.Storage.GetApprovalAsync(3, Ct))!;
+        decided.Arguments.ShouldBe("""{"name":"nightly"}""");
+        await h.Storage.SaveApprovalAsync(decided with { State = ApprovalState.Approved, DecidedBy = "lead", DecidedAt = T0.AddHours(1) }, Ct);
+
+        async Task<List<long>> IdsAsync(ApprovalState? state, int limit)
+        {
+            var ids = new List<long>();
+            string? cursor = null;
+            do
+            {
+                var page = await h.Storage.QueryApprovalsAsync(new ApprovalQuery { State = state, Limit = limit, Cursor = cursor }, Ct);
+                page.Items.Count.ShouldBeLessThanOrEqualTo(limit);
+                ids.AddRange(page.Items.Select(a => a.Id));
+                cursor = page.NextCursor;
+            }
+            while (cursor is not null);
+
+            return ids;
+        }
+
+        (await IdsAsync(null, 3)).ShouldBe([7, 6, 5, 4, 3, 2, 1]);
+        (await IdsAsync(ApprovalState.Pending, 2)).ShouldBe([7, 6, 5, 4, 2, 1]);
+        (await IdsAsync(ApprovalState.Approved, 2)).ShouldBe([3]);
+        (await h.Storage.GetApprovalAsync(3, Ct))!.DecidedBy.ShouldBe("lead");
+        (await h.Storage.GetApprovalAsync(42, Ct)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Jobs_are_read_by_id_in_one_call_skipping_unknown_ids()
+    {
+        await using var h = await CreateAsync();
+        var first = await JobInStateAsync(h.Storage, JobState.Enqueued, T0, "first");
+        var second = await JobInStateAsync(h.Storage, JobState.Enqueued, T0, "second");
+        var unknown = new JobId(Guid.CreateVersion7());
+
+        var jobs = await h.Storage.GetJobsAsync([first, unknown, second], Ct);
+
+        jobs.Select(j => j.JobName).Order().ShouldBe(["first", "second"]);
+    }
+
     // ---------------------------------------------------------------- key-value and counters
 
     [Fact]

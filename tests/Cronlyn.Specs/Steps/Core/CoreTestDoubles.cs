@@ -154,7 +154,7 @@ public sealed class SkippingMiddleware : IJobMiddleware
     public Task InvokeAsync(JobContext context, JobDelegate next) => Task.CompletedTask;
 }
 
-public sealed record CapturedLog(string Category, string Message, IReadOnlyDictionary<string, object?> Scope);
+public sealed record CapturedLog(string Category, string Message, IReadOnlyDictionary<string, object?> Scope, string? Exception = null);
 
 /// <summary>Captures log lines with the properties of their scopes, as a real logging provider would see them.</summary>
 public sealed class CapturingLoggerProvider : ILoggerProvider, ISupportExternalScope
@@ -190,7 +190,7 @@ public sealed class CapturingLoggerProvider : ILoggerProvider, ISupportExternalS
                     }
                 }
             }, scope);
-            provider.Entries.Enqueue(new CapturedLog(category, formatter(state, exception), scope));
+            provider.Entries.Enqueue(new CapturedLog(category, formatter(state, exception), scope, exception?.ToString()));
         }
     }
 }
