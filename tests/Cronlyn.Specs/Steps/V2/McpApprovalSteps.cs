@@ -19,15 +19,14 @@ public sealed class McpApprovalSteps(CronlynTestContext context, V2Scenario scen
 
     [Then(@"^the job is not deleted$")]
     public async Task ThenTheJobIsNotDeleted()
-        => Assert.NotNull(await context.JobStorage.GetJobAsync(context.LastJobId!.Value));
+        => (await context.JobStorage.GetJobAsync(context.LastJobId!.Value)).ShouldNotBeNull();
 
     [Then(@"^an approval request is created and shown in the dashboard$")]
     public async Task ThenAnApprovalRequestIsCreatedAndShownInTheDashboard()
     {
-        var approval = Assert.Single(await scenario.Approvals.ListAsync());
-        Assert.Equal(("mcp", CronlynTestContext.McpAgentName, "delete_job", context.LastJobId!.Value.ToString()),
-            (approval.Source, approval.RequestedBy, approval.Action, approval.Target));
-        Assert.Equal(ApprovalState.Pending, approval.State);
+        var approval = (await scenario.Approvals.ListAsync()).ShouldHaveSingleItem();
+        (approval.Source, approval.RequestedBy, approval.Action, approval.Target).ShouldBe(("mcp", CronlynTestContext.McpAgentName, "delete_job", context.LastJobId!.Value.ToString()));
+        approval.State.ShouldBe(ApprovalState.Pending);
 
         // Shown in the dashboard: its approval list page renders it.
         await dashboard.AssertApprovalListedAsync(approval.Id, approval.Link);
@@ -37,8 +36,8 @@ public sealed class McpApprovalSteps(CronlynTestContext context, V2Scenario scen
     public async Task ThenTheToolReturnsTheApprovalRequestId()
     {
         var result = context.ResultAs<CallToolResult>();
-        Assert.True(result.IsError is not true, string.Join("\n", result.Content.OfType<TextContentBlock>().Select(t => t.Text)));
+        result.IsError.ShouldNotBe(true, string.Join("\n", result.Content.OfType<TextContentBlock>().Select(t => t.Text)));
         var id = JsonNode.Parse(result.StructuredContent!.Value.GetRawText())!["approvalRequestId"]!.GetValue<long>();
-        Assert.Equal(Assert.Single(await scenario.Approvals.ListAsync()).Id, id);
+        id.ShouldBe((await scenario.Approvals.ListAsync()).ShouldHaveSingleItem().Id);
     }
 }

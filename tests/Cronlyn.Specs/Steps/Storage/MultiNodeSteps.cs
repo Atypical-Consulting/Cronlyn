@@ -63,8 +63,8 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
     public async Task ThenEveryJobRunsExactlyOnce()
     {
         var runs = context.Runs.Of(CronlynTestContext.DefaultJobName);
-        Assert.Equal(_enqueued.Select(id => id.Value).Order(), runs.Select(r => r.JobId.Value).Order());
-        Assert.Equal(_enqueued.Count, await context.JobStorage.CountJobsAsync(new JobQuery { States = [JobState.Succeeded] }));
+        runs.Select(r => r.JobId.Value).Order().ShouldBe(_enqueued.Select(id => id.Value).Order());
+        (await context.JobStorage.CountJobsAsync(new JobQuery { States = [JobState.Succeeded] })).ShouldBe(_enqueued.Count);
     }
 
     // ---------------------------------------------------------------- dead node
@@ -119,7 +119,7 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
             await context.AdvanceAsync(TimeSpan.FromSeconds(1));
             if (i < seconds - 1)
             {
-                Assert.NotEqual(NodeStatus.Dead, await StatusOfAsync(node)); // not before the node timeout
+                (await StatusOfAsync(node)).ShouldNotBe(NodeStatus.Dead); // not before the node timeout
             }
         }
 
@@ -133,7 +133,7 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
 
     [Then(@"^""([^""]+)"" is marked ""([^""]+)""$")]
     public async Task ThenNodeIsMarked(string node, string status)
-        => Assert.Equal(Enum.Parse<NodeStatus>(status), await StatusOfAsync(node));
+        => (await StatusOfAsync(node)).ShouldBe(Enum.Parse<NodeStatus>(status));
 
     [Then(@"^""([^""]+)"" is released and picked up by another node$")]
     public async Task ThenJobIsReleasedAndPickedUpByAnotherNode(string jobName)
@@ -141,10 +141,10 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
         await context.WaitUntilIdleAsync();
         var id = context.LastJobId!.Value;
         var attempts = await context.JobStorage.GetAttemptsAsync(id);
-        Assert.Equal(AttemptOutcome.Released, attempts[0].Outcome);
-        Assert.False(attempts[0].CountsTowardRetries);
-        Assert.Contains(context.Runs.Of(jobName), r => r.JobId == id && r.Node == "api-1" && r.Exception is null);
-        Assert.Equal(JobState.Succeeded, (await context.JobStorage.GetJobAsync(id))?.State);
+        attempts[0].Outcome.ShouldBe(AttemptOutcome.Released);
+        attempts[0].CountsTowardRetries.ShouldBeFalse();
+        context.Runs.Of(jobName).ShouldContain(r => r.JobId == id && r.Node == "api-1" && r.Exception == null);
+        ((await context.JobStorage.GetJobAsync(id))?.State).ShouldBe(JobState.Succeeded);
     }
 
     [Then(@"^more than one node runs jobs$")]
@@ -279,9 +279,9 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
             {
                 await Task.Delay(20, timeout.Token);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException e)
             {
-                Assert.Fail(failure);
+                throw new ShouldAssertException(failure, e);
             }
         }
     }
@@ -303,8 +303,11 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
     public void ThenItOnlyRunsOn(string node)
     {
         var runs = context.Runs.All.Where(r => r.JobId == context.LastJobId).ToList();
-        Assert.NotEmpty(runs);
-        Assert.All(runs, r => Assert.Equal(node, r.Node));
+        runs.ShouldNotBeEmpty();
+        foreach (var r in runs)
+        {
+            r.Node.ShouldBe(node);
+        }
     }
 
     // ---------------------------------------------------------------- client mode
@@ -321,17 +324,17 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
 
     [Then(@"^the job is stored$")]
     public async Task ThenTheJobIsStored()
-        => Assert.Equal(JobState.Enqueued, (await context.JobStorage.GetJobAsync(context.LastJobId!.Value))?.State);
+        => ((await context.JobStorage.GetJobAsync(context.LastJobId!.Value))?.State).ShouldBe(JobState.Enqueued);
 
     [Then(@"^the client never executes jobs itself$")]
     public async Task ThenTheClientNeverExecutesJobsItself()
     {
         // No Cronlyn background service is registered, so nothing can pick the job up, however much time passes.
         var hosted = context.FirstNode.Host.Services.GetServices<IHostedService>();
-        Assert.DoesNotContain(hosted, s => s.GetType().Assembly == typeof(IJobScheduler).Assembly);
+        hosted.ShouldNotContain(s => s.GetType().Assembly == typeof(IJobScheduler).Assembly);
         context.Clock.Advance(TimeSpan.FromHours(1));
-        Assert.Empty(context.Runs.Of(CronlynTestContext.DefaultJobName));
-        Assert.Equal(JobState.Enqueued, (await context.JobStorage.GetJobAsync(context.LastJobId!.Value))?.State);
+        context.Runs.Of(CronlynTestContext.DefaultJobName).ShouldBeEmpty();
+        ((await context.JobStorage.GetJobAsync(context.LastJobId!.Value))?.State).ShouldBe(JobState.Enqueued);
     }
 }
 

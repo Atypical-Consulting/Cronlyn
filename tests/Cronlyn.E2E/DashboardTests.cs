@@ -17,7 +17,10 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
 
     public ValueTask InitializeAsync()
     {
-        Assert.SkipWhen(chrome.Browser is null, $"Google Chrome could not be started: {chrome.Unavailable}");
+        if (chrome.Browser is null)
+        {
+            throw SkipException.ForSkip($"Google Chrome could not be started: {chrome.Unavailable}");
+        }
         return ValueTask.CompletedTask;
     }
 
@@ -253,8 +256,8 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
             .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
             .SelectMany(n => n.GetIPProperties().UnicastAddresses)
             .Select(a => a.Address)
-            .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a));
-        Assert.SkipWhen(remote is null, "This machine has no non-loopback IPv4 address to connect from.");
+            .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))
+            ?? throw SkipException.ForSkip("This machine has no non-loopback IPv4 address to connect from.");
 
         using var http = new HttpClient();
         (await http.GetAsync(app.DefaultsUrl + "/cronlyn", Cancellation)).StatusCode.ShouldBe(HttpStatusCode.OK);

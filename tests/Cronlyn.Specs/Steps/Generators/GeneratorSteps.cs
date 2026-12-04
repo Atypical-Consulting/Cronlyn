@@ -46,16 +46,16 @@ public sealed class GeneratorSteps(CronlynTestContext context)
     public void ThenAGeneratedMethodExistsOnTheCronlynBuilder(string methodName)
     {
         var outcome = Compiled();
-        Assert.True(outcome.Succeeded, string.Join("\n", outcome.Messages));
+        outcome.Succeeded.ShouldBeTrue(string.Join("\n", outcome.Messages));
         var method = outcome.Compilation.GetSymbolsWithName(methodName, SymbolFilter.Member).OfType<IMethodSymbol>().SingleOrDefault();
-        Assert.NotNull(method);
-        Assert.True(method.IsExtensionMethod);
-        Assert.Equal("Cronlyn.CronlynBuilder", method.Parameters[0].Type.ToDisplayString());
+        method.ShouldNotBeNull();
+        method.IsExtensionMethod.ShouldBeTrue();
+        method.Parameters[0].Type.ToDisplayString().ShouldBe("Cronlyn.CronlynBuilder");
 
         // Run it: the job is registered under its name, and its payload round-trips through the generated JSON metadata.
         using var image = new MemoryStream();
         var emitted = outcome.Compilation.Emit(image);
-        Assert.True(emitted.Success, string.Join("\n", emitted.Diagnostics));
+        emitted.Success.ShouldBeTrue(string.Join("\n", emitted.Diagnostics));
         var loadContext = new AssemblyLoadContext("generated", isCollectible: true);
         try
         {
@@ -69,12 +69,12 @@ public sealed class GeneratorSteps(CronlynTestContext context)
                 extensions.GetMethod(methodName)!.Invoke(null, [cronlyn, null]);
             });
 
-            var job = Assert.Single(builder!.Jobs);
-            Assert.Equal(assembly.GetType(_className!), job.JobType);
+            var job = builder!.Jobs.ShouldHaveSingleItem();
+            job.JobType.ShouldBe(assembly.GetType(_className!));
             var payload = Activator.CreateInstance(assembly.GetType(_payloadName!)!, 42, "ada@example.com", WelcomeTags)!;
             var json = job.SerializePayload(payload);
-            Assert.Equal("""{"userId":42,"email":"ada@example.com","tags":["welcome"]}""", json);
-            Assert.Equal(json, JsonSerializer.Serialize(JsonSerializer.Deserialize(json!, job.PayloadTypeInfo!), job.PayloadTypeInfo!));
+            json.ShouldBe("""{"userId":42,"email":"ada@example.com","tags":["welcome"]}""");
+            JsonSerializer.Serialize(JsonSerializer.Deserialize(json!, job.PayloadTypeInfo!), job.PayloadTypeInfo!).ShouldBe(json);
         }
         finally
         {
@@ -172,16 +172,16 @@ public sealed class GeneratorSteps(CronlynTestContext context)
     public void ThenTheBuildFailsWithDiagnostic(string message)
     {
         var outcome = Compiled();
-        Assert.False(outcome.Succeeded);
-        Assert.Contains(message, outcome.Messages);
-        Assert.Contains(outcome.Diagnostics, d => d.Severity == DiagnosticSeverity.Error && $"{d.Id}: {d.GetMessage(CultureInfo.InvariantCulture)}" == message);
+        outcome.Succeeded.ShouldBeFalse();
+        outcome.Messages.ShouldContain(message);
+        outcome.Diagnostics.ShouldContain(d => d.Severity == DiagnosticSeverity.Error && $"{d.Id}: {d.GetMessage(CultureInfo.InvariantCulture)}" == message);
     }
 
     [Then(@"^warning ""([^""]+)"" is reported$")]
     public void ThenWarningIsReported(string message)
     {
         var outcome = Compiled();
-        Assert.Contains(outcome.Diagnostics, d => d.Severity == DiagnosticSeverity.Warning && $"{d.Id}: {d.GetMessage(CultureInfo.InvariantCulture)}" == message);
+        outcome.Diagnostics.ShouldContain(d => d.Severity == DiagnosticSeverity.Warning && $"{d.Id}: {d.GetMessage(CultureInfo.InvariantCulture)}" == message);
     }
 
     [Then(@"^a code fix adds the token to the call$")]
@@ -191,8 +191,8 @@ public sealed class GeneratorSteps(CronlynTestContext context)
         fixedSources[0].ShouldContain("await email.SendWelcomeAsync(42, cancellationToken);", Case.Sensitive);
 
         var recompiled = await CompilationHarness.CompileAsync(fixedSources);
-        Assert.True(recompiled.Succeeded, string.Join("\n", recompiled.Messages));
-        Assert.DoesNotContain(recompiled.Diagnostics, d => d.Id == CronlynDiagnostics.PassCancellationToken.Id);
+        recompiled.Succeeded.ShouldBeTrue(string.Join("\n", recompiled.Messages));
+        recompiled.Diagnostics.ShouldNotContain(d => d.Id == CronlynDiagnostics.PassCancellationToken.Id);
     }
 
     private CompilationOutcome Compiled() => context.Compilation ?? throw new InvalidOperationException("The project was not compiled.");

@@ -44,8 +44,8 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     {
         await context.RunPendingAsync();
         var job = await context.FindLatestJobAsync(name) ?? throw new InvalidOperationException($"No '{name}' job.");
-        Assert.Equal(times, (await context.JobStorage.GetAttemptsAsync(job.Id)).Count);
-        Assert.Equal(times, context.Runs.Of(name).Count);
+        (await context.JobStorage.GetAttemptsAsync(job.Id)).Count.ShouldBe(times);
+        context.Runs.Of(name).Count.ShouldBe(times);
     }
 
     [Then(@"^the delays between attempts are ([\d, and]+) seconds, each within (\d+)% either way$")]
@@ -54,10 +54,10 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
         var expected = list.Replace(" and ", ", ", StringComparison.Ordinal).Split(", ").Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToList();
         var attempts = await context.JobStorage.GetAttemptsAsync(context.LastJobId!.Value);
         var delays = attempts.Zip(attempts.Skip(1), (previous, next) => (next.StartedAt - previous.FinishedAt!.Value).TotalSeconds).ToList();
-        Assert.Equal(expected.Count, delays.Count);
+        delays.Count.ShouldBe(expected.Count);
         foreach (var (delay, nominal) in delays.Zip(expected))
         {
-            Assert.InRange(delay, nominal * (1 - jitter / 100.0), nominal * (1 + jitter / 100.0));
+            delay.ShouldBeInRange(nominal * (1 - jitter / 100.0), nominal * (1 + jitter / 100.0));
         }
     }
 
@@ -65,20 +65,20 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     public async Task ThenEachAttemptIsRecordedWithItsException()
     {
         var attempts = await context.JobStorage.GetAttemptsAsync(context.LastJobId!.Value);
-        Assert.NotEmpty(attempts);
-        Assert.All(attempts, a =>
+        attempts.ShouldNotBeEmpty();
+        foreach (var a in attempts)
         {
-            Assert.Equal(AttemptOutcome.Failed, a.Outcome);
-            Assert.Equal(state.ExpectedException!.FullName, a.ExceptionType);
-            Assert.False(string.IsNullOrEmpty(a.ExceptionDetails));
-        });
+            a.Outcome.ShouldBe(AttemptOutcome.Failed);
+            a.ExceptionType.ShouldBe(state.ExpectedException!.FullName);
+            a.ExceptionDetails.ShouldNotBeNullOrEmpty();
+        }
     }
 
     [When(@"^I retry ""([^""]+)"" through IJobScheduler$")]
     public async Task WhenIRetry(string name)
     {
         var id = context.LastJobId!.Value;
-        Assert.Equal(name, (await context.Scheduler.GetJobAsync(id))!.JobName);
+        (await context.Scheduler.GetJobAsync(id))!.JobName.ShouldBe(name);
         await context.Scheduler.RetryAsync(id);
         context.ExpectedAudit = ("retry", id.ToString());
     }
@@ -87,13 +87,13 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     public async Task ThenHasAFreshBudget(string name, int attempts)
     {
         var job = await context.Scheduler.GetJobAsync(context.LastJobId!.Value);
-        Assert.Equal(context.DeadLetteredAttemptCount, job!.RetryBudgetStart);
+        job!.RetryBudgetStart.ShouldBe(context.DeadLetteredAttemptCount);
 
         // It still fails: the replay gets exactly the policy's attempts again before it is dead-lettered once more.
         await context.RunPendingAsync();
         job = await context.Scheduler.GetJobAsync(context.LastJobId!.Value);
-        Assert.Equal(JobState.DeadLettered, job!.State);
-        Assert.Equal(context.DeadLetteredAttemptCount + attempts, job.Attempt);
+        job!.State.ShouldBe(JobState.DeadLettered);
+        job.Attempt.ShouldBe(context.DeadLetteredAttemptCount + attempts);
     }
 
     // ------------------------------------------------------------ idempotency
@@ -117,11 +117,11 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     public async Task ThenNoNewJobIsCreated()
     {
         var job = await context.Scheduler.GetJobAsync(state.FirstJobId);
-        Assert.Single(await context.Scheduler.GetExecutionsAsync(job!.JobName));
+        (await context.Scheduler.GetExecutionsAsync(job!.JobName)).ShouldHaveSingleItem();
     }
 
     [Then(@"^the call returns the id of the existing job$")]
-    public void ThenTheCallReturnsTheExistingId() => Assert.Equal(state.FirstJobId, context.ResultAs<JobId>());
+    public void ThenTheCallReturnsTheExistingId() => context.ResultAs<JobId>().ShouldBe(state.FirstJobId);
 
     // ------------------------------------------------------------ timeouts and cancellation
 
@@ -140,20 +140,21 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
         // Still running (and not cancelled) one second before the timeout.
         context.Clock.Advance(TimeSpan.FromSeconds(seconds - 1));
         await context.WaitUntilIdleAsync();
-        Assert.True(state.Run!.IsRunning && !state.Run.CancellationToken.IsCancellationRequested, "The execution was stopped before its timeout.");
+        state.Run!.IsRunning.ShouldBeTrue("The execution was stopped before its timeout.");
+        state.Run.CancellationToken.IsCancellationRequested.ShouldBeFalse("The execution was stopped before its timeout.");
 
         context.Clock.Advance(TimeSpan.FromSeconds(1));
         await context.WaitUntilIdleAsync();
     }
 
     [Then(@"^its CancellationToken is cancelled$")]
-    public void ThenItsTokenIsCancelled() => Assert.True(state.Run!.CancellationToken.IsCancellationRequested);
+    public void ThenItsTokenIsCancelled() => state.Run!.CancellationToken.IsCancellationRequested.ShouldBeTrue();
 
     [Then(@"^the attempt is recorded as ""([^""]+)""$")]
     public async Task ThenTheAttemptIsRecordedAs(string outcome)
     {
         var attempts = await context.JobStorage.GetAttemptsAsync(state.Run!.JobId);
-        Assert.Equal(Enum.Parse<AttemptOutcome>(outcome), attempts.Single(a => a.Number == state.Run.Attempt).Outcome);
+        attempts.Single(a => a.Number == state.Run.Attempt).Outcome.ShouldBe(Enum.Parse<AttemptOutcome>(outcome));
     }
 
     [Given(@"^""([^""]+)"" is running$")]
@@ -179,7 +180,7 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
             await Task.Delay(5);
         }
 
-        Assert.True(state.Run.CancellationToken.IsCancellationRequested, "The token was not signalled within 1 second.");
+        state.Run.CancellationToken.IsCancellationRequested.ShouldBeTrue("The token was not signalled within 1 second.");
     }
 
     // ------------------------------------------------------------ graceful shutdown
@@ -191,7 +192,7 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     [Given(@"^(\d+) jobs are running, one needing (\d+) more seconds and one needing (\d+) more seconds$")]
     public async Task GivenJobsAreRunning(int count, int shortSeconds, int longSeconds)
     {
-        Assert.Equal(2, count);
+        count.ShouldBe(2);
         const string name = "long-task";
         context.Runs.SetBehaviour(name, run => run.BlockOn(
             Task.Delay(TimeSpan.FromSeconds(run.Payload!["seconds"]!.GetValue<int>()), context.Clock, run.CancellationToken)));
@@ -215,8 +216,8 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     {
         var id = await context.Scheduler.EnqueueAsync("long-task", System.Text.Json.JsonSerializer.SerializeToElement(new JsonObject { ["seconds"] = 1 }));
         await context.WaitUntilIdleAsync();
-        Assert.Equal(JobState.Enqueued, (await context.Scheduler.GetJobAsync(id))!.State);
-        Assert.DoesNotContain(context.Runs.All, r => r.JobId == id);
+        (await context.Scheduler.GetJobAsync(id))!.State.ShouldBe(JobState.Enqueued);
+        context.Runs.All.ShouldNotContain(r => r.JobId == id);
     }
 
     [Then(@"^the job needing (\d+) more seconds ends in state ""([^""]+)""$")]
@@ -233,7 +234,7 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     {
         context.Clock.SetUtcNow(state.ShutdownStartedAt.AddSeconds(after - 1));
         await Task.Yield();
-        Assert.False(state.LongRun!.CancellationToken.IsCancellationRequested, $"Signalled before {after} seconds.");
+        state.LongRun!.CancellationToken.IsCancellationRequested.ShouldBeFalse($"Signalled before {after} seconds.");
         context.Clock.SetUtcNow(state.ShutdownStartedAt.AddSeconds(after));
         await CronlynTestContext.EventuallyAsync(() => Task.FromResult(state.LongRun.CancellationToken.IsCancellationRequested), "the long job's token is signalled");
     }
@@ -243,11 +244,11 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     {
         await state.StopTask!;
         var job = await context.Scheduler.GetJobAsync(state.LongJobId);
-        Assert.Equal(JobState.Enqueued, job!.State);
-        Assert.Null(job.NodeId);
+        job!.State.ShouldBe(JobState.Enqueued);
+        job.NodeId.ShouldBeNull();
         var attempt = (await context.JobStorage.GetAttemptsAsync(state.LongJobId)).Single();
-        Assert.Equal(AttemptOutcome.Released, attempt.Outcome);
-        Assert.False(attempt.CountsTowardRetries);
+        attempt.Outcome.ShouldBe(AttemptOutcome.Released);
+        attempt.CountsTowardRetries.ShouldBeFalse();
     }
 
     // ------------------------------------------------------------ concurrency
@@ -274,10 +275,10 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     public void ThenNoMoreThanRunAtTheSameTime(int limit)
     {
         var runs = context.Runs.All.Where(r => r.JobName == "generate-pdf").ToList();
-        Assert.Equal(10, runs.Count);
+        runs.Count.ShouldBe(10);
         var maxParallel = runs.Max(r => runs.Count(o => o.StartedAt <= r.StartedAt && r.StartedAt < o.EndedAt));
-        Assert.InRange(maxParallel, 1, limit);
-        Assert.Equal(limit, maxParallel); // the limit is used, not just respected
+        maxParallel.ShouldBeInRange(1, limit);
+        maxParallel.ShouldBe(limit); // the limit is used, not just respected
     }
 
     [Given(@"^""([^""]+)"" has a max concurrency of (\d+) per key ""([^""]+)""$")]
@@ -308,15 +309,15 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     public void ThenTheJobsRunOneAfterTheOther(int customer)
     {
         var runs = RunsFor(customer).OrderBy(r => r.StartedAt).ToList();
-        Assert.Equal(2, runs.Count);
-        Assert.True(runs[1].StartedAt >= runs[0].EndedAt, "The second job started before the first ended.");
+        runs.Count.ShouldBe(2);
+        runs[1].StartedAt.ShouldBeGreaterThanOrEqualTo(runs[0].EndedAt.ShouldNotBeNull(), "The second job started before the first ended.");
     }
 
     [Then(@"^the job for customer (\d+) runs in parallel with them$")]
     public void ThenTheJobRunsInParallel(int customer)
     {
-        var run = Assert.Single(RunsFor(customer));
-        Assert.Contains(context.Runs.Of("sync-customer"), other => other != run && other.StartedAt < run.EndedAt && run.StartedAt < other.EndedAt);
+        var run = RunsFor(customer).ShouldHaveSingleItem();
+        context.Runs.Of("sync-customer").ShouldContain(other => other != run && other.StartedAt < run.EndedAt && run.StartedAt < other.EndedAt);
     }
 
     // ------------------------------------------------------------ overlapping cron runs
@@ -336,7 +337,7 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
         var runTime = Today(runAt);
         context.SetCurrentTime(runTime.AddMinutes(-30));
         await context.AdvanceToAsync(runTime);
-        Assert.True(context.Runs.Of(name).Single().IsRunning);
+        context.Runs.Of(name).Single().IsRunning.ShouldBeTrue();
     }
 
     [When(@"^the (\d\d:\d\d) occurrence is due$")]
@@ -358,24 +359,24 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     {
         // The earlier run (still running) and the due occurrence, recorded without running.
         var executions = await context.Scheduler.GetExecutionsAsync(context.RegisteredJobNames.Single());
-        Assert.Equal(2, executions.Count);
-        Assert.Equal(JobState.Running, executions[0].State);
-        Assert.Equal((Enum.Parse<JobState>(expected), state.OccurrenceDue), (executions[1].State, executions[1].DueAt));
+        executions.Count.ShouldBe(2);
+        executions[0].State.ShouldBe(JobState.Running);
+        (executions[1].State, executions[1].DueAt).ShouldBe((Enum.Parse<JobState>(expected), state.OccurrenceDue));
     }
 
     [Then(@"^no second run starts$")]
     public async Task ThenNoSecondRunStarts()
     {
         await context.WaitUntilIdleAsync();
-        Assert.Single(context.Runs.Of(context.RegisteredJobNames.Single()));
+        context.Runs.Of(context.RegisteredJobNames.Single()).ShouldHaveSingleItem();
     }
 
     [Then(@"^exactly one execution is created for that occurrence$")]
     public async Task ThenExactlyOneExecution()
     {
         var name = context.RegisteredJobNames.Single();
-        Assert.Single(await context.Scheduler.GetExecutionsAsync(name));
-        Assert.Single(context.Runs.Of(name));
+        (await context.Scheduler.GetExecutionsAsync(name)).ShouldHaveSingleItem();
+        context.Runs.Of(name).ShouldHaveSingleItem();
     }
 
     // ------------------------------------------------------------ queues and time-to-live
@@ -410,9 +411,9 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     public void ThenItTakesTheNextJobFrom(string queue)
     {
         var runs = context.Runs.Of("queued-job");
-        Assert.Equal(2, runs.Count);
-        Assert.Equal(state.Jobs[queue], runs[0].JobId);
-        Assert.Equal(queue, runs[0].Context.Queue);
+        runs.Count.ShouldBe(2);
+        runs[0].JobId.ShouldBe(state.Jobs[queue]);
+        runs[0].Context.Queue.ShouldBe(queue);
     }
 
     [Given(@"^""([^""]+)"" has a time-to-live of (\d+) minutes$")]
@@ -455,14 +456,15 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     {
         var log = context.FirstNode.Host.Services.GetRequiredService<MiddlewareLog>();
         var id = context.LastJobId;
-        Assert.Equal([$"before test-job {id} attempt 1", "job", $"after test-job {id} attempt 1"], [.. log.Entries]);
+        string[] expected = [$"before test-job {id} attempt 1", "job", $"after test-job {id} attempt 1"];
+        log.Entries.ShouldBe(expected);
     }
 
     [Then(@"^the job does not run$")]
     public async Task ThenTheJobDoesNotRun()
     {
         await context.WaitUntilIdleAsync();
-        Assert.Empty(context.Runs.Of(CronlynTestContext.DefaultJobName));
+        context.Runs.Of(CronlynTestContext.DefaultJobName).ShouldBeEmpty();
     }
 
     // ------------------------------------------------------------ helpers
@@ -487,7 +489,7 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
             await context.AdvanceAsync(TimeSpan.FromMinutes(1));
         }
 
-        Assert.Equal(count, (await context.Scheduler.GetExecutionsAsync(name)).Count(j => j.State == JobState.Succeeded));
+        (await context.Scheduler.GetExecutionsAsync(name)).Count(j => j.State == JobState.Succeeded).ShouldBe(count);
     }
 
     private IEnumerable<TestRun> RunsFor(int customer)

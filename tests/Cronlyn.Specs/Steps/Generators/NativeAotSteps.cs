@@ -33,7 +33,7 @@ public sealed partial class NativeAotSteps(CronlynTestContext context)
     {
         // MSBuild ends every line with the project path ("[.../Cronlyn.AotSample.csproj]"): look at the warning itself.
         var fromCronlyn = _app!.Warnings.Where(w => ProjectSuffix().Replace(w, "").Contains("Cronlyn", StringComparison.Ordinal)).ToList();
-        Assert.True(fromCronlyn.Count == 0, string.Join("\n", fromCronlyn));
+        fromCronlyn.ShouldBeEmpty(string.Join("\n", fromCronlyn));
     }
 
     private sealed record PublishedApp(string Executable, IReadOnlyList<string> Warnings);
@@ -71,7 +71,7 @@ public sealed partial class NativeAotSteps(CronlynTestContext context)
             var (exitCode, log) = await RunProcessAsync("dotnet",
                 ["publish", Path.Combine(sample, "Cronlyn.AotSample.csproj"), "-c", "Release", "-o", output, "-nologo", "-tl:off"],
                 TimeSpan.FromMinutes(10));
-            Assert.True(exitCode == 0, $"dotnet publish failed:\n{log}");
+            exitCode.ShouldBe(0, $"dotnet publish failed:\n{log}");
 
             var warnings = log.Split('\n').Select(l => l.Trim()).Where(l => AotWarning().IsMatch(l)).Distinct().ToList();
             await File.WriteAllLinesAsync(stamp, [inputs, .. warnings]);
@@ -86,10 +86,10 @@ public sealed partial class NativeAotSteps(CronlynTestContext context)
     private static async Task<(JobId Id, JobState State)> RunAsync(string executable)
     {
         var (exitCode, log) = await RunProcessAsync(executable, [], TimeSpan.FromMinutes(1));
-        Assert.True(exitCode == 0, $"The NativeAOT application failed:\n{log}");
+        exitCode.ShouldBe(0, $"The NativeAOT application failed:\n{log}");
         // The host logs around it: find the "<job id> <state>" line the sample prints.
         var result = ResultLine().Match(log);
-        Assert.True(result.Success, $"The NativeAOT application printed no job result:\n{log}");
+        result.Success.ShouldBeTrue($"The NativeAOT application printed no job result:\n{log}");
         return (JobId.Parse(result.Groups["id"].Value, CultureInfo.InvariantCulture), Enum.Parse<JobState>(result.Groups["state"].Value));
     }
 

@@ -30,17 +30,17 @@ public sealed class ApprovalSteps(CronlynTestContext context, DashboardDriver da
 
         // The approval list links to the request's page.
         var list = await dashboard.RenderAsync<ApprovalsPage>();
-        Assert.Equal(_request.Link, list.Find($"tr[data-approval-id='{_request.Id}'] a").GetAttribute("href"));
+        list.Find($"tr[data-approval-id='{_request.Id}'] a").GetAttribute("href").ShouldBe(_request.Link);
 
         // Without the approver role the page offers no decision.
         var page = await dashboard.RenderAsync<ApprovalPage>((nameof(ApprovalPage.Id), _request.Id.ToString(CultureInfo.InvariantCulture)));
-        Assert.DoesNotContain(page.FindAll("button"), b => b.TextContent.Trim() == button);
+        page.FindAll("button").ShouldNotContain(b => b.TextContent.Trim() == button);
 
         dashboard.Authorization!.SetRoles(ApprovalService.DefaultApproverRole);
         page = await dashboard.RenderAsync<ApprovalPage>((nameof(ApprovalPage.Id), _request.Id.ToString(CultureInfo.InvariantCulture)));
         page.Find("textarea").Change(_comment = comment);
         await page.FindAll("button").Single(b => b.TextContent.Trim() == button).ClickAsync(new MouseEventArgs());
-        Assert.Empty(page.FindAll(".alert"));
+        page.FindAll(".alert").ShouldBeEmpty();
     }
 
     [Then(@"^the request is (approved|rejected) with the approver's identity and the comment$")]
@@ -49,11 +49,11 @@ public sealed class ApprovalSteps(CronlynTestContext context, DashboardDriver da
         var services = (await dashboard.BunitAsync()).Services;
         var request = await services.GetRequiredService<ApprovalService>().GetAsync(_request!.Id);
         var state = decision == "approved" ? ApprovalState.Approved : ApprovalState.Rejected;
-        Assert.Equal((state, DashboardDriver.Operator, _comment), (request!.State, request.DecidedBy, request.Comment));
+        (request!.State, request.DecidedBy, request.Comment).ShouldBe((state, DashboardDriver.Operator, _comment));
 
         var audit = await services.GetRequiredService<IJobStorage>().QueryAuditAsync(new AuditQuery());
         var action = decision == "approved" ? "approve" : "reject";
-        Assert.Contains(audit.Items, entry => entry.Action == action && entry.Actor == DashboardDriver.Operator && entry.Source == DashboardActions.Source);
+        audit.Items.ShouldContain(entry => entry.Action == action && entry.Actor == DashboardDriver.Operator && entry.Source == DashboardActions.Source);
 
         // A workflow waiting on the request resumes with the decision.
         await context.WaitUntilIdleAsync();

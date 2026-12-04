@@ -10,37 +10,40 @@ public sealed class ScheduleTextSteps(CronlynTestContext context)
     public void ThenTheResultIsCron(string cron, string timeZonePart)
     {
         var result = context.ResultAs<ScheduleParseResult>();
-        Assert.Equal(cron, result.Cron);
-        Assert.Equal(timeZonePart.Length == 0 ? "UTC" : timeZonePart.Split('"')[1], result.TimeZone);
+        result.Cron.ShouldBe(cron);
+        result.TimeZone.ShouldBe(timeZonePart.Length == 0 ? "UTC" : timeZonePart.Split('"')[1]);
     }
 
     [Then(@"^the result includes the next (\d+) occurrences for confirmation$")]
     public void ThenTheResultIncludesTheNextOccurrences(int count)
     {
         var result = context.ResultAs<ScheduleParseResult>();
-        Assert.Equal(count, result.NextOccurrences.Count);
-        Assert.True(result.NextOccurrences[0] > context.Clock.GetUtcNow());
-        Assert.Equal(result.NextOccurrences.Order(), result.NextOccurrences);
+        result.NextOccurrences.Count.ShouldBe(count);
+        result.NextOccurrences[0].ShouldBeGreaterThan(context.Clock.GetUtcNow());
+        result.NextOccurrences.ShouldBe(result.NextOccurrences.Order());
         var zone = TimeZoneInfo.FindSystemTimeZoneById(result.TimeZone);
-        Assert.All(result.NextOccurrences, o => Assert.Equal(zone.GetUtcOffset(o), o.Offset)); // in the schedule's local time
+        foreach (var o in result.NextOccurrences)
+        {
+            o.Offset.ShouldBe(zone.GetUtcOffset(o)); // in the schedule's local time
+        }
     }
 
     [Then(@"^a CronlynException is thrown with code ""([^""]+)""$")]
     [Then(@"^parsing fails with code ""([^""]+)""$")]
-    public void ThenItFailsWithCode(string code) => Assert.Equal(code, Assert.IsType<CronlynException>(context.LastException).Code);
+    public void ThenItFailsWithCode(string code) => context.LastException.ShouldBeOfType<CronlynException>().Code.ShouldBe(code);
 
     [Then(@"^it has a human message, a suggested fix and the help link ""([^""]+)""$")]
     public void ThenItHasAMessageAFixAndAHelpLink(string link)
     {
-        var exception = Assert.IsType<CronlynException>(context.LastException);
-        Assert.False(string.IsNullOrWhiteSpace(exception.Message));
-        Assert.False(string.IsNullOrWhiteSpace(exception.Fix));
-        Assert.Equal(link, exception.HelpLink);
+        var exception = context.LastException.ShouldBeOfType<CronlynException>();
+        exception.Message.ShouldNotBeNullOrWhiteSpace();
+        exception.Fix.ShouldNotBeNullOrWhiteSpace();
+        exception.HelpLink.ShouldBe(link);
     }
 
     [Then(@"^the error proposes (\d+) or more precise alternatives$")]
     public void ThenTheErrorProposesAlternatives(int count)
-        => Assert.True(Assert.IsType<CronlynException>(context.LastException).Alternatives.Count >= count);
+        => context.LastException.ShouldBeOfType<CronlynException>().Alternatives.Count.ShouldBeGreaterThanOrEqualTo(count);
 
     [When(@"^I describe the cron ""([^""]+)""$")]
     public async Task WhenIDescribeTheCron(string cron)
@@ -50,5 +53,5 @@ public sealed class ScheduleTextSteps(CronlynTestContext context)
     }
 
     [Then(@"^the description is ""([^""]+)""$")]
-    public void ThenTheDescriptionIs(string description) => Assert.Equal(description, context.ResultAs<string>());
+    public void ThenTheDescriptionIs(string description) => context.ResultAs<string>().ShouldBe(description);
 }

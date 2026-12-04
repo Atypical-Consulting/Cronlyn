@@ -17,7 +17,7 @@ public sealed partial class DocsSteps : IDisposable
     public void GivenTheRepositorysFolder(string folder)
     {
         _docsFolder = Path.Combine(Dotnet.RepositoryRoot, folder);
-        Assert.True(Directory.Exists(_docsFolder), $"{_docsFolder} does not exist.");
+        Directory.Exists(_docsFolder).ShouldBeTrue($"{_docsFolder} does not exist.");
     }
 
     [Then(@"^""([^""]+)"" follows the llmstxt\.org format: an H1 title, a blockquote summary and sections of Markdown links$")]
@@ -25,13 +25,14 @@ public sealed partial class DocsSteps : IDisposable
     {
         var lines = File.ReadAllLines(Path.Combine(Dotnet.RepositoryRoot, file)).Where(l => l.Trim().Length > 0).ToList();
 
-        Assert.True(lines.Count > 0 && H1().IsMatch(lines[0]), $"{file}: the first line must be an H1 title (\"# Name\").");
+        lines.ShouldNotBeEmpty($"{file}: the first line must be an H1 title (\"# Name\").");
+        H1().IsMatch(lines[0]).ShouldBeTrue($"{file}: the first line must be an H1 title (\"# Name\").");
         var firstSection = lines.FindIndex(l => l.StartsWith("## ", StringComparison.Ordinal));
-        Assert.True(firstSection > 0, $"{file}: no \"## \" section.");
-        Assert.True(lines.Skip(1).Take(firstSection - 1).Any(l => l.StartsWith("> ", StringComparison.Ordinal)), $"{file}: no blockquote summary (\"> ...\") before the first section.");
+        firstSection.ShouldBeGreaterThan(0, $"{file}: no \"## \" section.");
+        lines.Skip(1).Take(firstSection - 1).ShouldContain(l => l.StartsWith("> ", StringComparison.Ordinal), $"{file}: no blockquote summary (\"> ...\") before the first section.");
 
         var bad = lines.Skip(firstSection).Where(l => !l.StartsWith("## ", StringComparison.Ordinal) && !LinkItem().IsMatch(l)).ToList();
-        Assert.True(bad.Count == 0, $"{file}: lines in sections must be \"- [title](url)\" or \"- [title](url): description\":\n{string.Join('\n', bad)}");
+        bad.ShouldBeEmpty($"{file}: lines in sections must be \"- [title](url)\" or \"- [title](url): description\":\n{string.Join('\n', bad)}");
     }
 
     [Then(@"^every page in ""([^""]+)"" is linked from ""([^""]+)"" with a one-line description$")]
@@ -42,7 +43,7 @@ public sealed partial class DocsSteps : IDisposable
             .Select(Path.GetFileName)
             .Where(page => !described.Contains(page!))
             .ToList();
-        Assert.True(missing.Count == 0, $"Pages not linked from {file} with a description: {string.Join(", ", missing)}");
+        missing.ShouldBeEmpty($"Pages not linked from {file} with a description: {string.Join(", ", missing)}");
     }
 
     [Then(@"^every link in ""([^""]+)"" points to an existing page in ""([^""]+)""$")]
@@ -53,7 +54,7 @@ public sealed partial class DocsSteps : IDisposable
             .Where(l => l.Url.Contains("://", StringComparison.Ordinal) || !File.Exists(Path.Combine(root, TargetPath(l.Url))))
             .Select(l => l.Url)
             .ToList();
-        Assert.True(broken.Count == 0, $"Links in {file} that do not point to a page in {folder}: {string.Join(", ", broken)}");
+        broken.ShouldBeEmpty($"Links in {file} that do not point to a page in {folder}: {string.Join(", ", broken)}");
     }
 
     [When(@"^the ""([^""]+)"" package is packed$")]
@@ -68,7 +69,7 @@ public sealed partial class DocsSteps : IDisposable
     public void ThenThePackageContainsAFileAtItsRoot(string fileName)
     {
         using var zip = ZipFile.OpenRead(_package!);
-        Assert.Contains(zip.Entries, e => e.FullName == fileName);
+        zip.Entries.ShouldContain(e => e.FullName == fileName);
     }
 
     [When(@"^every C# code block in the ""([^""]+)"" folder is compiled against the current Cronlyn source$")]
@@ -81,11 +82,9 @@ public sealed partial class DocsSteps : IDisposable
     [Then(@"^every block compiles$")]
     public void ThenEveryBlockCompiles()
     {
-        Assert.NotEmpty(_samples);
+        _samples.ShouldNotBeEmpty();
         var skipped = _samples.Where(s => s.SkipReason is not null).Select(s => $"{s.File}:{s.Line} ({s.SkipReason})").ToList();
-        Assert.True(
-            _failures.Count == 0,
-            $"{_failures.Count} of {_samples.Count} C# blocks do not compile ({skipped.Count} skipped: {string.Join(", ", skipped)}):\n{string.Join('\n', _failures)}");
+        _failures.ShouldBeEmpty($"{_failures.Count} of {_samples.Count} C# blocks do not compile ({skipped.Count} skipped: {string.Join(", ", skipped)}):\n{string.Join('\n', _failures)}");
     }
 
     public void Dispose()

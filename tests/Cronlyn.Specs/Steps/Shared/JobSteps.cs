@@ -75,7 +75,7 @@ public sealed class JobSteps(CronlynTestContext context)
 
         await context.RunPendingAsync();
         var job = await context.Scheduler.GetJobAsync(context.LastJobId!.Value);
-        Assert.Equal(JobState.DeadLettered, job?.State);
+        (job?.State).ShouldBe(JobState.DeadLettered);
         context.DeadLetteredAttemptCount = job!.Attempt;
     }
 }

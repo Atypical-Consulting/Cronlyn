@@ -16,7 +16,7 @@ public sealed class InMemoryStorageTests : StorageContractTests
         }
         catch (NotImplementedException)
         {
-            Assert.Skip("InMemoryJobStorage is not implemented yet (CORE work package).");
+            throw SkipException.ForSkip("InMemoryJobStorage is not implemented yet (CORE work package).");
         }
 
         return harness;
@@ -102,9 +102,9 @@ public abstract class EntityFrameworkCoreStorageTests : StorageContractTests
 
         await using var check = services.CreateAsyncScope();
         var other = check.ServiceProvider.GetRequiredService<IJobStorage>();
-        Assert.Null(await other.GetJobAsync(rolledBack.Id, ct));
-        Assert.NotNull(await other.GetJobAsync(committed.Id, ct));
-        Assert.Equal(["committed"], await check.ServiceProvider.GetRequiredService<CronlynTestDbContext>().Orders.Select(o => o.Customer).ToListAsync(ct));
+        (await other.GetJobAsync(rolledBack.Id, ct)).ShouldBeNull();
+        (await other.GetJobAsync(committed.Id, ct)).ShouldNotBeNull();
+        (await check.ServiceProvider.GetRequiredService<CronlynTestDbContext>().Orders.Select(o => o.Customer).ToListAsync(ct)).ShouldBe(["committed"]);
     }
 
     [Fact]
@@ -120,11 +120,11 @@ public abstract class EntityFrameworkCoreStorageTests : StorageContractTests
 
             await scope.ServiceProvider.GetRequiredService<IJobStorage>().EnqueueAsync(job, ct);
 
-            Assert.Single(db.ChangeTracker.Entries(), e => e.State == EntityState.Added);
+            db.ChangeTracker.Entries().Where(e => e.State == EntityState.Added).ShouldHaveSingleItem();
         }
 
         await using var check = services.CreateAsyncScope();
-        Assert.NotNull(await check.ServiceProvider.GetRequiredService<IJobStorage>().GetJobAsync(job.Id, ct));
-        Assert.Empty(await check.ServiceProvider.GetRequiredService<CronlynTestDbContext>().Orders.ToListAsync(ct));
+        (await check.ServiceProvider.GetRequiredService<IJobStorage>().GetJobAsync(job.Id, ct)).ShouldNotBeNull();
+        (await check.ServiceProvider.GetRequiredService<CronlynTestDbContext>().Orders.ToListAsync(ct)).ShouldBeEmpty();
     }
 }

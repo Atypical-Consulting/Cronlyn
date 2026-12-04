@@ -128,26 +128,30 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
     public void ThenTheToolsInclude(string names)
     {
         var tools = context.ResultAs<IList<McpClientTool>>().Select(t => t.Name).ToHashSet();
-        Assert.All(Quoted(names), name => Assert.Contains(name, tools));
+        foreach (var name in Quoted(names))
+        {
+            tools.ShouldContain(name);
+        }
     }
 
     [Then(@"^each tool has a JSON schema for its input and its output$")]
     public void ThenEachToolHasAJsonSchemaForItsInputAndItsOutput()
     {
-        Assert.All(context.ResultAs<IList<McpClientTool>>(), tool =>
+        foreach (var tool in context.ResultAs<IList<McpClientTool>>())
         {
-            Assert.Equal("object", tool.ProtocolTool.InputSchema.GetProperty("type").GetString());
-            Assert.True(tool.ProtocolTool.OutputSchema is { ValueKind: JsonValueKind.Object } output && output.GetProperty("type").GetString() == "object",
-                $"{tool.Name} has no output schema.");
-        });
+            tool.ProtocolTool.InputSchema.GetProperty("type").GetString().ShouldBe("object");
+            var output = tool.ProtocolTool.OutputSchema.ShouldNotBeNull($"{tool.Name} has no output schema.");
+            output.ValueKind.ShouldBe(JsonValueKind.Object, $"{tool.Name} has no output schema.");
+            output.GetProperty("type").GetString().ShouldBe("object", $"{tool.Name} has no output schema.");
+        }
     }
 
     [Then(@"^the call is refused with code ""([^""]+)""$")]
     public void ThenTheCallIsRefusedWithCode(string code)
     {
         var result = context.ResultAs<CallToolResult>();
-        Assert.True(result.IsError is true, $"The call was not refused: {Text(result)}");
-        Assert.Equal(code, Error(result)["code"]?.GetValue<string>());
+        result.IsError.ShouldBe(true, $"The call was not refused: {Text(result)}");
+        (Error(result)["code"]?.GetValue<string>()).ShouldBe(code);
     }
 
     [Then(@"^the error names the permission ""([^""]+)""$")]
@@ -156,40 +160,40 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
 
     [Then(@"^the request is refused with HTTP (\d+)$")]
     public void ThenTheRequestIsRefusedWithHttp(int status)
-        => Assert.Equal((HttpStatusCode)status, context.ResultAs<HttpResponseMessage>().StatusCode);
+        => context.ResultAs<HttpResponseMessage>().StatusCode.ShouldBe((HttpStatusCode)status);
 
     [Then(@"^nothing is scheduled$")]
     public async Task ThenNothingIsScheduled()
     {
         var result = context.ResultAs<CallToolResult>();
-        Assert.True(result.IsError is not true, Text(result));
+        result.IsError.ShouldNotBe(true, Text(result));
         var name = LastArguments["jobName"]!.GetValue<string>();
         var storage = context.IsStarted ? context.JobStorage : context.SharedInMemoryStorage;
-        Assert.Null(await storage.GetRecurringJobAsync(name));
-        Assert.Empty((await storage.QueryJobsAsync(new JobQuery { JobName = name, Limit = 1 })).Items);
+        (await storage.GetRecurringJobAsync(name)).ShouldBeNull();
+        (await storage.QueryJobsAsync(new JobQuery { JobName = name, Limit = 1 })).Items.ShouldBeEmpty();
     }
 
     [Then(@"^the response lists the next (\d+) occurrences and the validation result$")]
     public void ThenTheResponseListsTheNextOccurrences(int count)
     {
         var response = Structured(context.ResultAs<CallToolResult>());
-        Assert.True(response["dryRun"]!.GetValue<bool>());
-        Assert.True(response["valid"]!.GetValue<bool>(), response.ToJsonString());
-        Assert.Empty(response["errors"]!.AsArray());
+        response["dryRun"]!.GetValue<bool>().ShouldBeTrue();
+        response["valid"]!.GetValue<bool>().ShouldBeTrue(response.ToJsonString());
+        response["errors"]!.AsArray().ShouldBeEmpty();
 
         // "0 9 * * 1-5" from Friday 2026-12-04 10:00 UTC: the next five weekdays at 09:00.
-        Assert.Equal(new DateTimeOffset(2026, 12, 4, 10, 0, 0, TimeSpan.Zero), context.Clock.GetUtcNow());
+        context.Clock.GetUtcNow().ShouldBe(new DateTimeOffset(2026, 12, 4, 10, 0, 0, TimeSpan.Zero));
         var occurrences = response["nextOccurrences"]!.AsArray().Select(o => o!.GetValue<DateTimeOffset>()).ToList();
         DateTimeOffset[] expected = [.. Enumerable.Range(7, 5).Select(day => new DateTimeOffset(2026, 12, day, 9, 0, 0, TimeSpan.Zero))];
-        Assert.Equal(count, expected.Length);
-        Assert.Equal(expected, occurrences);
+        expected.Length.ShouldBe(count);
+        occurrences.ShouldBe(expected);
     }
 
     [Then(@"^the audit log records the authenticated caller's identity, the tool, the arguments and the result$")]
     public async Task ThenTheAuditLogRecordsTheCall()
     {
         var result = context.ResultAs<CallToolResult>();
-        Assert.True(result.IsError is not true, Text(result));
+        result.IsError.ShouldNotBe(true, Text(result));
         var tool = context.LastMcpTool!;
         var key = TargetArguments.First(LastArguments.ContainsKey);
         var target = LastArguments[key]!.GetValue<string>();
@@ -288,8 +292,8 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
     public void ThenAtMostItemsAreReturnedWithACursor(int max)
     {
         var page = Structured(context.ResultAs<CallToolResult>());
-        Assert.InRange(page["items"]!.AsArray().Count, 1, max);
-        Assert.False(string.IsNullOrEmpty(page["nextCursor"]?.GetValue<string>()), "No cursor for the next page.");
+        page["items"]!.AsArray().Count.ShouldBeInRange(1, max);
+        (page["nextCursor"]?.GetValue<string>()).ShouldNotBeNullOrEmpty("No cursor for the next page.");
     }
 
     [Then(@"^each item contains only the job id, name, state and next run time$")]
@@ -297,14 +301,14 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
     {
         // Every seeded job is scheduled, so each one has a next run time.
         string[] expected = ["id", "name", "state", "nextRunAt"];
-        Assert.All(Structured(context.ResultAs<CallToolResult>())["items"]!.AsArray(), item =>
+        foreach (var item in Structured(context.ResultAs<CallToolResult>())["items"]!.AsArray())
         {
             var job = item!.AsObject();
-            Assert.Equal(expected.Order(StringComparer.Ordinal), job.Select(p => p.Key).Order(StringComparer.Ordinal));
-            Assert.Equal(JobState.Scheduled.ToString(), job["state"]!.GetValue<string>());
-            Assert.StartsWith("bulk-job-", job["name"]!.GetValue<string>(), StringComparison.Ordinal);
-            Assert.True(job["nextRunAt"]!.GetValue<DateTimeOffset>() > context.Clock.GetUtcNow());
-        });
+            job.Select(p => p.Key).Order(StringComparer.Ordinal).ShouldBe(expected.Order(StringComparer.Ordinal));
+            job["state"]!.GetValue<string>().ShouldBe(JobState.Scheduled.ToString());
+            job["name"]!.GetValue<string>().ShouldStartWith("bulk-job-", Case.Sensitive);
+            job["nextRunAt"]!.GetValue<DateTimeOffset>().ShouldBeGreaterThan(context.Clock.GetUtcNow());
+        }
     }
 
     [Then(@"^the response has the state ""([^""]+)"" and (\d+) attempts, each with its exception$")]
@@ -377,13 +381,13 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
 
     private static JsonObject Structured(CallToolResult result)
     {
-        Assert.True(result.IsError is not true, Text(result));
+        result.IsError.ShouldNotBe(true, Text(result));
         return JsonNode.Parse(result.StructuredContent?.GetRawText() ?? Text(result))!.AsObject();
     }
 
     private static JsonObject Error(CallToolResult result)
     {
-        Assert.True(result.IsError is true);
+        result.IsError.ShouldBe(true);
         try
         {
             return JsonNode.Parse(result.StructuredContent?.GetRawText() ?? Text(result))!.AsObject();

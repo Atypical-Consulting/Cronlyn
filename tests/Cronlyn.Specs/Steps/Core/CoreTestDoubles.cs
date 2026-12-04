@@ -128,7 +128,7 @@ public sealed class EmailTestJob(IEmailSender sender, EmailSenderLog log) : IJob
 {
     public async Task ExecuteAsync(JsonObject? payload, JobContext context, CancellationToken cancellationToken)
     {
-        Assert.False(((FakeEmailSender)sender).Disposed);
+        ((FakeEmailSender)sender).Disposed.ShouldBeFalse();
         log.Used.Enqueue((FakeEmailSender)sender);
         await sender.SendWelcomeAsync(42, cancellationToken);
     }

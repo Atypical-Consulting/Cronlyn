@@ -74,8 +74,10 @@ public sealed class LiveLlmTests
 
     private static async Task<IHost> StartAsync()
     {
-        Assert.SkipWhen(string.IsNullOrEmpty(Endpoint) || string.IsNullOrEmpty(Model),
-            "Set CRONLYN_LIVE_LLM_ENDPOINT and CRONLYN_LIVE_LLM_MODEL (and CRONLYN_LIVE_LLM_KEY if the provider needs one) to run the live LLM tests.");
+        if (string.IsNullOrEmpty(Endpoint) || string.IsNullOrEmpty(Model))
+        {
+            throw SkipException.ForSkip("Set CRONLYN_LIVE_LLM_ENDPOINT and CRONLYN_LIVE_LLM_MODEL (and CRONLYN_LIVE_LLM_KEY if the provider needs one) to run the live LLM tests.");
+        }
 
         var key = Environment.GetEnvironmentVariable("CRONLYN_LIVE_LLM_KEY") is { Length: > 0 } k ? k : "no-key";
         var chat = new OpenAIClient(new ApiKeyCredential(key), new OpenAIClientOptions

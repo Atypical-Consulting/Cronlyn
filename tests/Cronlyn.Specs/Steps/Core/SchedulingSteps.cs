@@ -19,8 +19,8 @@ public sealed class SchedulingSteps(CronlynTestContext context, CoreState state)
     public async Task ThenTheEnqueueCallReturnsAJobId()
     {
         var id = context.ResultAs<JobId>();
-        Assert.NotEqual(Guid.Empty, id.Value);
-        Assert.NotNull(await context.Scheduler.GetJobAsync(id));
+        id.Value.ShouldNotBe(Guid.Empty);
+        (await context.Scheduler.GetJobAsync(id)).ShouldNotBeNull();
     }
 
     [When(@"^I schedule ""([^""]+)"" to run in (\d+) (second|minute|hour|day)s?$")]
@@ -46,8 +46,8 @@ public sealed class SchedulingSteps(CronlynTestContext context, CoreState state)
     {
         var expected = list.Replace(" and ", ", ", StringComparison.Ordinal).Split(", ").Select(Parse).ToList();
         var actual = await context.Scheduler.GetNextOccurrencesAsync(name, count);
-        Assert.Equal(expected, actual);
-        Assert.Equal(expected.Select(e => e.Offset), actual.Select(a => a.Offset)); // in the schedule's local time
+        actual.ShouldBe(expected);
+        actual.Select(a => a.Offset).ShouldBe(expected.Select(e => e.Offset)); // in the schedule's local time
     }
 
     [Then(@"^the next occurrence of ""([^""]+)"" is (\S+)$")]
@@ -55,14 +55,14 @@ public sealed class SchedulingSteps(CronlynTestContext context, CoreState state)
     {
         await context.WaitUntilIdleAsync();
         var next = await context.Scheduler.GetNextOccurrencesAsync(name, 1);
-        Assert.Equal(Parse(time), Assert.Single(next));
+        next.ShouldHaveSingleItem().ShouldBe(Parse(time));
     }
 
     [When(@"^clocks go (?:forward|back) on (\S+)$")]
     public async Task WhenClocksChange(string day)
     {
         state.Day = DateOnly.Parse(day, CultureInfo.InvariantCulture);
-        Assert.False(context.IsStarted, "The clock change is simulated from the day before, so the nodes must not have started.");
+        context.IsStarted.ShouldBeFalse("The clock change is simulated from the day before, so the nodes must not have started.");
         var start = new DateTimeOffset(state.Day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero).AddHours(-12);
         context.SetCurrentTime(start);
         await context.AdvanceToAsync(start.AddHours(36));
@@ -72,13 +72,13 @@ public sealed class SchedulingSteps(CronlynTestContext context, CoreState state)
     public async Task ThenRunsExactlyOnceThatDay(string name, string first, string time)
     {
         var zone = await ZoneOfAsync(name);
-        var run = Assert.Single(RunsThatDay(name, zone));
+        var run = RunsThatDay(name, zone).ShouldHaveSingleItem();
         var local = TimeZoneInfo.ConvertTime(run.StartedAt, zone);
-        Assert.Equal(time, local.ToString("HH:mm", CultureInfo.InvariantCulture));
+        local.ToString("HH:mm", CultureInfo.InvariantCulture).ShouldBe(time);
         if (first.Length > 0)
         {
-            Assert.True(zone.IsAmbiguousTime(local), $"{local} is not in the repeated hour.");
-            Assert.Equal(zone.GetAmbiguousTimeOffsets(local).Max(), local.Offset); // the earlier instant has the summer offset
+            zone.IsAmbiguousTime(local).ShouldBeTrue($"{local} is not in the repeated hour.");
+            local.Offset.ShouldBe(zone.GetAmbiguousTimeOffsets(local).Max()); // the earlier instant has the summer offset
         }
     }
 
@@ -88,7 +88,7 @@ public sealed class SchedulingSteps(CronlynTestContext context, CoreState state)
         var zone = await ZoneOfAsync(name);
         var (start, end) = (TimeOnly.Parse(from, CultureInfo.InvariantCulture), TimeOnly.Parse(to, CultureInfo.InvariantCulture));
         var runs = RunsThatDay(name, zone).Where(r => TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(r.StartedAt, zone).DateTime) is var t && t >= start && t < end);
-        Assert.Equal(times, runs.Count());
+        runs.Count().ShouldBe(times);
     }
 
     [Given(@"^the application was down from (\d\d:\d\d(?::\d\d)?) to (\d\d:\d\d(?::\d\d)?)$")]
@@ -124,7 +124,7 @@ public sealed class SchedulingSteps(CronlynTestContext context, CoreState state)
     public async Task ThenCatchUpExecutionsAreCreated(int count)
     {
         var executions = await context.Scheduler.GetExecutionsAsync(context.RegisteredJobNames.Single());
-        Assert.Equal(count, executions.Count - state.ExecutionsBefore);
+        (executions.Count - state.ExecutionsBefore).ShouldBe(count);
     }
 
     [When(@"^I pause ""([^""]+)""$")]
@@ -162,7 +162,7 @@ public sealed class SchedulingSteps(CronlynTestContext context, CoreState state)
         new RecurringJobSeed { Name = name, Cron = "0 2 * * *", Now = context.Clock.GetUtcNow() });
 
     [Given(@"^no job class declares ""([^""]+)"" anymore$")]
-    public void GivenNoJobClassDeclares(string name) => Assert.DoesNotContain(name, context.RegisteredJobNames);
+    public void GivenNoJobClassDeclares(string name) => context.RegisteredJobNames.ShouldNotContain(name);
 
     [When(@"^the application starts$")]
     [When(@"^that application starts$")]
@@ -172,14 +172,14 @@ public sealed class SchedulingSteps(CronlynTestContext context, CoreState state)
     public void GivenAClientModeApplication(string name)
     {
         context.ClientMode = true;
-        Assert.DoesNotContain(name, context.RegisteredJobNames);
+        context.RegisteredJobNames.ShouldNotContain(name);
     }
 
     [Then(@"^""([^""]+)"" is removed from the recurring jobs$")]
-    public async Task ThenRemoved(string name) => Assert.Null(await context.JobStorage.GetRecurringJobAsync(name));
+    public async Task ThenRemoved(string name) => (await context.JobStorage.GetRecurringJobAsync(name)).ShouldBeNull();
 
     [Then(@"^""([^""]+)"" is still stored as a recurring job$")]
-    public async Task ThenStillStored(string name) => Assert.NotNull(await context.JobStorage.GetRecurringJobAsync(name));
+    public async Task ThenStillStored(string name) => (await context.JobStorage.GetRecurringJobAsync(name)).ShouldNotBeNull();
 
     private IEnumerable<TestRun> RunsThatDay(string name, TimeZoneInfo zone)
         => context.Runs.Of(name).Where(r => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(r.StartedAt, zone).DateTime) == state.Day);

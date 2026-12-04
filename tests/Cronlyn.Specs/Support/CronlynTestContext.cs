@@ -247,7 +247,7 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
         {
             if (DateTime.UtcNow > deadline)
             {
-                Assert.Fail($"Timed out waiting until {because}.");
+                throw new ShouldAssertException($"Timed out waiting until {because}.");
             }
 
             await Task.Delay(10);
