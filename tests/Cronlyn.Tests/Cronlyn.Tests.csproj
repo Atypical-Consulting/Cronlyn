@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Fast unit and property-based tests (CsCheck), no Docker: the mutation-testing companion of the Specs. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <!-- In-memory storage and a fake clock: passing TestContext's token everywhere would only add noise. -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="CsCheck" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Cronlyn\Cronlyn.csproj" />
+    <ProjectReference Include="..\..\src\Cronlyn.AI\Cronlyn.AI.csproj" />
+    <!-- Generates CronlynJsonMetadata for Payloads.cs at build time, and is loaded in-process to compile Payloads.cs again (PayloadJsonTests). -->
+    <ProjectReference Include="..\..\src\Cronlyn.Generators\Cronlyn.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Payloads.cs" LogicalName="Payloads.cs" />
+  </ItemGroup>
+
+</Project>

@@ -151,17 +151,17 @@ public sealed partial class RuleBasedScheduleParser(TimeProvider timeProvider) :
     {
         if (EverySeconds().Match(phrase) is { Success: true } seconds)
         {
-            return seconds.Groups[1].Success ? $"*/{seconds.Groups[1].Value} * * * * *" : "* * * * * *";
+            return seconds.Groups[1].Success ? Interval(seconds.Groups[1].Value, 60, "*/{0} * * * * *") : "* * * * * *";
         }
 
         if (EveryMinutes().Match(phrase) is { Success: true } minutes)
         {
-            return minutes.Groups[1].Success ? $"*/{minutes.Groups[1].Value} * * * *" : "* * * * *";
+            return minutes.Groups[1].Success ? Interval(minutes.Groups[1].Value, 60, "*/{0} * * * *") : "* * * * *";
         }
 
         if (EveryHours().Match(phrase) is { Success: true } hours)
         {
-            return hours.Groups[1].Success ? $"0 */{hours.Groups[1].Value} * * *" : "0 * * * *";
+            return hours.Groups[1].Success ? Interval(hours.Groups[1].Value, 24, "0 */{0} * * *") : "0 * * * *";
         }
 
         if (Days().Match(phrase) is { Success: true } days && Time(days.Groups["time"].Value) is var (hour, minute))
@@ -294,4 +294,14 @@ public sealed partial class RuleBasedScheduleParser(TimeProvider timeProvider) :
 
     [GeneratedRegex(@"^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$")]
     private static partial Regex TimeOfDay();
+
+    /// <summary>
+    /// "every N units" as a cron step, only when N is a proper divisor of the cycle (60 seconds, 60 minutes, 24 hours): */45 runs at :00 and
+    /// :45, 15 minutes apart at the turn of the hour, and */60 is not a valid step, so such phrases are left unrecognized (an LLM parser may
+    /// still take them).
+    /// </summary>
+    private static string? Interval(string n, int cycle, string format)
+        => int.TryParse(n, CultureInfo.InvariantCulture, out var every) && every is > 0 && every < cycle && cycle % every == 0
+            ? string.Format(CultureInfo.InvariantCulture, format, every)
+            : null;
 }

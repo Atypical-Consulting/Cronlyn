@@ -1,0 +1,22 @@
+{
+  "stryker-config": {
+    "project": "Cronlyn.csproj",
+    "test-projects": [
+      "../../tests/Cronlyn.Specs/Cronlyn.Specs.csproj",
+      "../../tests/Cronlyn.Storage.Tests/Cronlyn.Storage.Tests.csproj",
+      "../../tests/Cronlyn.Tests/Cronlyn.Tests.csproj"
+    ],
+    "test-runner": "mtp",
+    "coverage-analysis": "perTest",
+    "mutate": [
+      "**/Engine/CronlynHostedService.cs{304..376}",
+      "**/Engine/CronSchedule.cs{24..40}",
+      "**/Storage/InMemoryJobStorage.cs{88..119}",
+      "**/Storage/InMemoryJobStorage.cs{515..541}"
+    ],
+    "ignore-mutations": ["statement", "block", "logical"],
+    "reporters": ["progress", "html", "json"],
+    "concurrency": 6,
+    "additional-timeout": 10000
+  }
+}

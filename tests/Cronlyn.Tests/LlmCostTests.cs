@@ -1,0 +1,156 @@
+using System.Text.Json;
+using Cronlyn.AI;
+using Cronlyn.Storage;
+using Cronlyn.Tests.Payloads;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Cronlyn.Tests;
+
+/// <summary>docs/llm-jobs.md: token budgets and daily cost limits.</summary>
+public class LlmCostTests
+{
+    private static readonly string ValidReceipt = JsonSerializer.Serialize(new Receipt("R-1", new Money(1, "EUR")), JsonSerializerOptions.Web);
+
+    private static Task<TestHost> StartAsync(FakeChatClient chat, Action<CronlynAIBuilder> ai, Action<JobBuilder<Ticket>>? job = null)
+        => TestHost.StartAsync(
+            cronlyn => cronlyn.AddSummarizeJob(j => job?.Invoke(j)).AddAI(ai),
+            services => services.AddChatClient(chat));
+
+    private static async Task<long> SpentAsync(TestHost host, string queue)
+    {
+        var day = LlmRuntime.UtcDay(host.Clock.GetUtcNow());
+        return await host.Storage.IncrementCounterAsync(LlmRuntime.CostKey(queue, day), 0, day.AddDays(2));
+    }
+
+    [Theory]
+    [InlineData("1.2345675", 1_234_568)]
+    [InlineData("1.2345665", 1_234_566)]
+    [InlineData("-0.0000005", 0)]
+    [InlineData("-0.0000015", -2)]
+    [InlineData("0.0000004", 0)]
+    [InlineData("12", 12_000_000)]
+    public void Micros_round_to_the_nearest_millionth_and_halves_to_even(string amount, long micros) =>
+        LlmRuntime.ToMicros(decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture)).ShouldBe(micros);
+
+    [Fact]
+    public void The_cost_day_is_the_UTC_day()
+    {
+        var day = LlmRuntime.UtcDay(new DateTimeOffset(2026, 12, 5, 1, 30, 0, TimeSpan.FromHours(2)));
+        day.ShouldBe(new DateTimeOffset(2026, 12, 4, 0, 0, 0, TimeSpan.Zero));
+        day.Offset.ShouldBe(TimeSpan.Zero);
+        LlmRuntime.CostKey("emails", day).ShouldBe("cronlyn.ai:cost:emails:20261204");
+    }
+
+    [Fact]
+    public async Task Each_call_adds_its_estimated_cost_to_the_queue_counter_of_the_UTC_day()
+    {
+        // 120 000 input tokens at 2.5 per million and 30 000 output tokens at 10 per million: 0.30 + 0.30 = 0.60.
+        var chat = new FakeChatClient(_ => FakeChatClient.Answer(ValidReceipt, 120_000, 30_000));
+        await using var host = await StartAsync(chat, ai => ai.AddModel("default", configure: m => m.Price = new ModelPrice(2.5m, 10m, "USD")).CostLimit("default", 1000m, "USD"));
+
+        await host.Jobs.EnqueueAsync<Summarize>(new Ticket("T"));
+        await host.Jobs.EnqueueAsync<Summarize>(new Ticket("U"));
+        await host.RunUntilDoneAsync();
+
+        (await SpentAsync(host, "default")).ShouldBe(1_200_000);
+    }
+
+    [Theory]
+    [InlineData(999_999, false)]
+    [InlineData(1_000_000, true)]
+    [InlineData(1_000_001, true)]
+    public async Task A_queue_at_or_over_its_daily_limit_holds_its_jobs_until_the_next_UTC_day(long spentMicros, bool held)
+    {
+        var chat = new FakeChatClient(_ => FakeChatClient.Answer(ValidReceipt, 0, 0));
+        await using var host = await StartAsync(chat, ai => ai.AddModel("default").CostLimit("default", 1m, "USD"));
+        var day = LlmRuntime.UtcDay(host.Clock.GetUtcNow());
+        await host.Storage.IncrementCounterAsync(LlmRuntime.CostKey("default", day), spentMicros, day.AddDays(2));
+
+        var id = await host.Jobs.EnqueueAsync<Summarize>(new Ticket("T"));
+        await host.RunUntilDoneAsync(maxClockMoves: 0);
+
+        var job = (await host.Storage.GetJobAsync(id))!;
+        if (!held)
+        {
+            chat.Calls.ShouldHaveSingleItem();
+            job.State.ShouldBe(JobState.Succeeded);
+            return;
+        }
+
+        chat.Calls.ShouldBeEmpty();
+        (job.State, job.DueAt).ShouldBe((JobState.Scheduled, day.AddDays(1)));
+        (await host.Storage.GetAttemptsAsync(id)).ShouldHaveSingleItem().Outcome.ShouldBe(AttemptOutcome.Throttled);
+        await host.RunUntilDoneAsync();
+        (await host.Storage.GetJobAsync(id))!.State.ShouldBe(JobState.Succeeded);
+        chat.Calls.ShouldHaveSingleItem();
+    }
+
+    [Theory]
+    [InlineData(1000, 300, 4, CronlynErrorCodes.LlmBudgetExceeded)]
+    [InlineData(900, 300, 3, CronlynErrorCodes.LlmBudgetExceeded)]
+    [InlineData(5000, 100, 11, CronlynErrorCodes.LlmInvalidOutput)]
+    public async Task The_token_budget_caps_each_call_and_stops_the_execution_once_used(int budget, int perCall, int calls, string code)
+    {
+        // Every answer is invalid, so the job keeps calling (up to 10 structured-output retries) until the budget stops it.
+        var chat = new FakeChatClient(_ => FakeChatClient.Answer("not json", perCall / 2, perCall - perCall / 2));
+        await using var host = await StartAsync(chat, ai => ai.AddModel("default"), job =>
+        {
+            job.TokenBudget = budget;
+            job.StructuredOutputRetries = 10;
+        });
+
+        var id = await host.Jobs.EnqueueAsync<Summarize>(new Ticket("T"));
+        await host.RunUntilDoneAsync();
+
+        chat.Calls.Select(c => c!.MaxOutputTokens).ShouldBe(Enumerable.Range(0, calls).Select(i => (int?)(budget - i * perCall)));
+        (await host.Storage.GetJobAsync(id))!.State.ShouldBe(JobState.DeadLettered);
+        (await host.Storage.GetAttemptsAsync(id)).ShouldHaveSingleItem().ErrorCode.ShouldBe(code);
+    }
+
+    [Fact]
+    public async Task Without_a_cost_limit_on_the_queue_nothing_is_counted()
+    {
+        var chat = new FakeChatClient(_ => FakeChatClient.Answer(ValidReceipt, 1000, 1000));
+        await using var host = await StartAsync(chat, ai => ai.AddModel("default", configure: m => m.Price = new ModelPrice(5, 15, "USD")).CostLimit("other", 1m, "USD"));
+        await host.Jobs.EnqueueAsync<Summarize>(new Ticket("T"));
+        await host.RunUntilDoneAsync();
+        (await SpentAsync(host, "default")).ShouldBe(0);
+        chat.Calls.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task Without_a_budget_calls_are_not_capped()
+    {
+        var chat = new FakeChatClient(n => FakeChatClient.Answer(n < 3 ? "{" : ValidReceipt, 10_000, 10_000));
+        await using var host = await StartAsync(chat, ai => ai.AddModel("default"));
+        var id = await host.Jobs.EnqueueAsync<Summarize>(new Ticket("T"));
+        await host.RunUntilDoneAsync();
+        chat.Calls.Count.ShouldBe(3);
+        foreach (var c in chat.Calls) { c!.MaxOutputTokens.ShouldBeNull(); }
+        ((await host.Storage.GetJobAsync(id))!.State).ShouldBe(JobState.Succeeded);
+    }
+
+    [Fact]
+    public void HTTP_429_is_recognized_anywhere_in_the_exception_chain()
+    {
+        var now = TestHost.Start;
+        LlmRuntime.IsRateLimited(new HttpRequestException("slow down", null, System.Net.HttpStatusCode.TooManyRequests), now, out var retryAfter).ShouldBeTrue();
+        retryAfter.ShouldBeNull();
+        LlmRuntime.IsRateLimited(new InvalidOperationException("wrapped", new HttpRequestException("x", null, System.Net.HttpStatusCode.TooManyRequests)), now, out _).ShouldBeTrue();
+        LlmRuntime.IsRateLimited(new HttpRequestException("down", null, System.Net.HttpStatusCode.ServiceUnavailable), now, out _).ShouldBeFalse();
+        LlmRuntime.IsRateLimited(new TimeoutException(), now, out _).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_cost_limit_in_another_currency_than_a_model_price_is_refused()
+    {
+        var services = new ServiceCollection();
+        var error = Should.Throw<InvalidOperationException>(() => services.AddCronlyn(cronlyn =>
+            cronlyn.AddAI(ai => ai.AddModel("default", configure: m => m.Price = new ModelPrice(1, 2, "EUR")).CostLimit("default", 5, "USD"))));
+        error.Message.ShouldContain("EUR");
+        error.Message.ShouldContain("USD");
+        Should.NotThrow(() => new ServiceCollection().AddCronlyn(cronlyn =>
+            cronlyn.AddAI(ai => ai.AddModel("default", configure: m => m.Price = new ModelPrice(1, 2, "USD")).AddModel("free").CostLimit("default", 5, "USD"))));
+    }
+}

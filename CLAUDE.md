@@ -34,3 +34,6 @@ Before calling a change done:
 - `dotnet test`: everything, v2 included, plus `tests/Cronlyn.Storage.Tests` (the `IJobStorage` contract suite run against every provider; its Docker tests carry the `infra` trait too).
 - Gherkin tags become xUnit `Category` traits (`v1`, `v2`, `ai`, `infra`). A scenario tag overrides its feature's tag.
 - A scenario with no step definitions fails, by design: red until implemented.
+- `dotnet test --project tests/Cronlyn.Tests`: fast unit tests, no Docker, a few seconds. They back the mutation score; add one here when a mutant survives or a property finds a counterexample, not a scenario step.
+- `dotnet run --project tests/Cronlyn.Properties`: the property-based tests (CsCheck), on demand only; `dotnet test` and CI skip them. Add `-class Cronlyn.Properties.StorageModelProperties` for one class, `CsCheck_Seed=<seed>` to replay a failure.
+- Mutation testing (Stryker.NET) is local only, never in CI: from `src/Cronlyn`, `dotnet stryker -f ../../tests/stryker/cronlyn-fast.json --mutate "Engine/**/*.cs" -c 3`. Always scope a core run to a folder or file; configs, costs and safe mode are in `tests/stryker/README.md`.

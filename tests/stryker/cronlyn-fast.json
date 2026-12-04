@@ -1,0 +1,15 @@
+{
+  "stryker-config": {
+    "project": "Cronlyn.csproj",
+    "test-projects": [
+      "../../tests/Cronlyn.Tests/Cronlyn.Tests.csproj"
+    ],
+    "test-runner": "mtp",
+    "coverage-analysis": "perTest",
+    "mutate": ["**/*.cs", "!**/obj/**"],
+    "ignore-methods": ["Log*", "*.Log*", "*.ThrowIfNull", "*.ThrowIfNullOrWhiteSpace", "*.ThrowIfNullOrEmpty"],
+    "reporters": ["progress", "html", "json", "markdown"],
+    "concurrency": 3,
+    "additional-timeout": 5000
+  }
+}

@@ -6,3 +6,4 @@ TestResults/
 .vs/
 .idea/
 *.feature.cs
+StrykerOutput/

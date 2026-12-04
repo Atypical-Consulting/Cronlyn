@@ -14,4 +14,9 @@
     <ProjectReference Include="..\Cronlyn\Cronlyn.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cronlyn.Tests" />
+    <InternalsVisibleTo Include="Cronlyn.Properties" />
+  </ItemGroup>
+
 </Project>

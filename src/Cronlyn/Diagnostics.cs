@@ -156,9 +156,13 @@ public sealed class SecretRedactor(IEnumerable<Regex> extraPatterns)
     public const string Replacement = "[REDACTED]";
 
     // Connection-string passwords, bearer tokens, API keys and secrets in key=value form, and common provider key formats.
+    // A quoted value is redacted up to its closing quote (or the end of the line), so "Password='a b;c'" leaks nothing.
     private static readonly Regex KeyValueSecret = new(
-        @"(?<key>\b(?:password|pwd|passwd|secret|client[_-]?secret|api[_-]?key|apikey|access[_-]?key|access[_-]?token|token|auth[_-]?token)\b\s*[=:]\s*)(?<quote>[""']?)[^;\s""'&,]+",
+        @"(?<key>\b(?:password|pwd|passwd|secret|client[_-]?secret|api[_-]?key|apikey|access[_-]?key|access[_-]?token|token|auth[_-]?token)\b[""']?\s*[=:]\s*)(?:(?<quote>[""'])(?:(?!\k<quote>)[^\r\n])*|[^;\s""'&,]+)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    // The password in a URL's user info: postgres://user:password@host, redis://:password@host.
+    private static readonly Regex UrlPassword = new(@"(?<key>://[^/\s:@]*:)[^@\s/]+(?=@)", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex Bearer = new(@"(?<key>\bBearer\s+)[A-Za-z0-9\-._~+/]+=*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
@@ -170,6 +174,7 @@ public sealed class SecretRedactor(IEnumerable<Regex> extraPatterns)
     {
         ArgumentNullException.ThrowIfNull(text);
         text = KeyValueSecret.Replace(text, m => m.Groups["key"].Value + m.Groups["quote"].Value + Replacement);
+        text = UrlPassword.Replace(text, m => m.Groups["key"].Value + Replacement);
         text = Bearer.Replace(text, m => m.Groups["key"].Value + Replacement);
         text = ProviderKey.Replace(text, Replacement);
         return ExtraPatterns.Aggregate(text, (current, pattern) => pattern.Replace(current, Replacement));

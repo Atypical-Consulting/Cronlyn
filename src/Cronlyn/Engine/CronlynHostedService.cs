@@ -620,20 +620,17 @@ internal sealed class CronlynHostedService(
             return job.Payload;
         }
 
-        var version = job.PayloadVersion;
+        var path = MigrationPath(definition.Options.PayloadMigrations, job.PayloadVersion, target) ?? throw new CronlynException(
+            CronlynErrorCodes.PayloadNoMigration,
+            $"The stored payload of job '{job.JobName}' is version {job.PayloadVersion}, and no migration leads to version {target}.",
+            $"Register the missing migrations with job.MigratePayload(from: {job.PayloadVersion}, to: ...) up to version {target}, then replay the job.");
         var payload = (job.Payload is null ? null : JsonNode.Parse(job.Payload)) as JsonObject ?? [];
-        while (version < target && definition.Options.PayloadMigrations.FirstOrDefault(m => m.From == version && m.To > version) is { } migration)
+        foreach (var migration in path)
         {
             payload = migration.Migrate(payload);
-            version = migration.To;
         }
 
-        return version == target
-            ? payload.ToJsonString()
-            : throw new CronlynException(
-                CronlynErrorCodes.PayloadNoMigration,
-                $"The stored payload of job '{job.JobName}' is version {job.PayloadVersion}, and no migration leads to version {target}.",
-                $"Register the missing migrations with job.MigratePayload(from: {job.PayloadVersion}, to: ...) up to version {target}, then replay the job.");
+        return payload.ToJsonString();
     }
 
     private async Task SetProgressAsync(JobId jobId, int percent)
@@ -726,5 +723,27 @@ internal sealed class CronlynHostedService(
             Cancel.Dispose();
             Shutdown.Dispose();
         }
+    }
+
+    /// <summary>
+    /// A chain of migrations from <paramref name="from"/> to <paramref name="to"/>, tried in registration order, backing out of dead ends
+    /// (1→2 registered before 1→3, with no 2→3, still reaches 3). Null when there is none. Versions only grow, so it terminates.
+    /// </summary>
+    private static List<PayloadMigration>? MigrationPath(List<PayloadMigration> migrations, int from, int to)
+    {
+        if (from == to)
+        {
+            return [];
+        }
+
+        foreach (var migration in migrations.Where(m => m.From == from && m.To > from && m.To <= to))
+        {
+            if (MigrationPath(migrations, migration.To, to) is { } rest)
+            {
+                return [migration, .. rest];
+            }
+        }
+
+        return null;
     }
 }
