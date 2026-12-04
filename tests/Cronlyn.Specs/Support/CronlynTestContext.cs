@@ -270,7 +270,7 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
     public async Task<JobExecution?> FindLatestJobAsync(string name)
     {
         var page = await JobStorage.QueryJobsAsync(new JobQuery { JobName = name, Limit = 1 });
-        return page.Items.FirstOrDefault();
+        return page.Items is [var first, ..] ? first : null;
     }
 
     /// <summary>Moves the clock forward to <paramref name="target"/>, stopping at every due job and recurring occurrence on the way and waiting for idle at each stop.</summary>

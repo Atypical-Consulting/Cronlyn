@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Cronlyn.Specs.Steps.Generators;
@@ -48,7 +49,7 @@ public sealed partial class NativeAotSteps(CronlynTestContext context)
         // The publish takes minutes; reuse it (and the warnings it printed) while no input changed.
         var inputs = new[] { Path.Combine(root, "src", "Cronlyn"), Path.Combine(root, "src", "Cronlyn.Generators"), sample }
             .SelectMany(dir => Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal) && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .Concat(Directory.EnumerateFiles(root, "Directory.*.props"))
             .Max(f => File.GetLastWriteTimeUtc(f).Ticks)
             .ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -89,12 +90,12 @@ public sealed partial class NativeAotSteps(CronlynTestContext context)
         // The host logs around it: find the "<job id> <state>" line the sample prints.
         var result = ResultLine().Match(log);
         Assert.True(result.Success, $"The NativeAOT application printed no job result:\n{log}");
-        return (JobId.Parse(result.Groups[1].Value), Enum.Parse<JobState>(result.Groups[2].Value));
+        return (JobId.Parse(result.Groups["id"].Value, CultureInfo.InvariantCulture), Enum.Parse<JobState>(result.Groups["state"].Value));
     }
 
     private static async Task<(int ExitCode, string Output)> RunProcessAsync(string fileName, IEnumerable<string> arguments, TimeSpan timeout)
     {
-        var start = new ProcessStartInfo(fileName) { RedirectStandardOutput = true, RedirectStandardError = true };
+        var start = new ProcessStartInfo(fileName) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);
@@ -108,10 +109,10 @@ public sealed partial class NativeAotSteps(CronlynTestContext context)
         {
             await process.WaitForExitAsync(cancellation.Token);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancelled)
         {
             process.Kill(entireProcessTree: true);
-            throw new TimeoutException($"{fileName} did not finish within {timeout}:\n{await stdout}\n{await stderr}");
+            throw new TimeoutException($"{fileName} did not finish within {timeout}:\n{await stdout}\n{await stderr}", cancelled);
         }
 
         return (process.ExitCode, await stdout + await stderr);
@@ -134,7 +135,7 @@ public sealed partial class NativeAotSteps(CronlynTestContext context)
     [GeneratedRegex(@"warning IL[23]\d{3}")]
     private static partial Regex AotWarning();
 
-    [GeneratedRegex(@"^([0-9a-f]{32}) (\w+)\r?$", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^(?<id>[0-9a-f]{32}) (?<state>\w+)\r?$", RegexOptions.Multiline | RegexOptions.ExplicitCapture)]
     private static partial Regex ResultLine();
 
     [GeneratedRegex(@"\s*\[[^\]]+\.csproj[^\]]*\]$")]

@@ -40,7 +40,7 @@ public sealed class Chrome : IAsyncLifetime
 }
 
 /// <summary>Small helpers shared by the tests.</summary>
-internal static class E2E
+internal static class TestHelpers
 {
     public static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 

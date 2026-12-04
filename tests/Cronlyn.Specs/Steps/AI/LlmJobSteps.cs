@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using Cronlyn.AI;
 using Microsoft.Extensions.AI;
@@ -48,7 +49,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     [Then(@"^the job result stores the input tokens, output tokens and model name$")]
     public async Task ThenUsageIsStored()
     {
-        var attempt = (await AttemptsAsync()).Last();
+        var attempt = (await AttemptsAsync())[^1];
         Assert.Equal("10", attempt.Metadata["llm.input_tokens"]);
         Assert.Equal("10", attempt.Metadata["llm.output_tokens"]);
         Assert.Equal("fake-model", attempt.Metadata["llm.model"]);
@@ -81,7 +82,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
         {
             var last = call.Messages[^1];
             Assert.Equal(ChatRole.User, last.Role);
-            Assert.StartsWith(InvalidOutputPrefix, last.Text);
+            last.Text.ShouldStartWith(InvalidOutputPrefix, Case.Sensitive);
             Assert.True(last.Text.Length > InvalidOutputPrefix.Length + 20, $"The retry prompt carries no validation error: {last.Text}");
         }
     }
@@ -232,7 +233,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
         Assert.Equal(JobState.Succeeded, (await context.GetJobOrThrowAsync(context.LastJobId!.Value)).State);
         var calls = Client.Calls;
         Assert.Equal(2, calls.Count);
-        Assert.Contains($"from tenant {tenant}:", calls[^1].Messages[^1].Text);
+        calls[^1].Messages[^1].Text.ShouldContain($"from tenant {tenant}:", Case.Sensitive);
     }
 
     // ------------------------------------------------------------------ token budget
@@ -430,7 +431,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     {
         Assert.Equal(JobState.Succeeded, (await SettledJobAsync()).State);
         Assert.Single(BackupClient!.Calls);
-        var attempt = (await AttemptsAsync()).Last();
+        var attempt = (await AttemptsAsync())[^1];
         Assert.Equal(4, attempt.Number);
         Assert.Equal(alias, attempt.Metadata["llm.alias"]);
         Assert.Equal("backup-model", attempt.Metadata["llm.model"]);
@@ -440,7 +441,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     public async Task ThenTheFallbackIsRecorded()
     {
         var attempts = await AttemptsAsync();
-        Assert.Equal("default -> backup", attempts.Last().Metadata["llm.fallback"]);
+        Assert.Equal("default -> backup", attempts[^1].Metadata["llm.fallback"]);
         Assert.All(attempts.Take(3), a => Assert.False(a.Metadata.ContainsKey("llm.fallback")));
     }
 
@@ -517,8 +518,8 @@ public sealed class LlmJobSteps(CronlynTestContext context)
         var id = await context.EnqueueTicketAsync();
         await context.WaitUntilIdleAsync();
         var recorded = LlmSpan(id);
-        Assert.Contains("my refund has not arrived", (string)recorded.GetTagItem("gen_ai.input.messages")!);
-        Assert.Contains("Refund not received", (string)recorded.GetTagItem("gen_ai.output.messages")!);
+        ((string)recorded.GetTagItem("gen_ai.input.messages")!).ShouldContain("my refund has not arrived", Case.Sensitive);
+        ((string)recorded.GetTagItem("gen_ai.output.messages")!).ShouldContain("Refund not received", Case.Sensitive);
     }
 
     // ------------------------------------------------------------------ jobs as tools
@@ -572,7 +573,7 @@ public sealed class LlmJobSteps(CronlynTestContext context)
     {
         var function = context.ResultAs<AIFunction>();
         var result = await function.InvokeAsync(new AIFunctionArguments { ["region"] = "EMEA", ["year"] = 2026, ["month"] = 11 });
-        var job = await context.GetJobOrThrowAsync(JobId.Parse(Assert.IsType<string>(result)));
+        var job = await context.GetJobOrThrowAsync(JobId.Parse(Assert.IsType<string>(result), CultureInfo.InvariantCulture));
         Assert.Equal("generate-report", job.JobName);
         Assert.Equal(new ReportPayload("EMEA", 2026, 11), JsonSerializer.Deserialize<ReportPayload>(job.Payload!, JsonSerializerOptions.Web));
     }

@@ -120,7 +120,7 @@ public sealed class ChaosTests
 
         var report = await cluster.ReportAsync();
         var ticks = report.Jobs.Where(j => j.Name == "chaos-tick").ToList();
-        var occurrences = ticks.Select(j => DateTimeOffset.Parse(j.OccurrenceKey[(j.OccurrenceKey.IndexOf('@') + 1)..], CultureInfo.InvariantCulture)).Order().ToList();
+        var occurrences = ticks.Select(j => DateTimeOffset.Parse(j.OccurrenceKey[(j.OccurrenceKey.IndexOf('@', StringComparison.Ordinal) + 1)..], CultureInfo.InvariantCulture)).Order().ToList();
         var gaps = occurrences.Zip(occurrences.Skip(1)).Where(p => p.Second - p.First != TimeSpan.FromSeconds(1)).Select(p => $"{p.First:HH:mm:ss}->{p.Second:HH:mm:ss}").ToList();
         var executions = cluster.Ledger().Where(e => e.Kind == 'S' && e.JobName == "chaos-tick").GroupBy(e => e.JobId).ToDictionary(g => g.Key, g => g.Count());
         var twice = executions.Where(e => e.Value > 1).ToList();

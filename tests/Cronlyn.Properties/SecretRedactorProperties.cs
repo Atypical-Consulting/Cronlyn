@@ -75,7 +75,7 @@ public class SecretRedactorProperties
         Gen.Select(Gen.String[Gen.Char.AlphaNumeric, 16, 40], Gen.OneOf("sk-", "pk-", "rk-", "sk-proj-")).Sample((body, prefix) =>
         {
             (Redactor.Redact($"calling with {prefix}{body} now")).ShouldBe($"calling with {SecretRedactor.Replacement} now");
-            (Redactor.Redact($"Authorization: bearer {body}==").Replace("bearer", "Bearer")).ShouldBe($"Authorization: Bearer {SecretRedactor.Replacement}");
+            (Redactor.Redact($"Authorization: bearer {body}==").Replace("bearer", "Bearer", StringComparison.Ordinal)).ShouldBe($"Authorization: Bearer {SecretRedactor.Replacement}");
         });
 
     [Fact]

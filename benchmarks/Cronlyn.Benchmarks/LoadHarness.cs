@@ -68,7 +68,7 @@ internal static class LoadHarness
 
             foreach (var (name, process, output) in processes)
             {
-                await WaitUntilAsync(() => Text(output).Contains("READY") || process.HasExited, TimeSpan.FromSeconds(60));
+                await WaitUntilAsync(() => Text(output).Contains("READY", StringComparison.Ordinal) || process.HasExited, TimeSpan.FromSeconds(60));
                 if (process.HasExited)
                 {
                     throw new InvalidOperationException($"node {name} exited:\n{Text(output)}");
@@ -114,7 +114,7 @@ internal static class LoadHarness
             Jobs = jobs,
             Job = job,
             JobMs = ms,
-            EnqueuePerSecond = enqueueLine.Split(' ') is [_, var count, var elapsed, ..] && long.TryParse(elapsed, out var e) && e > 0 ? Math.Round(long.Parse(count, CultureInfo.InvariantCulture) * 1000.0 / e) : 0,
+            EnqueuePerSecond = enqueueLine.Split(' ') is [_, var count, var elapsed, ..] && long.TryParse(elapsed, CultureInfo.InvariantCulture, out var e) && e > 0 ? Math.Round(long.Parse(count, CultureInfo.InvariantCulture) * 1000.0 / e) : 0,
             JobsPerSecond = Math.Round(jobs / span, 1),
             SpanSeconds = Math.Round(span, 2),
             LatencyP50Ms = Percentile(latency, 0.50),
@@ -178,7 +178,7 @@ internal static class LoadHarness
     {
         var fields = stats.Split(' ').Select(f => f.Split('=', 2)).Where(f => f.Length == 2).ToList();
         var hit = fields.FindIndex(f => f[0] == "hit");
-        if (hit < 0 || !int.TryParse(fields[hit][1], out var count) || count == 0)
+        if (hit < 0 || !int.TryParse(fields[hit][1], CultureInfo.InvariantCulture, out var count) || count == 0)
         {
             return (0, 0, 0);
         }
@@ -197,7 +197,7 @@ internal static class LoadHarness
             while (reader.ReadLine() is { } line)
             {
                 var f = line.Split(' ');
-                if (f.Length >= 5 && long.TryParse(f[4], out var ms))
+                if (f.Length >= 5 && long.TryParse(f[4], CultureInfo.InvariantCulture, out var ms))
                 {
                     events.Add((f[0][0], f[1], ms));
                 }
@@ -279,7 +279,7 @@ internal static class LoadHarness
     {
         var separator = Path.DirectorySeparatorChar;
         return Path.Combine(
-            AppContext.BaseDirectory.Replace($"{separator}benchmarks{separator}Cronlyn.Benchmarks{separator}bin", $"{separator}tests{separator}Cronlyn.Chaos.Worker{separator}bin"),
+            AppContext.BaseDirectory.Replace($"{separator}benchmarks{separator}Cronlyn.Benchmarks{separator}bin", $"{separator}tests{separator}Cronlyn.Chaos.Worker{separator}bin", StringComparison.Ordinal),
             "Cronlyn.Chaos.Worker.dll");
     }
 
@@ -297,6 +297,7 @@ internal static class LoadHarness
     }
 
     [DllImport("libc", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static extern int kill(int pid, int sig);
 }
 

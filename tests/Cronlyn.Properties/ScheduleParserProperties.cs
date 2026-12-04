@@ -90,7 +90,7 @@ public class ScheduleParserProperties
         Gen.Select(Phrases, Gen.Int.Array[1, 50], Gen.Bool).Sample((phrase, noise, period) =>
         {
             var text = string.Concat(phrase.Phrase.Select((c, i) => noise[i % noise.Length] % 3 == 0 ? char.ToUpperInvariant(c) : c))
-                .Replace(" ", noise[0] % 2 == 0 ? "  " : " \t ");
+                .Replace(" ", noise[0] % 2 == 0 ? "  " : " \t ", StringComparison.Ordinal);
             (Parse($"  {text}{(period ? "." : "")} ")).ShouldBe(phrase.Cron);
         });
 
@@ -109,7 +109,7 @@ public class ScheduleParserProperties
                 foreach (var alternative in error.Alternatives)
                 {
                     alternative.ShouldEndWith(")");
-                    var cron = alternative[(alternative.LastIndexOf('(') + 1)..^1];
+                    var cron = alternative[(alternative.LastIndexOf('(', StringComparison.Ordinal) + 1)..^1];
                     (CronSchedule.Parse(cron, null).Next(Now)).ShouldNotBeNull();
                     error.Message.ShouldContain(alternative);
                 }

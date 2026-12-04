@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Cronlyn.Specs.Steps.Docs;
 using ModelContextProtocol.Client;
-using static Cronlyn.E2E.E2E;
+using static Cronlyn.E2E.TestHelpers;
 
 namespace Cronlyn.E2E;
 

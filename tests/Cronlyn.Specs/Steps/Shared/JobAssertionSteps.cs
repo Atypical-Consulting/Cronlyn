@@ -1,3 +1,4 @@
+using System.Globalization;
 using Cronlyn.Storage;
 
 namespace Cronlyn.Specs.Steps.Shared;
@@ -38,7 +39,7 @@ public sealed class JobAssertionSteps(CronlynTestContext context)
         var id = context.LastJobId ?? throw new InvalidOperationException("No job in this scenario.");
         var job = await context.Scheduler.GetJobAsync(id) ?? throw new InvalidOperationException($"Job {id} not found.");
         var attempts = await context.JobStorage.GetAttemptsAsync(id);
-        var expected = numberPart.Length == 0 ? context.DeadLetteredAttemptCount + 1 : int.Parse(numberPart.Split(' ')[^1]);
+        var expected = numberPart.Length == 0 ? context.DeadLetteredAttemptCount + 1 : int.Parse(numberPart.Split(' ')[^1], CultureInfo.InvariantCulture);
 
         var enqueuedNext = job.State is JobState.Enqueued or JobState.Scheduled && job.Attempt + 1 == expected;
         Assert.True(

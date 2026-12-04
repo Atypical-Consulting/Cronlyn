@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Cronlyn.Specs.Steps.Shared;
 
 /// <summary>Shared: registering, enqueuing and running test jobs. See STEPS.md.</summary>
@@ -53,7 +55,7 @@ public sealed class JobSteps(CronlynTestContext context)
     [When(@"^""([^""]+)"" is dead-lettered((?: after \d+ attempts)?)$")]
     public async Task GivenIsDeadLettered(string name, string attemptsPart)
     {
-        var count = attemptsPart.Length == 0 ? 1 : int.Parse(attemptsPart.Split(' ')[2]);
+        var count = attemptsPart.Length == 0 ? 1 : int.Parse(attemptsPart.Split(' ')[2], CultureInfo.InvariantCulture);
         context.Runs.Throw(name, () => new InvalidOperationException($"Simulated failure of '{name}'."));
 
         var existing = context.IsStarted ? await context.FindLatestJobAsync(name) : null;

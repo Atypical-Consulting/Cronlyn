@@ -21,7 +21,7 @@ public static class TestDatabases
     private static readonly Lazy<Task<RedisContainer>> Redis = new(() => StartAsync(new RedisBuilder("redis:7.4-alpine").Build()));
     private static int _redisDatabase = -1;
 
-    /// <summary>The providers <see cref="Configure"/> knows, by the names the features use.</summary>
+    /// <summary>The providers <see cref="ConfigureAsync"/> knows, by the names the features use.</summary>
     public static readonly IReadOnlyList<string> EntityFrameworkProviders = ["SQLite", "PostgreSQL", "SQL Server", "MySQL"];
 
     /// <summary>Configures a DbContext on a new, empty database of <paramref name="provider"/>.</summary>

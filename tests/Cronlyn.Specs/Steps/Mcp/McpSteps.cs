@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -14,6 +15,8 @@ namespace Cronlyn.Specs.Steps.Mcp;
 [Binding]
 public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetryState bulk)
 {
+    private static readonly string[] TargetArguments = ["jobId", "jobName", "name"];
+
     [AfterScenario]
     public Task DisposeMcpAsync() => context.DisposeMcpAsync();
 
@@ -149,7 +152,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
 
     [Then(@"^the error names the permission ""([^""]+)""$")]
     public void ThenTheErrorNamesThePermission(string permission)
-        => Assert.Contains(permission, Error(context.ResultAs<CallToolResult>())["message"]?.GetValue<string>());
+        => Error(context.ResultAs<CallToolResult>())["message"]!.GetValue<string>().ShouldContain(permission, Case.Sensitive);
 
     [Then(@"^the request is refused with HTTP (\d+)$")]
     public void ThenTheRequestIsRefusedWithHttp(int status)
@@ -177,7 +180,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
         // "0 9 * * 1-5" from Friday 2026-12-04 10:00 UTC: the next five weekdays at 09:00.
         Assert.Equal(new DateTimeOffset(2026, 12, 4, 10, 0, 0, TimeSpan.Zero), context.Clock.GetUtcNow());
         var occurrences = response["nextOccurrences"]!.AsArray().Select(o => o!.GetValue<DateTimeOffset>()).ToList();
-        DateTimeOffset[] expected = [.. new[] { 7, 8, 9, 10, 11 }.Select(day => new DateTimeOffset(2026, 12, day, 9, 0, 0, TimeSpan.Zero))];
+        DateTimeOffset[] expected = [.. Enumerable.Range(7, 5).Select(day => new DateTimeOffset(2026, 12, day, 9, 0, 0, TimeSpan.Zero))];
         Assert.Equal(count, expected.Length);
         Assert.Equal(expected, occurrences);
     }
@@ -188,7 +191,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
         var result = context.ResultAs<CallToolResult>();
         Assert.True(result.IsError is not true, Text(result));
         var tool = context.LastMcpTool!;
-        var key = new[] { "jobId", "jobName", "name" }.First(LastArguments.ContainsKey);
+        var key = TargetArguments.First(LastArguments.ContainsKey);
         var target = LastArguments[key]!.GetValue<string>();
 
         var audit = await Storage.QueryAuditAsync(new AuditQuery { Target = target, Source = "mcp", Action = tool });
@@ -248,7 +251,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
     public async Task ThenJobsAreReplayedAndMoreRemain(int count, int remaining)
     {
         var response = Structured(context.ResultAs<CallToolResult>());
-        var ids = response["jobIds"]!.AsArray().Select(i => JobId.Parse(i!.GetValue<string>())).ToList();
+        var ids = response["jobIds"]!.AsArray().Select(i => JobId.Parse(i!.GetValue<string>(), CultureInfo.InvariantCulture)).ToList();
         (response["dryRun"]!.GetValue<bool>(), ids.Count, response["remaining"]!.GetValue<long>()).ShouldBe((false, count, (long)remaining));
         await context.WaitUntilIdleAsync();
         foreach (var id in ids)
@@ -385,9 +388,9 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
         {
             return JsonNode.Parse(result.StructuredContent?.GetRawText() ?? Text(result))!.AsObject();
         }
-        catch (JsonException)
+        catch (JsonException exception)
         {
-            throw new Xunit.Sdk.XunitException($"The error carries no code: {Text(result)}");
+            throw new Xunit.Sdk.XunitException($"The error carries no code: {Text(result)}", exception);
         }
     }
 

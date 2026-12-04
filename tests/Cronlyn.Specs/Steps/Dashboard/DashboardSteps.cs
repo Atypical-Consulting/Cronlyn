@@ -117,7 +117,7 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
     {
         dashboard.RefreshUntil(() =>
         {
-            Assert.Contains("Importing the catalog", dashboard.Page!.Find("[data-logs]").TextContent);
+            dashboard.Page!.Find("[data-logs]").TextContent.ShouldContain("Importing the catalog", Case.Sensitive);
             Assert.Equal("40", dashboard.Page!.Find("[data-progress]").GetAttribute("data-progress"));
         });
 
@@ -126,7 +126,7 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
         await _progressed.Task.WaitAsync(TimeSpan.FromSeconds(30));
         dashboard.RefreshUntil(() =>
         {
-            Assert.Contains("Imported 800 products", dashboard.Page!.Find("[data-logs]").TextContent);
+            dashboard.Page!.Find("[data-logs]").TextContent.ShouldContain("Imported 800 products", Case.Sensitive);
             Assert.Equal("80", dashboard.Page!.Find("[data-progress]").GetAttribute("data-progress"));
         });
 
@@ -143,7 +143,8 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
         var page = await dashboard.RenderAsync<ExecutionPage>((nameof(ExecutionPage.Id), id.ToString()));
         var button = page.FindAll("button").Single(b => b.TextContent.Trim() == action);
         await button.ClickAsync(new MouseEventArgs());
-        Assert.True(page.FindAll(".alert").Count == 0, page.FindAll(".alert").FirstOrDefault()?.TextContent);
+        var alerts = page.FindAll(".alert");
+        Assert.True(alerts.Count == 0, alerts is [var alert, ..] ? alert.TextContent : null);
     }
 
     [Then(@"^the action is recorded in the audit log with the operator's identity$")]
@@ -209,21 +210,21 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
 
     [Then(@"^they can see its history$")]
     public void ThenTheyCanSeeItsHistory()
-        => Assert.Contains($"data-job-id=\"{context.LastJobId}\"", dashboard.Html);
+        => dashboard.Html!.ShouldContain($"data-job-id=\"{context.LastJobId}\"", Case.Sensitive);
 
     [Then(@"^the ""Retry"", ""Cancel"", ""Delete"", ""Trigger"", ""Pause"", ""Resume"" and ""Change schedule"" actions are hidden$")]
     public async Task ThenTheActionsAreHidden()
     {
         foreach (var action in Actions)
         {
-            Assert.DoesNotContain($">{action}</button>", dashboard.Html);
+            dashboard.Html!.ShouldNotContain($">{action}</button>", Case.Sensitive);
         }
 
         // The same page shows them to an admin, so the check above looks for the right markup.
         var admin = await (await dashboard.GetAsync($"/cronlyn/jobs/{Recurring}", Admin)).Content.ReadAsStringAsync();
         foreach (var action in Actions)
         {
-            Assert.Contains($">{action}</button>", admin);
+            admin.ShouldContain($">{action}</button>", Case.Sensitive);
         }
     }
 

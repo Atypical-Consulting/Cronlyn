@@ -40,7 +40,7 @@ public sealed class ProjectScaffoldingSteps : IDisposable
     [When(@"^I run ""dotnet ([^""]+)""$")]
     public async Task WhenIRun(string command)
     {
-        if (_project == "")
+        if (_project.Length == 0)
         {
             // The project's parent folder holds the nuget.config, so the template's restore (a post action of dotnet new) uses the feed.
             var workspace = Temporary("cronlyn-new");

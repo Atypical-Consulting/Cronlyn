@@ -61,8 +61,8 @@ public class FailureExplainerProperties
             explanation.Attempts.Count.ShouldBe(failures.Length + (succeedsAtTheEnd ? 1 : 0));
 
             var text = string.Join(" ", explanation.ErrorGroups[0].ExceptionType, explanation.ErrorGroups[0].SampleMessage);
-            explanation.SuggestedFixes.Any(f => f.Contains("raise its timeout")).ShouldBe(text.Contains("timeout", StringComparison.OrdinalIgnoreCase) || text.Contains("TimedOut"));
-            explanation.SuggestedFixes.Any(f => f.Contains("remote service is reachable")).ShouldBe(text.Contains("Http") || text.Contains("Socket"));
+            explanation.SuggestedFixes.Any(f => f.Contains("raise its timeout", StringComparison.Ordinal)).ShouldBe(text.Contains("timeout", StringComparison.OrdinalIgnoreCase) || text.Contains("TimedOut", StringComparison.Ordinal));
+            explanation.SuggestedFixes.Any(f => f.Contains("remote service is reachable", StringComparison.Ordinal)).ShouldBe(text.Contains("Http", StringComparison.Ordinal) || text.Contains("Socket", StringComparison.Ordinal));
             explanation.SuggestedFixes[^1].ShouldContain("RetryAsync");
         }, iter: 60);
 }
