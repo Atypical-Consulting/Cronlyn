@@ -79,3 +79,4 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 ## Continuous integration
 
 - Mutation testing (Stryker.NET) never runs in CI, not even on a schedule or by hand: it is extremely expensive. Run it locally only.
+- Property-based tests live in `tests/Cronlyn.Properties`, a project that `dotnet test` does not run (`IsTestProject` false). Like mutation testing, they never run in CI or in the ordinary test runs: run them on demand with `dotnet run --project tests/Cronlyn.Properties`. A counterexample they find becomes an ordinary regression test or scenario.
