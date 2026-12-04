@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Text.RegularExpressions;
@@ -24,6 +25,19 @@ public static class CronlynTelemetry
 
     internal static readonly ActivitySource ActivitySource = new(ActivitySourceName);
     internal static readonly Meter Meter = new(MeterName);
+
+    internal static readonly Counter<long> Executed = Meter.CreateCounter<long>(JobsExecuted, description: "Attempts finished, whatever the outcome");
+    internal static readonly Counter<long> Failed = Meter.CreateCounter<long>(JobsFailed, description: "Attempts that failed");
+    internal static readonly Histogram<double> Duration = Meter.CreateHistogram<double>(JobsDuration, unit: "s", description: "Duration of an attempt");
+
+    /// <summary>The nodes running in this process; the queue-depth gauge reports what each last counted.</summary>
+    internal static readonly ConcurrentDictionary<Engine.CronlynHostedService, byte> Nodes = new();
+
+    internal static readonly ObservableGauge<long> QueueDepthGauge = Meter.CreateObservableGauge(
+        QueueDepth,
+        () => Nodes.Keys.SelectMany(node => node.QueueDepth).Select(d => new Measurement<long>(
+            d.Value, new KeyValuePair<string, object?>(JobNameTag, d.Key.Job), new KeyValuePair<string, object?>(QueueNameTag, d.Key.Queue))),
+        description: "Jobs in the Enqueued state");
 }
 
 /// <summary>The <c>cronlyn-storage</c> health check: <c>Unhealthy</c> when the storage provider is unreachable.</summary>
@@ -79,8 +93,61 @@ internal sealed class RuleBasedFailureExplainer(IJobStorage storage, SecretRedac
     internal IJobStorage Storage { get; } = storage;
     internal SecretRedactor Redactor { get; } = redactor;
 
-    public Task<FailureExplanation> ExplainAsync(JobId jobId, CancellationToken cancellationToken = default)
-        => throw new NotImplementedException();
+    public async Task<FailureExplanation> ExplainAsync(JobId jobId, CancellationToken cancellationToken = default)
+    {
+        var job = await Storage.GetJobAsync(jobId, cancellationToken) ?? throw new InvalidOperationException($"Job {jobId} not found.");
+        var attempts = await Storage.GetAttemptsAsync(jobId, cancellationToken);
+        var logs = await Storage.GetLogsAsync(jobId, null, cancellationToken);
+        var failed = attempts.Where(a => a.Outcome is AttemptOutcome.Failed or AttemptOutcome.TimedOut).ToList();
+        var groups = failed
+            .GroupBy(a => a.Outcome == AttemptOutcome.TimedOut ? "TimedOut" : a.ExceptionType ?? "Unknown")
+            .Select(g => new ErrorGroup(g.Key, g.Count(), g.Last().ExceptionMessage is { } message ? Redactor.Redact(message) : null))
+            .OrderByDescending(g => g.Count)
+            .ToList();
+        var main = groups.FirstOrDefault();
+        var last = failed.LastOrDefault();
+
+        return new FailureExplanation
+        {
+            Summary = failed.Count == 0
+                ? $"'{job.JobName}' has no failed attempt; it is {job.State}."
+                : $"'{job.JobName}' failed {failed.Count} of {attempts.Count} attempts and is {job.State}. Last error: {last!.ExceptionType}: {Redact(last.ExceptionMessage)}",
+            ProbableCause = main is null
+                ? job.ErrorCode is { } code ? $"Error {code}." : "No failure recorded."
+                : $"{main.ExceptionType} on {main.Count} of {failed.Count} failed attempts: {main.SampleMessage}",
+            SuggestedFixes = SuggestFixes(job, main),
+            Attempts = attempts,
+            LogLines = [.. logs.Select(l => Redactor.Redact($"{l.Timestamp:O} [{l.Level}] {l.Message}{(l.Exception is null ? "" : " " + l.Exception)}"))],
+            ErrorGroups = groups,
+            FirstFailureAt = failed.FirstOrDefault()?.FinishedAt,
+            LastFailureAt = last?.FinishedAt,
+        };
+    }
+
+    private string Redact(string? text) => text is null ? "" : Redactor.Redact(text);
+
+    private static IReadOnlyList<string> SuggestFixes(JobExecution job, ErrorGroup? main)
+    {
+        var text = $"{job.ErrorCode} {main?.ExceptionType} {main?.SampleMessage}";
+        var fixes = new List<string>();
+        if (job.ErrorCode == CronlynErrorCodes.PayloadNoMigration)
+        {
+            fixes.Add("Register the missing payload migrations with job.MigratePayload, then replay the job.");
+        }
+
+        if (text.Contains("timeout", StringComparison.OrdinalIgnoreCase) || text.Contains("TimedOut", StringComparison.Ordinal))
+        {
+            fixes.Add("Check what the job waits on (database, remote service) and raise its timeout or speed up the slow call.");
+        }
+
+        if (text.Contains("Http", StringComparison.Ordinal) || text.Contains("Socket", StringComparison.Ordinal))
+        {
+            fixes.Add("Check that the remote service is reachable; the retry policy's backoff covers short outages.");
+        }
+
+        fixes.Add("Fix the cause shown in the exception and logs, then replay the job with IJobScheduler.RetryAsync.");
+        return fixes;
+    }
 }
 
 /// <summary>Replaces secrets (connection-string passwords, bearer tokens, API keys, plus <see cref="CronlynBuilder.Redaction"/>) with <c>[REDACTED]</c>.</summary>
@@ -88,7 +155,23 @@ public sealed class SecretRedactor(IEnumerable<Regex> extraPatterns)
 {
     public const string Replacement = "[REDACTED]";
 
+    // Connection-string passwords, bearer tokens, API keys and secrets in key=value form, and common provider key formats.
+    private static readonly Regex KeyValueSecret = new(
+        @"(?<key>\b(?:password|pwd|passwd|secret|client[_-]?secret|api[_-]?key|apikey|access[_-]?key|access[_-]?token|token|auth[_-]?token)\b\s*[=:]\s*)(?<quote>[""']?)[^;\s""'&,]+",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex Bearer = new(@"(?<key>\bBearer\s+)[A-Za-z0-9\-._~+/]+=*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex ProviderKey = new(@"\b(?:sk|pk|rk)-[A-Za-z0-9_\-]{16,}\b|\bAKIA[0-9A-Z]{16}\b", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
     internal IReadOnlyList<Regex> ExtraPatterns { get; } = [.. extraPatterns];
 
-    public string Redact(string text) => throw new NotImplementedException();
+    public string Redact(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        text = KeyValueSecret.Replace(text, m => m.Groups["key"].Value + m.Groups["quote"].Value + Replacement);
+        text = Bearer.Replace(text, m => m.Groups["key"].Value + Replacement);
+        text = ProviderKey.Replace(text, Replacement);
+        return ExtraPatterns.Aggregate(text, (current, pattern) => pattern.Replace(current, Replacement));
+    }
 }

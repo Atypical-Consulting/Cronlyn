@@ -1,14 +1,723 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Text.Json.Nodes;
+using Cronlyn.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Cronlyn.Engine;
 
 /// <summary>
 /// The node: seeds recurring jobs, heartbeats, creates occurrences, claims and runs jobs, releases dead nodes' jobs, cleans up.
-/// Not registered in client mode. Skeleton: the engine work package implements it.
+/// Registered as a singleton in every mode, and as a hosted service only outside client mode, so a client never runs or removes anything.
 /// </summary>
-internal sealed class CronlynHostedService : IHostedService
+/// <remarks>
+/// All work happens in cycles serialized by one lock. A cycle runs every <see cref="PollInterval"/> of <see cref="TimeProvider"/> time,
+/// whenever this node enqueues or finishes a job, and on every <see cref="WaitUntilIdleAsync"/> call; nothing depends on the wall clock,
+/// so a <c>FakeTimeProvider</c> drives the node deterministically, including clock jumps over many periods.
+/// </remarks>
+internal sealed class CronlynHostedService(
+    IServiceScopeFactory scopes,
+    JobRegistry registry,
+    CronlynBuilder options,
+    TimeProvider timeProvider,
+    ILogger<CronlynHostedService> logger,
+    IServiceProvider services) : IHostedService
 {
-    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    internal static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
 
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    /// <summary>An occurrence older than this when the scheduler sees it was missed while no node was up: the misfire policy applies.</summary>
+    internal static readonly TimeSpan MisfireThreshold = TimeSpan.FromMinutes(1);
+
+    private const int MaxOccurrencesPerCycle = 1000;
+    private static readonly TimeSpan QueueDepthInterval = TimeSpan.FromSeconds(15);
+    private static readonly JobState[] PurgedStates = [JobState.Succeeded, JobState.Skipped, JobState.Expired, JobState.Cancelled];
+
+    private readonly ConcurrentDictionary<JobId, RunningJob> _running = new();
+    private readonly SemaphoreSlim _cycleLock = new(1, 1);
+    private readonly CancellationTokenSource _stopLoop = new();
+    private TaskCompletionSource _wake = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private Task? _loop;
+    private Task? _stop;
+    private volatile bool _started;
+    private volatile bool _stopping;
+    private bool _seeded;
+    private DateTimeOffset _startedAt;
+    private DateTimeOffset? _lastHeartbeat;
+    private DateTimeOffset _nextPurge = DateTimeOffset.MinValue;
+    private DateTimeOffset _nextQueueDepth = DateTimeOffset.MinValue;
+    private IReadOnlyDictionary<(string Job, string Queue), long> _queueDepth = new Dictionary<(string, string), long>();
+
+    private readonly string[] _queues = [.. options.Queues
+        .Concat(registry.All.Select(j => j.Options.Queue ?? "default"))
+        .Append("default")
+        .Distinct()];
+
+    private readonly string[] _jobNames = [.. registry.All.Select(j => j.Name)];
+
+    private readonly Dictionary<string, ConcurrencyLimit> _limits = registry.All
+        .Where(j => j.Options.MaxConcurrency is not null || j.Options.MaxConcurrencyPerKey is not null)
+        .ToDictionary(j => j.Name, j => new ConcurrencyLimit(j.Options.MaxConcurrency, j.Options.MaxConcurrencyPerKey));
+
+    private string NodeId => options.Node.Name;
+
+    /// <summary>True once shutdown began: the node picks up no new job.</summary>
+    internal bool IsStopping => _stopping;
+
+    internal IEnumerable<KeyValuePair<(string Job, string Queue), long>> QueueDepth => _queueDepth;
+
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        foreach (var job in registry.All.Where(j => j.Options.Schedule is not null))
+        {
+            CronSchedule.Parse(job.Options.Schedule!.Cron, job.Options.Schedule.TimeZone); // an invalid schedule in code fails the start
+        }
+
+        _startedAt = timeProvider.GetUtcNow();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            await SeedAsync(scope.ServiceProvider.GetRequiredService<IJobStorage>(), cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "Cronlyn could not seed recurring jobs at startup; it retries on every cycle.");
+        }
+
+        _started = true;
+        CronlynTelemetry.Nodes[this] = 0;
+        using (ExecutionContext.SuppressFlow())
+        {
+            _loop = Task.Run(LoopAsync, CancellationToken.None);
+        }
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        lock (_stopLoop)
+        {
+            return _stop ??= _started ? StopCoreAsync(cancellationToken) : Task.CompletedTask;
+        }
+    }
+
+    /// <summary>Wakes the node so it runs a cycle now (a job was enqueued or finished).</summary>
+    internal void Wake() => Volatile.Read(ref _wake).TrySetResult();
+
+    /// <summary>Signals the token of a job running on this node, if it is.</summary>
+    internal void CancelLocal(JobId jobId)
+    {
+        if (_running.TryGetValue(jobId, out var running))
+        {
+            running.TryCancel(running.Cancel);
+        }
+    }
+
+    /// <summary>
+    /// Runs cycles until no job is claimable and every job running on this node has finished. Returns whether anything was claimed or finished.
+    /// </summary>
+    /// <param name="isBlocked">Tests only: running jobs for which this returns true (waiting on something the test controls) do not keep the node busy.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    internal async Task<bool> WaitUntilIdleAsync(Func<JobId, bool>? isBlocked, CancellationToken cancellationToken)
+    {
+        var didWork = false;
+        while (_started && !_stopping)
+        {
+            var claimed = await RunCycleAsync(cancellationToken);
+            var pending = _running.Values.Where(r => isBlocked is null || !isBlocked(r.Lease.Job.Id)).Select(r => r.Task!).ToArray();
+            if (!claimed && pending.Length == 0)
+            {
+                break;
+            }
+
+            didWork = true;
+            if (pending.Length > 0)
+            {
+                var any = Task.WhenAny(pending);
+                // A pending job may start waiting on the test instead of finishing: look again shortly.
+                await (isBlocked is null ? any : Task.WhenAny(any, Task.Delay(5, cancellationToken))).WaitAsync(cancellationToken);
+            }
+        }
+
+        return didWork;
+    }
+
+    private async Task LoopAsync()
+    {
+        while (!_stopLoop.IsCancellationRequested)
+        {
+            var wake = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Volatile.Write(ref _wake, wake);
+            try
+            {
+                await RunCycleAsync(_stopLoop.Token);
+            }
+            catch (OperationCanceledException) when (_stopLoop.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (ObjectDisposedException)
+            {
+                // The host was disposed without a graceful stop (a crash): stop heartbeating, so other nodes mark this one dead.
+                _started = false;
+                return;
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "Cronlyn cycle failed on node {NodeId}.", NodeId);
+            }
+
+            using var delay = CancellationTokenSource.CreateLinkedTokenSource(_stopLoop.Token);
+            await Task.WhenAny(wake.Task, Task.Delay(PollInterval, timeProvider, delay.Token));
+            delay.Cancel();
+        }
+    }
+
+    /// <summary>One cycle. Returns whether a job was claimed.</summary>
+    private async Task<bool> RunCycleAsync(CancellationToken cancellationToken)
+    {
+        await _cycleLock.WaitAsync(cancellationToken);
+        try
+        {
+            Activity.Current = null; // jobs created here must not link to whatever trace called WaitUntilIdleAsync
+            await using var scope = scopes.CreateAsyncScope();
+            var storage = scope.ServiceProvider.GetRequiredService<IJobStorage>();
+            var now = timeProvider.GetUtcNow();
+
+            if (!_seeded)
+            {
+                await SeedAsync(storage, cancellationToken);
+            }
+
+            await HeartbeatAsync(storage, now, cancellationToken);
+            foreach (var running in _running.Values)
+            {
+                await running.Sink.FlushAsync(storage, cancellationToken);
+            }
+
+            if (_stopping)
+            {
+                return false;
+            }
+
+            await ScheduleOccurrencesAsync(storage, now, cancellationToken);
+            await storage.PromoteDueJobsAsync(now, cancellationToken);
+            await storage.ExpireJobsAsync(now, cancellationToken);
+            if (now >= _nextPurge)
+            {
+                await storage.PurgeFinishedJobsAsync(now - options.Retention.Finished, PurgedStates, cancellationToken);
+                _nextPurge = now.AddDays(1);
+            }
+
+            var claimed = 0;
+            while (_running.Count < options.Node.Workers
+                && await storage.TryAcquireAsync(new AcquireRequest
+                {
+                    NodeId = NodeId,
+                    Roles = options.Node.Roles,
+                    Queues = _queues,
+                    JobNames = _jobNames,
+                    Limits = _limits,
+                    Now = now,
+                }, cancellationToken) is { } lease)
+            {
+                Start(lease);
+                claimed++;
+            }
+
+            if (now >= _nextQueueDepth)
+            {
+                var depth = new Dictionary<(string, string), long>();
+                foreach (var job in registry.All)
+                {
+                    depth[(job.Name, job.Options.Queue ?? "default")] =
+                        await storage.CountJobsAsync(new JobQuery { JobName = job.Name, States = [JobState.Enqueued] }, cancellationToken);
+                }
+
+                _queueDepth = depth;
+                _nextQueueDepth = now + QueueDepthInterval;
+            }
+
+            return claimed > 0;
+        }
+        finally
+        {
+            _cycleLock.Release();
+        }
+    }
+
+    private async Task SeedAsync(IJobStorage storage, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        foreach (var job in registry.All)
+        {
+            if (job.Options.Schedule is { } schedule)
+            {
+                await storage.SeedRecurringJobAsync(new RecurringJobSeed
+                {
+                    Name = job.Name,
+                    Cron = schedule.Cron,
+                    TimeZone = schedule.TimeZone,
+                    Payload = schedule.Payload is null ? null : job.SerializePayload(schedule.Payload),
+                    Now = now,
+                }, cancellationToken);
+            }
+        }
+
+        var removed = await storage.RemoveRecurringJobsExceptAsync(_jobNames, cancellationToken);
+        if (removed.Count > 0)
+        {
+            logger.LogInformation("Removed recurring jobs no longer declared in code: {Names}.", string.Join(", ", removed));
+        }
+
+        _seeded = true;
+    }
+
+    private async Task HeartbeatAsync(IJobStorage storage, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (_lastHeartbeat is { } last && now - last < PollInterval)
+        {
+            return;
+        }
+
+        var cancelled = await storage.HeartbeatAsync(
+            new NodeInfo { NodeId = NodeId, Roles = options.Node.Roles, StartedAt = _startedAt, LastHeartbeatAt = now }, now, cancellationToken);
+        foreach (var jobId in cancelled)
+        {
+            CancelLocal(jobId);
+        }
+
+        // A node that was itself silent (a long pause, or a test clock jump) cannot tell whether the others were: it only judges once alive again.
+        var wasAlive = _lastHeartbeat is { } previous && now - previous <= options.Cluster.NodeTimeout / 2;
+        _lastHeartbeat = now;
+        if (wasAlive)
+        {
+            var released = await storage.MarkDeadNodesAsync(now - options.Cluster.NodeTimeout, now, cancellationToken);
+            if (released.Count > 0)
+            {
+                logger.LogWarning("Released {Count} jobs held by dead nodes.", released.Count);
+            }
+        }
+    }
+
+    private async Task ScheduleOccurrencesAsync(IJobStorage storage, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        foreach (var recurring in await storage.GetRecurringJobsAsync(cancellationToken))
+        {
+            if (recurring.IsPaused || registry.Find(recurring.Name) is not { } job)
+            {
+                continue; // a node runs the scheduler only for the jobs in its code
+            }
+
+            CronSchedule schedule;
+            try
+            {
+                schedule = CronSchedule.Parse(recurring.Cron, recurring.TimeZone);
+            }
+            catch (ArgumentException exception)
+            {
+                logger.LogError(exception, "Recurring job {Name} has an invalid schedule.", recurring.Name);
+                continue;
+            }
+
+            var occurrences = schedule.Between(recurring.LastOccurrence ?? recurring.CreatedAt, now, MaxOccurrencesPerCycle);
+            if (occurrences.Count == 0)
+            {
+                continue;
+            }
+
+            var lateBefore = now - MisfireThreshold;
+            var missed = occurrences.Where(o => o < lateBefore).ToList();
+            IReadOnlyList<DateTimeOffset> toRun;
+            var advanceTo = occurrences[^1];
+            switch (job.Options.MisfirePolicy)
+            {
+                case MisfirePolicy.Skip:
+                    toRun = [.. occurrences.Where(o => o >= lateBefore)];
+                    break;
+                case MisfirePolicy.RunOnce:
+                    toRun = [.. missed.TakeLast(1), .. occurrences.Where(o => o >= lateBefore)];
+                    break;
+                default:
+                    if (missed.Count == 0)
+                    {
+                        toRun = occurrences;
+                        break;
+                    }
+
+                    // Catch-up runs one after another: the next missed occurrence is created once nothing of this job is waiting or running.
+                    var pending = await storage.CountJobsAsync(
+                        new JobQuery { RecurringJobName = recurring.Name, States = [JobState.Scheduled, JobState.Enqueued, JobState.Running] },
+                        cancellationToken);
+                    if (pending > 0)
+                    {
+                        continue;
+                    }
+
+                    toRun = [missed[0]];
+                    advanceTo = missed[0];
+                    break;
+            }
+
+            foreach (var occurrence in toRun)
+            {
+                await storage.EnqueueAsync(JobScheduler.CreateJob(job, recurring.Payload, null, options, timeProvider) with
+                {
+                    OccurrenceKey = $"{recurring.Name}@{occurrence.UtcDateTime:O}",
+                    RecurringJobName = recurring.Name,
+                    SkipIfRecurringJobRunning = occurrence >= lateBefore && job.Options.Overlap == OverlapPolicy.Skip,
+                }, cancellationToken);
+            }
+
+            await storage.TryAdvanceRecurringJobAsync(recurring.Name, recurring.LastOccurrence, advanceTo, cancellationToken);
+        }
+    }
+
+    private void Start(JobLease lease)
+    {
+        var running = new RunningJob(lease, new ExecutionLogSink(lease.Job.Id, lease.Attempt, timeProvider));
+        var gate = new TaskCompletionSource();
+        using (ExecutionContext.SuppressFlow())
+        {
+            running.Task = Task.Run(async () =>
+            {
+                await gate.Task;
+                try
+                {
+                    await ExecuteAsync(running);
+                }
+                finally
+                {
+                    _running.TryRemove(lease.Job.Id, out _);
+                    running.Dispose();
+                    Wake();
+                }
+            });
+        }
+
+        _running[lease.Job.Id] = running;
+        gate.SetResult();
+    }
+
+    private async Task ExecuteAsync(RunningJob running)
+    {
+        var lease = running.Lease;
+        var job = lease.Job;
+        var definition = registry.Find(job.JobName)!;
+        var tags = new TagList { { CronlynTelemetry.JobNameTag, job.JobName }, { CronlynTelemetry.QueueNameTag, job.Queue } };
+
+        ActivityLink[]? links = null;
+        if (job.Metadata.TryGetValue(JobScheduler.TraceParentKey, out var traceParent)
+            && ActivityContext.TryParse(traceParent, job.Metadata.GetValueOrDefault(JobScheduler.TraceStateKey), isRemote: true, out var enqueuedFrom))
+        {
+            links = [new ActivityLink(enqueuedFrom)];
+        }
+
+        using var activity = CronlynTelemetry.ActivitySource.StartActivity(
+            job.JobName,
+            ActivityKind.Consumer,
+            default(ActivityContext),
+            [
+                new(CronlynTelemetry.JobNameTag, job.JobName),
+                new(CronlynTelemetry.QueueNameTag, job.Queue),
+                new("cronlyn.job.id", job.Id.ToString()),
+                new("cronlyn.job.attempt", lease.Attempt),
+            ],
+            links);
+        using var logScope = logger.BeginScope(new JobLogScope(job.Id, job.JobName, lease.Attempt));
+        ExecutionLogSink.Current = running.Sink;
+
+        var started = timeProvider.GetTimestamp();
+        using var timeout = definition.Options.Timeout is { } limit ? new CancellationTokenSource(limit, timeProvider) : null;
+        using var token = CancellationTokenSource.CreateLinkedTokenSource(running.Cancel.Token, running.Shutdown.Token, timeout?.Token ?? CancellationToken.None);
+        string? payload = job.Payload;
+        AttemptCompletion completion;
+        try
+        {
+            payload = MigratePayload(definition, job);
+            string? result = null;
+            var invoked = false;
+            await using (var scope = scopes.CreateAsyncScope())
+            {
+                var context = new JobContext(job.Id, job.JobName, lease.Attempt, job.Queue, scope.ServiceProvider, percent => SetProgressAsync(job.Id, percent));
+                JobDelegate pipeline = async ctx =>
+                {
+                    invoked = true;
+                    result = await definition.Invoker(scope.ServiceProvider, ctx, payload, token.Token);
+                };
+                foreach (var middleware in scope.ServiceProvider.GetServices<IJobMiddleware>().Reverse())
+                {
+                    var next = pipeline;
+                    pipeline = ctx => middleware.InvokeAsync(ctx, next);
+                }
+
+                await pipeline(context);
+            }
+
+            var now = timeProvider.GetUtcNow();
+            completion = invoked
+                ? new AttemptCompletion
+                {
+                    Outcome = AttemptOutcome.Succeeded,
+                    NewState = JobState.Succeeded,
+                    FinishedAt = now,
+                    Result = result,
+                    FollowUpJobs = Continuation(job, result),
+                }
+                : new AttemptCompletion { Outcome = AttemptOutcome.Skipped, NewState = JobState.Skipped, FinishedAt = now };
+        }
+        catch (Exception exception)
+        {
+            completion = await OnFailureAsync(running, definition, payload, exception, timeout);
+            activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
+            activity?.AddException(exception);
+            if (completion.Outcome is AttemptOutcome.Failed or AttemptOutcome.TimedOut)
+            {
+                logger.LogWarning(exception, "Job {JobName} attempt {Attempt} failed; job is now {State}.", job.JobName, lease.Attempt, completion.NewState);
+            }
+        }
+
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var storage = scope.ServiceProvider.GetRequiredService<IJobStorage>();
+            await running.Sink.FlushAsync(storage, CancellationToken.None);
+            if (!await storage.CompleteAttemptAsync(lease, completion, CancellationToken.None))
+            {
+                logger.LogWarning("Job {JobId} was released or deleted while it ran on {NodeId}; its outcome {Outcome} is discarded.", job.Id, NodeId, completion.Outcome);
+            }
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Could not record the outcome of job {JobId}.", job.Id);
+        }
+
+        activity?.SetTag("cronlyn.job.outcome", completion.Outcome.ToString());
+        CronlynTelemetry.Executed.Add(1, tags);
+        if (completion.Outcome is AttemptOutcome.Failed or AttemptOutcome.TimedOut)
+        {
+            CronlynTelemetry.Failed.Add(1, tags);
+        }
+
+        CronlynTelemetry.Duration.Record(timeProvider.GetElapsedTime(started).TotalSeconds, tags);
+    }
+
+    private async Task<AttemptCompletion> OnFailureAsync(RunningJob running, JobDefinition definition, string? payload, Exception exception, CancellationTokenSource? timeout)
+    {
+        var job = running.Lease.Job;
+        var now = timeProvider.GetUtcNow();
+        var failure = new AttemptCompletion
+        {
+            Outcome = AttemptOutcome.Failed,
+            NewState = JobState.DeadLettered,
+            FinishedAt = now,
+            ExceptionType = exception.GetType().FullName,
+            ExceptionMessage = exception.Message,
+            ExceptionDetails = exception.ToString(),
+            ErrorCode = (exception as CronlynException)?.Code,
+        };
+
+        if (running.Cancel.IsCancellationRequested)
+        {
+            return failure with { Outcome = AttemptOutcome.Cancelled, NewState = JobState.Cancelled, CountsTowardRetries = false };
+        }
+
+        if (running.Shutdown.IsCancellationRequested)
+        {
+            return failure with { Outcome = AttemptOutcome.Released, NewState = JobState.Enqueued, NextDueAt = now, CountsTowardRetries = false };
+        }
+
+        if (exception is JobThrottledException throttled)
+        {
+            return failure with
+            {
+                Outcome = AttemptOutcome.Throttled,
+                NewState = JobState.Scheduled,
+                NextDueAt = throttled.RetryAt > now ? throttled.RetryAt : now,
+                CountsTowardRetries = false,
+            };
+        }
+
+        if (timeout?.IsCancellationRequested == true)
+        {
+            failure = failure with { Outcome = AttemptOutcome.TimedOut };
+        }
+
+        var policy = definition.Options.Retry;
+        var retryable = policy.ShouldRetry(exception)
+            && exception is not CronlynException { Code: CronlynErrorCodes.PayloadNoMigration }
+            && !(exception is CronlynException cronlyn && cronlyn.Code.StartsWith("CRN-LLM-", StringComparison.Ordinal));
+        if (retryable)
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var attempts = await scope.ServiceProvider.GetRequiredService<IJobStorage>().GetAttemptsAsync(job.Id);
+            var counted = 1 + attempts.Count(a => a.Number > job.RetryBudgetStart && a.Number != running.Lease.Attempt && a.CountsTowardRetries);
+            if (counted < policy.Attempts)
+            {
+                return failure with { NewState = JobState.Scheduled, NextDueAt = now + policy.GetDelay(counted, Random.Shared.NextDouble()) };
+            }
+        }
+
+        return failure with { FollowUpJobs = Compensation(job, payload) };
+    }
+
+    /// <summary>The next step of a chain, with the parent's result as its payload.</summary>
+    private IReadOnlyList<NewJob> Continuation(JobExecution job, string? result)
+    {
+        if (!job.Metadata.TryGetValue(JobScheduler.ChainKey, out var chain) || JsonNode.Parse(chain) is not JsonArray { Count: > 0 } steps)
+        {
+            return [];
+        }
+
+        var step = steps[0]!.AsObject();
+        if (registry.Find((string)step["job"]!) is not { } definition)
+        {
+            logger.LogError("Chain step {Job} after {Parent} is not registered on this node.", (string?)step["job"], job.JobName);
+            return [];
+        }
+
+        var payload = step["payload"] is { } explicitPayload ? (string?)explicitPayload : definition.PayloadType is null ? null : result;
+        var child = JobScheduler.CreateJob(definition, payload, null, options, timeProvider);
+        var metadata = new Dictionary<string, string>(child.Metadata);
+        if (steps.Count > 1)
+        {
+            metadata[JobScheduler.ChainKey] = new JsonArray([.. steps.Skip(1).Select(s => s!.DeepClone())]).ToJsonString();
+        }
+
+        if (step["compensation"] is { } compensation)
+        {
+            metadata[JobScheduler.CompensationKey] = (string)compensation!;
+        }
+
+        return [child with { Metadata = metadata }];
+    }
+
+    /// <summary>The compensation of a dead-lettered chain step, with the failed step's payload.</summary>
+    private IReadOnlyList<NewJob> Compensation(JobExecution job, string? payload)
+    {
+        if (!job.Metadata.TryGetValue(JobScheduler.CompensationKey, out var name) || registry.Find(name) is not { } definition)
+        {
+            return [];
+        }
+
+        return [JobScheduler.CreateJob(definition, definition.PayloadType is null ? null : payload, null, options, timeProvider)];
+    }
+
+    /// <summary>Applies the payload migrations from the stored version to the current one.</summary>
+    private static string? MigratePayload(JobDefinition definition, JobExecution job)
+    {
+        var target = definition.Options.PayloadVersion;
+        if (job.PayloadVersion == target)
+        {
+            return job.Payload;
+        }
+
+        var version = job.PayloadVersion;
+        var payload = (job.Payload is null ? null : JsonNode.Parse(job.Payload)) as JsonObject ?? [];
+        while (version < target && definition.Options.PayloadMigrations.FirstOrDefault(m => m.From == version && m.To > version) is { } migration)
+        {
+            payload = migration.Migrate(payload);
+            version = migration.To;
+        }
+
+        return version == target
+            ? payload.ToJsonString()
+            : throw new CronlynException(
+                CronlynErrorCodes.PayloadNoMigration,
+                $"The stored payload of job '{job.JobName}' is version {job.PayloadVersion}, and no migration leads to version {target}.",
+                $"Register the missing migrations with job.MigratePayload(from: {job.PayloadVersion}, to: ...) up to version {target}, then replay the job.");
+    }
+
+    private async Task SetProgressAsync(JobId jobId, int percent)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IJobStorage>().SetProgressAsync(jobId, percent);
+    }
+
+    private async Task StopCoreAsync(CancellationToken cancellationToken)
+    {
+        await _cycleLock.WaitAsync(CancellationToken.None);
+        _stopping = true;
+        _cycleLock.Release();
+
+        // Running jobs get the host's shutdown timeout, measured on TimeProvider; the host's own token still bounds it in real time.
+        var grace = services.GetService<IOptions<HostOptions>>()?.Value.ShutdownTimeout ?? TimeSpan.FromSeconds(30);
+        var all = Task.WhenAll(_running.Values.Select(r => r.Task!));
+        using (var graceDelay = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+        {
+            await Task.WhenAny(all, Task.Delay(grace, timeProvider, graceDelay.Token));
+            graceDelay.Cancel();
+        }
+
+        if (!all.IsCompleted)
+        {
+            foreach (var running in _running.Values)
+            {
+                running.TryCancel(running.Shutdown);
+            }
+
+            // They end as Released; a job that ignores its token is released by force once the host stops waiting.
+            await Task.WhenAny(all, Task.Delay(Timeout.Infinite, cancellationToken));
+            foreach (var running in _running.Values)
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<IJobStorage>().CompleteAttemptAsync(running.Lease, new AttemptCompletion
+                {
+                    Outcome = AttemptOutcome.Released,
+                    NewState = JobState.Enqueued,
+                    NextDueAt = timeProvider.GetUtcNow(),
+                    FinishedAt = timeProvider.GetUtcNow(),
+                    CountsTowardRetries = false,
+                }, CancellationToken.None);
+            }
+        }
+
+        await _stopLoop.CancelAsync();
+        try
+        {
+            await (_loop ?? Task.CompletedTask);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<IJobStorage>().StopNodeAsync(NodeId, timeProvider.GetUtcNow(), CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Could not mark node {NodeId} as stopped.", NodeId);
+        }
+
+        CronlynTelemetry.Nodes.TryRemove(this, out _);
+    }
+
+    private sealed class RunningJob(JobLease lease, ExecutionLogSink sink) : IDisposable
+    {
+        public JobLease Lease { get; } = lease;
+        public ExecutionLogSink Sink { get; } = sink;
+        public CancellationTokenSource Cancel { get; } = new();
+        public CancellationTokenSource Shutdown { get; } = new();
+        public Task? Task { get; set; }
+
+        public void TryCancel(CancellationTokenSource source)
+        {
+            try
+            {
+                source.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        public void Dispose()
+        {
+            Cancel.Dispose();
+            Shutdown.Dispose();
+        }
+    }
 }

@@ -216,13 +216,38 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
     }
 
     /// <summary>Waits until no job is due or running on any node.</summary>
+    /// <remarks>
+    /// Runs waiting on the scenario (<see cref="TestRun.BlockOn"/>) do not count as running. With several nodes it passes over them until none
+    /// had work, since one node's completions can create work that only another node may run.
+    /// </remarks>
     public async Task WaitUntilIdleAsync()
     {
         await EnsureStartedAsync();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        foreach (var node in Nodes)
+        bool again;
+        do
         {
-            await node.Scheduler.WaitUntilIdleAsync(timeout.Token);
+            again = false;
+            foreach (var node in Nodes)
+            {
+                again |= await node.Engine.WaitUntilIdleAsync(Runs.IsBlocked, timeout.Token);
+            }
+        }
+        while (again && Nodes.Count > 1);
+    }
+
+    /// <summary>Waits (up to 10 seconds of real time) for a condition the engine reaches asynchronously, for example after a clock move.</summary>
+    public static async Task EventuallyAsync(Func<Task<bool>> condition, string because)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!await condition())
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                Assert.Fail($"Timed out waiting until {because}.");
+            }
+
+            await Task.Delay(10);
         }
     }
 
@@ -327,6 +352,7 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
         }
 
         _disposed = true;
+        Runs.EndScenario();
         await StopNodesAsync();
     }
 }
@@ -341,6 +367,9 @@ public sealed class TestNode(string name, IHost host) : IAsyncDisposable
     public IServiceProvider Services => _scope.ServiceProvider;
     public IJobScheduler Scheduler => Services.GetRequiredService<IJobScheduler>();
     public IJobStorage Storage => Services.GetRequiredService<IJobStorage>();
+
+    /// <summary>The node's engine (internal): idle waits that ignore blocked test runs, shutdown state.</summary>
+    internal global::Cronlyn.Engine.CronlynHostedService Engine => Host.Services.GetRequiredService<global::Cronlyn.Engine.CronlynHostedService>();
 
     public async ValueTask DisposeAsync()
     {
