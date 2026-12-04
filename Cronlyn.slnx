@@ -10,6 +10,9 @@
     <Project Path="src/Cronlyn.Workflows/Cronlyn.Workflows.csproj" />
     <Project Path="src/Cronlyn.Templates/Cronlyn.Templates.csproj" />
   </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Cronlyn.Benchmarks/Cronlyn.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Cronlyn.Specs/Cronlyn.Specs.csproj" />
     <Project Path="tests/Cronlyn.Storage.Tests/Cronlyn.Storage.Tests.csproj" />

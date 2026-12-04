@@ -23,6 +23,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Cronlyn.Specs" />
     <InternalsVisibleTo Include="Cronlyn.AI" />
+    <InternalsVisibleTo Include="Cronlyn.Benchmarks" />
   </ItemGroup>
 
   <ItemGroup>
