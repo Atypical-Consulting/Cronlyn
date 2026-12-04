@@ -1,0 +1,7 @@
+<Project>
+  <!-- Imported by projects that reference the Cronlyn.Dashboard package. The dashboard is a Blazor Server app: the host must serve
+       Blazor's script (_framework/blazor.web.js) even when it has no .razor file of its own, or the dashboard never becomes interactive. -->
+  <PropertyGroup>
+    <RequiresAspNetWebAssets Condition="'$(RequiresAspNetWebAssets)' == ''">true</RequiresAspNetWebAssets>
+  </PropertyGroup>
+</Project>

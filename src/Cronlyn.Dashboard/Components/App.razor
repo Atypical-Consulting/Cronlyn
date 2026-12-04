@@ -1,0 +1,22 @@
+@inject NavigationManager Navigation
+@inject CronlynDashboardOptions Options
+
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="@BaseHref" />
+    <title>Cronlyn</title>
+    <link rel="stylesheet" href="_content/Cronlyn.Dashboard/cronlyn.css" />
+</head>
+<body class="bg-base-200 min-h-screen">
+    <DashboardRouter @rendermode="InteractiveServer" />
+    <script src="_framework/blazor.web.js"></script>
+</body>
+</html>
+
+@code {
+    // The application's path base plus the dashboard's path: links, the Blazor script and the circuit are relative to it.
+    private string BaseHref => new Uri(Navigation.BaseUri).AbsolutePath + Options.Path.TrimStart('/') + "/";
+}

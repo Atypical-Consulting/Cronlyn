@@ -34,7 +34,7 @@ For a viewer, every action that changes a job (retry, cancel, delete, trigger, p
 
 ## Live activity
 
-When a job starts, succeeds or fails, the dashboard shows the new state without a page reload.
+When a job starts, succeeds or fails, the dashboard shows the new state without a page reload. An open page reads the storage again every second, so it also shows jobs run by other nodes or by another app.
 
 ## Logs and progress
 
@@ -53,4 +53,4 @@ Every action that changes a job is recorded in the audit log with the operator's
 
 ## Hosting
 
-The dashboard runs on Blazor Server, which is not compatible with NativeAOT. To use it with an AOT app, host the dashboard in a separate, non-AOT app that points at the same storage.
+The dashboard runs on Blazor Server, which is not compatible with NativeAOT. It serves Blazor's script and its stylesheet below its own path, from the app's static web assets: host it in a project that uses the `Microsoft.NET.Sdk.Web` SDK. To use it with an AOT app, host the dashboard in a separate, non-AOT app that points at the same storage.

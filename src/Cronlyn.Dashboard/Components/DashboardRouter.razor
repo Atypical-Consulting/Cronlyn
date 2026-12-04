@@ -1,0 +1,42 @@
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject CronlynDashboardOptions Options
+
+@*
+    Picks the page from the URL below the dashboard's path. Blazor's Router cannot be used: under a route group
+    (MapCronlynDashboard maps at a path chosen at runtime) it looks the endpoint's full template up among the @page templates.
+*@
+<DashboardLayout>
+    @switch (Segments())
+    {
+        case []:
+            <Home />
+            break;
+        case ["jobs", var name]:
+            <JobPage Name="@Uri.UnescapeDataString(name)" />
+            break;
+        case ["executions", var id]:
+            <ExecutionPage Id="@id" />
+            break;
+        default:
+            <Alert Severity="Severity.Warning">Page not found.</Alert>
+            break;
+    }
+</DashboardLayout>
+
+@code {
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+
+    private string[] Segments()
+    {
+        // In the circuit the base URI is the page's <base href> (the dashboard's root); while prerendering it is the app's root.
+        var root = RendererInfo.IsInteractive ? Navigation.BaseUri : Navigation.BaseUri + Options.Path.Trim('/') + "/";
+        var uri = Navigation.Uri.Split('?', '#')[0];
+        var relative = uri.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? uri[root.Length..] : "";
+        return relative.Split('/', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+}

@@ -1,0 +1,66 @@
+@inherits LivePage
+@inject IJobStorage Storage
+
+<PageHeader Title="Jobs" Subtitle="Live activity, refreshed every second" />
+
+@if (_recurring.Count > 0)
+{
+    <section class="card bg-base-100 shadow">
+        <div class="card-body">
+            <h2 class="card-title">Recurring jobs</h2>
+            <SimpleTable Dense="true" Hover="true">
+                <thead><tr><th>Name</th><th>Schedule</th><th>Status</th></tr></thead>
+                <tbody>
+                    @foreach (var job in _recurring)
+                    {
+                        <tr>
+                            <td><a class="link" href="jobs/@Uri.EscapeDataString(job.Name)">@job.Name</a></td>
+                            <td><code>@job.Cron</code> @job.TimeZone</td>
+                            <td>@(job.IsPaused ? "Paused" : "Active")</td>
+                        </tr>
+                    }
+                </tbody>
+            </SimpleTable>
+        </div>
+    </section>
+}
+
+<section class="card bg-base-100 shadow">
+    <div class="card-body">
+        <h2 class="card-title">Recent executions</h2>
+        @if (_executions.Count == 0)
+        {
+            <p class="opacity-60">No job has run yet.</p>
+        }
+        else
+        {
+            <SimpleTable Dense="true" Hover="true">
+                <thead><tr><th>Job</th><th>Execution</th><th>State</th><th>Attempt</th><th>Created</th><th>Finished</th></tr></thead>
+                <tbody>
+                    @foreach (var job in _executions)
+                    {
+                        <tr data-job-id="@job.Id">
+                            <td><a class="link" href="jobs/@Uri.EscapeDataString(job.JobName)">@job.JobName</a></td>
+                            <td><a class="link font-mono text-xs" href="executions/@job.Id">@job.Id</a></td>
+                            <td><StateBadge State="job.State" /></td>
+                            <td>@job.Attempt</td>
+                            <td>@job.CreatedAt.ToString("u", CultureInfo.InvariantCulture)</td>
+                            <td>@job.FinishedAt?.ToString("u", CultureInfo.InvariantCulture)</td>
+                        </tr>
+                    }
+                </tbody>
+            </SimpleTable>
+        }
+    </div>
+</section>
+
+@code {
+    private IReadOnlyList<RecurringJob> _recurring = [];
+    private IReadOnlyList<JobExecution> _executions = [];
+
+    protected override async Task LoadAsync()
+    {
+        _recurring = await Storage.GetRecurringJobsAsync();
+        _executions = (await Storage.QueryJobsAsync(new JobQuery { Limit = 50 })).Items;
+    }
+}
