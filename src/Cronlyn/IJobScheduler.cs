@@ -88,6 +88,12 @@ public sealed class EnqueueOptions
 
     /// <summary>A job still waiting when this runs out is <see cref="JobState.Expired"/> and never runs.</summary>
     public TimeSpan? TimeToLive { get; init; }
+
+    /// <summary>
+    /// With <see cref="IdempotencyKey"/>: a job with the same key that has not started yet takes this call's payload and due time instead of
+    /// staying as it was; once it has started, this call creates a new job.
+    /// </summary>
+    public bool Debounce { get; init; }
 }
 
 /// <summary>Which dead-lettered jobs <see cref="IJobScheduler.RetryManyAsync"/> replays. Every filter set must match; an empty filter matches every dead-lettered job.</summary>

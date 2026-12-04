@@ -116,12 +116,12 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
                 continue;
             }
 
-            if (holder.CreatedAt >= windowStart)
+            if (holder.CreatedAt >= windowStart && (!job.Debounce || await DebounceAsync(holder.JobId, job, cancellationToken)))
             {
                 return Parse(holder.JobId);
             }
 
-            // The holder is older than the window: take the key over, unless another enqueue just did.
+            // The holder is older than the window (or, debounced, already started): take the key over, unless another enqueue just did.
             var taken = await keys.Where(k => k.JobName == name && k.Key == key && k.JobId == holder.JobId)
                 .ExecuteUpdateAsync(s => s.SetProperty(k => k.JobId, id).SetProperty(k => k.CreatedAt, created), cancellationToken);
             if (taken == 1)
@@ -132,6 +132,21 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
 
         // ponytail: a MySQL caller transaction at REPEATABLE READ may not see a key committed after its snapshot; it ends up here.
         throw new InvalidOperationException($"Could not claim the idempotency key '{key}' of '{name}' under contention.");
+    }
+
+    /// <summary>Gives the holder the new job's payload and due time if it has not started; false when it has (a claim won the row first).</summary>
+    private async Task<bool> DebounceAsync(string holderId, NewJob job, CancellationToken cancellationToken)
+    {
+        var (payload, version, due, state, expires, concurrencyKey) = (job.Payload, job.PayloadVersion, Ticks(job.DueAt), job.State, Ticks(job.ExpiresAt), job.ConcurrencyKey);
+        return await Db.Set<JobRow>()
+            .Where(j => j.Id == holderId && (j.State == JobState.Scheduled || j.State == JobState.Enqueued))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(j => j.Payload, payload)
+                .SetProperty(j => j.PayloadVersion, version)
+                .SetProperty(j => j.DueAt, due)
+                .SetProperty(j => j.State, state)
+                .SetProperty(j => j.ExpiresAt, expires)
+                .SetProperty(j => j.ConcurrencyKey, concurrencyKey), cancellationToken) == 1;
     }
 
     public async Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken)

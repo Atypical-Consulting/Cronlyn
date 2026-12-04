@@ -124,3 +124,7 @@ const Cronlyn.CronlynErrorCodes.McpApprovalInvalid = "CRN-MCP-APPROVAL-INVALID" 
 Cronlyn.CronlynSecurityBuilder.DashboardRevalidationInterval.get -> System.TimeSpan
 Cronlyn.CronlynSecurityBuilder.DashboardRevalidationInterval.set -> void
 Cronlyn.CronlynSecurityBuilder.RevalidateDashboardUser(System.Func<System.Security.Claims.ClaimsPrincipal!, System.IServiceProvider!, System.Threading.CancellationToken, System.Threading.Tasks.Task<bool>!>! isValid) -> Cronlyn.CronlynSecurityBuilder!
+Cronlyn.EnqueueOptions.Debounce.get -> bool
+Cronlyn.EnqueueOptions.Debounce.init -> void
+Cronlyn.Storage.NewJob.Debounce.get -> bool
+Cronlyn.Storage.NewJob.Debounce.init -> void

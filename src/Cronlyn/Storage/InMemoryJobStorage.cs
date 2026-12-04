@@ -653,7 +653,24 @@ public sealed class InMemoryJobStorage : IJobStorage
                 && _jobs.TryGetValue(holderId, out var holder)
                 && !(holder.Job.CreatedAt < job.IdempotencyWindowStart))
             {
-                return new EnqueueResult(holderId, false);
+                if (!job.Debounce)
+                {
+                    return new EnqueueResult(holderId, false);
+                }
+
+                if (holder.Job.State is JobState.Scheduled or JobState.Enqueued)
+                {
+                    holder.Job = holder.Job with
+                    {
+                        Payload = job.Payload,
+                        PayloadVersion = job.PayloadVersion,
+                        DueAt = job.DueAt,
+                        State = job.State,
+                        ExpiresAt = job.ExpiresAt,
+                        ConcurrencyKey = job.ConcurrencyKey,
+                    };
+                    return new EnqueueResult(holderId, false);
+                }
             }
 
             _idempotencyHolders[(job.JobName, key)] = job.Id;

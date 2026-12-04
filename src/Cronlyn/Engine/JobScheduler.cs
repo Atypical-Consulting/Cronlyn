@@ -242,6 +242,7 @@ internal sealed class JobScheduler(
             ExpiresAt = timeToLive is { } ttl ? due + ttl : null,
             IdempotencyKey = enqueue?.IdempotencyKey,
             IdempotencyWindowStart = enqueue?.IdempotencyKey is null ? null : now - cronlyn.IdempotencyWindow,
+            Debounce = enqueue is { IdempotencyKey: not null, Debounce: true },
             ConcurrencyKey = definition.Options.ConcurrencyKeySelector is { } selector
                 ? selector(payload is null || definition.PayloadTypeInfo is null ? null : JsonSerializer.Deserialize(payload, definition.PayloadTypeInfo))
                 : null,

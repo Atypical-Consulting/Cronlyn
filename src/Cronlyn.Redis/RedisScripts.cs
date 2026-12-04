@@ -100,7 +100,14 @@ internal static class RedisScripts
             local key = P .. 'idem:' .. job.name .. '\n' .. idem
             local holder = redis.call('HMGET', key, 'id', 'created')
             if holder[1] and tonumber(holder[2]) >= tonumber(job.ws) and redis.call('EXISTS', P .. 'job:' .. holder[1]) == 1 then
-              return { holder[1], 0 }
+              if not job.debounce then return { holder[1], 0 } end
+              -- Debounce: a holder that has not started takes the new payload and due time; one that has started gives the key up.
+              local h = load(holder[1])
+              if h.state == '0' or h.state == '1' then
+                update(holder[1], h, { payload = nn(job.payload) or false, pv = job.pv, due = job.due, state = job.state,
+                  expires = nn(job.expires) or false, ckey = nn(job.ckey) or false })
+                return { holder[1], 0 }
+              end
             end
             redis.call('HSET', key, 'id', job.id, 'created', job.created)
           end

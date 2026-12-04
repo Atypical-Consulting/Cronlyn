@@ -185,6 +185,49 @@ public abstract class StorageContractTests
     }
 
     [Fact]
+    public async Task Debounce_replaces_the_payload_and_due_time_of_a_holder_that_has_not_started()
+    {
+        await using var h = await CreateAsync();
+        var first = Job(state: JobState.Scheduled, due: T0.AddSeconds(30)) with
+        {
+            Payload = """{"v":1}""", IdempotencyKey = "doc-42", IdempotencyWindowStart = T0.AddDays(-1), Debounce = true, ConcurrencyKey = "a",
+        };
+        await h.Storage.EnqueueAsync(first, Ct);
+
+        var again = Job(state: JobState.Scheduled, created: T0.AddSeconds(10), due: T0.AddSeconds(40)) with
+        {
+            Payload = """{"v":2}""", PayloadVersion = 2, ExpiresAt = T0.AddMinutes(5), IdempotencyKey = "doc-42", IdempotencyWindowStart = T0.AddDays(-1),
+            Debounce = true, ConcurrencyKey = "b",
+        };
+        (await h.Storage.EnqueueAsync(again, Ct)).ShouldBe(new EnqueueResult(first.Id, false));
+
+        var stored = await h.Storage.GetJobAsync(first.Id, Ct);
+        (stored!.State, stored.Payload, stored.PayloadVersion, stored.DueAt, stored.ExpiresAt, stored.ConcurrencyKey, stored.CreatedAt)
+            .ShouldBe((JobState.Scheduled, """{"v":2}""", 2, T0.AddSeconds(40), (DateTimeOffset?)T0.AddMinutes(5), "b", T0));
+
+        // Not yet due: the promoted job is claimed at its new due time only.
+        (await h.Storage.TryAcquireAsync(Acquire(now: T0.AddSeconds(39)), Ct)).ShouldBeNull();
+        (await h.Storage.TryAcquireAsync(Acquire(now: T0.AddSeconds(40)), Ct))!.Job.Id.ShouldBe(first.Id);
+    }
+
+    [Fact]
+    public async Task Debounce_inserts_a_new_job_once_the_holder_has_started()
+    {
+        await using var h = await CreateAsync();
+        var first = Job() with { Payload = """{"v":1}""", IdempotencyKey = "doc-42", IdempotencyWindowStart = T0.AddDays(-1), Debounce = true };
+        await h.Storage.EnqueueAsync(first, Ct);
+        await AcquireAsync(h.Storage, first.Id, T0);
+
+        var second = Job(created: T0.AddSeconds(1)) with { Payload = """{"v":2}""", IdempotencyKey = "doc-42", IdempotencyWindowStart = T0.AddDays(-1), Debounce = true };
+        (await h.Storage.EnqueueAsync(second, Ct)).ShouldBe(new EnqueueResult(second.Id, true));
+
+        // The new job holds the key: a plain enqueue with the key now returns it.
+        var plain = await h.Storage.EnqueueAsync(Job(created: T0.AddSeconds(2)) with { IdempotencyKey = "doc-42", IdempotencyWindowStart = T0.AddDays(-1) }, Ct);
+        plain.ShouldBe(new EnqueueResult(second.Id, false));
+        (await h.Storage.GetJobAsync(first.Id, Ct))!.Payload.ShouldBe("""{"v":1}""");
+    }
+
+    [Fact]
     public async Task Concurrent_enqueues_with_the_same_idempotency_key_insert_one_job()
     {
         await using var h = await CreateAsync();

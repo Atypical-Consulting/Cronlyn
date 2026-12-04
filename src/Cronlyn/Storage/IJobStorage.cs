@@ -29,7 +29,9 @@ public interface IJobStorage
     /// <item>When <see cref="NewJob.IdempotencyKey"/> is set, the key of a <see cref="NewJob.JobName"/> is held by the last job inserted with it
     /// (deleting or purging that job frees the key). If the holder was created at or after <see cref="NewJob.IdempotencyWindowStart"/>, nothing is
     /// inserted and the holder's id is returned with <c>Created = false</c>, whatever its state; otherwise the new job is inserted and holds the
-    /// key. So with windows that vary between calls, the answer is always the holder, never an older job with the same key.</item>
+    /// key. So with windows that vary between calls, the answer is always the holder, never an older job with the same key. With
+    /// <see cref="NewJob.Debounce"/>, a holder that deduplicates and has not started gets the new job's payload and due time instead (its id is
+    /// returned with <c>Created = false</c>), and a holder that has started is not a match: the new job is inserted and holds the key.</item>
     /// <item>When <see cref="NewJob.SkipIfRecurringJobRunning"/> is true and another job with the same <see cref="NewJob.RecurringJobName"/> is
     /// <see cref="JobState.Running"/>, the job is inserted in state <see cref="JobState.Skipped"/> (overlap policy <c>Skip</c>).</item>
     /// </list>

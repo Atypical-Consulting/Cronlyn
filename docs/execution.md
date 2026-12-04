@@ -64,6 +64,14 @@ Enqueuing the same job again with the same key within 24 hours of the first enqu
 
 A key belongs to the last job created with it. Once that job is older than the window, the next enqueue creates a new job, which takes the key over; deleting the job frees the key. So when the window changes between deployments, the answer is still the last job created with the key, never an older one, on every storage provider.
 
+### Debounce
+
+```csharp
+await jobs.ScheduleAsync<ReindexDocument>(payload, TimeSpan.FromSeconds(30), new EnqueueOptions { IdempotencyKey = "doc-42", Debounce = true });
+```
+
+With `Debounce = true`, a call whose key finds a job that has not started yet (`Scheduled` or `Enqueued`) updates that job instead of leaving it as it was: it gets the call's payload and due time, and the call returns its id. A burst of edits to document 42 thus runs one reindex, 30 seconds after the last edit, with the last payload. Once the job has started, the next call creates a new job, which takes the key over, so the last change is never lost. `Debounce` without an `IdempotencyKey` does nothing.
+
 ## Timeouts
 
 ```csharp

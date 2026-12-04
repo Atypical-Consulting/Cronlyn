@@ -45,6 +45,22 @@ Feature: Execution and reliability
     Then no new job is created
     And the call returns the id of the existing job
 
+  Scenario: Debounce on an idempotency key
+    Given the current time is 2026-12-04T10:00:00Z
+    And "reindex-document" was scheduled in 30 seconds with payload { "version": 1 } and debounce key "doc-42"
+    When "reindex-document" is scheduled in 30 seconds with payload { "version": 2 } and debounce key "doc-42", 10 seconds later
+    Then no new job is created
+    And the call returns the id of the existing job
+    When the clock advances to 2026-12-04T10:00:39Z
+    Then "reindex-document" has not run
+    When the clock advances to 2026-12-04T10:00:40Z
+    Then "reindex-document" has run 1 time, with payload { "version": 2 }
+
+  Scenario: Debounce creates a new job once the existing one has started
+    Given "reindex-document" is running with payload { "version": 1 } and debounce key "doc-42"
+    When "reindex-document" is scheduled in 30 seconds with payload { "version": 2 } and debounce key "doc-42", 10 seconds later
+    Then the call returns a new job, due in 30 seconds with payload { "version": 2 }
+
   Scenario: Enforce an execution timeout
     Given "generate-pdf" has a timeout of 30 seconds
     When an execution of "generate-pdf" is still running after 30 seconds
