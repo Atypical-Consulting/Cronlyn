@@ -100,7 +100,21 @@ ScheduleParseResult result = await parser.ParseAsync("every weekday at 9am Bruss
 // result.NextOccurrences the next 5 occurrences, so a person or an agent can confirm
 ```
 
-- Common phrases ("every 15 minutes", "every weekday at 9am") are parsed by local rules, with no network and no LLM.
+- Common phrases are parsed by local rules, with no network and no LLM:
+
+  | Phrase | Cron | Time zone |
+  | --- | --- | --- |
+  | every 15 minutes | `*/15 * * * *` | UTC |
+  | every minute | `* * * * *` | UTC |
+  | every 2 hours | `0 */2 * * *` | UTC |
+  | every hour | `0 * * * *` | UTC |
+  | every day at 6pm | `0 18 * * *` | UTC |
+  | every weekday at 9am | `0 9 * * 1-5` | UTC |
+  | every Monday at 08:30 | `30 8 * * 1` | UTC |
+  | every Sunday at 02:00 Brussels time | `0 2 * * 0` | Europe/Brussels |
+  | every day at 7am in America/New_York | `0 7 * * *` | America/New_York |
+  | every weekday at 17:45 New York time | `45 17 * * 1-5` | America/New_York |
+  | every Monday at noon UTC | `0 12 * * 1` | UTC |
 - If `Cronlyn.AI` is installed and an `IChatClient` is configured, unknown phrases fall back to the LLM. The result is the same: a cron expression, a time zone and the next occurrences. The parser never changes a schedule; applying the result is up to the caller.
 - An ambiguous phrase such as "twice a month" fails with code `CRN-SCHED-AMBIGUOUS`, and the error proposes at least two precise alternatives.
 - Without an LLM, a phrase the rules do not recognize fails with code `CRN-SCHED-UNRECOGNIZED`.

@@ -65,6 +65,11 @@ All are regular expressions (anchored with `^...$`). Optional parts are captured
 | `^no IChatClient is configured$` | `AgentSteps.cs` | Asserts no chat client was registered. |
 | `^the agent has the permission "([^"]+)"$` | `AgentSteps.cs` | Adds to `context.AgentPermissions`. |
 | `^the project is compiled$` | `CompilationSteps.cs` | Compiles `context.Sources` with the Cronlyn generator and analyzers into `context.Compilation`. |
+| `^these dead-lettered jobs:$` | `BulkRetrySteps.cs` | Table `job \| dead-lettered at`: registers each name (one attempt) and makes it throw, then enqueues each row at its time, in time order, until `DeadLettered`. Rows go to `BulkRetryState.Jobs`. |
+| `^(\d+) "([^"]+)" jobs are dead-lettered$` | `BulkRetrySteps.cs` | Same, N jobs at the current time. |
+| `^(\d+) jobs are replayed with a fresh retry budget$` | `BulkRetrySteps.cs` | The jobs matching `BulkRetryState.Filter` (set by the When step that replayed) have `RetryBudgetStart` 1 and a second attempt. |
+| `^the other dead-lettered jobs are left as they are$` | `BulkRetrySteps.cs` | The others are still `DeadLettered`, attempt 1, budget 0. |
+| `^each replay is recorded in the audit log( with the operator's identity\| with the agent's identity)?$` | `BulkRetrySteps.cs` | One `retry` entry per replayed job, from `code`, the dashboard operator or the MCP agent; none for the others. |
 
 ## Conventions
 

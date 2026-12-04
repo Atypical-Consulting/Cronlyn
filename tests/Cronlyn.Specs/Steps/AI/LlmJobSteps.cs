@@ -376,8 +376,8 @@ public sealed class LlmJobSteps(CronlynTestContext context)
 
     // ------------------------------------------------------------------ no double billing
 
-    [Given(@"^the model output of ""([^""]+)"" was stored$")]
-    public void GivenTheModelOutputWasStored(string name)
+    [Given(@"^""([^""]+)"" fails after the model's output arrives$")]
+    public void GivenFailsAfterTheModelOutputArrives(string name)
     {
         Assert.Equal(CronlynTestContext.SummarizeTicketJobName, name);
         context.RegisterSummarizeTicket(job => job.Retry = RetryPolicy.Exponential(3, TimeSpan.FromSeconds(1)));

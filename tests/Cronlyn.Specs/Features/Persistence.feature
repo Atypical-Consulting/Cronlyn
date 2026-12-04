@@ -6,14 +6,14 @@ Feature: Persistence
 
   Scenario: Jobs survive a restart with SQLite
     Given Cronlyn is configured with the "SQLite" provider
-    When a job is enqueued and the application restarts
+    When a job is scheduled for later and the application restarts
     Then the job is still pending and runs after restart
 
   # Needs Docker: each database server runs in a container started by the step definitions.
   @infra
   Scenario Outline: Jobs survive a restart with a database server
     Given Cronlyn is configured with the "<provider>" provider
-    When a job is enqueued and the application restarts
+    When a job is scheduled for later and the application restarts
     Then the job is still pending and runs after restart
 
     Examples:
