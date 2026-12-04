@@ -84,6 +84,20 @@ public static class CronlynAIExtensions
             set => job.Properties[Keys.StructuredOutputRetries] = value;
         }
 
+        /// <summary>v2: <see cref="LlmJobMode.Batch"/> sends the job's provider calls in provider batches. <see cref="LlmJobMode.Realtime"/> by default.</summary>
+        public LlmJobMode Mode
+        {
+            get => job.Properties.TryGetValue(Keys.Mode, out var value) && value is LlmJobMode mode ? mode : LlmJobMode.Realtime;
+            set => job.Properties[Keys.Mode] = value;
+        }
+
+        /// <summary>v2: in <see cref="LlmJobMode.Batch"/>, how long requests are collected before the batch is sent (windows aligned on the UTC clock). 10 minutes by default.</summary>
+        public TimeSpan BatchWindow
+        {
+            get => job.Properties.TryGetValue(Keys.BatchWindow, out var value) && value is TimeSpan window ? window : TimeSpan.FromMinutes(10);
+            set => job.Properties[Keys.BatchWindow] = value;
+        }
+
         /// <summary>Allows the job type to be handed to an LLM as a tool, with this description.</summary>
         public JobBuilder AllowAsTool(string description)
         {
@@ -110,6 +124,8 @@ public static class CronlynAIExtensions
         public const string StructuredOutputRetries = "Cronlyn.AI.StructuredOutputRetries";
         public const string ToolDescription = "Cronlyn.AI.ToolDescription";
         public const string RateLimitKey = "Cronlyn.AI.RateLimitKey";
+        public const string Mode = "Cronlyn.AI.Mode";
+        public const string BatchWindow = "Cronlyn.AI.BatchWindow";
     }
 
     /// <summary>The error code of <see cref="AsAIFunction{TJob}"/> for a job not allowed as a tool.</summary>

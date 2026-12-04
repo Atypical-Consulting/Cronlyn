@@ -27,6 +27,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
     private const string TokensKey = "llm.tokens";
     private const string UnavailableKey = "llm.unavailable";
     private const string ThrottledKey = "llm.throttled";
+    private const string BatchKey = "llm.batch";
 
     private static readonly TimeSpan MaxThrottled = TimeSpan.FromHours(1);
 
@@ -63,6 +64,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
         var used = await GetLongAsync(storage, scope, TokensKey, cancellationToken);
         var messages = prompt().ToList();
         long inputTokens = 0, outputTokens = 0;
+        var batches = job.Options.Mode == LlmJobMode.Batch ? client.GetService<IChatBatchClient>() : null;
 
         for (var call = 0; ; call++)
         {
@@ -82,10 +84,12 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
             };
 
             var now = time.GetUtcNow();
-            ChatResponse response;
+            ChatResponse? response = call == 0 && batches is not null
+                ? await FromBatchAsync(batches, storage, scope, context, job, messages, options, cancellationToken)
+                : null;
             try
             {
-                response = await LlmCalls.GetResponseAsync(client, model, messages, options, ai.RecordContent, context.JobId, cancellationToken);
+                response ??= await LlmCalls.GetResponseAsync(client, model, messages, options, ai.RecordContent, context.JobId, cancellationToken);
             }
             catch (Exception exception) when (IsRateLimited(exception, now, out var retryAfter))
             {
@@ -145,6 +149,75 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
             messages.Add(new ChatMessage(ChatRole.User, $"{InvalidOutputPrefix} {error} Answer again with JSON only."));
         }
     }
+
+    /// <summary>
+    /// v2 batch mode: the first run joins the batch of the current window (aligned on the UTC clock) and waits for it to close; after it closes,
+    /// one job submits the batch, and every job waits (one window at a time) for the results. Null: call the provider directly.
+    /// </summary>
+    private async Task<ChatResponse?> FromBatchAsync(
+        IChatBatchClient batches, IJobStorage storage, string scope, JobContext context, JobDefinition job, List<ChatMessage> messages, ChatOptions options, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        var window = job.Options.BatchWindow;
+        if (await storage.GetValueAsync(scope, BatchKey, cancellationToken) is not { } batch)
+        {
+            var closes = new DateTimeOffset(now.UtcTicks - now.UtcTicks % window.Ticks, TimeSpan.Zero) + window;
+            batch = $"{SharedScope}:batch:{job.Name}:{closes.UtcTicks}";
+            var number = await storage.IncrementCounterAsync($"{batch}:count", 1, closes.AddDays(2), cancellationToken);
+            await storage.SetValueAsync(batch, $"request:{number}", JsonSerializer.Serialize(
+                new BatchEntry(context.JobId.ToString(), messages, options.MaxOutputTokens), AIJsonUtilities.DefaultOptions), closes.AddDays(2), cancellationToken);
+            await storage.SetValueAsync(scope, BatchKey, batch, null, cancellationToken);
+            throw new JobThrottledException(closes, $"Job '{job.Name}' waits for its batch window to close at {closes:O}.");
+        }
+
+        var closesAt = new DateTimeOffset(long.Parse(batch[(batch.LastIndexOf(':') + 1)..], CultureInfo.InvariantCulture), TimeSpan.Zero);
+        if (now < closesAt)
+        {
+            throw new JobThrottledException(closesAt, $"Job '{job.Name}' waits for its batch window to close at {closesAt:O}.");
+        }
+
+        var expires = closesAt.AddDays(2);
+        var batchId = await storage.GetValueAsync(batch, "id", cancellationToken);
+        if (batchId is null)
+        {
+            // ponytail: a counter as a lock; a node that dies while submitting leaves it taken, and the batch's jobs wait until it expires.
+            var submitting = $"{batch}:submitting";
+            if (await storage.IncrementCounterAsync(submitting, 1, expires, cancellationToken) != 1)
+            {
+                await storage.IncrementCounterAsync(submitting, -1, expires, cancellationToken);
+                throw new JobThrottledException(now.AddSeconds(1), $"Another job is submitting the batch of '{job.Name}'.");
+            }
+
+            try
+            {
+                var count = await storage.IncrementCounterAsync($"{batch}:count", 0, expires, cancellationToken);
+                var requests = new List<ChatBatchRequest>();
+                for (var i = 1; i <= count; i++)
+                {
+                    if (await storage.GetValueAsync(batch, $"request:{i}", cancellationToken) is { } json
+                        && JsonSerializer.Deserialize<BatchEntry>(json, AIJsonUtilities.DefaultOptions) is { } entry)
+                    {
+                        var requestOptions = options.Clone();
+                        requestOptions.MaxOutputTokens = entry.MaxOutputTokens;
+                        requests.Add(new ChatBatchRequest(entry.Id, entry.Messages, requestOptions));
+                    }
+                }
+
+                batchId = await batches.SubmitBatchAsync(requests, cancellationToken);
+                await storage.SetValueAsync(batch, "id", batchId, expires, cancellationToken);
+            }
+            finally
+            {
+                await storage.IncrementCounterAsync(submitting, -1, expires, CancellationToken.None);
+            }
+        }
+
+        return await batches.GetBatchResultsAsync(batchId, cancellationToken) is { } results
+            ? results.GetValueOrDefault(context.JobId.ToString())
+            : throw new JobThrottledException(now + window, $"The batch of '{job.Name}' has not finished; checking again at {now + window:O}.");
+    }
+
+    private sealed record BatchEntry(string Id, List<ChatMessage> Messages, int? MaxOutputTokens);
 
     internal static IChatClient? ResolveClient(IServiceProvider services, LlmModelOptions model) => model.ChatClientKey is null
         ? services.GetService<IChatClient>()

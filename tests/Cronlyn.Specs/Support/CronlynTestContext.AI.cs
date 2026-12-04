@@ -36,6 +36,22 @@ public sealed partial class CronlynTestContext
         _aiConfiguration.Add(configure);
     }
 
+    /// <summary>Gives the MCP host (a separate app) the scenario's AI configuration and chat client, so <c>explain_failure</c> uses the LLM when one is configured.</summary>
+    internal void ApplyAIToMcpHost(CronlynBuilder cronlyn)
+    {
+        if (_aiConfiguration.Count == 0)
+        {
+            return;
+        }
+
+        if (ChatClient is { } client)
+        {
+            cronlyn.Services.AddKeyedChatClient("default", client);
+        }
+
+        cronlyn.AddAI(ai => _aiConfiguration.ForEach(c => c(ai)));
+    }
+
     /// <summary>Registers <see cref="ChatClient"/> for the <c>default</c> model alias, as "an IChatClient is registered ..." does, unless one already is.</summary>
     public ScriptedChatClient EnsureDefaultChatClient()
     {

@@ -37,10 +37,10 @@ public sealed class FailureDiagnosisSteps(CronlynTestContext context)
     [When(@"^I call ""([^""]+)"" for that job$")]
     public async Task WhenICallForThatJob(string tool)
     {
-        // explain_failure returns IFailureExplainer's explanation (docs/mcp.md#failure-diagnosis).
         Assert.Equal("explain_failure", tool);
         context.ChatClient?.Then((_, _) => ScriptedChatClient.Respond(ScriptedExplanation));
-        context.LastResult = await ExplainAsync();
+        var result = await CallToolForThatJobAsync(tool);
+        context.LastResult = JsonSerializer.Deserialize<FailureExplanation>(result, McpJson);
     }
 
     [When(@"^the logs are sent to the model for a diagnosis$")]
@@ -153,4 +153,18 @@ public sealed class FailureDiagnosisSteps(CronlynTestContext context)
 
         return id;
     }
+
+    [When(@"^the logs are returned by ""get_execution_logs""$")]
+    public async Task WhenTheLogsAreReturnedByGetExecutionLogs()
+        => context.LastResult = await CallToolForThatJobAsync("get_execution_logs");
+
+    private async Task<string> CallToolForThatJobAsync(string tool)
+    {
+        var result = await context.CallMcpToolAsync(tool, new Dictionary<string, object?> { ["jobId"] = context.LastJobId!.Value.ToString() });
+        var text = result.StructuredContent?.GetRawText() ?? string.Join('\n', result.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(t => t.Text));
+        Assert.False(result.IsError == true, text);
+        return text;
+    }
+
+    private static readonly JsonSerializerOptions McpJson = new(JsonSerializerOptions.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
 }

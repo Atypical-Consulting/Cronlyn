@@ -137,4 +137,19 @@ The function's JSON schema matches the job's payload. When the model calls it (t
 
 ## Batch processing (v2)
 
-Jobs enqueued with mode `Batch` (for example 500 `classify-review` jobs) are grouped and sent as one provider batch when the batch window closes (for example 10 minutes), if the provider supports a batch API. Each job completes when its result is available. If the provider has no batch API, the jobs run one by one as usual. Batch APIs cost less, for work that is not urgent.
+Batch APIs cost less, for work that is not urgent. Give a job type the mode `Batch`:
+
+```csharp
+cronlyn.AddClassifyReviewJob(job =>
+{
+    job.Mode = LlmJobMode.Batch;
+    job.BatchWindow = TimeSpan.FromMinutes(10); // the default
+});
+```
+
+- Jobs of that type enqueued during a batch window (for example 500 `classify-review` jobs) are grouped and sent as one provider batch when the window closes. Windows are aligned on the UTC clock: with 10 minutes, they close at :00, :10, :20...
+- Until then the jobs wait, `Scheduled`, without calling the provider. Once the batch is sent, they check for their results once per window.
+- Each job completes when its result is available. The rest is as usual: structured output, stored output, token usage, cost.
+- If the provider has no batch API, the jobs run one by one as usual.
+
+`IChatClient` has no batch API, so a chat client that supports one exposes `IChatBatchClient` through `GetService`: `SubmitBatchAsync` sends the requests and returns the batch id; `GetBatchResultsAsync` returns the responses by request id once the batch has finished, and null while it runs. A request missing from a finished batch is sent again on its own.

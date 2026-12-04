@@ -102,6 +102,8 @@ public sealed record ImportCatalogPayload(string Region);
 public sealed record CatalogImported(string Region, int Products);
 public sealed record TicketPayload(string TenantId, int TicketId, string Text);
 public sealed record TicketSummary(string Title, string Category, string[] ActionItems);
+public sealed record ReviewPayload(int ReviewId, string Text);
+public sealed record ReviewClassification(string Sentiment);
 
 // Jobs
 
@@ -216,6 +218,12 @@ public sealed class SummarizeTicket(TicketStore tickets) : LlmJob<TicketPayload,
 
     protected override Task HandleOutputAsync(TicketPayload payload, TicketSummary output, CancellationToken cancellationToken)
         => tickets.SaveSummaryAsync(payload.TicketId, output, cancellationToken);
+}
+
+[CronlynJob("classify-review")]
+public sealed class ClassifyReview : LlmJob<ReviewPayload, ReviewClassification>
+{
+    protected override IEnumerable<ChatMessage> BuildPrompt(ReviewPayload payload) => [new(ChatRole.User, payload.Text)];
 }
 
 // Third-party APIs the Specs do not reference: the minimum of the OpenTelemetry .NET SDK that docs/observability.md calls.

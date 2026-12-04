@@ -75,6 +75,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Throttling limit for HTTP 429 | 1 hour in total |
 | Model fallback | After 3 consecutive attempts with the provider unavailable (HTTP 429 and invalid output excluded) |
 | LLM prompt and response in traces | Off |
+| LLM job mode (v2) | `Realtime`; with `Batch`, a batch window of 10 minutes |
 
 ## Documentation for coding assistants
 
