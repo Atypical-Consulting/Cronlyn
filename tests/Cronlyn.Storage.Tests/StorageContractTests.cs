@@ -190,14 +190,23 @@ public abstract class StorageContractTests
         await using var h = await CreateAsync();
         var first = Job(state: JobState.Scheduled, due: T0.AddSeconds(30)) with
         {
-            Payload = """{"v":1}""", IdempotencyKey = "doc-42", IdempotencyWindowStart = T0.AddDays(-1), Debounce = true, ConcurrencyKey = "a",
+            Payload = """{"v":1}""",
+            IdempotencyKey = "doc-42",
+            IdempotencyWindowStart = T0.AddDays(-1),
+            Debounce = true,
+            ConcurrencyKey = "a",
         };
         await h.Storage.EnqueueAsync(first, Ct);
 
         var again = Job(state: JobState.Scheduled, created: T0.AddSeconds(10), due: T0.AddSeconds(40)) with
         {
-            Payload = """{"v":2}""", PayloadVersion = 2, ExpiresAt = T0.AddMinutes(5), IdempotencyKey = "doc-42", IdempotencyWindowStart = T0.AddDays(-1),
-            Debounce = true, ConcurrencyKey = "b",
+            Payload = """{"v":2}""",
+            PayloadVersion = 2,
+            ExpiresAt = T0.AddMinutes(5),
+            IdempotencyKey = "doc-42",
+            IdempotencyWindowStart = T0.AddDays(-1),
+            Debounce = true,
+            ConcurrencyKey = "b",
         };
         (await h.Storage.EnqueueAsync(again, Ct)).ShouldBe(new EnqueueResult(first.Id, false));
 
