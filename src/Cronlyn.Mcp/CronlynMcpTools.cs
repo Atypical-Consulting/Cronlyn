@@ -61,7 +61,7 @@ internal sealed class CronlynMcpTools(
         var recurring = job.RecurringJobName is { } name ? await storage.GetRecurringJobAsync(name, cancellationToken) : null;
         return new JobDetails(
             job.Id.ToString(), job.JobName, job.State, job.Queue, Redact(job.Payload), job.CreatedAt, job.DueAt, job.StartedAt, job.FinishedAt,
-            job.Attempt, job.ErrorCode, job.Result, job.RecurringJobName, recurring?.Cron, recurring?.TimeZone, recurring?.IsPaused,
+            job.Attempt, job.ErrorCode, Redact(job.Result), job.RecurringJobName, recurring?.Cron, recurring?.TimeZone, recurring?.IsPaused,
             [.. attempts.Select(a => new AttemptSummary(a.Number, a.StartedAt, a.FinishedAt, a.Outcome, a.ExceptionType, Redact(a.ExceptionMessage), a.ErrorCode))]);
     }
 
@@ -231,7 +231,8 @@ internal sealed class CronlynMcpTools(
 
     internal static CronlynException ForbiddenByRule(string tool, JobTarget target) => new(
         CronlynErrorCodes.McpForbidden,
-        $"The tool '{tool}' is not allowed on '{target.Name}' for this caller: an Authorize rule refuses it.",
+        // Names what the caller gave (the id, not the job's name it resolves to): a refusal must not reveal a job the caller may not see.
+        $"The tool '{tool}' is not allowed on '{target.Id?.ToString() ?? target.Name}' for this caller: an Authorize rule refuses it.",
         "Ask an operator whose rules allow it, or change the rule given to cronlyn.Security(s => s.Authorize(...)).");
 
     /// <summary>The <c>Authorize</c> rules for the caller on one job (the permission was checked before the call).</summary>

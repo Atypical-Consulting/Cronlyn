@@ -91,10 +91,20 @@ namespace Microsoft.AspNetCore.Builder
             return group;
         }
 
-        /// <summary>A loopback address, or none at all (in-process, Unix socket, named pipe).</summary>
+        /// <summary>
+        /// A loopback address, or none at all (in-process, Unix socket, named pipe), for a loopback host name, and not relayed by a proxy.
+        /// A request with forwarding headers came through a reverse proxy, even one on this machine or after <c>UseForwardedHeaders</c>
+        /// rewrote its address. Another host name than <c>localhost</c> or a loopback IP is a DNS rebinding attempt from a web page.
+        /// </summary>
         internal static bool IsLocal(HttpContext context)
-            => context.Connection.RemoteIpAddress is not { } remote
-                || IPAddress.IsLoopback(remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote);
+            => (context.Connection.RemoteIpAddress is not { } remote || IsLoopback(remote))
+                && !ForwardingHeaders.Any(context.Request.Headers.ContainsKey)
+                && (context.Request.Host.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                    || (IPAddress.TryParse(context.Request.Host.Host, out var host) && IsLoopback(host)));
+
+        private static readonly string[] ForwardingHeaders = ["X-Forwarded-For", "X-Forwarded-Host", "X-Original-For", "X-Real-IP", "Forwarded"];
+
+        private static bool IsLoopback(IPAddress address) => IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address);
 
         private static Task Forbid(HttpContext context)
         {

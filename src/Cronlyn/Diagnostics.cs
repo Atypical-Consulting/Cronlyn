@@ -202,7 +202,8 @@ internal sealed class RuleBasedFailureExplainer(IJobStorage storage, SecretRedac
                 ? job.ErrorCode is { } code ? $"Error {code}." : "No failure recorded."
                 : $"{main.ExceptionType} on {main.Count} of {failed.Count} failed attempts: {main.SampleMessage}",
             SuggestedFixes = SuggestFixes(job, main),
-            Attempts = attempts,
+            // The attempts leave Cronlyn too (explain_failure, an LLM's facts): their exception messages and stack traces are redacted.
+            Attempts = [.. attempts.Select(a => a with { ExceptionMessage = RedactOrNull(a.ExceptionMessage), ExceptionDetails = RedactOrNull(a.ExceptionDetails) })],
             LogLines = [.. logs.Select(l => Redactor.Redact($"{l.Timestamp:O} [{l.Level}] {l.Message}{(l.Exception is null ? "" : " " + l.Exception)}"))],
             ErrorGroups = groups,
             FirstFailureAt = failed.FirstOrDefault()?.FinishedAt,
@@ -211,6 +212,8 @@ internal sealed class RuleBasedFailureExplainer(IJobStorage storage, SecretRedac
     }
 
     private string Redact(string? text) => text is null ? "" : Redactor.Redact(text);
+
+    private string? RedactOrNull(string? text) => text is null ? null : Redactor.Redact(text);
 
     private static IReadOnlyList<string> SuggestFixes(JobExecution job, ErrorGroup? main)
     {
@@ -242,14 +245,21 @@ public sealed class SecretRedactor(IEnumerable<Regex> extraPatterns)
     /// <summary>The text a secret is replaced with.</summary>
     public const string Replacement = "[REDACTED]";
 
-    // Connection-string passwords, bearer tokens, API keys and secrets in key=value form, and common provider key formats.
+    // Secrets in key=value, key: value and JSON ("key": "value") form, in connection strings, query strings and headers. The key may be
+    // part of a longer snake_case name (aws_secret_access_key, client_secret).
     private static readonly Regex KeyValueSecret = new(
-        @"(?<key>\b(?:password|pwd|passwd|secret|client[_-]?secret|api[_-]?key|apikey|access[_-]?key|access[_-]?token|token|auth[_-]?token)\b\s*[=:]\s*)(?<quote>[""']?)[^;\s""'&,]+",
+        @"(?<key>(?<![A-Za-z0-9])(?:password|pwd|passwd|secret|client[_-]?secret|api[_-]?key|apikey|access[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|token|auth[_-]?token|account[_-]?key|shared[_-]?access[_-]?key|private[_-]?key|sig)(?![A-Za-z0-9])[""']?\s*[=:]\s*)(?<quote>[""']?)[^;\s""'&,]+",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-    private static readonly Regex Bearer = new(@"(?<key>\bBearer\s+)[A-Za-z0-9\-._~+/]+=*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex Bearer = new(@"(?<key>\bBearer\s+|\bAuthorization\s*[=:]\s*Basic\s+)[A-Za-z0-9\-._~+/]+=*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-    private static readonly Regex ProviderKey = new(@"\b(?:sk|pk|rk)-[A-Za-z0-9_\-]{16,}\b|\bAKIA[0-9A-Z]{16}\b", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    // The password of a URL's user info: postgres://user:[REDACTED]@host.
+    private static readonly Regex UrlPassword = new(@"(?<key>\b[a-z][a-z0-9+.\-]*://[^/\s:@]*:)[^@\s/]+(?=@)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    // Provider key formats (OpenAI/Anthropic-style sk-, AWS, GitHub, Slack, Google), Cronlyn API keys and JWTs, wherever they appear.
+    private static readonly Regex ProviderKey = new(
+        @"\b(?:sk|pk|rk)-[A-Za-z0-9_\-]{16,}\b|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{36,}\b|\bgithub_pat_[A-Za-z0-9_]{22,}|\bxox[abprs]-[A-Za-z0-9\-]{10,}|\bAIza[0-9A-Za-z_\-]{35}|\bcrn_[A-Za-z0-9_\-]{32,}|\beyJ[A-Za-z0-9_\-]{5,}\.eyJ[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]*",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     internal IReadOnlyList<Regex> ExtraPatterns { get; } = [.. extraPatterns];
 
@@ -259,6 +269,7 @@ public sealed class SecretRedactor(IEnumerable<Regex> extraPatterns)
         ArgumentNullException.ThrowIfNull(text);
         text = KeyValueSecret.Replace(text, m => m.Groups["key"].Value + m.Groups["quote"].Value + Replacement);
         text = Bearer.Replace(text, m => m.Groups["key"].Value + Replacement);
+        text = UrlPassword.Replace(text, m => m.Groups["key"].Value + Replacement);
         text = ProviderKey.Replace(text, Replacement);
         return ExtraPatterns.Aggregate(text, (current, pattern) => pattern.Replace(current, Replacement));
     }
