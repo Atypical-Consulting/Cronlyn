@@ -18,6 +18,12 @@
         case ["executions", var id]:
             <ExecutionPage Id="@id" />
             break;
+        case ["approvals"]:
+            <ApprovalsPage />
+            break;
+        case ["approvals", var id]:
+            <ApprovalPage Id="@id" />
+            break;
         default:
             <Alert Severity="Severity.Warning">Page not found.</Alert>
             break;

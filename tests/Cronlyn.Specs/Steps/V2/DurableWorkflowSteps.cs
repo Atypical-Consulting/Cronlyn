@@ -147,7 +147,7 @@ public sealed partial class DurableWorkflowSteps(CronlynTestContext context, V2S
     public async Task ThenTheApprovalIsRefused()
     {
         var error = Assert.IsType<CronlynException>(context.LastException);
-        Assert.Equal(ApprovalService.ForbiddenErrorCode, error.Code);
+        Assert.Equal(CronlynErrorCodes.ApprovalForbidden, error.Code);
         var instance = await scenario.GetWorkflowAsync();
         Assert.Equal(ApprovalState.Pending, (await scenario.Approvals.GetAsync(instance.ApprovalRequestId!.Value))!.State);
         Assert.Empty(scenario.Recorder.Of("publish"));

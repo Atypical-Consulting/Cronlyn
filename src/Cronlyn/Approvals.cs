@@ -77,9 +77,6 @@ public sealed class ApprovalService(IJobStorage storage, IJobScheduler jobs, Tim
     /// <summary>The role an approver needs when the request names none.</summary>
     public const string DefaultApproverRole = "CronlynApprover";
 
-    /// <summary>The error code of a decision by a user without the approver role.</summary>
-    public const string ForbiddenErrorCode = "CRN-APPROVAL-FORBIDDEN";
-
     private const string Scope = "cronlyn:approvals";
     private const string SequenceCounter = "cronlyn:approvals:sequence";
 
@@ -129,7 +126,7 @@ public sealed class ApprovalService(IJobStorage storage, IJobScheduler jobs, Tim
     }
 
     /// <summary>Approves a pending request and enqueues its resume job. A request that is no longer pending is returned unchanged.</summary>
-    /// <exception cref="CronlynException"><see cref="ForbiddenErrorCode"/> when <paramref name="approver"/> is not in the request's approver role.</exception>
+    /// <exception cref="CronlynException"><see cref="CronlynErrorCodes.ApprovalForbidden"/> when <paramref name="approver"/> is not in the request's approver role.</exception>
     public Task<ApprovalRequest> ApproveAsync(long id, ClaimsPrincipal approver, string? comment = null, CancellationToken cancellationToken = default)
         => DecideAsync(id, approver, ApprovalState.Approved, comment, cancellationToken);
 
@@ -163,7 +160,7 @@ public sealed class ApprovalService(IJobStorage storage, IJobScheduler jobs, Tim
         if (approver.Identity?.IsAuthenticated != true || !approver.IsInRole(approval.ApproverRole))
         {
             throw new CronlynException(
-                ForbiddenErrorCode,
+                CronlynErrorCodes.ApprovalForbidden,
                 $"'{name}' cannot decide approval request {id}: it needs the role '{approval.ApproverRole}'.",
                 $"Give the user the role '{approval.ApproverRole}', or ask someone who has it.");
         }

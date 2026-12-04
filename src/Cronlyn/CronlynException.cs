@@ -30,4 +30,5 @@ public static class CronlynErrorCodes
     public const string LlmRateLimited = "CRN-LLM-RATE-LIMITED";
     public const string McpForbidden = "CRN-MCP-FORBIDDEN";
     public const string McpJobNotExposed = "CRN-MCP-JOB-NOT-EXPOSED";
+    public const string ApprovalForbidden = "CRN-APPROVAL-FORBIDDEN";
 }

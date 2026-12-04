@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Authorization;
 
@@ -10,13 +11,15 @@ namespace Cronlyn.Dashboard;
 /// Every action that changes a job goes through here, in the circuit's scope. It is refused unless the user meets
 /// <see cref="CronlynDashboardOptions.AdminPolicy"/> (or no policy is configured: local requests only), whatever the UI shows.
 /// The scheduler records each action in the audit log with <see cref="CronlynActor"/>, set here to the operator.
+/// Approval decisions are not job changes: <see cref="ApprovalService"/> allows them to users in the request's approver role only.
 /// </summary>
 internal sealed class DashboardActions(
     IJobScheduler scheduler,
     CronlynActor actor,
     AuthenticationStateProvider authenticationState,
     IAuthorizationService authorization,
-    CronlynDashboardOptions options)
+    CronlynDashboardOptions options,
+    ApprovalService approvals)
 {
     public const string Source = "dashboard";
 
@@ -46,6 +49,28 @@ internal sealed class DashboardActions(
 
     public Task ChangeScheduleAsync(string name, string cron, string? timeZone) => RunAsync(() => scheduler.UpdateRecurringAsync(name, cron, timeZone));
 
+    /// <summary>Whether the user may decide <paramref name="request"/>: the same rule <see cref="ApprovalService"/> enforces.</summary>
+    public async Task<bool> CanDecideAsync(ApprovalRequest request)
+    {
+        var user = await UserAsync();
+        return user.Identity?.IsAuthenticated == true && user.IsInRole(request.ApproverRole);
+    }
+
+    /// <summary>Refused with <see cref="CronlynErrorCodes.ApprovalForbidden"/> for a user outside the request's approver role.</summary>
+    public Task<ApprovalRequest> ApproveAsync(long id, string? comment) => DecideAsync((user, ct) => approvals.ApproveAsync(id, user, comment, ct));
+
+    public Task<ApprovalRequest> RejectAsync(long id, string? comment) => DecideAsync((user, ct) => approvals.RejectAsync(id, user, comment, ct));
+
+    private async Task<ApprovalRequest> DecideAsync(Func<ClaimsPrincipal, CancellationToken, Task<ApprovalRequest>> decide)
+    {
+        var user = await UserAsync();
+        actor.Name = user.Identity?.Name ?? "anonymous";
+        actor.Source = Source;
+        return await decide(user, CancellationToken.None);
+    }
+
+    private async Task<ClaimsPrincipal> UserAsync() => (await authenticationState.GetAuthenticationStateAsync()).User;
+
     private async Task RunAsync(Func<Task> action)
     {
         if (!await CanChangeJobsAsync())
@@ -53,8 +78,7 @@ internal sealed class DashboardActions(
             throw new UnauthorizedAccessException("Changing jobs from the dashboard requires its AdminPolicy.");
         }
 
-        var state = await authenticationState.GetAuthenticationStateAsync();
-        actor.Name = state.User.Identity?.Name ?? "local";
+        actor.Name = (await UserAsync()).Identity?.Name ?? "local";
         actor.Source = Source;
         await action();
     }

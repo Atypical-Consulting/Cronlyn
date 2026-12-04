@@ -36,3 +36,9 @@ Feature: Dashboard
     Then they can see its history
     But the "Retry", "Cancel", "Delete", "Trigger", "Pause", "Resume" and "Change schedule" actions are hidden
     And calling those actions directly on the server is refused
+
+  @v2
+  Scenario: Approve an agent's approval request from the dashboard
+    Given an approval request for "delete_job" on "nightly-report" is pending
+    When an approver opens it and clicks "Approve" with the comment "OK"
+    Then the request is approved with the approver's identity and the comment

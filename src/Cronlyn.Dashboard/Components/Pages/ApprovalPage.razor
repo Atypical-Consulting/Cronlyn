@@ -1,0 +1,76 @@
+@inherits LivePage
+@inject ApprovalService Approvals
+
+@if (_request is not { } request)
+{
+    <Alert Severity="Severity.Warning">Approval request @Id not found.</Alert>
+}
+else
+{
+    <PageHeader Title="@($"Approval request {request.Id}")" Subtitle="@($"{request.Action} on {request.Target}")" />
+
+    @if (_error is not null)
+    {
+        <Alert Severity="Severity.Error">@_error</Alert>
+    }
+
+    <section class="card bg-base-100 shadow">
+        <div class="card-body space-y-2">
+            <p><span class="badge" data-approval-state="@request.State">@request.State</span></p>
+            <p>Requested by @request.RequestedBy (@request.Source) at @request.CreatedAt.ToString("u", CultureInfo.InvariantCulture).</p>
+            @if (request.ExpiresAt is { } expiresAt)
+            {
+                <p>Expires at @expiresAt.ToString("u", CultureInfo.InvariantCulture).</p>
+            }
+            @if (request.DecidedBy is not null)
+            {
+                <p>Decided by @request.DecidedBy at @request.DecidedAt?.ToString("u", CultureInfo.InvariantCulture)@(request.Comment is null ? "" : $": {request.Comment}")</p>
+            }
+            @if (request.State == ApprovalState.Pending)
+            {
+                @if (_canDecide)
+                {
+                    <textarea class="textarea w-full" aria-label="Comment" placeholder="Comment" @bind="_comment"></textarea>
+                    <div class="flex gap-2">
+                        <Button Size="Size.Small" Color="Color.Success" OnClick="@(() => DecideAsync(approve: true))">Approve</Button>
+                        <Button Size="Size.Small" Color="Color.Error" OnClick="@(() => DecideAsync(approve: false))">Reject</Button>
+                    </div>
+                }
+                else
+                {
+                    <p class="opacity-60">Only a user in the role <code>@request.ApproverRole</code> can decide.</p>
+                }
+            }
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+
+    private ApprovalRequest? _request;
+    private bool _canDecide;
+    private string? _comment;
+    private string? _error;
+
+    protected override async Task LoadAsync()
+    {
+        _request = long.TryParse(Id, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? await Approvals.GetAsync(id) : null;
+        _canDecide = _request is not null && await Actions.CanDecideAsync(_request);
+    }
+
+    private async Task DecideAsync(bool approve)
+    {
+        _error = null;
+        try
+        {
+            var comment = string.IsNullOrWhiteSpace(_comment) ? null : _comment;
+            _request = approve ? await Actions.ApproveAsync(_request!.Id, comment) : await Actions.RejectAsync(_request!.Id, comment);
+        }
+        catch (CronlynException exception)
+        {
+            // CRN-APPROVAL-FORBIDDEN: the server refuses a user outside the approver role, whatever the page shows.
+            _error = $"{exception.Code}: {exception.Message}";
+        }
+    }
+}

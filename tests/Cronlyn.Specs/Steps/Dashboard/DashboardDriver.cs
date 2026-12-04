@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Bunit;
 using Bunit.Rendering;
+using Bunit.TestDoubles;
 using Cronlyn.Dashboard;
 using Cronlyn.Storage;
 using Microsoft.AspNetCore.Authentication;
@@ -39,6 +40,9 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
 
     public HttpResponseMessage? Response { get; set; }
 
+    /// <summary>The bUnit user (<see cref="Operator"/>): set its roles to test the approver role.</summary>
+    public BunitAuthorizationContext? Authorization { get; private set; }
+
     public string? Html { get; set; }
 
     /// <summary>
@@ -64,7 +68,7 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
         bunit.Services.AddSingleton<TimeProvider>(context.Clock);
         bunit.Services.AddSingleton(new CronlynDashboardOptions { AdminPolicy = AdminPolicy, ViewerPolicy = ViewerPolicy });
         bunit.Services.AddCronlynDashboardComponents();
-        var authorization = bunit.AddAuthorization();
+        var authorization = Authorization = bunit.AddAuthorization();
         authorization.SetAuthorized(Operator);
         authorization.SetPolicies(AdminPolicy, ViewerPolicy);
         return _bunit = bunit;

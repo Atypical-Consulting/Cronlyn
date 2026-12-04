@@ -1,4 +1,5 @@
 using System.Net;
+using Cronlyn;
 using Cronlyn.Dashboard;
 using Cronlyn.Dashboard.Components;
 using DaisyBlazor;
@@ -27,6 +28,7 @@ namespace Microsoft.Extensions.DependencyInjection
             services.AddDaisyBlazor();
             services.TryAddSingleton<CronlynDashboardOptions>();
             services.TryAddScoped<DashboardActions>();
+            services.TryAddScoped<ApprovalService>();
             return services;
         }
     }
