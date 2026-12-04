@@ -75,7 +75,13 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     }
 
     [When(@"^I retry ""([^""]+)"" through IJobScheduler$")]
-    public Task WhenIRetry(string name) => context.Scheduler.RetryAsync(context.LastJobId!.Value);
+    public async Task WhenIRetry(string name)
+    {
+        var id = context.LastJobId!.Value;
+        Assert.Equal(name, (await context.Scheduler.GetJobAsync(id))!.JobName);
+        await context.Scheduler.RetryAsync(id);
+        context.ExpectedAudit = ("retry", id.ToString());
+    }
 
     [Then(@"^""([^""]+)"" has a fresh budget of (\d+) attempts$")]
     public async Task ThenHasAFreshBudget(string name, int attempts)
@@ -130,7 +136,13 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     public async Task WhenStillRunningAfter(string name, int seconds)
     {
         await StartBlockedRunAsync(name);
-        context.Clock.Advance(TimeSpan.FromSeconds(seconds));
+
+        // Still running (and not cancelled) one second before the timeout.
+        context.Clock.Advance(TimeSpan.FromSeconds(seconds - 1));
+        await context.WaitUntilIdleAsync();
+        Assert.True(state.Run!.IsRunning && !state.Run.CancellationToken.IsCancellationRequested, "The execution was stopped before its timeout.");
+
+        context.Clock.Advance(TimeSpan.FromSeconds(1));
         await context.WaitUntilIdleAsync();
     }
 
@@ -337,14 +349,18 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
             due = due.AddDays(1);
         }
 
+        state.OccurrenceDue = due;
         await context.AdvanceToAsync(due);
     }
 
     [Then(@"^the occurrence is recorded as ""([^""]+)""$")]
     public async Task ThenTheOccurrenceIsRecordedAs(string expected)
     {
+        // The earlier run (still running) and the due occurrence, recorded without running.
         var executions = await context.Scheduler.GetExecutionsAsync(context.RegisteredJobNames.Single());
-        Assert.Equal(Enum.Parse<JobState>(expected), executions[^1].State);
+        Assert.Equal(2, executions.Count);
+        Assert.Equal(JobState.Running, executions[0].State);
+        Assert.Equal((Enum.Parse<JobState>(expected), state.OccurrenceDue), (executions[1].State, executions[1].DueAt));
     }
 
     [Then(@"^no second run starts$")]

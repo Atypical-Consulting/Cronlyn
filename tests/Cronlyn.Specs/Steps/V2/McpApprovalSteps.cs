@@ -5,7 +5,7 @@ namespace Cronlyn.Specs.Steps.V2;
 
 /// <summary>V2 work package: the @v2 scenario of MCPServer.feature (human approval for destructive actions).</summary>
 [Binding]
-public sealed class McpApprovalSteps(CronlynTestContext context, V2Scenario scenario)
+public sealed class McpApprovalSteps(CronlynTestContext context, V2Scenario scenario, Dashboard.DashboardDriver dashboard)
 {
     private const string Job = "nightly-report";
 
@@ -24,11 +24,13 @@ public sealed class McpApprovalSteps(CronlynTestContext context, V2Scenario scen
     [Then(@"^an approval request is created and shown in the dashboard$")]
     public async Task ThenAnApprovalRequestIsCreatedAndShownInTheDashboard()
     {
-        // The dashboard's approval list is ApprovalService.ListAsync (the UI belongs to the dashboard work package).
         var approval = Assert.Single(await scenario.Approvals.ListAsync());
         Assert.Equal(("mcp", CronlynTestContext.McpAgentName, "delete_job", context.LastJobId!.Value.ToString()),
             (approval.Source, approval.RequestedBy, approval.Action, approval.Target));
         Assert.Equal(ApprovalState.Pending, approval.State);
+
+        // Shown in the dashboard: its approval list page renders it.
+        await dashboard.AssertApprovalListedAsync(approval.Id, approval.Link);
     }
 
     [Then(@"^the tool returns the approval request id$")]

@@ -59,7 +59,7 @@ All are regular expressions (anchored with `^...$`). Optional parts are captured
 | `^"([^"]+)" has not run$` | `JobAssertionSteps.cs` | Same, 0. |
 | `^the job state is "([^"]+)"$` | `JobAssertionSteps.cs` | `JobStateOverride` if set, else the state of `LastJobId`. |
 | `^a new attempt is enqueued((?: with attempt number \d+)?)$` | `JobAssertionSteps.cs` | After a replay: attempt N exists or is next. |
-| `^the (?:action\|change) is recorded in the audit log$` | `JobAssertionSteps.cs` | The audit log is not empty. |
+| `^the (?:action\|change) is recorded in the audit log$` | `JobAssertionSteps.cs` | Exactly one entry for `context.ExpectedAudit` (action, target; set by the When step that acted), from `code`, succeeded. |
 | `^I parse the schedule "([^"]+)"$` | `ScheduleParserSteps.cs` | `IScheduleParser.ParseAsync`; result in `LastResult`, exception in `LastException`. |
 | `^an IChatClient is registered for the model alias "([^"]+)"$` | `AgentSteps.cs` | Registers `context.ChatClient` (a `ScriptedChatClient`) as a keyed chat client and the alias through `ConfigureAI`. |
 | `^no IChatClient is configured$` | `AgentSteps.cs` | Asserts no chat client was registered. |

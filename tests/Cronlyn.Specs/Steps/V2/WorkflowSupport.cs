@@ -58,21 +58,28 @@ public sealed class WorkflowStepRecorder
     public static readonly JsonSerializerOptions Json = new(JsonSerializerOptions.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
 
     private readonly ConcurrentQueue<WorkflowStepRun> _runs = new();
+    private readonly ConcurrentQueue<string> _started = new();
 
-    /// <summary>Run before a step completes; receives how many times the step has run before.</summary>
-    public ConcurrentDictionary<string, Action<int>> Behaviours { get; } = new();
+    /// <summary>Run before a step completes; receives how many times the step had started before (it may never finish).</summary>
+    public ConcurrentDictionary<string, Func<int, Task>> Behaviours { get; } = new();
 
+    /// <summary>The runs of a step that finished (succeeded or threw).</summary>
     public IReadOnlyList<WorkflowStepRun> Of(string name) => [.. _runs.Where(r => r.Name == name)];
 
-    public Task<string> RunAsync(string name, string? input, CancellationToken cancellationToken)
+    /// <summary>How many times a step started, finished or not.</summary>
+    public int StartsOf(string name) => _started.Count(n => n == name);
+
+    public async Task<string> RunAsync(string name, string? input, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var previousStarts = StartsOf(name);
+        _started.Enqueue(name);
         Exception? exception = null;
         try
         {
             if (Behaviours.TryGetValue(name, out var behaviour))
             {
-                behaviour(Of(name).Count);
+                await behaviour(previousStarts);
             }
         }
         catch (Exception e)
@@ -81,7 +88,7 @@ public sealed class WorkflowStepRecorder
         }
 
         _runs.Enqueue(new WorkflowStepRun(name, input, exception));
-        return exception is null ? Task.FromResult($"{name}-output") : Task.FromException<string>(exception);
+        return exception is null ? $"{name}-output" : throw exception;
     }
 }
 

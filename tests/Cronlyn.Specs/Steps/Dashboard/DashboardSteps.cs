@@ -149,8 +149,9 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
     [Then(@"^the action is recorded in the audit log with the operator's identity$")]
     public async Task ThenTheActionIsRecordedInTheAuditLogWithTheOperatorsIdentity()
     {
-        var audit = await context.JobStorage.QueryAuditAsync(new AuditQuery());
-        Assert.Contains(audit.Items, entry => entry.Actor == DashboardDriver.Operator && entry.Source == DashboardActions.Source && entry.Action == "retry");
+        var audit = await context.JobStorage.QueryAuditAsync(new AuditQuery { Target = context.LastJobId!.Value.ToString() });
+        var entry = Assert.Single(audit.Items, e => e.Action == "retry");
+        Assert.Equal((DashboardDriver.Operator, DashboardActions.Source, true), (entry.Actor, entry.Source, entry.Succeeded));
     }
 
     [Then(@"^the page shows a summary, the probable cause and suggested fixes$")]

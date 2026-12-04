@@ -154,6 +154,7 @@ public sealed class SchedulingSteps(CronlynTestContext context, CoreState state)
     {
         await context.EnsureStartedAsync();
         await context.Scheduler.UpdateRecurringAsync(name, cron);
+        context.ExpectedAudit = ("update-schedule", name);
     }
 
     [Given(@"^""([^""]+)"" is stored as a recurring job$")]

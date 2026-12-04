@@ -114,13 +114,18 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
             // A crashed node does not stop cleanly.
         }
 
-        for (var i = 0; i < seconds; i++)
+        for (var i = 1; i <= seconds; i++)
         {
             await context.AdvanceAsync(TimeSpan.FromSeconds(1));
+            if (i < seconds - 1)
+            {
+                Assert.NotEqual(NodeStatus.Dead, await StatusOfAsync(node)); // not before the node timeout
+            }
         }
 
-        // The node timeout is measured from its last heartbeat, a little before the partition: run on until the cluster notices (bounded).
-        for (var i = 0; i < seconds && await StatusOfAsync(node) != NodeStatus.Dead; i++)
+        // The node timeout is measured from its last heartbeat and checked on the survivors' next heartbeat (every second):
+        // allow that one heartbeat of slack, no more.
+        for (var i = 0; i < 2 && await StatusOfAsync(node) != NodeStatus.Dead; i++)
         {
             await context.AdvanceAsync(TimeSpan.FromSeconds(1));
         }

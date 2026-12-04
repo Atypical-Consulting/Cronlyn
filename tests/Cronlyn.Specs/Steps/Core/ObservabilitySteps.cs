@@ -75,9 +75,21 @@ public sealed class ObservabilitySteps(CronlynTestContext context, CoreState sta
     [Then(@"^each metric is tagged with the job name and the queue$")]
     public void ThenEachMetricIsTagged()
     {
-        var measurements = OurMeasurements().ToList();
-        Assert.NotEmpty(measurements);
-        Assert.All(measurements, m => Assert.Equal("default", m.Tags[CronlynTelemetry.QueueNameTag]));
+        // Every measurement of the standard metrics, from any node of the process: none may lack the job name or the queue.
+        string[] standard = [CronlynTelemetry.JobsExecuted, CronlynTelemetry.JobsFailed, CronlynTelemetry.JobsDuration, CronlynTelemetry.QueueDepth];
+        var all = state.Measurements.Where(m => standard.Contains(m.Instrument)).ToList();
+        Assert.All(all, m =>
+        {
+            Assert.False(string.IsNullOrEmpty(m.Tags.GetValueOrDefault(CronlynTelemetry.JobNameTag) as string), $"{m.Instrument} has no job name tag.");
+            Assert.False(string.IsNullOrEmpty(m.Tags.GetValueOrDefault(CronlynTelemetry.QueueNameTag) as string), $"{m.Instrument} has no queue tag.");
+        });
+
+        // This scenario's jobs, in the default queue, on every standard metric.
+        var ours = OurMeasurements().ToList();
+        Assert.All(standard, instrument => Assert.Contains(ours, m => m.Instrument == instrument));
+        Assert.All(ours, m => Assert.Equal("default", m.Tags[CronlynTelemetry.QueueNameTag]));
+        Assert.All(MetricJobs, job => Assert.Contains(ours, m => m.Instrument == CronlynTelemetry.JobsExecuted && (string?)m.Tags[CronlynTelemetry.JobNameTag] == job));
+        Assert.Contains(ours, m => m.Instrument == CronlynTelemetry.JobsFailed && (string?)m.Tags[CronlynTelemetry.JobNameTag] == MetricJobs[1]);
     }
 
     [Given(@"^Cronlyn health checks are registered$")]

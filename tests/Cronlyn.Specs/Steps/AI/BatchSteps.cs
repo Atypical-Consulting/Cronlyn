@@ -112,7 +112,13 @@ public sealed class BatchSteps(CronlynTestContext context)
         Assert.Empty(Client.Batches);
         Assert.Equal(0, Client.DirectCalls);
 
-        await context.AdvanceAsync(TimeSpan.FromMinutes(minutes));
+        // Nothing leaves while the window is open...
+        await context.AdvanceAsync(TimeSpan.FromMinutes(minutes) - TimeSpan.FromSeconds(1));
+        Assert.Empty(Client.Batches);
+        Assert.Equal(0, Client.DirectCalls);
+
+        // ...and the batch goes when it closes.
+        await context.AdvanceAsync(TimeSpan.FromSeconds(1));
     }
 
     [Then(@"^the jobs are sent as one provider batch$")]
