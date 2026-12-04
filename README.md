@@ -1,0 +1,190 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/logo/cronlyn-lockup-dark.svg">
+    <img alt="Cronlyn" src="brand/logo/cronlyn-lockup-light.svg" height="48">
+  </picture>
+</p>
+
+<p align="center"><strong>The AI-first job scheduler for .NET.</strong></p>
+
+<p align="center">
+  <a href="https://github.com/Atypical-Consulting/Cronlyn/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Atypical-Consulting/Cronlyn/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://www.nuget.org/packages/Cronlyn"><img alt="NuGet" src="https://img.shields.io/nuget/vpre/Cronlyn?label=nuget"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <a href="https://dotnet.microsoft.com/download/dotnet/11.0"><img alt=".NET 11" src="https://img.shields.io/badge/.NET-11-512BD4"></a>
+</p>
+
+<p align="center">
+  <a href="https://atypical-consulting.github.io/Cronlyn/docs/">Docs</a> ·
+  <a href="https://atypical-consulting.github.io/Cronlyn/tutorial/">Tutorial</a> ·
+  <a href="https://atypical-consulting.github.io/Cronlyn/compare/">Compare</a> ·
+  <a href="https://atypical-consulting.github.io/Cronlyn/benchmarks/">Benchmarks</a>
+</p>
+
+Cronlyn is an open-source job scheduler for .NET 11.
+
+- **LLM calls are first-class jobs**: typed structured output, token budgets, tokens-per-minute limits, HTTP 429 handling, daily cost limits, model fallback, and no double billing after a crash.
+- **AI agents can operate it** through a built-in MCP server, with permissions, dry runs and an audit log.
+- **Everything else a modern scheduler needs**: cron with time zones, retries, a dead letter queue, a real-time dashboard, OpenTelemetry, clustering on the database you already have. MIT, every feature free.
+
+> **Preview.** `0.1.0-preview.1` is the first public build. See [Status](#status) before you depend on it.
+
+## Quick start
+
+From [Getting started](https://atypical-consulting.github.io/Cronlyn/docs/getting-started.html): an ASP.NET Core app on .NET 11 with PostgreSQL storage.
+
+**1. Install**
+
+```bash
+dotnet add package Cronlyn --prerelease
+dotnet add package Cronlyn.EntityFrameworkCore --prerelease
+dotnet add package Cronlyn.Dashboard --prerelease
+dotnet add package Npgsql.EntityFrameworkCore.PostgreSQL
+dotnet add package Microsoft.EntityFrameworkCore.Design
+```
+
+**2. Add the Cronlyn tables to your DbContext**, then run `dotnet ef migrations add AddCronlyn` and `dotnet ef database update`.
+
+```csharp
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.ApplyCronlynConfiguration();
+    }
+}
+```
+
+**3. Write a job.** The name is its stable identity in storage, the dashboard and the MCP server. The source generator creates `AddSendWelcomeEmailJob()` at compile time: nothing is discovered by reflection.
+
+```csharp
+public sealed record WelcomeEmailPayload(int UserId);
+
+[CronlynJob("send-welcome-email")]
+public sealed class SendWelcomeEmail(IEmailSender email) : IJob<WelcomeEmailPayload>
+{
+    public Task ExecuteAsync(WelcomeEmailPayload payload, JobContext context, CancellationToken cancellationToken)
+        => email.SendWelcomeAsync(payload.UserId, cancellationToken);
+}
+```
+
+**4. Register Cronlyn, map the dashboard and enqueue.**
+
+```csharp
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddDbContext<AppDbContext>(o =>
+    o.UseNpgsql(builder.Configuration.GetConnectionString("app")));
+builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+
+builder.Services.AddCronlyn(cronlyn =>
+{
+    cronlyn.UseEntityFrameworkCore<AppDbContext>();
+    cronlyn.AddSendWelcomeEmailJob();
+});
+builder.Services.AddCronlynDashboard();
+
+var app = builder.Build();
+
+app.MapCronlynDashboard();
+
+app.MapPost("/users/{id:int}/welcome", async (int id, IJobScheduler jobs) =>
+{
+    JobId jobId = await jobs.EnqueueAsync<SendWelcomeEmail>(new WelcomeEmailPayload(id));
+    return Results.Accepted(value: jobId);
+});
+
+app.Run();
+```
+
+**5. Add a recurring job.** It runs every night at 02:00 Brussels time, once per occurrence even with several nodes, across daylight saving changes.
+
+```csharp
+[CronlynJob("nightly-report")]
+public sealed class NightlyReport(ReportService reports) : IJob
+{
+    public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken)
+        => reports.BuildAsync(cancellationToken);
+}
+```
+
+```csharp
+cronlyn.AddNightlyReportJob(job => job.RunOn("0 2 * * *", timeZone: "Europe/Brussels"));
+```
+
+**6. Open the dashboard** at `/cronlyn`. Until you set an authorization policy it only answers requests from the local machine; [protect it](https://atypical-consulting.github.io/Cronlyn/docs/dashboard.html#authorization) before you deploy.
+
+Prefer a ready-made project? The template creates a worker with a sample job, SQLite storage, the dashboard and the MCP server:
+
+```bash
+dotnet new install Cronlyn.Templates::0.1.0-preview.1
+dotnet new cronlyn-worker -n Acme.Jobs --CronlynVersion 0.1.0-preview.1
+```
+
+## Packages
+
+| Package | Contains | Scope |
+| --- | --- | --- |
+| [`Cronlyn`](src/Cronlyn) | Core scheduler, source generator, Roslyn analyzers, in-memory storage, natural-language schedules, OpenTelemetry instrumentation, health checks | v1 |
+| [`Cronlyn.EntityFrameworkCore`](src/Cronlyn.EntityFrameworkCore) | Storage in your DbContext: PostgreSQL, SQL Server, SQLite, MySQL | v1 |
+| [`Cronlyn.Redis`](src/Cronlyn.Redis) | Storage in Redis | v1 |
+| [`Cronlyn.Dashboard`](src/Cronlyn.Dashboard) | Real-time Blazor dashboard | v1 |
+| [`Cronlyn.AI`](src/Cronlyn.AI) | LLM jobs on `Microsoft.Extensions.AI`, LLM fallback for schedules and failure diagnosis | v1 |
+| [`Cronlyn.Mcp`](src/Cronlyn.Mcp) | MCP server for agents | v1 |
+| [`Cronlyn.Workflows`](src/Cronlyn.Workflows) | Durable workflows, human approval, external events | v2 |
+| [`Cronlyn.Templates`](src/Cronlyn.Templates) | `dotnet new cronlyn-worker` | v2 |
+
+## Features
+
+| Area | What you get | Docs |
+| --- | --- | --- |
+| Jobs | Attribute plus interface, typed payloads and results, DI, payload versioning, NativeAOT and trimming in the core package | [Jobs](https://atypical-consulting.github.io/Cronlyn/docs/jobs.html) |
+| Scheduling | Enqueue, delay, cron with time zones and DST, misfire policies, runtime pause/resume/update, plain-English schedules | [Scheduling](https://atypical-consulting.github.io/Cronlyn/docs/scheduling.html) |
+| Reliability | Retries with back-off, dead letter and replay, idempotency keys, timeouts, cancellation, concurrency limits, queues, middleware | [Execution](https://atypical-consulting.github.io/Cronlyn/docs/execution.html) |
+| Chaining | Typed continuations and compensation (v1); fan-out/fan-in and durable workflows (v2) | [Workflows](https://atypical-consulting.github.io/Cronlyn/docs/workflows.html) |
+| Storage | EF Core (PostgreSQL, SQL Server, SQLite, MySQL) inside your transaction, Redis, in-memory; multi-node with no extra server | [Storage and clustering](https://atypical-consulting.github.io/Cronlyn/docs/storage-and-clustering.html) |
+| LLM jobs | `LlmJob<TPayload, TOutput>`, token budget per execution, tokens per minute, HTTP 429, daily cost limit, model fallback | [LLM jobs](https://atypical-consulting.github.io/Cronlyn/docs/llm-jobs.html) |
+| MCP server | List, schedule, retry and diagnose jobs from an agent, with permissions, dry runs, audit log and secret redaction | [MCP server](https://atypical-consulting.github.io/Cronlyn/docs/mcp.html) |
+| Dashboard | Live activity, logs and progress, retry and cancel, authorization through your policies | [Dashboard](https://atypical-consulting.github.io/Cronlyn/docs/dashboard.html) |
+| Observability | `ActivitySource` and `Meter` named `Cronlyn`, structured logs, health checks | [Observability](https://atypical-consulting.github.io/Cronlyn/docs/observability.html) |
+| Testing | `FakeTimeProvider` drives cron, delays and DST in tests; `WaitUntilIdleAsync` | [Testing](https://atypical-consulting.github.io/Cronlyn/docs/testing.html) |
+
+Error codes, analyzers, telemetry names and defaults are in the [Reference](https://atypical-consulting.github.io/Cronlyn/docs/reference.html). For coding assistants: [`llms.txt`](https://atypical-consulting.github.io/Cronlyn/llms.txt), and an `AGENTS.md` inside the `Cronlyn` package.
+
+## How it compares
+
+The [comparison page](https://atypical-consulting.github.io/Cronlyn/compare/) sets Cronlyn against Hangfire, Quartz.NET and TickerQ, feature by feature. Every competitor cell links to its source and the page is dated; it also lists where the others are at parity or ahead. Corrections are welcome as issues. [Benchmarks](https://atypical-consulting.github.io/Cronlyn/benchmarks/) name the storage, machine and commit behind each number.
+
+## Demo
+
+[`samples/Cronlyn.Demo`](samples/Cronlyn.Demo) is a complete app with recurring jobs, an LLM job, the dashboard and the MCP server. It is being built; the [tutorial](https://atypical-consulting.github.io/Cronlyn/tutorial/) walks through the same app step by step.
+
+## Architecture
+
+Packages, components, storage and trust boundaries: [architecture diagram](https://atypical-consulting.github.io/Cronlyn/architecture/) (source: [`docs/architecture/cronlyn.architecture.json`](docs/architecture/cronlyn.architecture.json)).
+
+## Contributing
+
+Cronlyn is built BDD first: a behaviour is specified in Gherkin, in [`tests/Cronlyn.Specs/Features`](tests/Cronlyn.Specs/Features), before any code is written for it, and run with [Reqnroll](https://reqnroll.net). The `.feature` files are the specification, then [`docs/`](docs), then the architecture; a change updates all three.
+
+```bash
+dotnet test -- --filter-not-trait "Category=v2"                                        # v1 scope
+dotnet test -- --filter-not-trait "Category=v2" --filter-not-trait "Category=infra"    # v1 without Docker
+dotnet test                                                                            # everything, v2 included
+```
+
+Commits follow [Conventional Commits](https://www.conventionalcommits.org) (`feat(mcp): add dry runs to schedule_job`). Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request, and [SECURITY.md](SECURITY.md) to report a vulnerability.
+
+## Status
+
+`0.1.0-preview.1` is a preview:
+
+- The API can change between previews without a deprecation period. A breaking change is called out in the changelog (`!` in the commit type).
+- **v1** is the job scheduler with LLM jobs and the MCP server: `Cronlyn`, `Cronlyn.EntityFrameworkCore`, `Cronlyn.Redis`, `Cronlyn.Dashboard`, `Cronlyn.AI`, `Cronlyn.Mcp`.
+- **v2** is designed and marked **v2** in the docs: fan-out/fan-in, durable workflows with human approval and external events (`Cronlyn.Workflows`), human approval for destructive MCP actions, batch LLM processing, and the `cronlyn-worker` template (`Cronlyn.Templates`). The v2 packages ship in the preview for early feedback; they are outside the v1 scope.
+- Known limits: delivery is at least once, so make jobs idempotent; the dashboard (Blazor Server) is not NativeAOT-compatible, the `Cronlyn` core package is.
+- Out of scope: jobs written outside .NET, running scripts sent by an agent, managed hosting, migration tools from other schedulers.
+
+## License
+
+[MIT](LICENSE). Every feature, the dashboard included, is free.

@@ -88,7 +88,7 @@ Cronlyn gives coding assistants what they need to use it correctly the first tim
 
 - **[`llms.txt`](llms.txt)**: an index of every documentation page with a one-line description, in the [llmstxt.org](https://llmstxt.org) format. It lives in the `docs` folder next to the pages, and the specs check that it lists every page.
 - **`AGENTS.md` at the root of the `Cronlyn` NuGet package**: the main patterns and anti-patterns, available offline wherever the package is installed.
-- **Compiled samples**: the specs compile every C# code block in this documentation against the current source.
+- **Compiled samples**: the specs compile every C# code block in this documentation, the repository README and the package READMEs shown on nuget.org against the current source.
 
 ## Project template (v2)
 

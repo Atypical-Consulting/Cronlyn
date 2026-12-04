@@ -1,0 +1,59 @@
+name: Feature request
+description: Propose a new behaviour or a change to an existing one.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Cronlyn is built BDD first: a behaviour is agreed as a Gherkin scenario before code is written. Check the [roadmap](https://atypical-consulting.github.io/Cronlyn/docs/#roadmap) and the [out of scope](https://atypical-consulting.github.io/Cronlyn/docs/#out-of-scope) list first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what stops you today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+      description: How it should work, from the user's side. The public API you would like to write, if you have one in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: scenario
+    attributes:
+      label: Scenario (optional)
+      description: The behaviour as a Gherkin scenario, in the style of `tests/Cronlyn.Specs/Features`.
+      render: gherkin
+      placeholder: |
+        Scenario: ...
+          Given ...
+          When ...
+          Then ...
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and workarounds
+      description: What you do today, and how other schedulers handle it, with links.
+  - type: dropdown
+    id: packages
+    attributes:
+      label: Packages affected
+      multiple: true
+      options:
+        - Cronlyn
+        - Cronlyn.EntityFrameworkCore
+        - Cronlyn.Redis
+        - Cronlyn.Dashboard
+        - Cronlyn.AI
+        - Cronlyn.Mcp
+        - Cronlyn.Workflows
+        - Cronlyn.Templates
+        - Not sure
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to implement this myself.

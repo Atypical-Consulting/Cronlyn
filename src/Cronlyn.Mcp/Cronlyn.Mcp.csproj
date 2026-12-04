@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <Description>Cronlyn MCP server: AI agents list, schedule, retry and diagnose jobs, with permissions, dry runs and an audit log.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
   <ItemGroup>
@@ -12,6 +13,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Cronlyn\Cronlyn.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
 </Project>

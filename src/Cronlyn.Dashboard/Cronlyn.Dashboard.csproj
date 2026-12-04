@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <Description>Cronlyn real-time Blazor dashboard.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <!-- wwwroot/cronlyn.css is committed, compiled from Styles/main.css (Tailwind + daisyUI). After changing classes in the markup, regenerate it:
          dotnet build src/Cronlyn.Dashboard -p:DaisyBlazorBuildCss=true   (add -p:DaisyBlazorTailwindPath=... to use a local Tailwind binary).
          Not on every build: it downloads the Tailwind CLI, which an offline or locked-down machine cannot run. -->
@@ -22,6 +23,10 @@
   <ItemGroup>
     <None Include="build/Cronlyn.Dashboard.props" Pack="true" PackagePath="build;buildTransitive" />
     <InternalsVisibleTo Include="Cronlyn.Specs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
 </Project>

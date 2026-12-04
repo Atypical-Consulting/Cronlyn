@@ -4,6 +4,7 @@
     <IsAotCompatible>true</IsAotCompatible>
     <RootNamespace>Cronlyn</RootNamespace>
     <Description>Cronlyn: an AI-first job scheduler for .NET. Core scheduler, source generator, analyzers, in-memory storage, observability and health checks.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
   <ItemGroup>
@@ -22,6 +23,10 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Cronlyn.Specs" />
     <InternalsVisibleTo Include="Cronlyn.AI" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
 </Project>

@@ -26,35 +26,8 @@ public sealed record DocSampleFailure(DocSample Sample, IReadOnlyList<string> Er
 /// </summary>
 public static partial class DocSamples
 {
-    public static IReadOnlyList<DocSample> Extract(string docsFolder)
-    {
-        var samples = new List<DocSample>();
-        foreach (var path in Directory.GetFiles(docsFolder, "*.md").Order(StringComparer.Ordinal))
-        {
-            var file = Path.GetRelativePath(Dotnet.RepositoryRoot, path).Replace('\\', '/');
-            var lines = File.ReadAllLines(path);
-            for (var i = 0; i < lines.Length; i++)
-            {
-                if (lines[i].Trim() != "```csharp")
-                {
-                    continue;
-                }
-
-                var start = i;
-                var code = new StringBuilder();
-                for (i++; i < lines.Length && lines[i].Trim() != "```"; i++)
-                {
-                    code.AppendLine(lines[i]);
-                }
-
-                var previous = lines.Take(start).LastOrDefault(l => l.Trim().Length > 0) ?? "";
-                var skip = SkipMarker().Match(previous);
-                samples.Add(new DocSample(file, start + 1, code.ToString(), skip.Success ? skip.Groups[1].Value.Trim() : null));
-            }
-        }
-
-        return samples;
-    }
+    public static IReadOnlyList<DocSample> Extract(string docsFolder) =>
+        Extract(Directory.GetFiles(docsFolder, "*.md").Order(StringComparer.Ordinal));
 
     public static async Task<IReadOnlyList<DocSampleFailure>> CompileAsync(IEnumerable<DocSample> samples)
     {
@@ -129,4 +102,34 @@ public static partial class DocSamples
 
     [GeneratedRegex(@"^\s*<!--\s*snippet:\s*skip\s+(\S.*?)\s*-->\s*$")]
     private static partial Regex SkipMarker();
+
+    public static IReadOnlyList<DocSample> Extract(IEnumerable<string> markdownFiles)
+    {
+        var samples = new List<DocSample>();
+        foreach (var path in markdownFiles)
+        {
+            var file = Path.GetRelativePath(Dotnet.RepositoryRoot, path).Replace('\\', '/');
+            var lines = File.ReadAllLines(path);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Trim() != "```csharp")
+                {
+                    continue;
+                }
+
+                var start = i;
+                var code = new StringBuilder();
+                for (i++; i < lines.Length && lines[i].Trim() != "```"; i++)
+                {
+                    code.AppendLine(lines[i]);
+                }
+
+                var previous = lines.Take(start).LastOrDefault(l => l.Trim().Length > 0) ?? "";
+                var skip = SkipMarker().Match(previous);
+                samples.Add(new DocSample(file, start + 1, code.ToString(), skip.Success ? skip.Groups[1].Value.Trim() : null));
+            }
+        }
+
+        return samples;
+    }
 }
