@@ -1,114 +1,177 @@
 @inherits LivePage
 @inject IJobStorage Storage
 
-<PageHeader Title="Jobs" Subtitle="Live activity, refreshed every second" />
+<PageHeader Title="Jobs" TabTitle="@(_filtered ? "Executions" : "Jobs")" Subtitle="Every execution in storage, live: the page reads it again every second." />
 
 @if (Error is not null)
 {
-    <Alert Severity="Severity.Error">@Error</Alert>
+    <Alert>@Error</Alert>
 }
 
-@if (_recurring.Count > 0)
-{
-    <section class="card bg-base-100 shadow">
-        <div class="card-body">
-            <h2 class="card-title">Recurring jobs</h2>
-            <SimpleTable Dense="true" Hover="true">
-                <thead><tr><th>Name</th><th>Schedule</th><th>Status</th></tr></thead>
-                <tbody>
-                    @foreach (var job in _recurring)
-                    {
-                        <tr>
-                            <td><a class="link" href="jobs/@Uri.EscapeDataString(job.Name)">@job.Name</a></td>
-                            <td><code>@job.Cron</code> @job.TimeZone</td>
-                            <td>@(job.IsPaused ? "Paused" : "Active")</td>
-                        </tr>
-                    }
-                </tbody>
-            </SimpleTable>
+<nav class="states" aria-label="Executions by state">
+    <a href="@StateLink(null)" class="state-all" aria-current="@(_stateFilter is null ? "true" : null)">All</a>
+    @foreach (var state in Enum.GetValues<JobState>())
+    {
+        <a href="@StateLink(state)" class="state-link @Ui.Css(state)" aria-current="@(_stateFilter == state ? "true" : null)">
+            @Ui.Icon(Ui.Glyph(state))<span>@Ui.Label(state)</span>@if (_counts.TryGetValue(state, out var count)) { <span class="num">@count.ToString("N0", CultureInfo.InvariantCulture)</span> }
+        </a>
+    }
+</nav>
+
+<div class="home">
+    <section class="panel" aria-labelledby="executions">
+        <div class="panel-head">
+            <h2 id="executions">Executions</h2>
         </div>
-    </section>
-}
-
-<section class="card bg-base-100 shadow">
-    <div class="card-body space-y-2">
-        <h2 class="card-title">Executions</h2>
 
         @* The filter is the page's query string (name, state, queue, from, to), so a filtered list is a link that can be shared. *@
-        <form role="search" aria-label="Filter executions" class="flex flex-wrap items-end gap-2" @onsubmit="ApplyFilter">
-            <label>Name <input name="name" class="input input-sm input-bordered" @bind="_name" /></label>
-            <label>
+        <form role="search" aria-label="Filter executions" class="filters" @onsubmit="ApplyFilter">
+            <label class="field">Name <input name="name" class="input mono" autocomplete="off" spellcheck="false" @bind="_name" /></label>
+            <label class="field">
                 State
-                <select name="state" class="select select-sm select-bordered" @bind="_state">
+                <select name="state" class="input" @bind="_state">
                     <option value="">Any</option>
-                    @foreach (var state in Enum.GetNames<JobState>())
+                    @foreach (var state in Enum.GetValues<JobState>())
                     {
-                        <option value="@state">@state</option>
+                        <option value="@state">@Ui.Label(state)</option>
                     }
                 </select>
             </label>
-            <label>Queue <input name="queue" class="input input-sm input-bordered" @bind="_queue" /></label>
-            <label>Created from <input name="from" type="datetime-local" class="input input-sm input-bordered" value="@_from" @onchange="@(e => _from = e.Value as string)" /></label>
-            <label>to <input name="to" type="datetime-local" class="input input-sm input-bordered" value="@_to" @onchange="@(e => _to = e.Value as string)" /></label>
-            <button type="submit" class="btn btn-sm">Filter</button>
-            <a class="btn btn-sm btn-ghost" href="./">Clear</a>
+            <label class="field">Queue <input name="queue" class="input mono" autocomplete="off" spellcheck="false" @bind="_queue" /></label>
+            <label class="field">Created from (UTC) <input name="from" type="datetime-local" class="input" value="@_from" @onchange="@(e => _from = e.Value as string)" /></label>
+            <label class="field">to <input name="to" type="datetime-local" class="input" value="@_to" @onchange="@(e => _to = e.Value as string)" /></label>
+            <div class="filter-actions">
+                <button type="submit" class="btn">@Ui.Icon("search")Filter</button>
+                @if (_filtered)
+                {
+                    <a class="btn btn-ghost" href="./">Clear</a>
+                }
+            </div>
         </form>
 
         @if (CanChange && _deadLetteredOnly)
         {
-            <div class="flex items-center gap-2">
-                <Button Size="Size.Small" Color="Color.Primary" Disabled="@(_matching == 0)" OnClick="RetryAllAsync">Retry all</Button>
-                <span>@_matching dead-lettered @(_matching == 1 ? "job matches" : "jobs match") the filter.</span>
-                @if (_replayed is { } replayed)
-                {
-                    <span role="status">Replayed @replayed.</span>
-                }
+            <div class="bulk">
+                <button type="button" class="btn btn-primary" disabled="@(_matching == 0)" @onclick="RetryAllAsync">@Ui.Icon("rotate-ccw")Retry all</button>
+                <span><strong class="num">@_matching.ToString("N0", CultureInfo.InvariantCulture)</strong> dead-lettered @(_matching == 1 ? "execution matches" : "executions match") the filter, on every page. Each gets a fresh retry budget.</span>
+                <span role="status" class="bulk-status">@(_replayed is { } replayed ? $"Replayed {replayed}." : null)</span>
             </div>
         }
 
         @if (_executions.Count == 0)
         {
-            <p class="opacity-60">No execution matches.</p>
+            <div class="empty">
+                @if (_filtered)
+                {
+                    <p>No execution matches the filter. <a href="./">Clear it</a> to see every execution.</p>
+                }
+                else
+                {
+                    <p>No execution yet. Enqueue a job from your code, for example <code>await scheduler.EnqueueAsync&lt;SendWelcomeEmail&gt;(payload)</code>: it shows up here within a second.</p>
+                }
+            </div>
         }
         else
         {
-            <SimpleTable Dense="true" Hover="true">
-                <thead><tr><th>Job</th><th>Execution</th><th>State</th><th>Queue</th><th>Attempt</th><th>Created</th><th>Finished</th></tr></thead>
-                <tbody>
-                    @foreach (var job in _executions)
-                    {
-                        <tr data-job-id="@job.Id">
-                            <td><a class="link" href="jobs/@Uri.EscapeDataString(job.JobName)">@job.JobName</a></td>
-                            <td><a class="link font-mono text-xs" href="executions/@job.Id">@job.Id</a></td>
-                            <td><StateBadge State="job.State" /></td>
-                            <td>@job.Queue</td>
-                            <td>@job.Attempt</td>
-                            <td>@job.CreatedAt.ToString("u", CultureInfo.InvariantCulture)</td>
-                            <td>@job.FinishedAt?.ToString("u", CultureInfo.InvariantCulture)</td>
-                        </tr>
-                    }
-                </tbody>
-            </SimpleTable>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead><tr><th scope="col">Job</th><th scope="col">Execution</th><th scope="col">State</th><th scope="col">Queue</th><th scope="col" class="n">Attempt</th><th scope="col">Created</th><th scope="col" class="n">Duration</th></tr></thead>
+                    <tbody>
+                        @foreach (var job in _executions)
+                        {
+                            <tr @key="job.Id" data-job-id="@job.Id">
+                                <td data-label="Job"><a class="mono strong" href="jobs/@Uri.EscapeDataString(job.JobName)">@job.JobName</a></td>
+                                <td data-label="Execution"><a class="id" href="executions/@job.Id">@job.Id</a></td>
+                                <td data-label="State"><StateBadge State="job.State" />@if (job.ErrorCode is { } code) { <code class="code-error">@code</code> }</td>
+                                <td data-label="Queue" class="mono">@job.Queue</td>
+                                <td data-label="Attempt" class="n">@job.Attempt</td>
+                                <td data-label="Created">@Ui.When(job.CreatedAt, Now)</td>
+                                <td data-label="Duration" class="n">@Ui.Duration(job, Now)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
 
-        <nav aria-label="Pages" class="flex gap-2">
-            @if (_cursor is not null)
-            {
-                <a class="link" href="@UriWithQuery("cursor", null)">Newest</a>
-            }
-            @if (_next is not null)
-            {
-                <a class="link" rel="next" href="@UriWithQuery("cursor", _next)">Older</a>
-            }
-        </nav>
+        @if (_cursor is not null || _next is not null)
+        {
+            <nav aria-label="Pages" class="pager">
+                @if (_cursor is not null)
+                {
+                    <a class="btn" href="@UriWithQuery("cursor", null)">Newest</a>
+                }
+                @if (_next is not null)
+                {
+                    <a class="btn" rel="next" href="@UriWithQuery("cursor", _next)">Older@Ui.Icon("arrow-right")</a>
+                }
+            </nav>
+        }
+    </section>
+
+    <div class="side">
+        @if (_spend.Count > 0)
+        {
+            <section class="panel" aria-labelledby="spend">
+                <div class="panel-head">
+                    <h2 id="spend">LLM spend</h2>
+                    <span class="hint">Estimated, per UTC day</span>
+                </div>
+                <p class="spend-today"><span class="hint">Today</span> <strong class="num" data-llm-spend-today>@Amounts(_spend[0].Amounts)</strong></p>
+                <ol class="spend-days">
+                    @foreach (var (day, amounts) in _spend.Skip(1))
+                    {
+                        <li><span>@day.ToString("ddd d MMM", CultureInfo.InvariantCulture)</span><span class="num">@Amounts(amounts)</span></li>
+                    }
+                </ol>
+            </section>
+        }
+
+        @if (_recurring.Count > 0)
+        {
+            <section class="panel" aria-labelledby="recurring">
+                <div class="panel-head">
+                    <h2 id="recurring">Recurring jobs</h2>
+                </div>
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead><tr><th scope="col">Name</th><th scope="col">Schedule</th><th scope="col">Next run</th></tr></thead>
+                        <tbody>
+                            @foreach (var job in _recurring)
+                            {
+                                <tr @key="job.Name">
+                                    <td data-label="Name"><a class="mono strong" href="jobs/@Uri.EscapeDataString(job.Name)">@job.Name</a></td>
+                                    <td data-label="Schedule"><code>@job.Cron</code> <span class="hint">@(job.TimeZone ?? "UTC")</span></td>
+                                    <td data-label="Next run">
+                                        @if (job.IsPaused)
+                                        {
+                                            <span class="tag">@Ui.Icon("pause")Paused</span>
+                                        }
+                                        else
+                                        {
+                                            @Ui.When(NextRun(job), Now)
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
     </div>
-</section>
+</div>
 
 @code {
     private IReadOnlyList<RecurringJob> _recurring = [];
     private IReadOnlyList<JobExecution> _executions = [];
+    private Dictionary<JobState, long> _counts = [];
+    private List<(DateTimeOffset Day, IReadOnlyList<(string Currency, decimal Amount)> Amounts)> _spend = [];
+    private readonly Dictionary<DateTimeOffset, IReadOnlyList<(string Currency, decimal Amount)>> _pastSpend = [];
     private JobQuery _filter = new();
+    private JobState? _stateFilter;
     private bool _deadLetteredOnly;
+    private bool _filtered;
     private string? _cursor;
     private string? _next;
     private long _matching;
@@ -126,15 +189,17 @@
             _replayed = null;
         }
 
+        _stateFilter = Enum.TryParse<JobState>(Query("state"), out var state) ? state : null;
         _filter = new JobQuery
         {
             JobName = Query("name"),
-            States = Enum.TryParse<JobState>(Query("state"), out var state) ? [state] : null,
+            States = _stateFilter is { } s ? [s] : null,
             Queue = Query("queue"),
             CreatedAtOrAfter = QueryTime("from"),
             CreatedBefore = QueryTime("to"),
         };
-        _deadLetteredOnly = state == JobState.DeadLettered && _filter.States is not null;
+        _filtered = _filter is { JobName: not null } or { States: not null } or { Queue: not null } or { CreatedAtOrAfter: not null } or { CreatedBefore: not null };
+        _deadLetteredOnly = _stateFilter == JobState.DeadLettered;
         _cursor = Query("cursor");
 
         var recurring = await Storage.GetRecurringJobsAsync();
@@ -157,7 +222,63 @@
         var page = await Storage.QueryJobsAsync(_filter with { Cursor = _cursor, Limit = 50 });
         (_executions, _next) = ([.. page.Items.Where(CanSee)], page.NextCursor);
         _matching = _deadLetteredOnly ? await Storage.CountJobsAsync(_filter) : 0;
+
+        // The count of each state, within the other criteria of the filter. Left out when Authorize rules may hide jobs: a count would reveal them.
+        // ponytail: 8 counts per refresh; one grouped count in storage if that load matters.
+        _counts = [];
+        if (!Actions.HasRules)
+        {
+            foreach (var each in Enum.GetValues<JobState>())
+            {
+                _counts[each] = await Storage.CountJobsAsync(_filter with { States = [each] });
+            }
+        }
+
+        await LoadSpendAsync();
     }
+
+    /// <summary>Today's LLM spend, read on every refresh, and the 6 days before, read once: they no longer change.</summary>
+    private async Task LoadSpendAsync()
+    {
+        var today = Cronlyn.Engine.LlmSpend.UtcDay(Now);
+        var spend = new List<(DateTimeOffset, IReadOnlyList<(string, decimal)>)> { (today, await Cronlyn.Engine.LlmSpend.ReadAsync(Storage, today)) };
+        if (spend[0].Item2.Count == 0)
+        {
+            _spend = [];
+            return;
+        }
+
+        for (var day = today.AddDays(-1); day > today.AddDays(-7); day = day.AddDays(-1))
+        {
+            if (!_pastSpend.TryGetValue(day, out var amounts))
+            {
+                _pastSpend[day] = amounts = await Cronlyn.Engine.LlmSpend.ReadAsync(Storage, day);
+            }
+
+            spend.Add((day, amounts));
+        }
+
+        _spend = spend;
+    }
+
+    private static string Amounts(IReadOnlyList<(string Currency, decimal Amount)> amounts)
+        => string.Join(" + ", amounts.Select(a => $"{Cronlyn.Engine.LlmSpend.Format(a.Amount)} {a.Currency}"));
+
+    private DateTimeOffset? NextRun(RecurringJob job)
+    {
+        try
+        {
+            return Cronlyn.Engine.CronSchedule.Parse(job.Cron, job.TimeZone).Next(Now);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>This list filtered on <paramref name="state"/> (null: any), keeping the other criteria, from the first page.</summary>
+    private string StateLink(JobState? state)
+        => Navigator.GetUriWithQueryParameters(new Dictionary<string, object?> { ["state"] = state?.ToString(), ["cursor"] = null });
 
     private void ApplyFilter() => NavigateToQuery(new Dictionary<string, object?>
     {

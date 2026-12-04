@@ -58,6 +58,7 @@ public abstract class LivePage : ComponentBase, IDisposable
     private async Task ReloadAsync()
     {
         _access = await Actions.AccessAsync();
+        Now = Time.GetUtcNow();
         await LoadAsync();
     }
 
@@ -133,4 +134,7 @@ public abstract class LivePage : ComponentBase, IDisposable
             Navigator.LocationChanged -= OnLocationChanged;
         }
     }
+
+    /// <summary>The time of the last load: relative times and running durations are measured from it.</summary>
+    private protected DateTimeOffset Now { get; private set; }
 }

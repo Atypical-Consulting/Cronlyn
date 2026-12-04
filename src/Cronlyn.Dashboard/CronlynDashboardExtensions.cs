@@ -2,7 +2,6 @@ using System.Net;
 using Cronlyn;
 using Cronlyn.Dashboard;
 using Cronlyn.Dashboard.Components;
-using DaisyBlazor;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -25,7 +24,6 @@ namespace Microsoft.Extensions.DependencyInjection
         /// <summary>What the dashboard's components need, without the Blazor hosting (bUnit registers its own).</summary>
         internal static IServiceCollection AddCronlynDashboardComponents(this IServiceCollection services)
         {
-            services.AddDaisyBlazor();
             services.TryAddSingleton<CronlynDashboardOptions>();
             services.TryAddScoped<DashboardActions>();
             services.TryAddScoped<ApprovalService>();

@@ -97,6 +97,13 @@ Feature: Dashboard
     When an operator opens the audit page
     Then the password is replaced by "[REDACTED]"
 
+  Scenario: See the LLM cost of an execution and of the day
+    Given the model alias "default" costs 2.50 EUR per million input tokens and 10 EUR per million output tokens
+    And "summarize-ticket" has run 2 times today, using 1000 input tokens and 200 output tokens each time
+    When an operator opens the dashboard
+    Then the dashboard shows 0.009 EUR spent on LLM calls today
+    And the page of each of those executions shows its cost, 0.0045 EUR, and its tokens, 1000 in and 200 out
+
   @v2
   Scenario: Approve an agent's approval request from the dashboard
     Given an approval request for "delete_job" on "nightly-report" is pending

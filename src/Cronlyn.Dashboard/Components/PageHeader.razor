@@ -1,0 +1,44 @@
+@* A page's breadcrumb, title and status line; also the browser tab's title. *@
+<PageTitle>@(TabTitle ?? Title) · Cronlyn</PageTitle>
+<header class="page-head">
+    @if (Trail is { Count: > 0 })
+    {
+        <nav class="crumbs" aria-label="Breadcrumb">
+            <ol>
+                @foreach (var (text, href) in Trail)
+                {
+                    <li><a href="@href">@text</a>@Ui.Icon("chevron-right")</li>
+                }
+                <li><span aria-current="page">@(Current ?? Title)</span></li>
+            </ol>
+        </nav>
+    }
+    <div class="page-title">
+        <h1 class="@(Mono ? "mono" : null)">@Title</h1>
+        @Meta
+    </div>
+    @if (Subtitle is not null)
+    {
+        <p class="page-sub">@Subtitle</p>
+    }
+</header>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+
+    [Parameter] public string? Subtitle { get; set; }
+
+    /// <summary>The pages above this one, outermost first. The current page closes the trail.</summary>
+    [Parameter] public IReadOnlyList<(string Text, string Href)>? Trail { get; set; }
+
+    /// <summary>The current page's name in the trail, when it differs from the title.</summary>
+    [Parameter] public string? Current { get; set; }
+
+    [Parameter] public string? TabTitle { get; set; }
+
+    /// <summary>The title is an identifier (a job name): set in the monospace face.</summary>
+    [Parameter] public bool Mono { get; set; }
+
+    /// <summary>Shown next to the title: a state chip, a count.</summary>
+    [Parameter] public RenderFragment? Meta { get; set; }
+}

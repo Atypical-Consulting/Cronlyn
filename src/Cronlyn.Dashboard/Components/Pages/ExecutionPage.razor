@@ -6,88 +6,201 @@
 
 @if (_job is not { } job)
 {
-    <Alert Severity="Severity.Warning">Execution @Id not found.</Alert>
+    <PageHeader Title="Execution not found" Trail="@([("Jobs", "./")])" />
+    <Alert Kind="warning">Execution <code>@Id</code> not found: it was deleted, purged by retention, or you may not see it. <a href="./">Back to the jobs</a></Alert>
 }
 else
 {
-    <PageHeader Title="@job.JobName" Subtitle="@($"Execution {job.Id}")" />
+    <PageHeader Title="@job.JobName" Mono="true" Trail="@([("Jobs", "./"), (job.JobName, $"jobs/{Uri.EscapeDataString(job.JobName)}")])"
+                Current="Execution" TabTitle="@($"{job.JobName} · {Ui.Label(job.State)}")">
+        <Meta>
+            <StateBadge State="job.State" />
+            <span class="meta">Attempt @job.Attempt</span>
+            @if (job.CancelRequested && job.State == JobState.Running)
+            {
+                <span class="meta">Cancellation requested</span>
+            }
+        </Meta>
+    </PageHeader>
 
     @if ((Error ?? _explainError) is { } error)
     {
-        <Alert Severity="Severity.Error">@error</Alert>
+        <Alert>@error</Alert>
     }
 
-    <section class="card bg-base-100 shadow">
-        <div class="card-body space-y-2">
-            <div class="flex flex-wrap items-center gap-4">
-                <StateBadge State="job.State" />
-                <span>Attempt @job.Attempt</span>
-                @if (job.NodeId is not null) { <span>Node @job.NodeId</span> }
-                <a class="link" href="jobs/@Uri.EscapeDataString(job.JobName)">All executions of @job.JobName</a>
+    <section class="panel" aria-label="Execution">
+        <dl class="facts">
+            <div><dt>Execution</dt><dd class="id-full">@job.Id</dd></div>
+            <div><dt>Queue</dt><dd class="mono">@job.Queue</dd></div>
+            <div><dt>Created</dt><dd>@Ui.When(job.CreatedAt, Now)</dd></div>
+            @if (job.State is JobState.Scheduled or JobState.Enqueued)
+            {
+                <div><dt>Due</dt><dd>@Ui.When(job.DueAt, Now)</dd></div>
+            }
+            @if (Ui.Duration(job, Now) is { } duration)
+            {
+                <div><dt>@(job.State == JobState.Running ? "Running for" : "Duration")</dt><dd class="num">@duration</dd></div>
+            }
+            @if (job.FinishedAt is { } finished)
+            {
+                <div><dt>Finished</dt><dd>@Ui.When(finished, Now)</dd></div>
+            }
+            @if (job.ExpiresAt is { } expires)
+            {
+                <div><dt>Expires</dt><dd>@Ui.When(expires, Now)</dd></div>
+            }
+            @if (job.NodeId is not null)
+            {
+                <div><dt>Node</dt><dd class="mono">@job.NodeId</dd></div>
+            }
+            @if (job.ErrorCode is { } code)
+            {
+                <div><dt>Error code</dt><dd><code class="code-error">@code</code></dd></div>
+            }
+        </dl>
+
+        @if (job.Progress is { } progress)
+        {
+            <div class="progress" data-progress="@progress">
+                <progress max="100" value="@progress" aria-label="Progress"></progress>
+                <span class="num">@progress%</span>
             </div>
-            @if (job.Progress is { } progress)
-            {
-                <div class="flex items-center gap-2" data-progress="@progress">
-                    <ProgressLinear Value="progress" Color="Color.Primary" AriaLabel="Progress" Class="w-64" />
-                    <span>@progress%</span>
-                </div>
-            }
-            @if (Can(CronlynAction.Retry, Target(job)))
-            {
-                <ExecutionActions Job="job" CanDelete="@Can(CronlynAction.Delete, Target(job))" OnAction="OnActionAsync" />
-            }
-            @if (HasFailed)
-            {
-                @* Read-only, so viewers may use it too. *@
-                <div><Button Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined" OnClick="ExplainAsync">Explain</Button></div>
-            }
-        </div>
+        }
+
+        @if (Can(CronlynAction.Retry, Target(job)) || HasFailed)
+        {
+            <div class="toolbar">
+                @if (Can(CronlynAction.Retry, Target(job)))
+                {
+                    <ExecutionActions Job="job" CanDelete="@Can(CronlynAction.Delete, Target(job))" OnAction="OnActionAsync" />
+                }
+                @if (HasFailed)
+                {
+                    @* Read-only, so viewers may use it too. *@
+                    <button type="button" class="btn" disabled="@_explaining" @onclick="ExplainAsync">@Ui.Icon("scan-search")Explain</button>
+                    @if (_explaining)
+                    {
+                        <span class="hint" role="status">Reading the attempts and logs…</span>
+                    }
+                }
+            </div>
+        }
+
+        @if (job.Payload is { Length: > 0 } payload)
+        {
+            <details class="more"><summary>Payload</summary><pre class="code-block">@Redact(payload)</pre></details>
+        }
+        @if (job.Result is { Length: > 0 } result)
+        {
+            <details class="more"><summary>Result</summary><pre class="code-block">@Redact(result)</pre></details>
+        }
     </section>
 
     @if (_explanation is { } explanation)
     {
-        <section class="card bg-base-100 shadow" data-explanation>
-            <div class="card-body space-y-2">
-                <h2 class="card-title">Why it failed @(explanation.WrittenByModel ? "(written by a model)" : "")</h2>
-                <p data-explanation-summary>@explanation.Summary</p>
-                <p><strong>Probable cause:</strong> <span data-explanation-cause>@explanation.ProbableCause</span></p>
-                <ul class="list-disc pl-6" data-explanation-fixes>
-                    @foreach (var fix in explanation.SuggestedFixes)
-                    {
-                        <li>@fix</li>
-                    }
-                </ul>
+        <section class="panel explanation" data-explanation aria-labelledby="why">
+            <div class="panel-head">
+                <h2 id="why">Why it failed</h2>
+                @if (explanation.WrittenByModel)
+                {
+                    <span class="tag">Written by a model</span>
+                }
             </div>
+            <p class="lead-in" data-explanation-summary>@explanation.Summary</p>
+            <h3>Probable cause</h3>
+            <p data-explanation-cause>@explanation.ProbableCause</p>
+            <h3>Suggested fixes</h3>
+            <ul class="fixes" data-explanation-fixes>
+                @foreach (var fix in explanation.SuggestedFixes)
+                {
+                    <li>@fix</li>
+                }
+            </ul>
+            @if (job.State == JobState.DeadLettered && Can(CronlynAction.Retry, Target(job)))
+            {
+                <p class="hint">Once the cause is fixed, <strong>Retry</strong> above replays the execution with a fresh retry budget.</p>
+            }
         </section>
     }
 
-    <section class="card bg-base-100 shadow">
-        <div class="card-body">
-            <h2 class="card-title">Attempts</h2>
-            <SimpleTable Dense="true">
-                <thead><tr><th>#</th><th>Outcome</th><th>Node</th><th>Started</th><th>Finished</th><th>Error</th></tr></thead>
-                <tbody>
-                    @foreach (var attempt in _attempts)
-                    {
-                        <tr>
-                            <td>@attempt.Number</td>
-                            <td>@(attempt.Outcome?.ToString() ?? "Running")</td>
-                            <td>@attempt.NodeId</td>
-                            <td>@attempt.StartedAt.ToString("u", CultureInfo.InvariantCulture)</td>
-                            <td>@attempt.FinishedAt?.ToString("u", CultureInfo.InvariantCulture)</td>
-                            <td>@attempt.ExceptionType @Redact(attempt.ExceptionMessage)</td>
-                        </tr>
-                    }
-                </tbody>
-            </SimpleTable>
-        </div>
+    @if (_llm is { } llm)
+    {
+        <section class="panel" aria-labelledby="llm">
+            <div class="panel-head"><h2 id="llm">LLM usage</h2><span class="hint">Every attempt of this execution</span></div>
+            <dl class="facts">
+                <div><dt>Model</dt><dd class="mono">@llm.Model</dd></div>
+                <div><dt>Tokens</dt><dd class="num" data-llm-tokens data-input="@llm.Input" data-output="@llm.Output">@llm.Input.ToString("N0", CultureInfo.InvariantCulture) in · @llm.Output.ToString("N0", CultureInfo.InvariantCulture) out</dd></div>
+                <div><dt>Estimated cost</dt><dd class="num" data-llm-cost>@(llm.Cost ?? "No price configured")</dd></div>
+                @if (llm.Fallback is not null)
+                {
+                    <div><dt>Fallback</dt><dd class="mono">@llm.Fallback</dd></div>
+                }
+            </dl>
+        </section>
+    }
+
+    <section class="panel" aria-labelledby="attempts">
+        <div class="panel-head"><h2 id="attempts">Attempts</h2></div>
+        @if (_attempts.Count == 0)
+        {
+            <p class="empty">No attempt yet: the execution is waiting for a worker.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="table">
+                    <thead><tr><th scope="col" class="n">#</th><th scope="col">Outcome</th><th scope="col">Started</th><th scope="col" class="n">Duration</th><th scope="col">Node</th><th scope="col">Error</th></tr></thead>
+                    <tbody>
+                        @foreach (var attempt in _attempts)
+                        {
+                            <tr @key="attempt.Number">
+                                <td data-label="#" class="n">@attempt.Number</td>
+                                <td data-label="Outcome"><span class="outcome o-@(attempt.Outcome?.ToString().ToLowerInvariant() ?? "running")">@(attempt.Outcome?.ToString() ?? "Running")</span></td>
+                                <td data-label="Started">@Ui.When(attempt.StartedAt, Now)</td>
+                                <td data-label="Duration" class="n">@Ui.Duration(attempt.StartedAt, attempt.FinishedAt, Now)</td>
+                                <td data-label="Node" class="mono">@attempt.NodeId</td>
+                                <td data-label="Error" class="error-cell">
+                                    @if (attempt.ErrorCode is { } attemptCode)
+                                    {
+                                        <code class="code-error">@attemptCode</code>
+                                    }
+                                    @if (attempt.ExceptionType is not null || attempt.ExceptionMessage is not null)
+                                    {
+                                        <span class="error-text"><span class="mono">@attempt.ExceptionType</span> @Redact(attempt.ExceptionMessage)</span>
+                                    }
+                                    @if (attempt.ExceptionDetails is { Length: > 0 } details)
+                                    {
+                                        <details class="trace">
+                                            <summary>Stack trace</summary>
+                                            <pre class="code-block">@Trace(details)</pre>
+                                            <button type="button" class="link" @onclick="@(() => _fullPaths = !_fullPaths)">@(_fullPaths ? "Shorten file paths" : "Show full file paths")</button>
+                                        </details>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
     </section>
 
-    <section class="card bg-base-100 shadow">
-        <div class="card-body">
-            <h2 class="card-title">Logs</h2>
-            <pre class="bg-base-300 rounded p-2 text-xs overflow-x-auto" data-logs>@foreach (var line in _logs)
-{<span class="block">@line.Timestamp.ToString("HH:mm:ss", CultureInfo.InvariantCulture) [@line.Level] @Redact(line.Message) @Redact(line.Exception)</span>}</pre>
+    <section class="panel" aria-labelledby="logs">
+        <div class="panel-head"><h2 id="logs">Logs</h2><span class="hint">Times in UTC</span></div>
+        @if (_logs.Count == 0)
+        {
+            <p class="empty">No log line yet. Lines the job writes through <code>ILogger</code> appear here as they are written.</p>
+        }
+        <div class="logs" data-logs role="log" aria-labelledby="logs" tabindex="0">
+            @foreach (var line in _logs)
+            {
+                var (head, rest) = line.Exception is { } exception ? Ui.Split(Redact(exception)!) : ("", null);
+                <span class="ln lv-@line.Level.ToString().ToLowerInvariant()"><time datetime="@line.Timestamp.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)" title="@Ui.Utc(line.Timestamp)">@line.Timestamp.UtcDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture)</time> <b class="lv">@Level(line.Level)</b> @Redact(line.Message)@if (line.Exception is not null) {<text> </text><i class="ex">@head</i>}</span>
+                @if (rest is not null)
+                {
+                    <details class="trace trace-log"><summary>Stack trace</summary><pre class="code-block">@(_fullPaths ? rest : Ui.ShortPaths(rest))</pre></details>
+                }
+            }
         </div>
     </section>
 }
@@ -100,6 +213,12 @@ else
     private IReadOnlyList<ExecutionLogEntry> _logs = [];
     private FailureExplanation? _explanation;
     private string? _explainError;
+    private bool _explaining;
+    private bool _fullPaths;
+    private LlmUsage? _llm;
+
+    /// <summary>What the attempts' metadata says about LLM calls (Cronlyn.AI): model, tokens and estimated cost, summed over the attempts.</summary>
+    private sealed record LlmUsage(string Model, long Input, long Output, string? Cost, string? Fallback);
 
     private bool HasFailed => _job?.State == JobState.DeadLettered
         || _attempts.Any(a => a.Outcome is AttemptOutcome.Failed or AttemptOutcome.TimedOut);
@@ -107,7 +226,7 @@ else
     /// <summary>The registered explainer (an LLM with Cronlyn.AI, rules otherwise), from the circuit's scope. It redacts secrets itself.</summary>
     private async Task ExplainAsync()
     {
-        (_explanation, _explainError) = (null, null);
+        (_explanation, _explainError, _explaining) = (null, null, true);
         try
         {
             _explanation = await Services.GetRequiredService<IFailureExplainer>().ExplainAsync(_job!.Id);
@@ -116,6 +235,10 @@ else
         {
             _explainError = exception.Message;
         }
+        finally
+        {
+            _explaining = false;
+        }
     }
 
     private static JobTarget Target(JobExecution job) => new(job.JobName, job.Queue, job.Id);
@@ -123,12 +246,50 @@ else
     /// <summary>Secrets (passwords, keys, tokens) are replaced by [REDACTED] on the server, before rendering, for every user.</summary>
     private string? Redact(string? text) => text is null ? null : Redactor.Redact(text);
 
+    /// <summary>A redacted stack trace; its absolute file paths are shortened unless the operator asked for them.</summary>
+    private string Trace(string details) => Redact(_fullPaths ? details : Ui.ShortPaths(details))!;
+
+    private static string Level(Microsoft.Extensions.Logging.LogLevel level) => level switch
+    {
+        Microsoft.Extensions.Logging.LogLevel.Trace => "TRC",
+        Microsoft.Extensions.Logging.LogLevel.Debug => "DBG",
+        Microsoft.Extensions.Logging.LogLevel.Information => "INF",
+        Microsoft.Extensions.Logging.LogLevel.Warning => "WRN",
+        Microsoft.Extensions.Logging.LogLevel.Error => "ERR",
+        Microsoft.Extensions.Logging.LogLevel.Critical => "CRT",
+        _ => level.ToString(),
+    };
+
     protected override async Task LoadAsync()
     {
         _job = JobId.TryParse(Id, out var id) ? await Storage.GetJobAsync(id) : null;
         _job = _job is not null && CanSee(_job) ? _job : null;
         _attempts = _job is null ? [] : await Storage.GetAttemptsAsync(id);
         _logs = _job is null ? [] : await Storage.GetLogsAsync(id);
+        _llm = Usage(_attempts);
+    }
+
+    private static LlmUsage? Usage(IReadOnlyList<JobAttempt> attempts)
+    {
+        var calls = attempts.Where(a => a.Metadata.ContainsKey("llm.model")).ToList();
+        if (calls.Count == 0)
+        {
+            return null;
+        }
+
+        long Sum(string key) => calls.Sum(a => a.Metadata.TryGetValue(key, out var value) && long.TryParse(value, CultureInfo.InvariantCulture, out var n) ? n : 0);
+        var costs = calls
+            .Where(a => a.Metadata.ContainsKey(Cronlyn.Engine.LlmSpend.CostKey))
+            .GroupBy(a => a.Metadata.GetValueOrDefault(Cronlyn.Engine.LlmSpend.CurrencyKey, ""))
+            .Select(g => $"{Cronlyn.Engine.LlmSpend.Format(g.Sum(a => decimal.Parse(a.Metadata[Cronlyn.Engine.LlmSpend.CostKey], CultureInfo.InvariantCulture)))} {g.Key}".TrimEnd())
+            .ToList();
+        var models = calls.Select(a => a.Metadata["llm.model"]).Distinct();
+        return new LlmUsage(
+            string.Join(", ", models),
+            Sum("llm.input_tokens"),
+            Sum("llm.output_tokens"),
+            costs.Count == 0 ? null : string.Join(" + ", costs),
+            calls.Select(a => a.Metadata.GetValueOrDefault("llm.fallback")).LastOrDefault(f => f is not null));
     }
 
     private async Task OnActionAsync(string action)

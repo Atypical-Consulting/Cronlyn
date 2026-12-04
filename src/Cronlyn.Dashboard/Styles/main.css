@@ -1,3 +1,0 @@
-@import "tailwindcss";
-@import "../obj/daisyblazor/preset.css";
-@source "../Components/**/*.{razor,cs}";

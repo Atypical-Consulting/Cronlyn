@@ -1,74 +1,105 @@
 @inherits LivePage
 @inject IJobStorage Storage
 
-<PageHeader Title="@Name" Subtitle="@(_recurring is null ? "Job" : "Recurring job")" />
+<PageHeader Title="@Name" Mono="true" Trail="@([("Jobs", "./")])" Subtitle="@(_hidden ? null : _recurring is null ? "Job" : "Recurring job")" />
 
 @if (Error is not null)
 {
-    <Alert Severity="Severity.Error">@Error</Alert>
+    <Alert>@Error</Alert>
 }
 
 @if (_hidden)
 {
-    <Alert Severity="Severity.Warning">Job @Name not found.</Alert>
+    <Alert Kind="warning">Job <code>@Name</code> not found, or you may not see it. <a href="./">Back to the jobs</a></Alert>
 }
-else if (_recurring is { } recurring)
+else
 {
-    <section class="card bg-base-100 shadow">
-        <div class="card-body space-y-2">
-            <h2 class="card-title">Schedule</h2>
-            <p><code>@recurring.Cron</code> @recurring.TimeZone @(recurring.IsPaused ? "(paused)" : "")</p>
+    @if (_recurring is { } recurring)
+    {
+        <section class="panel" aria-labelledby="schedule">
+            <div class="panel-head">
+                <h2 id="schedule">Schedule</h2>
+                @if (recurring.IsPaused)
+                {
+                    <span class="tag tag-warn">@Ui.Icon("pause")Paused</span>
+                }
+            </div>
+            <p class="schedule"><code>@recurring.Cron</code> <span>@(recurring.TimeZone ?? "UTC")</span>@(recurring.IsPaused ? " (paused)" : "")</p>
+            <p class="hint">
+                @if (recurring.IsPaused)
+                {
+                    <text>No run while paused. Resume to run it again from the next occurrence.</text>
+                }
+                else if (_nextRun is { } next)
+                {
+                    <text>Next run </text>@Ui.When(next, Now)
+                }
+                @if (recurring.UpdatedBy is not null)
+                {
+                    <text> · Changed by @recurring.UpdatedBy </text>@Ui.When(recurring.UpdatedAt, Now)
+                }
+            </p>
             @if (_target is { } target && Can(CronlynAction.Trigger, target))
             {
-                <div class="flex flex-wrap items-end gap-2">
-                    <Button Size="Size.Small" Color="Color.Primary" OnClick="@(() => RunAsync(a => a.TriggerAsync(Name)))">Trigger</Button>
-                    <Button Size="Size.Small" Disabled="recurring.IsPaused" OnClick="@(() => RunAsync(a => a.PauseAsync(Name)))">Pause</Button>
-                    <Button Size="Size.Small" Disabled="!recurring.IsPaused" OnClick="@(() => RunAsync(a => a.ResumeAsync(Name)))">Resume</Button>
-                    <input class="input input-sm input-bordered font-mono" aria-label="Cron" @bind="_cron" />
-                    <input class="input input-sm input-bordered" aria-label="Time zone" placeholder="UTC" @bind="_timeZone" />
-                    <Button Size="Size.Small" OnClick="@(() => RunAsync(a => a.ChangeScheduleAsync(Name, _cron ?? "", string.IsNullOrWhiteSpace(_timeZone) ? null : _timeZone)))">Change schedule</Button>
+                <div class="toolbar">
+                    <button type="button" class="btn btn-primary" @onclick="@(() => RunAsync(a => a.TriggerAsync(Name)))">@Ui.Icon("play")Trigger</button>
+                    <button type="button" class="btn" disabled="@recurring.IsPaused" @onclick="@(() => RunAsync(a => a.PauseAsync(Name)))">@Ui.Icon("pause")Pause</button>
+                    <button type="button" class="btn" disabled="@(!recurring.IsPaused)" @onclick="@(() => RunAsync(a => a.ResumeAsync(Name)))">@Ui.Icon("play")Resume</button>
                 </div>
+                <form class="schedule-form" aria-label="Change the schedule" @onsubmit="ChangeScheduleAsync">
+                    <label class="field">Cron <input class="input mono" autocomplete="off" spellcheck="false" @bind="_cron" /></label>
+                    <label class="field">Time zone <input class="input" autocomplete="off" spellcheck="false" placeholder="UTC" @bind="_timeZone" /></label>
+                    <button type="submit" class="btn">Change schedule</button>
+                    <p class="hint field-hint">5 fields, or 6 with seconds first. An IANA time zone such as <code>Europe/Brussels</code>; empty means UTC.</p>
+                </form>
             }
-        </div>
-    </section>
-}
+        </section>
+    }
 
-<section class="card bg-base-100 shadow">
-    <div class="card-body">
-        <h2 class="card-title">History</h2>
+    <section class="panel" aria-labelledby="history">
+        <div class="panel-head">
+            <h2 id="history">History</h2>
+            <a class="hint" href="@($"./?name={Uri.EscapeDataString(Name)}")">Filter the executions list</a>
+        </div>
         @if (_history.Count == 0)
         {
-            <p class="opacity-60">No execution yet.</p>
+            <p class="empty">No execution yet.@(_recurring is null ? "" : " The next occurrence creates one, or press Trigger to run it now.")</p>
         }
         else
         {
-            <SimpleTable Dense="true" Hover="true">
-                <thead><tr><th>Execution</th><th>State</th><th>Attempt</th><th>Created</th><th>Finished</th>@if (CanChange) { <th></th> }</tr></thead>
-                <tbody>
-                    @foreach (var job in _history)
-                    {
-                        <tr data-job-id="@job.Id">
-                            <td><a class="link font-mono text-xs" href="executions/@job.Id">@job.Id</a></td>
-                            <td><StateBadge State="job.State" /></td>
-                            <td>@job.Attempt</td>
-                            <td>@job.CreatedAt.ToString("u", CultureInfo.InvariantCulture)</td>
-                            <td>@job.FinishedAt?.ToString("u", CultureInfo.InvariantCulture)</td>
-                            @if (CanChange)
-                            {
-                                <td>
-                                    @if (Can(CronlynAction.Retry, Target(job)))
-                                    {
-                                        <ExecutionActions Job="job" CanDelete="@Can(CronlynAction.Delete, Target(job))" OnAction="@(action => RunAsync(ExecutionActions.For(job.Id, action)))" />
-                                    }
-                                </td>
-                            }
-                        </tr>
-                    }
-                </tbody>
-            </SimpleTable>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead><tr><th scope="col">Execution</th><th scope="col">State</th><th scope="col" class="n">Attempt</th><th scope="col">Created</th><th scope="col" class="n">Duration</th>@if (CanChange) { <th scope="col"><span class="sr-only">Actions</span></th> }</tr></thead>
+                    <tbody>
+                        @foreach (var job in _history)
+                        {
+                            <tr @key="job.Id" data-job-id="@job.Id">
+                                <td data-label="Execution"><a class="id" href="executions/@job.Id">@job.Id</a></td>
+                                <td data-label="State"><StateBadge State="job.State" /></td>
+                                <td data-label="Attempt" class="n">@job.Attempt</td>
+                                <td data-label="Created">@Ui.When(job.CreatedAt, Now)</td>
+                                <td data-label="Duration" class="n">@Ui.Duration(job, Now)</td>
+                                @if (CanChange)
+                                {
+                                    <td class="row-actions">
+                                        @if (Can(CronlynAction.Retry, Target(job)))
+                                        {
+                                            @* Behind a disclosure: the list moves every second, so a click never lands on a destructive button by accident. *@
+                                            <details class="row-menu">
+                                                <summary>@Ui.Icon("ellipsis")<span class="sr-only">Actions for execution @job.Id</span></summary>
+                                                <ExecutionActions Job="job" Compact="true" CanDelete="@Can(CronlynAction.Delete, Target(job))" OnAction="@(action => RunAsync(ExecutionActions.For(job.Id, action)))" />
+                                            </details>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
-    </div>
-</section>
+    </section>
+}
 
 @code {
     [Parameter] public string Name { get; set; } = "";
@@ -79,6 +110,7 @@ else if (_recurring is { } recurring)
     private string? _timeZone;
     private string? _formFor;
     private JobTarget? _target;
+    private DateTimeOffset? _nextRun;
     private bool _hidden;
 
     private static JobTarget Target(JobExecution job) => new(job.JobName, job.Queue, job.Id);
@@ -89,10 +121,31 @@ else if (_recurring is { } recurring)
         _hidden = !Can(CronlynAction.Read, _target);
         _recurring = _hidden ? null : await Storage.GetRecurringJobAsync(Name);
         _history = _hidden ? [] : [.. (await Storage.QueryJobsAsync(new JobQuery { JobName = Name, Limit = 50 })).Items.Where(CanSee)];
+        _nextRun = NextRun();
         if (_formFor != Name)
         {
             // Fill the schedule form once per job, so a refresh does not overwrite what the operator is typing.
             (_formFor, _cron, _timeZone) = (Name, _recurring?.Cron, _recurring?.TimeZone);
         }
     }
+
+    private DateTimeOffset? NextRun()
+    {
+        if (_recurring is not { IsPaused: false } recurring)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Cronlyn.Engine.CronSchedule.Parse(recurring.Cron, recurring.TimeZone).Next(Now);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private Task ChangeScheduleAsync()
+        => RunAsync(a => a.ChangeScheduleAsync(Name, _cron ?? "", string.IsNullOrWhiteSpace(_timeZone) ? null! : _timeZone));
 }

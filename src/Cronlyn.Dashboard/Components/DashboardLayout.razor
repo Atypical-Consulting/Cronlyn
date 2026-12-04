@@ -1,11 +1,43 @@
-<Navbar Class="bg-base-100" Shadow="true">
-    <Start><a class="btn btn-ghost text-xl" href="./">Cronlyn</a></Start>
-    <End><nav aria-label="Dashboard"><a class="btn btn-ghost" href="audit">Audit log</a><a class="btn btn-ghost" href="approvals">Approvals</a></nav></End>
-</Navbar>
-<main class="container mx-auto p-4 space-y-4">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+    <div class="top-in wrap">
+        <a class="brand" href="./" aria-label="Cronlyn dashboard">
+            @* brand/logo/cronlyn-lockup-light.svg with its fills in CSS, so it follows the theme (the light and dark lockups differ only in colour). *@
+            <svg class="lockup" xmlns="http://www.w3.org/2000/svg" viewBox="0 8 308 66" aria-hidden="true" focusable="false"><g transform="matrix(1.1304 0 0 1.1304 -10.174 -2.174)"><path class="lg-mark" d="M34 9h-8A17 17 0 0 0 9 26v12a17 17 0 0 0 17 17h29V45H26a7 7 0 0 1-7-7V26a7 7 0 0 1 7-7h8z" /><path class="lg-cell" d="M43 9h9a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3z" /></g><path class="lg-word" fill-rule="evenodd" transform="translate(72)" d="M28 24H14A14 14 0 0 0 0 38v8a14 14 0 0 0 14 14h14v-8H14a6 6 0 0 1-6-6v-8a6 6 0 0 1 6-6h14zM35 60V24h12a12 12 0 0 1 12 12h-8a4 4 0 0 0-4-4h-4v28zM78 24h4a14 14 0 0 1 14 14v8a14 14 0 0 1-14 14h-4a14 14 0 0 1-14-14v-8a14 14 0 0 1 14-14zm0 8a6 6 0 0 0-6 6v8a6 6 0 0 0 6 6h4a6 6 0 0 0 6-6v-8a6 6 0 0 0-6-6zM103 60V24h18a14 14 0 0 1 14 14v22h-8V38a6 6 0 0 0-6-6h-10v28zM142 8h8v38a6 6 0 0 0 6 6h4v8h-4a14 14 0 0 1-14-14zM165 24h8v22a6 6 0 0 0 6 6h10V24h8v36a14 14 0 0 1-14 14h-14v-8h14a6 6 0 0 0 6-6h-10a14 14 0 0 1-14-14zM204 60V24h18a14 14 0 0 1 14 14v22h-8V38a6 6 0 0 0-6-6h-10v28z" /></svg>
+        </a>
+        <nav class="nav" aria-label="Dashboard">
+            <a href="./" aria-current="@Current("jobs", "executions")">Jobs</a>
+            <a href="approvals" aria-current="@Current("approvals")">Approvals<PendingApprovals /></a>
+            <a href="audit" aria-current="@Current("audit")">Audit log</a>
+        </nav>
+        <div class="top-end">
+            @if (RendererInfo.IsInteractive)
+            {
+                <span class="live" title="The page reads the storage again every second">Live</span>
+            }
+            else
+            {
+                <span class="live live-off" title="Waiting for the live connection">Connecting</span>
+            }
+            <button type="button" class="icon-btn theme" data-theme-toggle>
+                <span class="to-dark">@Ui.Icon("moon")<span class="sr-only">Switch to the dark theme</span></span>
+                <span class="to-light">@Ui.Icon("sun")<span class="sr-only">Switch to the light theme</span></span>
+            </button>
+        </div>
+    </div>
+</header>
+<main id="main" class="wrap page" tabindex="-1">
     @ChildContent
 </main>
 
 @code {
     [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>The first segment of the page's path: <c>jobs</c>, <c>executions</c>, <c>approvals</c>, <c>audit</c>.</summary>
+    [Parameter] public string Section { get; set; } = "jobs";
+
+    /// <summary>True on a section's own page (the jobs list, the approval list, the audit log), false below it.</summary>
+    [Parameter] public bool AtSectionRoot { get; set; } = true;
+
+    private string? Current(params string[] sections) => !sections.Contains(Section) ? null : AtSectionRoot ? "page" : "true";
 }
