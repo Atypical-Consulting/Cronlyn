@@ -8,7 +8,6 @@ public static class CronlynModelBuilderExtensions
 {
     internal const string Schema = "cronlyn";
     internal const string Prefix = "cronlyn_";
-    internal const string AcquireLock = "acquire";
 
     /// <summary>
     /// Adds the Cronlyn tables to the model: in the <c>cronlyn</c> schema, or with the <c>cronlyn_</c> prefix on providers without schemas
@@ -43,7 +42,7 @@ public static class CronlynModelBuilderExtensions
         jobs.Property(j => j.ConcurrencyKey).HasMaxLength(200);
         jobs.Property(j => j.ErrorCode).HasMaxLength(100);
         jobs.HasIndex(j => j.OccurrenceKey).IsUnique();
-        jobs.HasIndex(j => new { j.State, j.Queue, j.DueAt });
+        jobs.HasIndex(j => new { j.State, j.Queue, j.DueAt, j.Id }); // claims: one index range per state, already in claim order
         jobs.HasIndex(j => new { j.State, j.FinishedAt });
         jobs.HasIndex(j => new { j.NodeId, j.State });
         jobs.HasIndex(j => new { j.JobName, j.CreatedAt });
@@ -103,8 +102,7 @@ public static class CronlynModelBuilderExtensions
 
         var locks = Table<LockRow>("locks");
         locks.HasKey(l => l.Name);
-        locks.Property(l => l.Name).HasMaxLength(100);
-        locks.HasData(new LockRow { Name = AcquireLock });
+        locks.Property(l => l.Name).HasMaxLength(200); // a job name with a concurrency limit
 
         return modelBuilder;
     }
