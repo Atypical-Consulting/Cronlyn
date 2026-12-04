@@ -200,7 +200,8 @@
       "size": [
         180,
         64
-      ]
+      ],
+      "explanation": "Durable workflows (v2): each step's result is persisted, approvals and external events suspend a run without holding a worker. A run records the version of the workflow it started with and resumes only with that version's code (CRN-WORKFLOW-VERSION-MISSING when it is gone)."
     },
     {
       "id": "otel",

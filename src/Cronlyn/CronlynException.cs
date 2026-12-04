@@ -64,4 +64,10 @@ public static class CronlynErrorCodes
     /// a request; the request stays pending.
     /// </summary>
     public const string ApprovalForbidden = "CRN-APPROVAL-FORBIDDEN";
+
+    /// <summary>
+    /// A durable workflow run could not resume: the version of the workflow it started with is no longer registered (v2). The job moves to
+    /// <see cref="JobState.DeadLettered"/> without retrying; register that version again and replay it.
+    /// </summary>
+    public const string WorkflowVersionMissing = "CRN-WORKFLOW-VERSION-MISSING";
 }

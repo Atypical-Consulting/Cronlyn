@@ -623,7 +623,7 @@ internal sealed partial class CronlynHostedService(
 
         var policy = definition.Options.Retry;
         var retryable = policy.ShouldRetry(exception)
-            && exception is not CronlynException { Code: CronlynErrorCodes.PayloadNoMigration }
+            && exception is not CronlynException { Code: CronlynErrorCodes.PayloadNoMigration or CronlynErrorCodes.WorkflowVersionMissing }
             && !(exception is CronlynException cronlyn && cronlyn.Code.StartsWith("CRN-LLM-", StringComparison.Ordinal));
         if (retryable)
         {

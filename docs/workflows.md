@@ -115,13 +115,34 @@ string workflowId = await workflows.StartAsync<PublishArticle>(new ArticleReques
 WorkflowInstance? run = await workflows.GetAsync(workflowId);
 ```
 
-A workflow runs as a job of its name. `AddWorkflow` takes the same options as a job (`job => job.Retry = ...`), and never runs two executions of the same workflow run at once. `WorkflowInstance` has the run's `State` (`Running`, `WaitingForApproval`, `WaitingForEvent`, `Succeeded`), the step it waits at, its pending `ApprovalRequestId`, and its `History`: `Started`, `StepCompleted`, `ApprovalRequested`, `Approved`, `Rejected`, `ApprovalExpired`, `EventReceived`, `Succeeded`.
+A workflow runs as a job of its name. `AddWorkflow` takes the same options as a job (`job => job.Retry = ...`), and never runs two executions of the same workflow run at once. `WorkflowInstance` has the run's `State` (`Running`, `WaitingForApproval`, `WaitingForEvent`, `Succeeded`, `Failed`), the `Version` it started with, the step it waits at, its pending `ApprovalRequestId`, and its `History`: `Started`, `StepCompleted`, `ApprovalRequested`, `Approved`, `Rejected`, `ApprovalExpired`, `EventReceived`, `Succeeded`, `Failed`.
 
 ### Resume after a crash
 
 `RunAsync` is replayed from the start each time the workflow resumes: a step that has completed returns its stored result and does not run again. A workflow with steps `fetch`, `summarize` and `publish`, where the first two have completed, resumes at `publish` after a crash and restart. `summarize` is not executed again.
 
 Because of the replay, keep the code between steps deterministic (no `DateTime.Now`, no random numbers outside a step), give each step a unique name, and do not catch exceptions around `WaitForApprovalAsync` and `WaitForEventAsync`: they end the current execution while the workflow waits. A step that keeps failing dead-letters the workflow's job; replaying it resumes the workflow at that step.
+
+### Change a workflow's code: versions
+
+A run can wait for days, and is replayed from the start each time it resumes: if you change the steps of a workflow while runs are in flight, a replay would meet steps that did not exist when the run started. So every run records the version of the workflow it started with, and resumes only with the code of that version.
+
+Give the new code a new class and a new version number, and keep the old version registered next to it until its runs finish:
+
+```csharp
+cronlyn.AddWorkflow<PublishArticle, ArticleRequest>("publish-article");                // version 1
+cronlyn.AddWorkflow<PublishArticleV2, ArticleRequest>("publish-article", version: 2);
+```
+
+```csharp
+string workflowId = await workflows.StartAsync<PublishArticleV2>(new ArticleRequest("https://example.com/post"));
+```
+
+`StartAsync` starts a run on the version of the class you pass, and `WorkflowInstance.Version` records it. A run started on version 1 and waiting for approval when version 2 is deployed resumes on version 1 when it is approved: the steps that only version 2 has never run for it. `AddWorkflow` without a version registers version 1, so the runs started before you used versions are version 1 runs.
+
+When a run resumes and its version is no longer registered, it fails with code `CRN-WORKFLOW-VERSION-MISSING`: its job is dead-lettered at once, without retries, the run's state is `Failed` and its history records `Failed`. Nothing of the new version runs for it. To finish it, register its version again and replay the job from the dashboard or with `RetryAsync`: the run resumes where it stopped. Find the runs of a version still in flight before you remove it.
+
+The versions of a name share one job: its options (retry policy, queue, timeout) come from the first `AddWorkflow` call for that name. Registering the same name and version twice throws at startup.
 
 ### Wait for human approval
 

@@ -124,3 +124,4 @@ const Cronlyn.CronlynErrorCodes.McpApprovalInvalid = "CRN-MCP-APPROVAL-INVALID" 
 Cronlyn.CronlynSecurityBuilder.DashboardRevalidationInterval.get -> System.TimeSpan
 Cronlyn.CronlynSecurityBuilder.DashboardRevalidationInterval.set -> void
 Cronlyn.CronlynSecurityBuilder.RevalidateDashboardUser(System.Func<System.Security.Claims.ClaimsPrincipal!, System.IServiceProvider!, System.Threading.CancellationToken, System.Threading.Tasks.Task<bool>!>! isValid) -> Cronlyn.CronlynSecurityBuilder!
+const Cronlyn.CronlynErrorCodes.WorkflowVersionMissing = "CRN-WORKFLOW-VERSION-MISSING" -> string!

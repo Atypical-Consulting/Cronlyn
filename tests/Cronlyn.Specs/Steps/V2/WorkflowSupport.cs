@@ -20,7 +20,10 @@ public sealed class TestWorkflow(WorkflowStepRecorder recorder) : IWorkflow<Test
     public const string Name = "test-workflow";
     public const string TimeoutBranch = "timeout-branch";
 
-    public async Task RunAsync(TestWorkflowPlan plan, WorkflowContext workflow, CancellationToken cancellationToken)
+    public Task RunAsync(TestWorkflowPlan plan, WorkflowContext workflow, CancellationToken cancellationToken)
+        => RunPlanAsync(plan, recorder, workflow, cancellationToken);
+
+    public static async Task RunPlanAsync(TestWorkflowPlan plan, WorkflowStepRecorder recorder, WorkflowContext workflow, CancellationToken cancellationToken)
     {
         string? previous = null;
         foreach (var step in plan.Steps)
@@ -48,6 +51,27 @@ public sealed class TestWorkflow(WorkflowStepRecorder recorder) : IWorkflow<Test
             }
         }
     }
+}
+
+/// <summary>The code of each deployed version of the versioned test workflow, and which versions the next node start registers.</summary>
+public sealed class TestWorkflowVersions
+{
+    public Dictionary<int, TestWorkflowPlan> Code { get; } = [];
+
+    public HashSet<int> Deployed { get; } = [];
+}
+
+/// <summary>Version 1 and version 2 of one workflow, <see cref="TestWorkflow.Name"/>: two classes, as two versions of the code would be. The input is unused.</summary>
+public sealed class TestWorkflowV1(WorkflowStepRecorder recorder, TestWorkflowVersions versions) : IWorkflow<string>
+{
+    public Task RunAsync(string input, WorkflowContext workflow, CancellationToken cancellationToken)
+        => TestWorkflow.RunPlanAsync(versions.Code[1], recorder, workflow, cancellationToken);
+}
+
+public sealed class TestWorkflowV2(WorkflowStepRecorder recorder, TestWorkflowVersions versions) : IWorkflow<string>
+{
+    public Task RunAsync(string input, WorkflowContext workflow, CancellationToken cancellationToken)
+        => TestWorkflow.RunPlanAsync(versions.Code[2], recorder, workflow, cancellationToken);
 }
 
 public sealed record WorkflowStepRun(string Name, string? Input, Exception? Exception);

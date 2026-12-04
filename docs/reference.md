@@ -23,6 +23,7 @@ Every Cronlyn error is a `CronlynException` with:
 | `CRN-MCP-FORBIDDEN` | An agent called a tool without the permission (the error names it), or on a job an `Authorize` rule refuses; audited | [MCP server](mcp.md#permissions) |
 | `CRN-MCP-JOB-NOT-EXPOSED` | An agent tried to schedule a job type not exposed to MCP | [MCP server](mcp.md#exposed-job-types) |
 | `CRN-MCP-APPROVAL-INVALID` | An agent called a tool with an `approvalRequestId` that is not approved, already used, created by another caller, or for another tool or other arguments (v2); nothing changes | [MCP server](mcp.md#human-approval-for-destructive-actions-v2) |
+| `CRN-WORKFLOW-VERSION-MISSING` | A durable workflow run resumes but the version it started with is no longer registered (v2); its job is dead-lettered without retries and the run is `Failed` | [Chaining and workflows](workflows.md#change-a-workflows-code-versions) |
 | `CRN-APPROVAL-FORBIDDEN` | A user without `approvals:decide`, refused by an `Authorize` rule, or who created the request (four-eyes) tried to approve it, or one of the first two tried to reject it (v2); the request stays pending; audited | [Security](security.md#four-eyes-approvals) |
 
 ## Analyzers
@@ -90,6 +91,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Approving your own approval request | Refused (four-eyes), whatever your permissions |
 | Approval timeout (v2) | None: a request without a timeout never expires |
 | Fan-in policy (v2) | `AllMustSucceed` |
+| Workflow version (v2) | 1 (`AddWorkflow` without a version); a run resumes only with the version it started with |
 | Published workflow events kept (v2) | The finished-execution retention, 30 days |
 | Structured-output retries | 2 |
 | Throttling limit for HTTP 429 | 1 hour in total |

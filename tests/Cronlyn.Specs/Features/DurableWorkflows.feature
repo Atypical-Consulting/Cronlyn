@@ -46,3 +46,20 @@ Feature: Durable workflows
     Given a workflow step waits for event "payment-confirmed" with correlation id "order-981"
     When an event "payment-confirmed" with correlation id "order-981" is published
     Then the workflow resumes with the event payload
+
+  Scenario: Finish an in-flight run on the version it started with
+    Given version 1 of the workflow has the steps "fetch", "await-approval" and "publish"
+    And a run started on version 1 is waiting for approval
+    When version 2 is deployed with the steps "fetch", "await-approval", "summarize" and "publish", next to version 1
+    And an authorized user approves with the comment "OK to publish"
+    Then the run finishes on version 1
+    And "summarize" is not executed
+
+  Scenario: Fail a run whose version is no longer registered
+    Given version 1 of the workflow has the steps "fetch", "await-approval" and "publish"
+    And a run started on version 1 is waiting for approval
+    When version 2 is deployed with the steps "fetch", "await-approval", "summarize" and "publish", without version 1
+    And an authorized user approves with the comment "OK to publish"
+    Then the workflow job is dead-lettered with the error code "CRN-WORKFLOW-VERSION-MISSING" after 1 attempt
+    And the workflow state is "Failed"
+    And the workflow records "Failed"
