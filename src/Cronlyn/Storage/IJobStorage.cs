@@ -75,6 +75,23 @@ public interface IJobStorage
     Task<JobLease?> TryAcquireAsync(AcquireRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Claims up to <paramref name="maxJobs"/> jobs for a node, as many calls to <see cref="TryAcquireAsync"/> would, in the order they
+    /// would: the same choice, limits checked as each job is added. <b>Atomic per job.</b> Returns an empty list when nothing is claimable.
+    /// The engine calls it with its number of free workers. The default calls <see cref="TryAcquireAsync"/> until it returns null;
+    /// providers override it to claim the whole batch in one round trip.
+    /// </summary>
+    async Task<IReadOnlyList<JobLease>> AcquireBatchAsync(AcquireRequest request, int maxJobs, CancellationToken cancellationToken = default)
+    {
+        var leases = new List<JobLease>();
+        while (leases.Count < maxJobs && await TryAcquireAsync(request, cancellationToken) is { } lease)
+        {
+            leases.Add(lease);
+        }
+
+        return leases;
+    }
+
+    /// <summary>
     /// Ends the leased attempt. <b>Atomic</b> and <b>fenced</b>: applies only if the job is still <see cref="JobState.Running"/> on
     /// <see cref="JobLease.NodeId"/> at <see cref="JobLease.Attempt"/> (otherwise returns false and changes nothing, for example after the node was
     /// declared dead and the job released). In one transaction: finishes the attempt row, moves the job to <see cref="AttemptCompletion.NewState"/>

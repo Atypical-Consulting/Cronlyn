@@ -454,6 +454,127 @@ public abstract class StorageContractTests
     }
 
     [Fact]
+    public async Task A_job_is_claimed_by_a_node_with_every_role_it_requires_whatever_the_role_names()
+    {
+        await using var h = await CreateAsync();
+        var both = Job() with { RequiredRoles = ["a", "b"] };
+        var comma = Job() with { RequiredRoles = ["x,y"] };
+        var quote = Job() with { RequiredRoles = ["q\"r"] };
+        foreach (var job in new[] { both, comma, quote })
+        {
+            await h.Storage.EnqueueAsync(job, Ct);
+        }
+
+        (await h.Storage.AcquireBatchAsync(Acquire("n-a", roles: ["a"]), 10, Ct)).ShouldBeEmpty();
+        (await h.Storage.AcquireBatchAsync(Acquire("n-x", roles: ["x", "y"]), 10, Ct)).ShouldBeEmpty();
+        (await h.Storage.AcquireBatchAsync(Acquire("n-q", roles: ["q", "r"]), 10, Ct)).ShouldBeEmpty();
+        (await h.Storage.AcquireBatchAsync(Acquire("n-abc", roles: ["c", "b", "a"]), 10, Ct)).Select(l => l.Job.Id).ShouldBe([both.Id]);
+        (await h.Storage.AcquireBatchAsync(Acquire("n-xy", roles: ["x,y"]), 10, Ct)).Select(l => l.Job.Id).ShouldBe([comma.Id]);
+        (await h.Storage.AcquireBatchAsync(Acquire("n-qr", roles: ["q\"r"]), 10, Ct)).Select(l => l.Job.Id).ShouldBe([quote.Id]);
+    }
+
+    [Fact]
+    public async Task A_batch_claims_up_to_its_size_in_claim_order()
+    {
+        await using var h = await CreateAsync();
+        var criticalDue = Job(due: T0.AddMinutes(-5)) with { Queue = "critical", State = JobState.Scheduled };
+        var criticalLate = Job(due: T0.AddMinutes(-2)) with { Queue = "critical" };
+        var defaults = new[] { -10, -3, -1 }.Select(m => Job(due: T0.AddMinutes(m))).ToList();
+        foreach (var job in defaults.Append(criticalLate).Append(criticalDue))
+        {
+            await h.Storage.EnqueueAsync(job, Ct);
+        }
+
+        var first = await h.Storage.AcquireBatchAsync(Acquire("node-1", queues: ["critical", "default"]), 4, Ct);
+        var second = await h.Storage.AcquireBatchAsync(Acquire("node-1", queues: ["critical", "default"]), 4, Ct);
+
+        first.Select(l => l.Job.Id).ShouldBe([criticalDue.Id, criticalLate.Id, defaults[0].Id, defaults[1].Id]);
+        second.Select(l => l.Job.Id).ShouldBe([defaults[2].Id]);
+        first.Concat(second).ShouldAllBe(l => l.Job.State == JobState.Running && l.Job.NodeId == "node-1" && l.Attempt == 1 && l.Job.Attempt == 1);
+        foreach (var lease in first.Concat(second))
+        {
+            (await h.Storage.GetJobAsync(lease.Job.Id, Ct))!.State.ShouldBe(JobState.Running);
+            (await h.Storage.GetAttemptsAsync(lease.Job.Id, Ct)).Select(a => (a.Number, a.NodeId)).ShouldBe([(1, "node-1")]);
+        }
+
+        (await h.Storage.AcquireBatchAsync(Acquire("node-2", queues: ["critical", "default"]), 4, Ct)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_batch_checks_concurrency_limits_as_it_adds_each_job()
+    {
+        await using var h = await CreateAsync();
+        for (var i = 0; i < 4; i++)
+        {
+            await h.Storage.EnqueueAsync(Job("pdf", due: T0.AddSeconds(-10 + i)), Ct);
+        }
+
+        var syncA1 = Job("sync", due: T0.AddSeconds(-5)) with { ConcurrencyKey = "a" };
+        var syncA2 = Job("sync", due: T0.AddSeconds(-4)) with { ConcurrencyKey = "a" };
+        var syncB = Job("sync", due: T0.AddSeconds(-3)) with { ConcurrencyKey = "b" };
+        foreach (var job in new[] { syncA1, syncA2, syncB, Job(due: T0.AddSeconds(-2)), Job(due: T0.AddSeconds(-1)) })
+        {
+            await h.Storage.EnqueueAsync(job, Ct);
+        }
+
+        var limits = new Dictionary<string, ConcurrencyLimit> { ["pdf"] = new(2, null), ["sync"] = new(null, 1) };
+        var batch = await h.Storage.AcquireBatchAsync(Acquire(limits: limits), 20, Ct);
+
+        batch.Count(l => l.Job.JobName == "pdf").ShouldBe(2);
+        batch.Where(l => l.Job.JobName == "sync").Select(l => l.Job.Id).ShouldBe([syncA1.Id, syncB.Id]);
+        batch.Count(l => l.Job.JobName == "job").ShouldBe(2);
+        (await h.Storage.AcquireBatchAsync(Acquire(limits: limits), 20, Ct)).ShouldBeEmpty();
+
+        // The job held back by its key is claimable once the job holding the key finishes.
+        (await h.Storage.CompleteAttemptAsync(batch.Single(l => l.Job.Id == syncA1.Id), Completion(JobState.Succeeded), Ct)).ShouldBeTrue();
+        (await h.Storage.AcquireBatchAsync(Acquire(limits: limits), 20, Ct)).Select(l => l.Job.Id).ShouldBe([syncA2.Id]);
+    }
+
+    [Fact]
+    public async Task Concurrent_batches_claim_each_job_exactly_once()
+    {
+        Assert.SkipUnless(SupportsConcurrentNodes, "Single-node provider.");
+        await using var h = await CreateAsync();
+        var ids = new List<Guid>();
+        for (var i = 0; i < 120; i++)
+        {
+            var job = Job(due: T0.AddMilliseconds(i));
+            ids.Add(job.Id.Value);
+            await h.Storage.EnqueueAsync(job, Ct);
+        }
+
+        var nodes = Enumerable.Range(1, 5).Select(i => (Name: $"node-{i}", Storage: h.NewNode())).ToList();
+        var claims = await Task.WhenAll(nodes.Select(async node =>
+        {
+            var mine = new List<Guid>();
+            while (await node.Storage.AcquireBatchAsync(Acquire(node.Name, T0.AddSeconds(1)), 7, Ct) is { Count: > 0 } batch)
+            {
+                batch.Count.ShouldBeLessThanOrEqualTo(7);
+                mine.AddRange(batch.Select(l => l.Job.Id.Value));
+            }
+
+            return mine;
+        }));
+
+        claims.SelectMany(c => c).Order().ShouldBe(ids.Order());
+    }
+
+    [Fact]
+    public async Task Jobs_are_filtered_by_the_node_that_claimed_them()
+    {
+        await using var h = await CreateAsync();
+        var mine = await JobInStateAsync(h.Storage, JobState.Running, T0);
+        await h.Storage.EnqueueAsync(Job(), Ct);
+        var other = await h.Storage.TryAcquireAsync(Acquire("node-2"), Ct);
+
+        var page = await h.Storage.QueryJobsAsync(new JobQuery { States = [JobState.Running], NodeId = "node-1" }, Ct);
+
+        page.Items.Select(j => j.Id).ShouldBe([mine]);
+        other.ShouldNotBeNull();
+        (await h.Storage.CountJobsAsync(new JobQuery { NodeId = "node-2" }, Ct)).ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Completing_an_attempt_is_fenced_and_inserts_follow_up_jobs()
     {
         await using var h = await CreateAsync();

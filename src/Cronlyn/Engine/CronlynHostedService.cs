@@ -220,21 +220,22 @@ internal sealed class CronlynHostedService(
 
             // Heartbeats keep their pace however slow acquisitions are: a cycle that claims many jobs on a loaded database can outlast
             // NodeTimeout / 2, and a node silent that long neither marks dead nodes nor, past NodeTimeout, stays alive in the others' eyes.
+            // Each call claims as many jobs as there are free workers; a short batch means nothing else is claimable now.
             var claimed = 0;
-            while (_running.Count < options.Node.Workers
-                && await HeartbeatThenAsync(storage, cancellationToken)
-                && await storage.TryAcquireAsync(new AcquireRequest
-                {
-                    NodeId = NodeId,
-                    Roles = options.Node.Roles,
-                    Queues = _queues,
-                    JobNames = _jobNames,
-                    Limits = _limits,
-                    Now = now,
-                }, cancellationToken) is { } lease)
+            var request = new AcquireRequest { NodeId = NodeId, Roles = options.Node.Roles, Queues = _queues, JobNames = _jobNames, Limits = _limits, Now = now };
+            while (options.Node.Workers - _running.Count is var free and > 0 && await HeartbeatThenAsync(storage, cancellationToken))
             {
-                Start(lease);
-                claimed++;
+                var leases = await storage.AcquireBatchAsync(request, free, cancellationToken);
+                foreach (var lease in leases)
+                {
+                    Start(lease);
+                }
+
+                claimed += leases.Count;
+                if (leases.Count < free)
+                {
+                    break;
+                }
             }
 
             if (now >= _nextQueueDepth)
@@ -327,8 +328,8 @@ internal sealed class CronlynHostedService(
         string? cursor = null;
         do
         {
-            var page = await storage.QueryJobsAsync(new JobQuery { States = [JobState.Running], Cursor = cursor, Limit = 500 }, cancellationToken);
-            foreach (var job in page.Items.Where(j => j.NodeId == NodeId && !_running.ContainsKey(j.Id)))
+            var page = await storage.QueryJobsAsync(new JobQuery { States = [JobState.Running], NodeId = NodeId, Cursor = cursor, Limit = 500 }, cancellationToken);
+            foreach (var job in page.Items.Where(j => !_running.ContainsKey(j.Id)))
             {
                 // Fenced on node and attempt: a job that finished since the query is left as it is.
                 if (await storage.CompleteAttemptAsync(new JobLease(job, NodeId, job.Attempt), new AttemptCompletion
