@@ -40,7 +40,7 @@ public sealed partial class CronlynTestContext
     /// <summary>The job types given to <c>ExposeJobs</c>. Null: every job the scenario registered, as a sample app would.</summary>
     public List<string>? McpExposedJobs { get; set; }
 
-    /// <summary>True: the MCP host keeps Cronlyn's default permissions (no <c>GrantWrite</c>/<c>GrantDelete</c>).</summary>
+    /// <summary>True: the MCP host does not map the agent's <c>permission</c> claims, so Cronlyn's defaults apply (unless the scenario configures security).</summary>
     public bool McpDefaultPermissions { get; set; }
 
     /// <summary>Applied to the MCP options after the defaults (exposed jobs, write and delete policies).</summary>
@@ -49,8 +49,8 @@ public sealed partial class CronlynTestContext
     /// <summary>
     /// The web app that hosts the MCP endpoint (in-process <see cref="TestServer"/>), started on first use. It runs Cronlyn in client mode
     /// (it stores jobs, the nodes run them) over the scenario's storage and clock, with a test authentication scheme: a request with the bearer
-    /// token <see cref="McpAgentToken"/> is <see cref="McpAgentName"/>, with a <c>permission</c> claim per <see cref="AgentPermissions"/>;
-    /// <c>GrantWrite</c>/<c>GrantDelete</c> use policies that require those claims.
+    /// token <see cref="McpAgentToken"/> is <see cref="McpAgentName"/>, with <c>jobs:read</c> and a <c>permission</c> claim per
+    /// <see cref="AgentPermissions"/>, plus <see cref="AgentClaims"/>; <c>cronlyn.Security</c> maps each <c>permission</c> claim to its permission.
     /// </summary>
     public async Task<WebApplication> EnsureMcpHostAsync()
     {
@@ -62,16 +62,13 @@ public sealed partial class CronlynTestContext
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
         builder.WebHost.UseTestServer();
         builder.Services.AddRouting();
-        builder.Services.AddLogging();
+        builder.Services.AddLogging(logging => logging.AddProvider(McpLogs).SetMinimumLevel(LogLevel.Trace));
         builder.Services.AddSingleton<TimeProvider>(Clock);
         builder.Services.AddSingleton(Runs);
         builder.Services.AddSingleton(new TestNodeInfo("mcp"));
         builder.Services.AddSingleton(this);
         builder.Services.AddAuthentication(TestAgentAuthenticationHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, TestAgentAuthenticationHandler>(TestAgentAuthenticationHandler.SchemeName, null);
-        builder.Services.AddAuthorizationBuilder()
-            .AddPolicy("CronlynOperator", p => p.RequireClaim("permission", Cronlyn.Mcp.McpPermissions.Write))
-            .AddPolicy("CronlynAdmin", p => p.RequireClaim("permission", Cronlyn.Mcp.McpPermissions.Delete));
 
         var exposed = McpExposedJobs ?? [.. RegisteredJobNames];
         builder.Services.AddCronlynClient(cronlyn =>
@@ -93,13 +90,15 @@ public sealed partial class CronlynTestContext
             cronlyn.AddMcp(mcp =>
             {
                 mcp.ExposeJobs([.. exposed]);
-                if (!McpDefaultPermissions)
-                {
-                    mcp.GrantWrite(policy: "CronlynOperator");
-                    mcp.GrantDelete(policy: "CronlynAdmin");
-                }
-
                 McpConfiguration.ForEach(c => c(mcp));
+            });
+
+            ApplySecurity(cronlyn, McpDefaultPermissions ? null : security =>
+            {
+                foreach (var permission in (CronlynPermissions[])[CronlynPermissions.JobsRead, CronlynPermissions.JobsWrite, CronlynPermissions.JobsDelete])
+                {
+                    security.MapClaim("permission", CronlynAuthorization.Name(permission), permission);
+                }
             });
 
             ApplyAIToMcpHost(cronlyn);
@@ -195,7 +194,13 @@ public sealed class TestAgentAuthenticationHandler(
             return Task.FromResult(AuthenticateResult.Fail("Invalid token."));
         }
 
-        Claim[] claims = [new(ClaimTypes.Name, CronlynTestContext.McpAgentName), .. context.AgentPermissions.Select(p => new Claim("permission", p))];
+        Claim[] claims =
+        [
+            new(ClaimTypes.Name, CronlynTestContext.McpAgentName),
+            new("permission", "jobs:read"),
+            .. context.AgentPermissions.Select(p => new Claim("permission", p)),
+            .. context.AgentClaims,
+        ];
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName));
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName)));
     }

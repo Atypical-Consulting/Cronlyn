@@ -3,3 +3,17 @@ Cronlyn.Dashboard.Components.Pages.AuditPage
 Cronlyn.Dashboard.Components.Pages.AuditPage.AuditPage() -> void
 override Cronlyn.Dashboard.Components.Pages.AuditPage.LoadAsync() -> System.Threading.Tasks.Task!
 ~override Cronlyn.Dashboard.Components.Pages.AuditPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.CronlynOidcExtensions
+Cronlyn.Dashboard.Components.ExecutionActions.CanDelete.get -> bool
+Cronlyn.Dashboard.Components.ExecutionActions.CanDelete.set -> void
+static Cronlyn.CronlynOidcExtensions.AddOidc(this Cronlyn.CronlynSecurityBuilder! security, string! scheme, System.Action<Microsoft.AspNetCore.Authentication.OpenIdConnect.OpenIdConnectOptions!>! configure) -> Cronlyn.CronlynSecurityBuilder!
+static Microsoft.AspNetCore.Builder.CronlynDashboardEndpointExtensions.MapCronlynDashboard(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+static Microsoft.AspNetCore.Builder.CronlynDashboardEndpointExtensions.MapCronlynDashboard(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! path) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+*REMOVED*Cronlyn.Dashboard.CronlynDashboardOptions
+*REMOVED*Cronlyn.Dashboard.CronlynDashboardOptions.AdminPolicy.get -> string?
+*REMOVED*Cronlyn.Dashboard.CronlynDashboardOptions.AdminPolicy.set -> void
+*REMOVED*Cronlyn.Dashboard.CronlynDashboardOptions.CronlynDashboardOptions() -> void
+*REMOVED*Cronlyn.Dashboard.CronlynDashboardOptions.ViewerPolicy.get -> string?
+*REMOVED*Cronlyn.Dashboard.CronlynDashboardOptions.ViewerPolicy.set -> void
+*REMOVED*static Microsoft.AspNetCore.Builder.CronlynDashboardEndpointExtensions.MapCronlynDashboard(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, System.Action<Cronlyn.Dashboard.CronlynDashboardOptions!>? configure = null) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+*REMOVED*static Microsoft.AspNetCore.Builder.CronlynDashboardEndpointExtensions.MapCronlynDashboard(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! path, System.Action<Cronlyn.Dashboard.CronlynDashboardOptions!>? configure = null) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!

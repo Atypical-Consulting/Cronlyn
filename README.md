@@ -112,13 +112,15 @@ public sealed class NightlyReport(ReportService reports) : IJob
 cronlyn.AddNightlyReportJob(job => job.RunOn("0 2 * * *", timeZone: "Europe/Brussels"));
 ```
 
-**6. Open the dashboard** at `/cronlyn`. Until you set an authorization policy it only answers requests from the local machine; [protect it](https://atypical-consulting.github.io/Cronlyn/docs/dashboard.html#authorization) before you deploy.
+**6. Open the dashboard** at `/cronlyn`. Until you configure `cronlyn.Security` it only answers requests from the local machine; [protect it](https://atypical-consulting.github.io/Cronlyn/docs/security.html) before you deploy.
 
-Prefer a ready-made project? The template creates a worker with a sample job, SQLite storage, the dashboard and the MCP server:
+Prefer a ready-made project? The template creates a worker with a sample job, SQLite storage, the dashboard and the MCP server (`--storage postgres|sqlserver|mysql|redis|inmemory`, `--no-dashboard`, `--no-mcp` and `--ai` change that), and two item templates add jobs:
 
 ```bash
 dotnet new install Cronlyn.Templates::0.1.0-preview.1
-dotnet new cronlyn-worker -n Acme.Jobs --CronlynVersion 0.1.0-preview.1
+dotnet new cronlyn-worker -n Acme.Jobs
+cd Acme.Jobs
+dotnet new cronlyn-job -n SendReport
 ```
 
 ## Packages
@@ -132,7 +134,7 @@ dotnet new cronlyn-worker -n Acme.Jobs --CronlynVersion 0.1.0-preview.1
 | [`Cronlyn.AI`](src/Cronlyn.AI) | LLM jobs on `Microsoft.Extensions.AI`, LLM fallback for schedules and failure diagnosis | v1 |
 | [`Cronlyn.Mcp`](src/Cronlyn.Mcp) | MCP server for agents | v1 |
 | [`Cronlyn.Workflows`](src/Cronlyn.Workflows) | Durable workflows, human approval, external events | v2 |
-| [`Cronlyn.Templates`](src/Cronlyn.Templates) | `dotnet new cronlyn-worker` | v2 |
+| [`Cronlyn.Templates`](src/Cronlyn.Templates) | `dotnet new cronlyn-worker`, `cronlyn-job` and `cronlyn-llm-job` templates | v1 |
 
 ## Features
 
@@ -145,7 +147,7 @@ dotnet new cronlyn-worker -n Acme.Jobs --CronlynVersion 0.1.0-preview.1
 | Storage | EF Core (PostgreSQL, SQL Server, SQLite, MySQL) inside your transaction, Redis, in-memory; multi-node with no extra server | [Storage and clustering](https://atypical-consulting.github.io/Cronlyn/docs/storage-and-clustering.html) |
 | LLM jobs | `LlmJob<TPayload, TOutput>`, token budget per execution, tokens per minute, HTTP 429, daily cost limit, model fallback | [LLM jobs](https://atypical-consulting.github.io/Cronlyn/docs/llm-jobs.html) |
 | MCP server | List, schedule, retry and diagnose jobs from an agent, with permissions, dry runs, audit log and secret redaction | [MCP server](https://atypical-consulting.github.io/Cronlyn/docs/mcp.html) |
-| Dashboard | Live activity, logs and progress, retry and cancel, authorization through your policies | [Dashboard](https://atypical-consulting.github.io/Cronlyn/docs/dashboard.html) |
+| Dashboard | Live activity, logs and progress, retry and cancel, one permission model shared with the MCP server | [Dashboard](https://atypical-consulting.github.io/Cronlyn/docs/dashboard.html) |
 | Observability | `ActivitySource` and `Meter` named `Cronlyn`, structured logs, health checks | [Observability](https://atypical-consulting.github.io/Cronlyn/docs/observability.html) |
 | Testing | `FakeTimeProvider` drives cron, delays and DST in tests; `WaitUntilIdleAsync` | [Testing](https://atypical-consulting.github.io/Cronlyn/docs/testing.html) |
 
@@ -180,8 +182,8 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org) (`fea
 `0.1.0-preview.1` is a preview:
 
 - The API can change between previews without a deprecation period. A breaking change is called out in the changelog (`!` in the commit type).
-- **v1** is the job scheduler with LLM jobs and the MCP server: `Cronlyn`, `Cronlyn.EntityFrameworkCore`, `Cronlyn.Redis`, `Cronlyn.Dashboard`, `Cronlyn.AI`, `Cronlyn.Mcp`.
-- **v2** is designed and marked **v2** in the docs: fan-out/fan-in, durable workflows with human approval and external events (`Cronlyn.Workflows`), human approval for destructive MCP actions, batch LLM processing, and the `cronlyn-worker` template (`Cronlyn.Templates`). The v2 packages ship in the preview for early feedback; they are outside the v1 scope.
+- **v1** is the job scheduler with LLM jobs, the MCP server and the `dotnet new` templates: `Cronlyn`, `Cronlyn.EntityFrameworkCore`, `Cronlyn.Redis`, `Cronlyn.Dashboard`, `Cronlyn.AI`, `Cronlyn.Mcp`, `Cronlyn.Templates`.
+- **v2** is designed and marked **v2** in the docs: fan-out/fan-in, durable workflows with human approval and external events (`Cronlyn.Workflows`), human approval for destructive MCP actions and batch LLM processing. The v2 packages ship in the preview for early feedback; they are outside the v1 scope.
 - Known limits: delivery is at least once, so make jobs idempotent; the dashboard (Blazor Server) is not NativeAOT-compatible, the `Cronlyn` core package is.
 - Out of scope: jobs written outside .NET, running scripts sent by an agent, managed hosting, migration tools from other schedulers.
 

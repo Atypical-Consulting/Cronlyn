@@ -210,11 +210,11 @@ app.MapPost("/users/{id:int}/welcome",
         <div class="prose">
           <h2>Watch it live.</h2>
           <p><code>Cronlyn.Dashboard</code> is a real-time Blazor dashboard in the open-source package: retry, cancel, trigger, pause, and an <strong>Explain</strong> button on failed executions. An open page reads the storage again every second.</p>
-          <p>Until you set a policy it answers local requests only.</p>
-<pre class="inline"><code class="cs">app.MapCronlynDashboard(dashboard =&gt;
+          <p>Until you configure security it answers local requests only.</p>
+<pre class="inline"><code class="cs">cronlyn.Security(s =&gt;
 {
-    dashboard.AdminPolicy = "CronlynAdmin";
-    dashboard.ViewerPolicy = "CronlynViewer";
+    s.MapRole("ops-admin", CronlynPermissions.All);
+    s.MapRole("ops-viewer", CronlynPermissions.JobsRead);
 });</code></pre>
         </div>
         <!-- SCREENSHOT PLACEHOLDER: assets/dashboard-jobs.webp is the pre-redesign dashboard
@@ -299,11 +299,11 @@ cronlyn.AddSummarizeTicketJob(job =&gt;
         <div class="prose">
           <h2>Agents operate it, within limits you set.</h2>
           <p><code>Cronlyn.Mcp</code> exposes the scheduler as an MCP server. Every caller is authenticated. Reading is allowed; changing needs a permission; every change can be simulated with <code>dryRun</code> and lands in the audit log. Logs sent to an agent have secrets redacted.</p>
-<pre class="inline"><code class="cs">cronlyn.AddMcp(mcp =&gt;
+<pre class="inline"><code class="cs">cronlyn.AddMcp(mcp =&gt; mcp.ExposeJobs("send-reminder", "generate-report"));
+cronlyn.Security(s =&gt;
 {
-    mcp.ExposeJobs("send-reminder", "generate-report");
-    mcp.GrantWrite(policy: "CronlynOperator");
-    mcp.GrantDelete(policy: "CronlynAdmin");
+    s.MapScope("cronlyn.write", CronlynPermissions.JobsRead | CronlynPermissions.JobsWrite);
+    s.AddApiKeys(builder.Configuration.GetSection("Cronlyn:ApiKeys"));
 });
 
 app.MapCronlynMcp(); // /cronlyn/mcp</code></pre>
@@ -347,7 +347,7 @@ app.MapCronlynMcp(); // /cronlyn/mcp</code></pre>
               <tr><td><code>Cronlyn.AI</code></td><td>LLM jobs, LLM fallback for natural-language schedules and failure diagnosis</td><td><span class="tag">v1</span></td></tr>
               <tr><td><code>Cronlyn.Mcp</code></td><td>MCP server for agents</td><td><span class="tag">v1</span></td></tr>
               <tr><td><code>Cronlyn.Workflows</code></td><td>Durable workflows, human approval, external events</td><td><span class="tag tag--v2">v2</span></td></tr>
-              <tr><td><code>Cronlyn.Templates</code></td><td><code>dotnet new cronlyn-worker</code></td><td><span class="tag tag--v2">v2</span></td></tr>
+              <tr><td><code>Cronlyn.Templates</code></td><td><code>dotnet new cronlyn-worker</code>, <code>cronlyn-job</code>, <code>cronlyn-llm-job</code></td><td><span class="tag">v1</span></td></tr>
             </tbody>
           </table>
         </div>

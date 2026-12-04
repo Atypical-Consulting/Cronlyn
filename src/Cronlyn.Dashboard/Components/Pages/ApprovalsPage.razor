@@ -34,5 +34,17 @@
 @code {
     private IReadOnlyList<ApprovalRequest> _pending = [];
 
-    protected override async Task LoadAsync() => _pending = await Approvals.ListAsync();
+    protected override async Task LoadAsync()
+    {
+        var visible = new List<ApprovalRequest>();
+        foreach (var request in await Approvals.ListAsync())
+        {
+            if (Can(CronlynAction.Read, await Actions.TargetAsync(request)))
+            {
+                visible.Add(request);
+            }
+        }
+
+        _pending = visible;
+    }
 }

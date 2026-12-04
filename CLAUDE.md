@@ -70,12 +70,14 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - Every competitor cell on the compare page links to a source and carries the date it was checked.
 - Never publish a benchmark number that was not measured; placeholder data is labelled as such on the page.
 - The site, the dashboard and the demo take colours, fonts and spacing from `brand/tokens.css`, never hard-coded values.
+- A change to a web page (the site, the dashboard, the demo) is not done until the page has been opened in a real browser and its console checked: no error, no warning, no failed request, on every page the change touches. A clean build is not enough: a script error can leave a page inert while every build check passes.
 
 ## Release and generated files
 
 - release-please alone writes versions and `CHANGELOG.md`; never edit them by hand.
-- Do not commit machine-specific generated files (absolute paths, local evidence), such as Archify's `*.browser-check.json`.
+- Do not commit machine-specific generated files (absolute paths, local evidence), such as Archify's receipts (`*.browser-check.json`, `*.delivery.json`, `*.finalize*.json`).
 
 ## Continuous integration
 
 - Mutation testing (Stryker.NET) never runs in CI, not even on a schedule or by hand: it is extremely expensive. Run it locally only.
+- Property-based tests live in `tests/Cronlyn.Properties`, a project that `dotnet test` does not run (`IsTestProject` false). Like mutation testing, they never run in CI or in the ordinary test runs: run them on demand with `dotnet run --project tests/Cronlyn.Properties`. A counterexample they find becomes an ordinary regression test or scenario.

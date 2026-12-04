@@ -32,9 +32,6 @@ public sealed record ApprovalRequest
     /// <summary>What the action applies to: a workflow id, a job id, a recurring job name.</summary>
     public string? Target { get; init; }
 
-    /// <summary>Only a user in this role can decide.</summary>
-    public string ApproverRole { get; init; } = ApprovalService.DefaultApproverRole;
-
     public DateTimeOffset CreatedAt { get; init; }
 
     /// <summary>When the request expires with no answer; null: never.</summary>
@@ -61,7 +58,6 @@ public sealed record NewApprovalRequest
     public required string RequestedBy { get; init; }
     public required string Action { get; init; }
     public string? Target { get; init; }
-    public string? ApproverRole { get; init; }
     public TimeSpan? Timeout { get; init; }
     public string? ResumeJobName { get; init; }
     public string? ResumePayload { get; init; }
@@ -70,11 +66,12 @@ public sealed record NewApprovalRequest
 /// <summary>
 /// Creates, lists and decides approval requests, stored through the storage SPI's key-value store. Used by <c>Cronlyn.Workflows</c>,
 /// <c>Cronlyn.Mcp</c> and the dashboard's approval list. Register it with <c>services.TryAddScoped&lt;ApprovalService&gt;()</c>;
-/// <c>AddWorkflow</c> and <c>AddMcp</c> do.
+/// <c>AddWorkflow</c> and <c>AddMcp</c> do. Deciding needs <c>approvals:decide</c> and the <c>Authorize</c> rules of <c>cronlyn.Security</c>.
 /// </summary>
-public sealed class ApprovalService(IJobStorage storage, IJobScheduler jobs, TimeProvider clock, CronlynActor actor)
+public sealed class ApprovalService(
+    IJobStorage storage, IJobScheduler jobs, TimeProvider clock, CronlynActor actor, CronlynAuthorization authorization, JobRegistry registry)
 {
-    /// <summary>The role an approver needs when the request names none.</summary>
+    /// <summary>The role that has <c>approvals:decide</c> while <c>cronlyn.Security</c> is not configured.</summary>
     public const string DefaultApproverRole = "CronlynApprover";
 
     private const string Scope = "cronlyn:approvals";
@@ -91,7 +88,6 @@ public sealed class ApprovalService(IJobStorage storage, IJobScheduler jobs, Tim
             RequestedBy = request.RequestedBy,
             Action = request.Action,
             Target = request.Target,
-            ApproverRole = request.ApproverRole ?? DefaultApproverRole,
             CreatedAt = now,
             ExpiresAt = now + request.Timeout,
             State = ApprovalState.Pending,
@@ -126,7 +122,7 @@ public sealed class ApprovalService(IJobStorage storage, IJobScheduler jobs, Tim
     }
 
     /// <summary>Approves a pending request and enqueues its resume job. A request that is no longer pending is returned unchanged.</summary>
-    /// <exception cref="CronlynException"><see cref="CronlynErrorCodes.ApprovalForbidden"/> when <paramref name="approver"/> is not in the request's approver role.</exception>
+    /// <exception cref="CronlynException"><see cref="CronlynErrorCodes.ApprovalForbidden"/> when <paramref name="approver"/> may not decide it (audited).</exception>
     public Task<ApprovalRequest> ApproveAsync(long id, ClaimsPrincipal approver, string? comment = null, CancellationToken cancellationToken = default)
         => DecideAsync(id, approver, ApprovalState.Approved, comment, cancellationToken);
 
@@ -157,12 +153,29 @@ public sealed class ApprovalService(IJobStorage storage, IJobScheduler jobs, Tim
     {
         var approval = await GetRequiredAsync(id, cancellationToken);
         var name = approver.Identity?.Name ?? approver.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "anonymous";
-        if (approver.Identity?.IsAuthenticated != true || !approver.IsInRole(approval.ApproverRole))
+        var action = decision == ApprovalState.Approved ? CronlynAction.Approve : CronlynAction.Reject;
+        var target = await JobTargets.OfApprovalAsync(approval, storage, registry, cancellationToken);
+        if (!authorization.IsAllowed(approver, action, target))
         {
-            throw new CronlynException(
+            var refusal = new CronlynException(
                 CronlynErrorCodes.ApprovalForbidden,
-                $"'{name}' cannot decide approval request {id}: it needs the role '{approval.ApproverRole}'.",
-                $"Give the user the role '{approval.ApproverRole}', or ask someone who has it.");
+                authorization.GetPermissions(approver).HasFlag(CronlynPermissions.ApprovalsDecide)
+                    ? $"'{name}' cannot decide approval request {id}: an Authorize rule refuses it on '{target.Name}'."
+                    : $"'{name}' cannot decide approval request {id}: it needs the permission 'approvals:decide'.",
+                authorization.IsConfigured
+                    ? "Map one of the user's roles, scopes or claims to CronlynPermissions.ApprovalsDecide in cronlyn.Security(...), or ask someone who has it."
+                    : $"Give the user the role '{DefaultApproverRole}', or configure cronlyn.Security(...).");
+            await storage.AppendAuditAsync(new AuditEntry
+            {
+                Timestamp = clock.GetUtcNow(),
+                Actor = name,
+                Source = actor.Source,
+                Action = action == CronlynAction.Approve ? "approve" : "reject",
+                Target = id.ToString(CultureInfo.InvariantCulture),
+                Result = $"{refusal.Code}: {refusal.Message}",
+                Succeeded = false,
+            }, cancellationToken);
+            throw refusal;
         }
 
         if (approval.State != ApprovalState.Pending)

@@ -9,23 +9,25 @@ You will build `Acme.Jobs`, a small ASP.NET Core app on .NET 11 with:
 1. a recurring job,
 2. a job that fails, backs off and dead-letters,
 3. an LLM job with a token budget and a cost limit,
-4. the dashboard, protected by a policy,
+4. the dashboard, protected by Cronlyn's permissions,
 5. an MCP client that can read every job and schedule one.
 
 About 30 minutes. Every Cronlyn call below comes from the [documentation](docs/index.md); follow the links for the details.
 
-<div class="callout callout--warn"><p><strong>Preview.</strong> Cronlyn 0.1.0-preview.1 is not on nuget.org yet, and the docs mark the <code>cronlyn-worker</code> template (<code>Cronlyn.Templates</code>) as v2. Until the packages are published, build them from the repository and add the output folder as a local NuGet source. A finished version of this app will live in <a href="https://github.com/Atypical-Consulting/Cronlyn/tree/main/samples/Cronlyn.Demo"><code>samples/Cronlyn.Demo</code></a> (coming soon).</p></div>
+<div class="callout callout--warn"><p><strong>Preview.</strong> Cronlyn 0.1.0-preview.1 is not on nuget.org yet. Until the packages are published, build them from the repository and add the output folder as a local NuGet source. A finished version of this app will live in <a href="https://github.com/Atypical-Consulting/Cronlyn/tree/main/samples/Cronlyn.Demo"><code>samples/Cronlyn.Demo</code></a> (coming soon).</p></div>
 
 ## 1. Create the project
 
 ```bash
 dotnet new install Cronlyn.Templates
-dotnet new cronlyn-worker -n Acme.Jobs --CronlynVersion 0.1.0-preview.1
+dotnet new cronlyn-worker -n Acme.Jobs
 cd Acme.Jobs
 dotnet run
 ```
 
-The template gives you SQLite storage, a sample recurring job, the dashboard and the MCP server. Open `http://localhost:5000/cronlyn`: the `heartbeat` job runs every minute. Until you set a policy, the dashboard only answers requests from the local machine.
+The template gives you SQLite storage, a sample recurring job, the dashboard and the MCP server, with the Cronlyn packages at the version of the template package. Open `http://localhost:5000/cronlyn`: the `heartbeat` job runs every minute. Until you configure security, the dashboard only answers requests from the local machine.
+
+Options change the setup: `--storage postgres` (or `sqlserver`, `mysql`, `redis`, `inmemory`), `--no-dashboard`, `--no-mcp`, `--ai` for an LLM job ([all options](docs/reference.md#project-and-item-templates)). This tutorial keeps the defaults.
 
 The job is a class with the `[CronlynJob]` attribute ([Jobs](docs/jobs.md)):
 
@@ -218,34 +220,25 @@ What you get ([LLM jobs](docs/llm-jobs.md)):
 
 ## 5. Protect the dashboard
 
-The dashboard uses your app's authentication and authorization ([Dashboard](docs/dashboard.md#authorization)). Map it with policies before you deploy:
+The dashboard and the MCP server share one permission model, fed by your app's authentication ([Security](docs/security.md)). Map your roles to permissions before you deploy, inside `AddCronlyn`:
 
 ```csharp
-builder.Services.AddAuthorizationBuilder()
-    .AddPolicy("CronlynAdmin", policy => policy.RequireRole("CronlynAdmin"))
-    .AddPolicy("CronlynViewer", policy => policy.RequireRole("CronlynViewer"))
-    .AddPolicy("CronlynOperator", policy => policy.RequireRole("CronlynOperator"));
-
-// after builder.Build()
-app.MapCronlynDashboard(dashboard =>
+cronlyn.Security(s =>
 {
-    dashboard.AdminPolicy = "CronlynAdmin";
-    dashboard.ViewerPolicy = "CronlynViewer";
+    s.MapRole("CronlynAdmin", CronlynPermissions.All);
+    s.MapRole("CronlynViewer", CronlynPermissions.JobsRead | CronlynPermissions.AuditRead);
+    s.MapRole("CronlynOperator", CronlynPermissions.JobsRead | CronlynPermissions.JobsWrite);
 });
 ```
 
-Admins see and change everything; viewers read history, logs and failure explanations; everyone else is denied. Behind a reverse proxy on the same machine every request looks local, which is why the policy matters.
+Admins see and change everything; viewers read history, logs, failure explanations and the audit log; everyone else is denied. Behind a reverse proxy on the same machine every request looks local, which is why configuring security matters.
 
 ## 6. Connect an MCP client
 
-The template already maps the MCP server at `/cronlyn/mcp` and exposes `heartbeat`, read-only. Replace its `AddMcp` line so agents can also schedule `sync-invoices`, with a write permission:
+The template already maps the MCP server at `/cronlyn/mcp` and exposes `heartbeat`, read-only. Replace its `AddMcp` line so agents can also schedule `sync-invoices`; the `CronlynOperator` role mapped above gives them the write permission:
 
 ```csharp
-cronlyn.AddMcp(mcp =>
-{
-    mcp.ExposeJobs("heartbeat", "sync-invoices");
-    mcp.GrantWrite(policy: "CronlynOperator");
-});
+cronlyn.AddMcp(mcp => mcp.ExposeJobs("heartbeat", "sync-invoices"));
 ```
 
 The endpoint always requires an authenticated caller ([MCP server](docs/mcp.md#authentication)). For local development, replace the template's bearer-token scheme with JWT bearer and let the .NET tooling issue a token:

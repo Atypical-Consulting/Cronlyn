@@ -43,6 +43,21 @@ public sealed class CronlynBuilder
     /// <summary>The jobs registered so far.</summary>
     public IReadOnlyList<JobDefinition> Jobs => _jobs;
 
+    /// <summary>The permission model of the dashboard, the MCP server and approvals; see <see cref="Security"/>.</summary>
+    internal CronlynAuthorization Authorization { get; } = new();
+
+    /// <summary>
+    /// Configures who may do what, from the dashboard and the MCP server, with any ASP.NET Core authentication scheme. Once called, a user
+    /// has only the permissions of the rules they match, and the dashboard no longer answers anonymous local requests.
+    /// </summary>
+    public CronlynBuilder Security(Action<CronlynSecurityBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        Authorization.IsConfigured = true;
+        configure(new CronlynSecurityBuilder(Services, Authorization));
+        return this;
+    }
+
     /// <summary>Stores jobs in memory: for tests and single-process tools. Everything is lost on restart.</summary>
     public CronlynBuilder UseInMemory()
     {

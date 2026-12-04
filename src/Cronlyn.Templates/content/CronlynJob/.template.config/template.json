@@ -1,0 +1,34 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Atypical Consulting",
+  "classifications": [ "Code", "Scheduler", "Jobs", "Cronlyn" ],
+  "identity": "Cronlyn.Templates.Job.CSharp",
+  "groupIdentity": "Cronlyn.Templates.Job",
+  "name": "Cronlyn job",
+  "description": "A Cronlyn job class: a payload record, the [CronlynJob] attribute and a cancellation-aware ExecuteAsync. Registered with cronlyn.Add<Name>Job().",
+  "shortName": "cronlyn-job",
+  "tags": {
+    "language": "C#",
+    "type": "item"
+  },
+  "sourceName": "JobName",
+  "defaultName": "MyJob",
+  "preferDefaultName": true,
+  "symbols": {
+    "RootNamespace": {
+      "type": "bind",
+      "binding": "msbuild:RootNamespace",
+      "replaces": "CronlynApp",
+      "defaultValue": "CronlynApp"
+    },
+    "JobKebabName": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "kebabCase",
+      "replaces": "job-name"
+    }
+  },
+  "forms": {
+    "kebabCase": { "identifier": "kebabCase" }
+  }
+}

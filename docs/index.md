@@ -32,10 +32,11 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | [Storage and clustering](storage-and-clustering.md) | Providers, migrations, transactions, retention, multi-node, roles, client mode |
 | [Observability](observability.md) | Traces, metrics, logs, health checks |
 | [Dashboard](dashboard.md) | Mapping, authorization, live activity, logs and progress |
+| [Security](security.md) | One permission model for the dashboard and the MCP server: roles, scopes, claims, API keys, OIDC sign-in, rules per job |
 | [LLM jobs](llm-jobs.md) | `LlmJob`, budgets, rate limits, costs, fallback, jobs as LLM tools |
 | [MCP server](mcp.md) | Tools, permissions, dry runs, failure diagnosis, secret redaction |
 | [Testing](testing.md) | Fake clock, in-memory storage |
-| [Reference](reference.md) | Error codes, analyzers, metrics, defaults, docs for coding assistants |
+| [Reference](reference.md) | Error codes, analyzers, metrics, defaults, docs for coding assistants, project and item templates |
 
 ## Packages
 
@@ -48,19 +49,18 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | `Cronlyn.AI` | LLM jobs, LLM fallback for natural-language schedules and failure diagnosis | v1 |
 | `Cronlyn.Mcp` | MCP server for agents | v1 |
 | `Cronlyn.Workflows` | Durable workflows, human approval, external events | v2 |
-| `Cronlyn.Templates` | `dotnet new cronlyn-worker` | v2 |
+| `Cronlyn.Templates` | `dotnet new cronlyn-worker`, `cronlyn-job` and `cronlyn-llm-job` templates | v1 |
 
 In-memory storage ships in `Cronlyn` for tests and single-process apps.
 
 ## Roadmap
 
-v1 is the job scheduler, with LLM jobs and the MCP server. v2 adds:
+v1 is the job scheduler, with LLM jobs, the MCP server and the `dotnet new` templates. v2 adds:
 
 - fan-out/fan-in (`Cronlyn`),
 - durable workflows with human approval and external events (`Cronlyn.Workflows`),
 - human approval for destructive MCP actions (`Cronlyn.Mcp`),
-- batch LLM processing through provider batch APIs (`Cronlyn.AI`),
-- the `dotnet new cronlyn-worker` template (`Cronlyn.Templates`).
+- batch LLM processing through provider batch APIs (`Cronlyn.AI`).
 
 Pages describe v2 behaviour in sections marked **v2**. The APIs of fan-out/fan-in, durable workflows and MCP approvals are designed ([Chaining and workflows](workflows.md), [MCP server](mcp.md#human-approval-for-destructive-actions-v2)); the others are not designed yet.
 

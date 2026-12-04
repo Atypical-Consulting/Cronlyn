@@ -54,7 +54,9 @@ The infrastructure lives in [`Infrastructure/`](Infrastructure/): the activity g
 
 ## Approve from the dashboard
 
-The dashboard has no policy, so it answers local requests only and any local user can retry, cancel or trigger jobs. Deciding an approval also needs the `CronlynApprover` role: on the home page, under **Try it yourself**, press **Sign in as the demo approver** (a dev-only cookie sign-in): it opens the pending request in the dashboard, where you approve or reject `publish-article`. The workflow resumes and publishes the article, or tells the author.
+The demo configures `cronlyn.Security` (`DemoAuth.Permissions`): the role `operator` gets `jobs:read`, `jobs:write` and `audit:read`, `admin` gets `jobs:delete`, and `CronlynApprover` gets `approvals:decide`. With security configured, the dashboard no longer trusts local requests by itself, so the demo signs a request from the local machine in as **`demo-operator`** (roles `operator` and `admin`): you open `/cronlyn` without signing in and can retry, cancel, trigger or delete jobs, and the audit log names `demo-operator`. This shortcut is dev-only; remote requests get HTTP 401.
+
+Deciding an approval needs `approvals:decide`: on the home page, under **Try it yourself**, press **Sign in as the demo approver** (a dev-only cookie sign-in): it opens the pending request in the dashboard, where you approve or reject `publish-article`. The workflow resumes and publishes the article, or tells the author.
 
 ## Background activity
 
@@ -71,7 +73,7 @@ Other settings, in `appsettings.json` or as environment variables (`Demo__Worker
 | `Demo:ActivityPerMinute` | `20` | Demo rounds per minute |
 | `Demo:Workers` | `8` | `cronlyn.Node.Workers` |
 | `Demo:Mcp:Token` | `cronlyn-demo-token` | The MCP bearer token; empty for a random one per run |
-| `Demo:Mcp:Roles` | `operator`, `admin` | The token's roles: `operator` grants `jobs:write`, `admin` grants `jobs:delete` |
+| `Demo:Mcp:Roles` | `operator`, `admin` | The token's roles: `operator` grants `jobs:read` and `jobs:write`, `admin` grants `jobs:delete` |
 | `Telemetry:ConsoleMetrics` | `true` | Metrics to the console every 60 s when no OTLP endpoint is set |
 | `Telemetry:ConsoleTraces` | `false` | Spans to the console too |
 
@@ -97,7 +99,7 @@ claude mcp add --transport http cronlyn-demo http://localhost:5080/cronlyn/mcp -
 
 Then ask, for example, "Why did the last charge-legacy-gateway job fail?" or "Schedule a send-reminder in 10 minutes, dry run first."
 
-Without the token the endpoint answers HTTP 401. Set `Demo:Mcp:Roles` to an empty list to see `CRN-MCP-FORBIDDEN` on write tools.
+Without the token the endpoint answers HTTP 401. Set `Demo:Mcp:Roles` to `["operator"]` to see `CRN-MCP-FORBIDDEN` on `delete_job`, or to an empty list to see it on every tool. In a real app, agents sign in with your own scheme or a Cronlyn API key (`s.AddApiKeys(...)`, see [Security](../../docs/security.md)).
 
 ## Use a real LLM
 

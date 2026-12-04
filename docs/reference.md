@@ -20,9 +20,9 @@ Every Cronlyn error is a `CronlynException` with:
 | `CRN-LLM-BUDGET-EXCEEDED` | An execution used its whole token budget; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#token-budget-per-execution) |
 | `CRN-LLM-RATE-LIMITED` | A job was throttled by the provider for more than 1 hour in total; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#provider-rate-limits-http-429) |
 | `CRN-LLM-TOOL-NOT-ALLOWED` | `AsAIFunction` was called on a job type not allowed as a tool (`job.AllowAsTool`) | [LLM jobs](llm-jobs.md#jobs-as-tools-for-an-llm) |
-| `CRN-MCP-FORBIDDEN` | An agent called a tool without the permission; the error names it | [MCP server](mcp.md#permissions) |
+| `CRN-MCP-FORBIDDEN` | An agent called a tool without the permission (the error names it), or on a job an `Authorize` rule refuses; audited | [MCP server](mcp.md#permissions) |
 | `CRN-MCP-JOB-NOT-EXPOSED` | An agent tried to schedule a job type not exposed to MCP | [MCP server](mcp.md#exposed-job-types) |
-| `CRN-APPROVAL-FORBIDDEN` | A user without the request's approver role tried to approve or reject it (v2); the request stays pending | [Workflows](workflows.md#wait-for-human-approval) |
+| `CRN-APPROVAL-FORBIDDEN` | A user without `approvals:decide`, or refused by an `Authorize` rule, tried to approve or reject a request (v2); the request stays pending; audited | [Security](security.md#rules-for-single-jobs) |
 
 ## Analyzers
 
@@ -69,12 +69,16 @@ The analyzers ship inside the `Cronlyn` package.
 | Finished execution retention | 30 days, every final state except `DeadLettered` |
 | Dead node delay | 60 seconds without a heartbeat |
 | Shutdown grace period | The host's `HostOptions.ShutdownTimeout` |
-| Dashboard path | `/cronlyn`, local requests only until a policy is set |
+| Dashboard path | `/cronlyn`, local requests only until `cronlyn.Security` is configured |
 | Dashboard refresh | Every second: an open page reads the storage again |
-| MCP endpoint | `/cronlyn/mcp`, authentication required, read-only |
+| MCP endpoint | `/cronlyn/mcp`, authentication required, read-only (`jobs:read`) until `cronlyn.Security` is configured |
+| Permissions with `cronlyn.Security` | Only those of the rules a user matches; none implied |
+| Secrets in the dashboard | Redacted for every user (logs, attempt errors, audit page) |
 | MCP page size | 50 items (`list_jobs`, `get_execution_logs`, `list_approvals`, `retry_jobs`) |
 | Dashboard page size | 50 items (executions list, audit log) |
-| Approver role (v2) | `CronlynApprover` |
+| Approver role without `cronlyn.Security` (v2) | `CronlynApprover` |
+| API key scheme | `CronlynApiKey`; keys in `Authorization: Bearer` or `X-Api-Key`; audit actor `api-key:<name>` |
+| OIDC preset cookie | `cronlyn.<scheme>`, HTTP-only, `SameSite=Lax`, 8 hours, sliding |
 | Approval timeout (v2) | None: a request without a timeout never expires |
 | Fan-in policy (v2) | `AllMustSucceed` |
 | Published workflow events kept (v2) | The finished-execution retention, 30 days |
@@ -84,6 +88,13 @@ The analyzers ship inside the `Cronlyn` package.
 | LLM prompt and response in traces | Off |
 | LLM job mode (v2) | `Realtime`; with `Batch`, a batch window of 10 minutes |
 
+## Configuration keys
+
+| Key | Content |
+| --- | --- |
+| `<section>:<name>:Hash` | An API key's SHA-256, 64 hex digits (`CronlynApiKeys.Hash`); the section is the one given to `s.AddApiKeys`, for example `Cronlyn:ApiKeys` |
+| `<section>:<name>:Permissions` | Its permissions: an array, or one comma- or space-separated string of `jobs:read`, `jobs:write`, `jobs:delete`, `approvals:decide`, `audit:read` |
+
 ## Documentation for coding assistants
 
 Cronlyn gives coding assistants what they need to use it correctly the first time:
@@ -92,6 +103,53 @@ Cronlyn gives coding assistants what they need to use it correctly the first tim
 - **`AGENTS.md` at the root of the `Cronlyn` NuGet package**: the main patterns and anti-patterns, available offline wherever the package is installed.
 - **Compiled samples**: the specs compile every C# code block in this documentation, the repository README and the package READMEs shown on nuget.org against the current source.
 
-## Project template (v2)
+## Project and item templates
 
-`dotnet new cronlyn-worker` creates a worker project with a sample job, SQLite storage, the dashboard and the MCP server. After `dotnet run`, the dashboard answers local requests at `/cronlyn`. Its launch profile runs the app in the `Development` environment, where ASP.NET Core serves the static web assets the dashboard needs (its stylesheet and Blazor's script) from the build output; in other environments they are served from the published output (`dotnet publish`).
+```bash
+dotnet new install Cronlyn.Templates
+dotnet new cronlyn-worker -n Acme.Jobs
+```
+
+`Cronlyn.Templates` holds three templates. Each one references the Cronlyn packages at the version of the template package you installed.
+
+### `cronlyn-worker`
+
+Creates an ASP.NET Core worker with a sample recurring job (`heartbeat`, every minute), SQLite storage, the dashboard and the MCP server, then restores its packages. After `dotnet run`, the dashboard answers local requests at `/cronlyn`, and the MCP endpoint at `/cronlyn/mcp` answers 401 until your app issues tokens to its callers ([MCP server](mcp.md#authentication)). The launch profile runs the app in the `Development` environment, where ASP.NET Core serves the static web assets the dashboard needs (its stylesheet and Blazor's script) from the build output; in other environments they are served from the published output (`dotnet publish`).
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `--storage sqlite\|postgres\|sqlserver\|mysql\|redis\|inmemory` | `sqlite` | The [storage provider](storage-and-clustering.md#storage-providers). The EF Core choices add an `AppDbContext` and create the Cronlyn tables at startup with `EnsureCreated`; `inmemory` loses its jobs on restart |
+| `--no-dashboard` | off | Leaves out `Cronlyn.Dashboard`: nothing is mapped at `/cronlyn` |
+| `--no-mcp` | off | Leaves out `Cronlyn.Mcp` and the bearer-token scheme: nothing is mapped at `/cronlyn/mcp` |
+| `--ai` | off | Adds `Cronlyn.AI` and a sample [LLM job](llm-jobs.md), `summarize-text`, with a token budget of 2000, on an OpenAI-compatible endpoint read from the `Llm` section of `appsettings.json` |
+| `--no-restore` | off | Does not restore the packages after creating the project |
+| `--CronlynVersion <version>` | the template package's version | The version of the Cronlyn packages to reference |
+
+The connection string `cronlyn` in `appsettings.json` points at a server on `localhost` with development credentials; replace them with yours:
+
+| Storage | Connection string |
+| --- | --- |
+| `sqlite` | `Data Source=cronlyn.db` |
+| `postgres` | `Host=localhost;Port=5432;Database=cronlyn;Username=postgres;Password=postgres` |
+| `sqlserver` | `Server=localhost,1433;Database=cronlyn;User Id=sa;Password=Your_password123;TrustServerCertificate=True` |
+| `mysql` | `Server=localhost;Port=3306;Database=cronlyn;User=root;Password=root` |
+| `redis` | `localhost:6379` |
+| `inmemory` | none |
+
+With `--ai`, the `Llm` section sets `Endpoint` (`http://localhost:1234/v1`, LM Studio; Ollama is `http://localhost:11434/v1`) and `Model`. The template commits no key: local servers ignore it, and for a hosted provider you set `Llm:ApiKey` in an environment variable (`Llm__ApiKey`) or with `dotnet user-secrets`. The sample job is enqueued, never scheduled, so the app starts without an LLM.
+
+### `cronlyn-job`
+
+```bash
+dotnet new cronlyn-job -n SendReport
+```
+
+Creates `SendReport.cs` in the current folder: a `SendReportPayload` record and a `SendReport` class with `[CronlynJob("send-report")]` that implements `IJob<SendReportPayload>` and passes its `CancellationToken` on. The namespace is the project's root namespace. Register the job with `cronlyn.AddSendReportJob()`.
+
+### `cronlyn-llm-job`
+
+```bash
+dotnet new cronlyn-llm-job -n ClassifyReview
+```
+
+Creates `ClassifyReview.cs`: an input record, an output record for the structured output, and a `ClassifyReview` class with `[CronlynJob("classify-review")]` that derives from `LlmJob<ClassifyReviewInput, ClassifyReviewOutput>`, with a `TokenBudget` constant of 2000. The project needs `Cronlyn.AI` (`cronlyn-worker --ai`). Register the job with `cronlyn.AddClassifyReviewJob(job => job.TokenBudget = ClassifyReview.TokenBudget)`.

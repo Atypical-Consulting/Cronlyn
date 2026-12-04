@@ -1,12 +1,18 @@
-@* Retry, Cancel and Delete for one execution. Rendered only for users who can change jobs. *@
+@* Retry, Cancel and Delete for one execution. Rendered only for users who can change jobs; Delete only with jobs:delete. *@
 <div class="flex gap-2">
     <Button Size="Size.Small" Color="Color.Primary" Disabled="@(Job.State != JobState.DeadLettered)" OnClick="@(() => OnAction.InvokeAsync("retry"))">Retry</Button>
     <Button Size="Size.Small" Color="Color.Warning" Disabled="@(Job.State is not (JobState.Scheduled or JobState.Enqueued or JobState.Running))" OnClick="@(() => OnAction.InvokeAsync("cancel"))">Cancel</Button>
-    <Button Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined" OnClick="@(() => OnAction.InvokeAsync("delete"))">Delete</Button>
+    @if (CanDelete)
+    {
+        <Button Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined" OnClick="@(() => OnAction.InvokeAsync("delete"))">Delete</Button>
+    }
 </div>
 
 @code {
     [Parameter, EditorRequired] public JobExecution Job { get; set; } = default!;
+
+    /// <summary>Shows Delete: the user has <c>jobs:delete</c> for this job.</summary>
+    [Parameter] public bool CanDelete { get; set; } = true;
 
     /// <summary>"retry", "cancel" or "delete".</summary>
     [Parameter] public EventCallback<string> OnAction { get; set; }

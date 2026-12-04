@@ -4,6 +4,11 @@
 
 <PageHeader Title="Audit log" Subtitle="Every change, newest first" />
 
+@if (_denied)
+{
+    <Alert Severity="Severity.Warning">Reading the audit log needs the permission audit:read.</Alert>
+}
+
 <section class="card bg-base-100 shadow">
     <div class="card-body space-y-2">
         @* The filter is the page's query string, so a filtered audit log is a link that can be shared. Every filter is an exact match. *@
@@ -69,6 +74,7 @@
     private string? _next;
     private string? _formFor;
     private string? _actor, _source, _action, _target, _from, _to;
+    private bool _denied;
 
     protected override async Task LoadAsync()
     {
@@ -77,6 +83,13 @@
         {
             (_formFor, _actor, _source, _action, _target, _from, _to) =
                 (uri, Query("actor"), Query("source"), Query("action"), Query("target"), Query("from"), Query("to"));
+        }
+
+        _denied = !Permissions.HasFlag(CronlynPermissions.AuditRead);
+        if (_denied)
+        {
+            (_entries, _next) = ([], null);
+            return;
         }
 
         var page = await Storage.QueryAuditAsync(new AuditQuery

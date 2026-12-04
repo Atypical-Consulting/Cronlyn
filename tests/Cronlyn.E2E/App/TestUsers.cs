@@ -1,22 +1,35 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using Cronlyn;
 using Microsoft.AspNetCore.Authentication.BearerToken;
-using Microsoft.AspNetCore.Authorization;
 
 namespace E2ESetup;
 
 /// <summary>
 /// Test-only sign-in, the way an app issues tokens for the template's bearer-token scheme: users come from configuration
-/// (<c>TestUsers:&lt;name&gt;:Password</c> and <c>TestUsers:&lt;name&gt;:Roles</c>). Without that section nothing is mapped.
+/// (<c>TestUsers:&lt;name&gt;:Password</c> and <c>TestUsers:&lt;name&gt;:Roles</c>). Without that section nothing is mapped, and the
+/// app keeps Cronlyn's defaults (no <c>cronlyn.Security</c>).
 /// </summary>
 public static class TestUsers
 {
-    public static void AddPolicies(AuthorizationOptions options)
+    /// <summary>Maps the test roles to permissions and accepts the API keys of <c>Cronlyn:ApiKeys</c>, as a user's app would.</summary>
+    public static void AddSecurity(CronlynBuilder cronlyn, IConfiguration configuration)
     {
-        options.AddPolicy("CronlynAdmin", p => p.RequireRole("admin"));
-        options.AddPolicy("CronlynViewer", p => p.RequireRole("viewer"));
-        options.AddPolicy("CronlynOperator", p => p.RequireRole("operator"));
+        if (!configuration.GetSection("TestUsers").Exists())
+        {
+            return;
+        }
+
+        cronlyn.Security(s =>
+        {
+            s.MapRole("admin", CronlynPermissions.All);
+            s.MapRole("viewer", CronlynPermissions.JobsRead | CronlynPermissions.AuditRead);
+            s.MapRole("reader", CronlynPermissions.JobsRead);
+            s.MapRole("operator", CronlynPermissions.JobsRead | CronlynPermissions.JobsWrite);
+            s.MapRole("CronlynApprover", CronlynPermissions.ApprovalsDecide);
+            s.AddApiKeys(configuration.GetSection("Cronlyn:ApiKeys"));
+        });
     }
 
     public static void MapTestLogin(this WebApplication app)

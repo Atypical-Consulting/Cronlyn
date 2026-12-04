@@ -24,16 +24,15 @@ namespace Cronlyn.Specs.Steps.Dashboard;
 /// </summary>
 public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
 {
-    public const string AdminPolicy = "CronlynAdmin";
-    public const string ViewerPolicy = "CronlynViewer";
     public const string Operator = "operator@example.com";
 
     private readonly List<IDisposable> _disposables = [];
     private BunitContext? _bunit;
     private WebApplication? _app;
 
-    /// <summary>Applied to the dashboard options of the TestServer app.</summary>
-    public Action<CronlynDashboardOptions> Configure { get; set; } = _ => { };
+    /// <summary>Users in the role <c>viewer</c> get <paramref name="viewer"/>, users in the role <c>admin</c> every permission.</summary>
+    public void UseViewerAndAdmin(CronlynPermissions viewer)
+        => context.ConfigureSecurity(s => s.MapRole("viewer", viewer).MapRole("admin", CronlynPermissions.All));
 
     /// <summary>The page the When step rendered with bUnit.</summary>
     public IRenderedComponent<ContainerFragment>? Page { get; set; }
@@ -46,8 +45,9 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
     public string? Html { get; set; }
 
     /// <summary>
-    /// The dashboard's components, as an admin operator, on the first node's services (its storage, its scheduler and the
-    /// scope's <see cref="CronlynActor"/>, which the scheduler writes to the audit log).
+    /// The dashboard's components, as an operator, on the first node's services (its storage, its scheduler, its security and the
+    /// scope's <see cref="CronlynActor"/>, which the scheduler writes to the audit log). Without security configured, the operator can
+    /// change jobs, as a local request can.
     /// </summary>
     public async Task<BunitContext> BunitAsync()
     {
@@ -67,12 +67,12 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
         bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<CronlynActor>());
         bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<IFailureExplainer>());
         bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<SecretRedactor>());
+        bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<CronlynAuthorization>());
+        bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<JobRegistry>());
         bunit.Services.AddSingleton<TimeProvider>(context.Clock);
-        bunit.Services.AddSingleton(new CronlynDashboardOptions { AdminPolicy = AdminPolicy, ViewerPolicy = ViewerPolicy });
         bunit.Services.AddCronlynDashboardComponents();
         var authorization = Authorization = bunit.AddAuthorization();
         authorization.SetAuthorized(Operator);
-        authorization.SetPolicies(AdminPolicy, ViewerPolicy);
         return _bunit = bunit;
     }
 
@@ -136,19 +136,19 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton<TimeProvider>(context.Clock);
-        builder.Services.AddCronlynClient(cronlyn => cronlyn.UseInMemory());
+        builder.Services.AddCronlynClient(cronlyn =>
+        {
+            cronlyn.UseInMemory();
+            context.ApplySecurity(cronlyn);
+        });
         builder.Services.RemoveAll<IJobStorage>();
         builder.Services.AddSingleton<IJobStorage>(context.IsStarted ? context.JobStorage : context.SharedInMemoryStorage);
         builder.Services.AddAuthentication(TestUserHandler.Scheme).AddScheme<AuthenticationSchemeOptions, TestUserHandler>(TestUserHandler.Scheme, null);
-        builder.Services.AddAuthorization(options =>
-        {
-            options.AddPolicy(AdminPolicy, policy => policy.RequireRole("admin"));
-            options.AddPolicy(ViewerPolicy, policy => policy.RequireRole("viewer", "admin"));
-        });
+        builder.Services.AddAuthorization();
         builder.Services.AddCronlynDashboard();
 
         var app = builder.Build();
-        app.MapCronlynDashboard(options => Configure(options));
+        app.MapCronlynDashboard();
         await app.StartAsync();
         return _app = app;
     }

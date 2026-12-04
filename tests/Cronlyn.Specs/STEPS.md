@@ -23,13 +23,16 @@ A step text is bound **exactly once** in this project. Before adding a binding, 
 | `BatchLLMProcessing.feature` (v2) | AI | `Steps/AI/` |
 | `MCPServer.feature` | MCP | `Steps/Mcp/` |
 | `Dashboard.feature` | DASH | `Steps/Dashboard/` |
+| `Security.feature`: permissions shared by the dashboard, MCP and approvals, API keys, OIDC, `Authorize` rules | AUTH | `Steps/Security/` |
 | `DurableWorkflows.feature` (v2) | V2 | `Steps/V2/` |
-| `ProjectScaffolding.feature` (v2) | DOCS | `Steps/V2/ProjectScaffoldingSteps.cs` |
+| `ProjectScaffolding.feature` | TEMPLATES | `Steps/Templates/ProjectScaffoldingSteps.cs` |
 | `AIReadableDocumentation.feature` | DOCS | `Steps/Docs/` |
 
 Each work package owns its `Steps/<Package>/` folder (add files freely) and may add a partial
 `Support/CronlynTestContext.<Package>.cs` for its own scenario state. Existing partials:
-`CronlynTestContext.AI.cs` (AI), `CronlynTestContext.Mcp.cs` (MCP), `CronlynTestContext.Compilation.cs` (GEN).
+`CronlynTestContext.AI.cs` (AI), `CronlynTestContext.Mcp.cs` (MCP), `CronlynTestContext.Compilation.cs` (GEN),
+`CronlynTestContext.Security.cs` (AUTH: `ConfigureSecurity` adds to the `cronlyn.Security(...)` of every node, MCP host and dashboard app
+of the scenario; `ApiKeys` is a reloadable configuration for `AddApiKeys`; `McpLogs` captures the MCP host's logs).
 The rest of `Support/` and `Steps/Shared/` belongs to CORE; other packages change them additively and say so in their report.
 
 **V2.** `Steps/V2/DurableWorkflowSteps.cs` (DurableWorkflows), `FanOutSteps.cs` (JobChaining `@v2`), `McpApprovalSteps.cs` (the `@v2`

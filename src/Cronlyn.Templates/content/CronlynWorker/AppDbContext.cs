@@ -6,7 +6,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 {
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        // The Cronlyn tables. SQLite has no schemas, so they are prefixed with cronlyn_.
+#if (UseSqlite || UseMySql)
+        // The Cronlyn tables. This provider has no schemas, so they are prefixed with cronlyn_.
+#else
+        // The Cronlyn tables, in the cronlyn schema.
+#endif
         modelBuilder.ApplyCronlynConfiguration();
     }
 }

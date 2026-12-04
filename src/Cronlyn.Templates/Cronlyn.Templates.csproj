@@ -1,9 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- v2: template pack for `dotnet new cronlyn-worker`. Templates go under content/<name>/ with a .template.config folder. -->
+  <!-- Template pack: dotnet new cronlyn-worker, cronlyn-job and cronlyn-llm-job. Each template is a folder of content/ with a .template.config folder. -->
   <PropertyGroup>
     <PackageType>Template</PackageType>
-    <Description>Templates for Cronlyn: dotnet new cronlyn-worker (v2).</Description>
+    <Title>Cronlyn templates</Title>
+    <Description>Templates for Cronlyn: dotnet new cronlyn-worker (a worker with a sample job, your choice of storage, the dashboard, the MCP server and optional LLM jobs), cronlyn-job and cronlyn-llm-job.</Description>
+    <PackageTags>cronlyn;scheduler;jobs;background-jobs;cron;llm;mcp;dotnet-new;templates</PackageTags>
+    <PackageIcon>icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <IncludeContentInPack>true</IncludeContentInPack>
@@ -15,11 +18,33 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="content\**\*" Exclude="content\**\bin\**;content\**\obj\**" PackagePath="content" />
+    <!-- The worker's template.json is packed from obj/, with the package version stamped in (StampCronlynVersion). -->
+    <Content Include="content\**\*" Exclude="content\**\bin\**;content\**\obj\**;content\CronlynWorker\.template.config\template.json" PackagePath="content" />
   </ItemGroup>
 
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="..\..\brand\icon-128.png" Pack="true" PackagePath="icon.png" />
+    <!-- The brand icon shown by Visual Studio and Rider next to each template (ide.host.json). -->
+    <Content Include="..\..\brand\icon-128.png" PackagePath="content\CronlynWorker\.template.config\icon.png" />
+    <Content Include="..\..\brand\icon-128.png" PackagePath="content\CronlynJob\.template.config\icon.png" />
+    <Content Include="..\..\brand\icon-128.png" PackagePath="content\CronlynLlmJob\.template.config\icon.png" />
   </ItemGroup>
+
+  <!--
+    The worker references the Cronlyn packages at the version of this package: the default of its CronlynVersion symbol is the
+    placeholder CRONLYN_TEMPLATES_VERSION, replaced here by $(PackageVersion) at pack time.
+  -->
+  <Target Name="StampCronlynVersion" BeforeTargets="_GetPackageFiles">
+    <PropertyGroup>
+      <_StampedTemplateJson>$(IntermediateOutputPath)CronlynWorker.template.json</_StampedTemplateJson>
+      <!-- WriteLinesToFile splits lines on semicolons (escaped here) and turns backslashes into slashes on Unix (template.json has none). -->
+      <_TemplateJsonText>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/content/CronlynWorker/.template.config/template.json').Replace('CRONLYN_TEMPLATES_VERSION', '$(PackageVersion)').Replace(';', '%3B'))</_TemplateJsonText>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_StampedTemplateJson)" Lines="$(_TemplateJsonText)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Content Include="$(_StampedTemplateJson)" PackagePath="content\CronlynWorker\.template.config\template.json" />
+    </ItemGroup>
+  </Target>
 
 </Project>
