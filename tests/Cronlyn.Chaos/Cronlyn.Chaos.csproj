@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Real-time, multi-process and fault-injection tests (Category=infra and Category=slow): they start Cronlyn.Chaos.Worker as OS processes. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Testcontainers.MsSql" />
+    <PackageReference Include="Testcontainers.MySql" />
+    <PackageReference Include="Testcontainers.Redis" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Built first; run from its own output folder. -->
+    <ProjectReference Include="..\Cronlyn.Chaos.Worker\Cronlyn.Chaos.Worker.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

@@ -32,5 +32,7 @@ Before calling a change done:
 - `dotnet test -- --filter-not-trait "Category=v2"`: the v1 scope (the MVP).
 - `dotnet test -- --filter-not-trait "Category=v2" --filter-not-trait "Category=infra"`: v1 without the scenarios that need Docker (real PostgreSQL, SQL Server, MySQL, Redis).
 - `dotnet test`: everything, v2 included, plus `tests/Cronlyn.Storage.Tests` (the `IJobStorage` contract suite run against every provider; its Docker tests carry the `infra` trait too).
-- Gherkin tags become xUnit `Category` traits (`v1`, `v2`, `ai`, `infra`). A scenario tag overrides its feature's tag.
+- `dotnet test -- --filter-not-trait "Category=slow"`: everything but `tests/Cronlyn.Chaos`, the real-time chaos suite (several worker processes per storage, SIGKILL, SIGTERM, Toxiproxy network faults; Docker, about 3 minutes per provider). Its tests carry both `infra` and `slow`, so the `infra` filter above skips them too.
+- `dotnet test --project tests/Cronlyn.Chaos`: only the chaos suite. Set `CRONLYN_CHAOS_PROVIDERS=PostgreSQL,Redis` to run it on some providers only; measurements are appended to `$TMPDIR/cronlyn-chaos-results.txt`.
+- Gherkin tags become xUnit `Category` traits (`v1`, `v2`, `ai`, `infra`, and `slow` for the chaos suite). A scenario tag overrides its feature's tag.
 - A scenario with no step definitions fails, by design: red until implemented.

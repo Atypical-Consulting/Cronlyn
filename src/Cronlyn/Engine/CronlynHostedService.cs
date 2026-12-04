@@ -48,6 +48,7 @@ internal sealed class CronlynHostedService(
     private DateTimeOffset? _lastHeartbeat;
     private DateTimeOffset _nextPurge = DateTimeOffset.MinValue;
     private DateTimeOffset _nextQueueDepth = DateTimeOffset.MinValue;
+    private DateTimeOffset _nextOrphanCheck = DateTimeOffset.MinValue;
     private IReadOnlyDictionary<(string Job, string Queue), long> _queueDepth = new Dictionary<(string, string), long>();
 
     private readonly string[] _queues = [.. options.Queues
@@ -210,8 +211,11 @@ internal sealed class CronlynHostedService(
                 _nextPurge = now.AddDays(1);
             }
 
+            // Heartbeats keep their pace however slow acquisitions are: a cycle that claims many jobs on a loaded database can outlast
+            // NodeTimeout / 2, and a node silent that long neither marks dead nodes nor, past NodeTimeout, stays alive in the others' eyes.
             var claimed = 0;
             while (_running.Count < options.Node.Workers
+                && await HeartbeatThenAsync(storage, cancellationToken)
                 && await storage.TryAcquireAsync(new AcquireRequest
                 {
                     NodeId = NodeId,
@@ -299,6 +303,43 @@ internal sealed class CronlynHostedService(
                 logger.LogWarning("Released {Count} jobs held by dead nodes.", released.Count);
             }
         }
+
+        if (now >= _nextOrphanCheck)
+        {
+            _nextOrphanCheck = now + options.Cluster.NodeTimeout / 2;
+            await ReleaseOrphansAsync(storage, now, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Releases the jobs the storage shows Running on this node that the node is not running: a claim that committed in the storage while
+    /// its answer was lost (a connection cut at commit). This node heartbeats, so the cluster would never release them otherwise.
+    /// </summary>
+    private async Task ReleaseOrphansAsync(IJobStorage storage, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        string? cursor = null;
+        do
+        {
+            var page = await storage.QueryJobsAsync(new JobQuery { States = [JobState.Running], Cursor = cursor, Limit = 500 }, cancellationToken);
+            foreach (var job in page.Items.Where(j => j.NodeId == NodeId && !_running.ContainsKey(j.Id)))
+            {
+                // Fenced on node and attempt: a job that finished since the query is left as it is.
+                if (await storage.CompleteAttemptAsync(new JobLease(job, NodeId, job.Attempt), new AttemptCompletion
+                    {
+                        Outcome = AttemptOutcome.Released,
+                        NewState = JobState.Enqueued,
+                        NextDueAt = now,
+                        FinishedAt = now,
+                        CountsTowardRetries = false,
+                    }, cancellationToken))
+                {
+                    logger.LogWarning("Job {JobId} was claimed by node {NodeId}, which never received the claim; released.", job.Id, NodeId);
+                }
+            }
+
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
     }
 
     private async Task ScheduleOccurrencesAsync(IJobStorage storage, DateTimeOffset now, CancellationToken cancellationToken)
@@ -485,19 +526,28 @@ internal sealed class CronlynHostedService(
             completion = completion with { AttemptMetadata = metadata };
         }
 
-        try
+        // A lost outcome would leave the job Running on a live node forever: retry until the storage answers. Once it does, the fencing
+        // check tells whether the outcome still applies (it does not if the node was declared dead meanwhile and the job released).
+        for (var retry = 0; ; retry++)
         {
-            await using var scope = scopes.CreateAsyncScope();
-            var storage = scope.ServiceProvider.GetRequiredService<IJobStorage>();
-            await running.Sink.FlushAsync(storage, CancellationToken.None);
-            if (!await storage.CompleteAttemptAsync(lease, completion, CancellationToken.None))
+            try
             {
-                logger.LogWarning("Job {JobId} was released or deleted while it ran on {NodeId}; its outcome {Outcome} is discarded.", job.Id, NodeId, completion.Outcome);
+                await using var scope = scopes.CreateAsyncScope();
+                var storage = scope.ServiceProvider.GetRequiredService<IJobStorage>();
+                await running.Sink.FlushAsync(storage, CancellationToken.None);
+                if (!await storage.CompleteAttemptAsync(lease, completion, CancellationToken.None))
+                {
+                    logger.LogWarning("Job {JobId} was released or deleted while it ran on {NodeId}; its outcome {Outcome} is discarded.", job.Id, NodeId, completion.Outcome);
+                }
+
+                break;
             }
-        }
-        catch (Exception exception)
-        {
-            logger.LogError(exception, "Could not record the outcome of job {JobId}.", job.Id);
+            catch (Exception exception)
+            {
+                var delay = TimeSpan.FromSeconds(Math.Min(1 << Math.Min(retry, 5), 30));
+                logger.LogError(exception, "Could not record the outcome of job {JobId}; retrying in {Delay}.", job.Id, delay);
+                await Task.Delay(delay, timeProvider);
+            }
         }
 
         activity?.SetTag("cronlyn.job.outcome", completion.Outcome.ToString());
@@ -726,5 +776,12 @@ internal sealed class CronlynHostedService(
             Cancel.Dispose();
             Shutdown.Dispose();
         }
+    }
+
+    /// <summary>Heartbeats if <see cref="PollInterval"/> has passed since the last one (a no-op otherwise); always true, to chain in a loop condition.</summary>
+    private async Task<bool> HeartbeatThenAsync(IJobStorage storage, CancellationToken cancellationToken)
+    {
+        await HeartbeatAsync(storage, timeProvider.GetUtcNow(), cancellationToken);
+        return true;
     }
 }
