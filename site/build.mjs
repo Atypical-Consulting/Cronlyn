@@ -1,12 +1,13 @@
 // Builds the website into ../_site: the landing, every docs/*.md page, the tutorial, the comparison,
 // the benchmarks and the architecture page. Docs are rendered from docs/*.md on every build, never copied
 // by hand, so they cannot drift. Every link is relative, so the site works under /Cronlyn/ or anywhere.
-// Fails if an internal link or anchor does not resolve.
+// Fails if a script has a syntax error or an internal link or anchor does not resolve.
 //
 //   cd site && npm ci && node build.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import MarkdownIt from 'markdown-it';
 import { createHighlighter } from 'shiki';
 
@@ -17,6 +18,11 @@ const OUT = path.join(ROOT, '_site');
 const BASE_URL = 'https://atypical-consulting.github.io/Cronlyn/';
 const REPO = 'https://github.com/Atypical-Consulting/Cronlyn';
 const OG_IMAGE = BASE_URL + 'brand/social-preview.png';
+
+// A syntax error in a page script leaves the whole landing inert, so stop the build on one.
+for (const f of fs.readdirSync(path.join(SITE, 'js')).filter((f) => f.endsWith('.js'))) {
+  execFileSync(process.execPath, ['--check', path.join(SITE, 'js', f)], { stdio: 'inherit' });
+}
 
 const read = (p) => fs.readFileSync(p, 'utf8');
 const write = (rel, text) => { const p = path.join(OUT, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
