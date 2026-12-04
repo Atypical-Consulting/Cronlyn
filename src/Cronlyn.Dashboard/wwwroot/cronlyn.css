@@ -3,7 +3,7 @@
    Fonts: SIL OFL, latin subset, self-hosted (fonts/) so the dashboard works offline. */
 
 @font-face { font-family: 'Instrument Sans'; src: url(fonts/instrument-sans.woff2) format('woff2'); font-weight: 400 700; font-display: swap; }
-@font-face { font-family: 'Inter'; src: url(fonts/inter.woff2) format('woff2'); font-weight: 400 600; font-display: swap; }
+@font-face { font-family: Inter; src: url(fonts/inter.woff2) format('woff2'); font-weight: 400 600; font-display: swap; }
 @font-face { font-family: 'JetBrains Mono'; src: url(fonts/jetbrains-mono.woff2) format('woff2'); font-weight: 400 500; font-display: swap; }
 
 /* Job states: one --st (text, glyph) and --st-bg (chip tint) per state (brand/BRAND.md, "Job states"). */
@@ -223,10 +223,9 @@ textarea.input { padding: var(--cr-space-2) var(--cr-space-3); resize: vertical;
 .input::placeholder { color: var(--cr-color-text-muted); }
 .input:focus-visible { outline-offset: 0; border-color: var(--cr-color-focus); }
 .filter-actions { display: flex; gap: var(--cr-space-2); }
-.schedule-form { display: grid; grid-template-columns: minmax(10rem, 16rem) minmax(10rem, 16rem) auto; gap: var(--cr-space-3); align-items: end; }
+.schedule-form { display: grid; grid-template-columns: minmax(10rem, 16rem) minmax(10rem, 16rem) auto; gap: var(--cr-space-3); align-items: end; padding-top: var(--cr-space-4); border-top: 1px solid var(--cr-color-border); }
 .field-hint { grid-column: 1 / -1; font-size: var(--cr-text-xs); }
 .schedule-form .btn { justify-self: start; }
-.schedule-form { padding-top: var(--cr-space-4); border-top: 1px solid var(--cr-color-border); }
 
 /* ---------------------------------------------------------------- tables */
 .table-wrap { overflow-x: auto; margin-inline: calc(-1 * var(--cr-space-6)); padding-inline: var(--cr-space-6); }
@@ -256,9 +255,8 @@ textarea.input { padding: var(--cr-space-2) var(--cr-space-3); resize: vertical;
 .failed { color: var(--cr-color-error); }
 td.ok, td.failed { white-space: nowrap; }
 td.ok .i, td.failed .i { width: 0.875rem; height: 0.875rem; margin-right: var(--cr-space-1); vertical-align: -0.125em; }
-code.args { display: block; max-width: 44ch; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--cr-text-xs); }
+code.args { display: block; min-width: 24ch; max-width: 44ch; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--cr-text-xs); }
 code.args:empty { display: none; }
-code.args { min-width: 24ch; }
 .row-actions { width: 1%; text-align: right; position: relative; }
 .row-menu > summary {
   display: inline-grid; place-items: center; width: 2rem; height: 2rem;
@@ -325,9 +323,8 @@ progress { appearance: none; width: min(24rem, 100%); height: 0.5rem; border: 0;
 progress::-webkit-progress-bar { background: var(--cr-color-surface-sunken); border-radius: var(--cr-radius-full); }
 progress::-webkit-progress-value { background: var(--cr-color-primary); border-radius: var(--cr-radius-full); }
 progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius: var(--cr-radius-full); }
-.more > summary, .trace > summary { display: inline-flex; align-items: center; gap: var(--cr-space-1); color: var(--cr-color-text-muted); font-size: var(--cr-text-xs); font-weight: var(--cr-weight-medium); cursor: pointer; }
+.more > summary, .trace > summary { display: inline-flex; align-items: center; gap: var(--cr-space-1); color: var(--cr-color-text-muted); font-size: var(--cr-text-xs); font-weight: var(--cr-weight-medium); cursor: pointer; list-style: none; min-height: 1.75rem; }
 .more > summary:hover, .trace > summary:hover { color: var(--cr-color-text); }
-.more > summary, .trace > summary { list-style: none; min-height: 1.75rem; }
 .more > summary::-webkit-details-marker, .trace > summary::-webkit-details-marker { display: none; }
 .more > summary::before, .trace > summary::before {
   content: ''; width: 0.4rem; height: 0.4rem; margin-right: var(--cr-space-1);

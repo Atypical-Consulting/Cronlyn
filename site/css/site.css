@@ -1,10 +1,11 @@
 /* Cronlyn landing. Brand tokens (brand/tokens.css) drive everything; the scrollcraft tokens are mapped onto them.
    The page is a live surface: an app shell with a sidebar, panels and a status bar. */
-@font-face { font-family: 'Inter'; src: url(../fonts/inter.woff2) format('woff2'); font-weight: 400 600; font-display: swap; }
+@font-face { font-family: Inter; src: url(../fonts/inter.woff2) format('woff2'); font-weight: 400 600; font-display: swap; }
 @font-face { font-family: 'Instrument Sans'; src: url(../fonts/instrument-sans.woff2) format('woff2'); font-weight: 500 700; font-display: swap; }
 @font-face { font-family: 'JetBrains Mono'; src: url(../fonts/jetbrains-mono.woff2) format('woff2'); font-weight: 400 500; font-display: swap; }
 
 :root {
+  --code-bg: var(--cr-ink-50); /* code files: dark values below */
   --sc-canvas: var(--cr-color-bg);
   --sc-surface: var(--cr-color-surface);
   --sc-ink: var(--cr-color-text);
@@ -122,7 +123,6 @@ h3 { font-size: var(--cr-text-xl); }
 .chip--dead { color: var(--cr-state-dead-lettered); background: var(--cr-state-dead-lettered-bg); }
 
 /* code files (details = a file tab) */
-:root { --code-bg: var(--cr-ink-50); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --code-bg: var(--cr-ink-900); } }
 [data-theme="dark"] { --code-bg: var(--cr-ink-900); }
 .file { border: 1px solid var(--cr-color-border); border-radius: var(--cr-radius-lg); background: var(--code-bg); overflow: hidden; min-width: 0; }
@@ -243,7 +243,7 @@ pre.inline { border: 1px solid var(--cr-color-border); border-radius: var(--cr-r
 .tool[aria-pressed="true"] { border-color: var(--cr-color-primary); background: var(--cr-color-primary-subtle); }
 .console { min-height: 15rem; max-height: 22rem; overflow: auto; padding: var(--cr-space-3) var(--cr-space-4); font: 400 0.76rem/1.55 var(--cr-font-mono); }
 .console__empty { color: var(--cr-color-text-muted); font-family: var(--cr-font-body); font-size: var(--cr-text-sm); margin: 0; }
-.console pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
+.console pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .console .call { color: var(--cr-color-accent-text); }
 .console .err { color: var(--cr-state-dead-lettered); }
 .console .ok { color: var(--cr-state-succeeded); }
@@ -304,7 +304,7 @@ pre.inline { border: 1px solid var(--cr-color-border); border-radius: var(--cr-r
 @media (max-width: 860px) {
   :root { --side-w: 0px; --status-h: 2.5rem; }
   .shell { display: block; }
-  .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--cr-space-3); padding: var(--cr-space-3) var(--cr-space-4); border-right: 0; border-bottom: 1px solid var(--cr-color-border); }
+  .side { position: static; height: auto; flex-flow: row wrap; align-items: center; gap: var(--cr-space-3); padding: var(--cr-space-3) var(--cr-space-4); border-right: 0; border-bottom: 1px solid var(--cr-color-border); }
   .side__nav { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; }
   .side__nav ol { display: flex; gap: 2px; }
   .side__nav a { white-space: nowrap; padding: 0.4rem 0.6rem; }
@@ -314,7 +314,7 @@ pre.inline { border: 1px solid var(--cr-color-border); border-radius: var(--cr-r
   .stage { align-content: start; gap: var(--cr-space-5); padding: var(--cr-space-6) var(--cr-space-4) calc(var(--status-h) + var(--cr-space-4)); }
   .flow { padding: var(--cr-space-12) var(--cr-space-4); }
   .hero__scene { min-height: 0; }
-  .plane--mid { margin: 0; }
+  .plane--mid { margin: 4rem 0 0; }
   .plane--near { display: none; }
   .jobs th:nth-child(2), .jobs td.sched { display: none; }
   .jobs td, .jobs th { padding-inline: var(--cr-space-3); }
@@ -327,20 +327,18 @@ pre.inline { border: 1px solid var(--cr-color-border); border-radius: var(--cr-r
   .status { gap: var(--cr-space-4); font-size: 0.75rem; }
   .status__demo, .status__i:nth-of-type(2) { display: none; }
   .plane--far { left: 0; }
-  .plane--mid { margin-top: 4rem; }
   .flat { white-space: normal; padding: 0.2rem 0.4rem; }
   .meters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .meter { padding: var(--cr-space-2); }
   .meter__k { text-transform: none; letter-spacing: 0; }
   .meter__v { font-size: var(--cr-text-xs); }
   .panel__bar .dim + .dim { display: none; }
-  .log { mask-image: linear-gradient(to bottom, transparent, #000 1.75rem); }
+  .log { mask-image: linear-gradient(to bottom, transparent, #000 1.75rem); max-height: 10.5rem; overflow: hidden; }
   .meter:first-child { grid-column: auto; border-bottom: 0; }
   .meter:nth-child(2) { border-left: 1px solid var(--cr-color-border); }
   .meter__long { display: none; }
   .meter__short { display: inline; }
   .meter__v b { font-size: var(--cr-text-lg); }
-  .log { max-height: 10.5rem; overflow: hidden; }
   .js .log li.is-future { display: none; }
   .console { min-height: 9rem; }
   .cron__out { min-height: 0; }

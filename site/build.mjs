@@ -228,7 +228,7 @@ const docsMd = markdown({ rewrite: docLink });
 const pages = [];
 order.forEach(([f, label], i) => {
   const src = read(path.join(DOCS, f));
-  const title = (src.match(/^#\s+(.+)$/m) || [, label])[1].trim();
+  const title = (src.match(/^#\s+(.+)$/m)?.[1] ?? label).trim();
   const { body, toc } = docsMd.render(src);
   const file = `docs/${f.replace(/\.md$/, '.html')}`;
   const side = `<ol>${order.map(([g, l]) => `<li><a href="${g.replace(/\.md$/, '.html')}"${g === f ? ' aria-current="page"' : ''}>${esc(l)}</a></li>`).join('')}</ol>
