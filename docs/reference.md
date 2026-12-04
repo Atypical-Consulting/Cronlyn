@@ -74,6 +74,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Recording an outcome while the storage is down | Retried after 1, 2, 4, 8, 16 seconds, then every 30 seconds, until the storage answers |
 | Shutdown grace period | The host's `HostOptions.ShutdownTimeout` |
 | Dashboard path | `/cronlyn`, local requests only until `cronlyn.Security` is configured |
+| Aspire dashboard link (`WithCronlynDashboard`) | `/cronlyn` on each HTTP and HTTPS endpoint of the resource, named "Cronlyn dashboard" |
 | Dashboard refresh | Every second: an open page reads the storage again |
 | MCP endpoint | `/cronlyn/mcp`, authentication required, read-only (`jobs:read`) until `cronlyn.Security` is configured |
 | Permissions with `cronlyn.Security` | Only those of the rules a user matches; none implied |

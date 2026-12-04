@@ -136,6 +136,7 @@ dotnet new cronlyn-job -n SendReport
 | [`Cronlyn.AI`](src/Cronlyn.AI) | LLM jobs on `Microsoft.Extensions.AI`, LLM fallback for schedules and failure diagnosis | v1 |
 | [`Cronlyn.Mcp`](src/Cronlyn.Mcp) | MCP server for agents | v1 |
 | [`Cronlyn.Workflows`](src/Cronlyn.Workflows) | Durable workflows, human approval, external events | v2 |
+| [`Cronlyn.Aspire.Hosting`](src/Cronlyn.Aspire.Hosting) | Aspire AppHost integration: a link to the Cronlyn dashboard | v1 |
 | [`Cronlyn.Templates`](src/Cronlyn.Templates) | `dotnet new cronlyn-worker`, `cronlyn-job` and `cronlyn-llm-job` templates | v1 |
 
 ## Features
@@ -151,6 +152,7 @@ dotnet new cronlyn-job -n SendReport
 | MCP server | List, schedule, retry and diagnose jobs from an agent, with permissions, dry runs, audit log and secret redaction | [MCP server](https://atypical-consulting.github.io/Cronlyn/docs/mcp.html) |
 | Dashboard | Live activity, logs and progress, retry and cancel, one permission model shared with the MCP server | [Dashboard](https://atypical-consulting.github.io/Cronlyn/docs/dashboard.html) |
 | Observability | `ActivitySource` and `Meter` named `Cronlyn`, structured logs, health checks | [Observability](https://atypical-consulting.github.io/Cronlyn/docs/observability.html) |
+| Aspire | A "Cronlyn dashboard" link on the AppHost resource, telemetry in the Aspire dashboard | [Aspire](https://atypical-consulting.github.io/Cronlyn/docs/aspire.html) |
 | Testing | `FakeTimeProvider` drives cron, delays and DST in tests; `WaitUntilIdleAsync` | [Testing](https://atypical-consulting.github.io/Cronlyn/docs/testing.html) |
 
 Error codes, analyzers, telemetry names and defaults are in the [Reference](https://atypical-consulting.github.io/Cronlyn/docs/reference.html). For coding assistants: [`llms.txt`](https://atypical-consulting.github.io/Cronlyn/llms.txt), and an `AGENTS.md` inside the `Cronlyn` package.

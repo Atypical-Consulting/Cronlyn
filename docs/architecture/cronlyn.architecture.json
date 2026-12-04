@@ -17,6 +17,20 @@
   },
   "components": [
     {
+      "id": "aspire",
+      "type": "external",
+      "icon": "start",
+      "label": "Aspire AppHost",
+      "sublabel": "Cronlyn.Aspire.Hosting",
+      "row": 0,
+      "col": 0,
+      "explanation": "Optional, in the AppHost only: WithCronlynDashboard() adds a 'Cronlyn dashboard' link (each HTTP and HTTPS endpoint + /cronlyn) to the project in the Aspire dashboard. Nothing of it runs in your app.",
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
       "id": "templates",
       "type": "external",
       "icon": "start",
@@ -198,7 +212,8 @@
       "size": [
         180,
         64
-      ]
+      ],
+      "explanation": "Any OpenTelemetry backend, the Aspire dashboard included: add the ActivitySource and the Meter named Cronlyn to your tracer and meter providers (two lines in an Aspire ServiceDefaults)."
     },
     {
       "id": "providers",
@@ -240,6 +255,13 @@
       "from": "templates",
       "to": "client",
       "label": "scaffolds",
+      "variant": "dashed"
+    },
+    {
+      "id": "aspire-link",
+      "from": "aspire",
+      "to": "dashboard",
+      "label": "links",
       "variant": "dashed"
     },
     {

@@ -31,6 +31,7 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | [Chaining and workflows](workflows.md) | Continuations, compensation, fan-out/fan-in, durable workflows |
 | [Storage and clustering](storage-and-clustering.md) | Providers, migrations, transactions, retention, multi-node, roles, client mode |
 | [Observability](observability.md) | Traces, metrics, logs, health checks |
+| [Aspire](aspire.md) | Dashboard link in the AppHost, Cronlyn telemetry in the Aspire dashboard |
 | [Dashboard](dashboard.md) | Mapping, authorization, live activity, logs and progress |
 | [Security](security.md) | One permission model for the dashboard and the MCP server: roles, scopes, claims, API keys, OIDC sign-in, rules per job |
 | [LLM jobs](llm-jobs.md) | `LlmJob`, budgets, rate limits, costs, fallback, jobs as LLM tools |
@@ -49,6 +50,7 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | `Cronlyn.AI` | LLM jobs, LLM fallback for natural-language schedules and failure diagnosis | v1 |
 | `Cronlyn.Mcp` | MCP server for agents | v1 |
 | `Cronlyn.Workflows` | Durable workflows, human approval, external events | v2 |
+| `Cronlyn.Aspire.Hosting` | Aspire AppHost integration: a link to the Cronlyn dashboard | v1 |
 | `Cronlyn.Templates` | `dotnet new cronlyn-worker`, `cronlyn-job` and `cronlyn-llm-job` templates | v1 |
 
 In-memory storage ships in `Cronlyn` for tests and single-process apps.

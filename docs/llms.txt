@@ -15,6 +15,7 @@
 - [Chaining and workflows](workflows.md): continuations, compensation and durable workflows
 - [Storage and clustering](storage-and-clustering.md): storage providers, migrations, transactions, retention and multi-node coordination
 - [Observability](observability.md): traces, metrics, logs and health checks
+- [Aspire](aspire.md): linking the Cronlyn dashboard from an Aspire AppHost and sending Cronlyn telemetry to the Aspire dashboard
 - [Dashboard](dashboard.md): the real-time web dashboard and its authorization
 - [Security](security.md): permissions shared by the dashboard and the MCP server, API keys, OpenID Connect sign-in and rules per job
 - [Testing](testing.md): testing jobs and schedules with a fake clock

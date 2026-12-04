@@ -232,42 +232,6 @@ public sealed class ClassifyReview : LlmJob<ReviewPayload, ReviewClassification>
     protected override IEnumerable<ChatMessage> BuildPrompt(ReviewPayload payload) => [new(ChatRole.User, payload.Text)];
 }
 
-// Third-party APIs the Specs do not reference: the minimum of the OpenTelemetry .NET SDK that docs/observability.md calls.
-
-namespace OpenTelemetry
-{
-    public sealed class OpenTelemetryBuilder
-    {
-        public OpenTelemetryBuilder WithTracing(Action<OpenTelemetry.Trace.TracerProviderBuilder> configure) => this;
-
-        public OpenTelemetryBuilder WithMetrics(Action<OpenTelemetry.Metrics.MeterProviderBuilder> configure) => this;
-    }
-}
-
-namespace OpenTelemetry.Trace
-{
-    public sealed class TracerProviderBuilder
-    {
-        public TracerProviderBuilder AddSource(params string[] names) => this;
-    }
-}
-
-namespace OpenTelemetry.Metrics
-{
-    public sealed class MeterProviderBuilder
-    {
-        public MeterProviderBuilder AddMeter(params string[] names) => this;
-    }
-}
-
-namespace Microsoft.Extensions.DependencyInjection
-{
-    public static class OpenTelemetryServiceCollectionExtensions
-    {
-        public static OpenTelemetry.OpenTelemetryBuilder AddOpenTelemetry(this IServiceCollection services) => new();
-    }
-}
-
 // v2: fan-out and durable workflows
 
 public sealed record CatalogBatch(int Number);
@@ -304,4 +268,13 @@ public sealed class PublishArticle : IWorkflow<ArticleRequest>
 public interface IUserDirectory
 {
     Task<bool> IsActiveAsync(string? userName, CancellationToken cancellationToken);
+}
+
+// The project metadata type the Aspire AppHost SDK generates for a referenced project (docs/aspire.md).
+namespace Projects
+{
+    public sealed class Worker : Aspire.Hosting.IProjectMetadata
+    {
+        public string ProjectPath => "../Worker/Worker.csproj";
+    }
 }
