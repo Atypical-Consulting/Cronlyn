@@ -12,5 +12,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Cronlyn.Specs/Cronlyn.Specs.csproj" />
+    <Project Path="tests/Cronlyn.Storage.Tests/Cronlyn.Storage.Tests.csproj" />
   </Folder>
 </Solution>

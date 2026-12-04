@@ -1,0 +1,130 @@
+using Cronlyn.Specs.Steps.Storage;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Cronlyn.Storage.Tests;
+
+/// <summary>Skipped while the engine work package has not implemented <see cref="InMemoryJobStorage"/> yet.</summary>
+public sealed class InMemoryStorageTests : StorageContractTests
+{
+    protected override async Task<StorageHarness> CreateAsync()
+    {
+        var harness = StorageHarness.InMemory();
+        try
+        {
+            await harness.Storage.GetNodesAsync(TestContext.Current.CancellationToken);
+        }
+        catch (NotImplementedException)
+        {
+            Assert.Skip("InMemoryJobStorage is not implemented yet (CORE work package).");
+        }
+
+        return harness;
+    }
+}
+
+public sealed class SqliteStorageTests : EntityFrameworkCoreStorageTests
+{
+    protected override string Provider => "SQLite";
+}
+
+[Trait("Category", "infra")]
+public sealed class PostgreSqlStorageTests : EntityFrameworkCoreStorageTests
+{
+    protected override string Provider => "PostgreSQL";
+}
+
+[Trait("Category", "infra")]
+public sealed class SqlServerStorageTests : EntityFrameworkCoreStorageTests
+{
+    protected override string Provider => "SQL Server";
+}
+
+[Trait("Category", "infra")]
+public sealed class MySqlStorageTests : EntityFrameworkCoreStorageTests
+{
+    protected override string Provider => "MySQL";
+}
+
+[Trait("Category", "infra")]
+public sealed class RedisStorageTests : StorageContractTests
+{
+    protected override Task<StorageHarness> CreateAsync() => StorageHarness.RedisAsync();
+}
+
+/// <summary>The contract, plus what only the EF Core provider promises: it joins the DbContext's transaction and never saves its pending changes.</summary>
+public abstract class EntityFrameworkCoreStorageTests : StorageContractTests
+{
+    protected abstract string Provider { get; }
+
+    protected override Task<StorageHarness> CreateAsync() => StorageHarness.EntityFrameworkCoreAsync(Provider);
+
+    private async Task<ServiceProvider> ServicesAsync()
+    {
+        var configure = await TestDatabases.ConfigureAsync(Provider);
+        await TestDatabases.CreateTablesAsync(configure);
+        var services = new ServiceCollection();
+        services.AddDbContext<CronlynTestDbContext>(configure);
+        services.AddCronlyn(c => c.UseEntityFrameworkCore<CronlynTestDbContext>());
+        return services.BuildServiceProvider();
+    }
+
+    [Fact]
+    public async Task Enqueue_joins_the_current_transaction()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = await ServicesAsync();
+        var rolledBack = Job();
+        var committed = Job();
+        await using (var scope = services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CronlynTestDbContext>();
+            var storage = scope.ServiceProvider.GetRequiredService<IJobStorage>();
+
+            await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+            {
+                db.Orders.Add(new TestOrder { Customer = "rolled-back" });
+                await db.SaveChangesAsync(ct);
+                await storage.EnqueueAsync(rolledBack with { IdempotencyKey = "k", IdempotencyWindowStart = T0.AddDays(-1) }, ct);
+                await transaction.RollbackAsync(ct);
+            }
+
+            db.ChangeTracker.Clear();
+
+            await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+            {
+                db.Orders.Add(new TestOrder { Customer = "committed" });
+                await db.SaveChangesAsync(ct);
+                await storage.EnqueueAsync(committed with { IdempotencyKey = "k", IdempotencyWindowStart = T0.AddDays(-1) }, ct);
+                await transaction.CommitAsync(ct);
+            }
+        }
+
+        await using var check = services.CreateAsyncScope();
+        var other = check.ServiceProvider.GetRequiredService<IJobStorage>();
+        Assert.Null(await other.GetJobAsync(rolledBack.Id, ct));
+        Assert.NotNull(await other.GetJobAsync(committed.Id, ct));
+        Assert.Equal(["committed"], await check.ServiceProvider.GetRequiredService<CronlynTestDbContext>().Orders.Select(o => o.Customer).ToListAsync(ct));
+    }
+
+    [Fact]
+    public async Task Enqueue_never_saves_the_pending_changes_of_the_DbContext()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = await ServicesAsync();
+        var job = Job();
+        await using (var scope = services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CronlynTestDbContext>();
+            db.Orders.Add(new TestOrder { Customer = "pending" });
+
+            await scope.ServiceProvider.GetRequiredService<IJobStorage>().EnqueueAsync(job, ct);
+
+            Assert.Single(db.ChangeTracker.Entries(), e => e.State == EntityState.Added);
+        }
+
+        await using var check = services.CreateAsyncScope();
+        Assert.NotNull(await check.ServiceProvider.GetRequiredService<IJobStorage>().GetJobAsync(job.Id, ct));
+        Assert.Empty(await check.ServiceProvider.GetRequiredService<CronlynTestDbContext>().Orders.ToListAsync(ct));
+    }
+}

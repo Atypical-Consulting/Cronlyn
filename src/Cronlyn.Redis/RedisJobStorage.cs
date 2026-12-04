@@ -1,105 +1,581 @@
+using System.Globalization;
+using System.Text.Json;
 using Cronlyn.Storage;
+using Microsoft.Extensions.Logging;
+using StackExchange.Redis;
 
 namespace Cronlyn.Redis;
 
-/// <summary>The Redis provider (Lua scripts for the atomic operations). Skeleton: the STORAGE work package implements it.</summary>
-internal sealed class RedisJobStorage(string configuration) : IJobStorage
+/// <summary>The Redis provider: every atomic operation is one Lua script (see <see cref="RedisScripts"/>); reads are plain commands.</summary>
+internal sealed class RedisJobStorage : IJobStorage, IDisposable
 {
-    internal string Configuration { get; } = configuration;
+    private const string P = RedisScripts.Prefix;
+    private readonly Lazy<ConnectionMultiplexer> _connection;
 
-    public Task PingAsync(CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public RedisJobStorage(string configuration)
+    {
+        Configuration = configuration;
+        _connection = new Lazy<ConnectionMultiplexer>(() =>
+        {
+            // Not AbortOnConnectFail: the multiplexer keeps reconnecting, and calls fail (the health check turns unhealthy) while Redis is down.
+            var options = ConfigurationOptions.Parse(configuration);
+            options.AbortOnConnectFail = false;
+            return ConnectionMultiplexer.Connect(options);
+        });
+    }
 
-    public Task<EnqueueResult> EnqueueAsync(NewJob job, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    internal string Configuration { get; }
 
-    public Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    private IDatabase Redis => _connection.Value.GetDatabase();
 
-    public Task<IReadOnlyList<JobAttempt>> GetAttemptsAsync(JobId jobId, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public void Dispose()
+    {
+        if (_connection.IsValueCreated)
+        {
+            _connection.Value.Dispose();
+        }
+    }
 
-    public Task<Page<JobExecution>> QueryJobsAsync(JobQuery query, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public Task PingAsync(CancellationToken cancellationToken) => Redis.PingAsync();
 
-    public Task<long> CountJobsAsync(JobQuery query, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    // ---------------------------------------------------------------- jobs
 
-    public Task<bool> DeleteJobAsync(JobId jobId, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async Task<EnqueueResult> EnqueueAsync(NewJob job, CancellationToken cancellationToken)
+    {
+        var result = (RedisResult[])(await Redis.ScriptEvaluateAsync(RedisScripts.Enqueue, values: [Json(JobArgs(job))]))!;
+        return new EnqueueResult(Parse((string)result[0]!), (int)result[1] == 1);
+    }
 
-    public Task<int> PromoteDueJobsAsync(DateTimeOffset now, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    private static Dictionary<string, object?> JobArgs(NewJob job) => new()
+    {
+        ["id"] = Key(job.Id),
+        ["name"] = job.JobName,
+        ["state"] = Int((int)job.State),
+        ["queue"] = job.Queue,
+        ["payload"] = job.Payload,
+        ["pv"] = Int(job.PayloadVersion),
+        ["created"] = Ticks(job.CreatedAt),
+        ["due"] = Ticks(job.DueAt),
+        ["expires"] = Ticks(job.ExpiresAt),
+        ["idem"] = job.IdempotencyKey,
+        ["ws"] = Ticks(job.IdempotencyWindowStart ?? DateTimeOffset.MinValue),
+        ["occ"] = job.OccurrenceKey,
+        ["rec"] = job.RecurringJobName,
+        ["skip"] = job.SkipIfRecurringJobRunning,
+        ["ckey"] = job.ConcurrencyKey,
+        ["roles"] = JsonSerializer.Serialize(job.RequiredRoles),
+        ["meta"] = JsonSerializer.Serialize(job.Metadata),
+    };
 
-    public Task<IReadOnlyList<JobId>> ExpireJobsAsync(DateTimeOffset now, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken)
+    {
+        var hash = await Redis.HashGetAllAsync(P + "job:" + Key(jobId));
+        return hash.Length == 0 ? null : ToJob(ToDictionary(hash));
+    }
 
-    public Task<JobLease?> TryAcquireAsync(AcquireRequest request, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async Task<IReadOnlyList<JobAttempt>> GetAttemptsAsync(JobId jobId, CancellationToken cancellationToken)
+    {
+        var id = Key(jobId);
+        var count = (int?)await Redis.HashGetAsync(P + "job:" + id, "attempt") ?? 0;
+        var hashes = await Task.WhenAll(Enumerable.Range(1, count).Select(n => Redis.HashGetAllAsync($"{P}attempt:{id}:{n}")));
+        return [.. hashes.Where(h => h.Length > 0).Select(h => ToAttempt(jobId, ToDictionary(h)))];
+    }
 
-    public Task<bool> CompleteAttemptAsync(JobLease lease, AttemptCompletion completion, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async Task<Page<JobExecution>> QueryJobsAsync(JobQuery query, CancellationToken cancellationToken)
+    {
+        var limit = Math.Max(1, query.Limit);
+        var cursor = query.Cursor is { } c ? ParseCursor(c) : ((double, string)?)null;
+        var items = new List<(JobExecution Job, double Score)>();
+        await foreach (var entry in ScanAsync(query, cursor).WithCancellation(cancellationToken))
+        {
+            items.Add(entry);
+            if (items.Count > limit)
+            {
+                break;
+            }
+        }
 
-    public Task<CancelResult> RequestCancellationAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+        var next = items.Count > limit ? Cursor(items[limit - 1].Score, Key(items[limit - 1].Job.Id)) : null;
+        return new Page<JobExecution>([.. items.Take(limit).Select(i => i.Job)], next);
+    }
 
-    public Task<bool> ReplayAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async Task<long> CountJobsAsync(JobQuery query, CancellationToken cancellationToken)
+    {
+        var onlyStates = query is { JobName: null, Queue: null, RecurringJobName: null, DueAtOrBefore: null };
+        if (onlyStates)
+        {
+            if (query.States is null)
+            {
+                return await Redis.SortedSetLengthAsync(P + "jobs");
+            }
 
-    public Task<IReadOnlyList<JobId>> HeartbeatAsync(NodeInfo node, DateTimeOffset now, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+            var lengths = await Task.WhenAll(query.States.Distinct().Select(s => Redis.SortedSetLengthAsync(StateKey(s))));
+            return lengths.Sum();
+        }
 
-    public Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(DateTimeOffset silentSince, DateTimeOffset now, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+        if (query is { JobName: { } name, States: null, Queue: null, RecurringJobName: null, DueAtOrBefore: null })
+        {
+            return await Redis.SortedSetLengthAsync(P + "jobs:name:" + name);
+        }
+
+        // ponytail: other filters scan the smallest index and filter in memory.
+        long count = 0;
+        await foreach (var _ in ScanAsync(query, null).WithCancellation(cancellationToken))
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>The jobs matching the query in page order: read from the state, name or global index (by creation time), filtered in memory.</summary>
+    private async IAsyncEnumerable<(JobExecution Job, double Score)> ScanAsync(JobQuery query, (double Score, string Id)? cursor)
+    {
+        IEnumerable<RedisKey> keys = query.States is { } states ? states.Distinct().Select(StateKey)
+            : query.JobName is { } name ? [P + "jobs:name:" + name]
+            : [P + "jobs"];
+        var desc = !query.OldestFirst;
+        var streams = keys.Select(k => SortedSetAsync(k, desc, cursor).GetAsyncEnumerator()).ToList();
+        var heads = new List<(IAsyncEnumerator<(string Id, double Score)> Stream, (string Id, double Score) Head)>();
+        foreach (var stream in streams)
+        {
+            if (await stream.MoveNextAsync())
+            {
+                heads.Add((stream, stream.Current));
+            }
+        }
+
+        var batch = new List<(string Id, double Score)>();
+        while (heads.Count > 0 || batch.Count > 0)
+        {
+            if (heads.Count > 0)
+            {
+                // Merge the indexes: take the next entry in page order.
+                var best = 0;
+                for (var i = 1; i < heads.Count; i++)
+                {
+                    if (Before(heads[i].Head, heads[best].Head, desc))
+                    {
+                        best = i;
+                    }
+                }
+
+                var (stream, head) = heads[best];
+                batch.Add(head);
+                if (await stream.MoveNextAsync())
+                {
+                    heads[best] = (stream, stream.Current);
+                }
+                else
+                {
+                    heads.RemoveAt(best);
+                }
+            }
+
+            if (batch.Count < 100 && heads.Count > 0)
+            {
+                continue;
+            }
+
+            var hashes = await Task.WhenAll(batch.Select(e => Redis.HashGetAllAsync(P + "job:" + e.Id)));
+            for (var i = 0; i < batch.Count; i++)
+            {
+                if (hashes[i].Length > 0 && ToJob(ToDictionary(hashes[i])) is var job && Matches(job, query))
+                {
+                    yield return (job, batch[i].Score);
+                }
+            }
+
+            batch.Clear();
+        }
+    }
+
+    private static bool Before((string Id, double Score) a, (string Id, double Score) b, bool desc)
+    {
+        var order = a.Score != b.Score ? a.Score.CompareTo(b.Score) : string.CompareOrdinal(a.Id, b.Id);
+        return desc ? order > 0 : order < 0;
+    }
+
+    private static bool Matches(JobExecution job, JobQuery query)
+        => (query.JobName is null || job.JobName == query.JobName)
+           && (query.States is null || query.States.Contains(job.State))
+           && (query.Queue is null || job.Queue == query.Queue)
+           && (query.RecurringJobName is null || job.RecurringJobName == query.RecurringJobName)
+           && (query.DueAtOrBefore is null || job.DueAt <= query.DueAtOrBefore);
+
+    /// <summary>A sorted set in score order, then member order, strictly after <paramref name="cursor"/>.</summary>
+    private async IAsyncEnumerable<(string Id, double Score)> SortedSetAsync(RedisKey key, bool desc, (double Score, string Id)? cursor)
+    {
+        double start = cursor?.Score ?? (desc ? double.PositiveInfinity : double.NegativeInfinity);
+        double stop = desc ? double.NegativeInfinity : double.PositiveInfinity;
+        const int size = 200;
+        for (long skip = 0; ; skip += size)
+        {
+            var entries = await Redis.SortedSetRangeByScoreWithScoresAsync(key, start, stop, Exclude.None, desc ? Order.Descending : Order.Ascending, skip, size);
+            // Entries with the same score come in member order; drop those up to the cursor, then sort each page the way Before does.
+            foreach (var e in entries.Select(e => ((string)e.Element!, e.Score))
+                         .Where(e => cursor is not { } c || e.Score != c.Score || (desc ? string.CompareOrdinal(e.Item1, c.Id) < 0 : string.CompareOrdinal(e.Item1, c.Id) > 0)))
+            {
+                yield return e;
+            }
+
+            if (entries.Length < size)
+            {
+                yield break;
+            }
+        }
+    }
+
+    public async Task<bool> DeleteJobAsync(JobId jobId, CancellationToken cancellationToken)
+        => (int)await Redis.ScriptEvaluateAsync(RedisScripts.Delete, values: [Key(jobId)]) == 1;
+
+    public async Task<int> PromoteDueJobsAsync(DateTimeOffset now, CancellationToken cancellationToken)
+        => (int)await Redis.ScriptEvaluateAsync(RedisScripts.Promote, values: [Ticks(now)]);
+
+    public async Task<IReadOnlyList<JobId>> ExpireJobsAsync(DateTimeOffset now, CancellationToken cancellationToken)
+        => Ids(await Redis.ScriptEvaluateAsync(RedisScripts.Expire, values: [Ticks(now)]));
+
+    // ---------------------------------------------------------------- leasing
+
+    public async Task<JobLease?> TryAcquireAsync(AcquireRequest request, CancellationToken cancellationToken)
+    {
+        var args = new Dictionary<string, object?>
+        {
+            ["node"] = request.NodeId,
+            ["roles"] = request.Roles,
+            ["queues"] = request.Queues,
+            ["names"] = request.JobNames,
+            ["limits"] = request.Limits.ToDictionary(l => l.Key, l => new { max = l.Value.MaxConcurrency, perKey = l.Value.MaxPerKey }),
+            ["now"] = Ticks(request.Now),
+        };
+        var result = await Redis.ScriptEvaluateAsync(RedisScripts.Acquire, values: [Json(args)]);
+        if (result.IsNull)
+        {
+            return null;
+        }
+
+        var job = ToJob(ToDictionary((RedisResult[])result!));
+        return new JobLease(job, request.NodeId, job.Attempt);
+    }
+
+    public async Task<bool> CompleteAttemptAsync(JobLease lease, AttemptCompletion completion, CancellationToken cancellationToken)
+    {
+        var args = new Dictionary<string, object?>
+        {
+            ["id"] = Key(lease.Job.Id),
+            ["node"] = lease.NodeId,
+            ["attempt"] = Int(lease.Attempt),
+            ["state"] = Int((int)completion.NewState),
+            ["outcome"] = Int((int)completion.Outcome),
+            ["finished"] = Ticks(completion.FinishedAt),
+            ["due"] = Ticks(completion.NextDueAt),
+            ["counts"] = completion.CountsTowardRetries ? "1" : "0",
+            ["extype"] = completion.ExceptionType,
+            ["exmsg"] = completion.ExceptionMessage,
+            ["exdet"] = completion.ExceptionDetails,
+            ["err"] = completion.ErrorCode,
+            ["result"] = completion.Result,
+            ["meta"] = completion.AttemptMetadata is { Count: > 0 } meta ? JsonSerializer.Serialize(meta) : null,
+            ["follow"] = completion.FollowUpJobs.Select(JobArgs).ToList(),
+        };
+        return (int)await Redis.ScriptEvaluateAsync(RedisScripts.Complete, values: [Json(args)]) == 1;
+    }
+
+    public async Task<CancelResult> RequestCancellationAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken)
+        => (CancelResult)(int)await Redis.ScriptEvaluateAsync(RedisScripts.Cancel, values: [Key(jobId), Ticks(now)]);
+
+    public async Task<bool> ReplayAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken)
+        => (int)await Redis.ScriptEvaluateAsync(RedisScripts.Replay, values: [Key(jobId), Ticks(now)]) == 1;
+
+    // ---------------------------------------------------------------- nodes
+
+    public async Task<IReadOnlyList<JobId>> HeartbeatAsync(NodeInfo node, DateTimeOffset now, CancellationToken cancellationToken)
+        => Ids(await Redis.ScriptEvaluateAsync(RedisScripts.Heartbeat,
+            values: [node.NodeId, JsonSerializer.Serialize(node.Roles), Ticks(now), node.StartedAt == default ? "" : Ticks(node.StartedAt)]));
+
+    public async Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(DateTimeOffset silentSince, DateTimeOffset now, CancellationToken cancellationToken)
+        => Ids(await Redis.ScriptEvaluateAsync(RedisScripts.MarkDead, values: [Ticks(silentSince), Ticks(now)]));
 
     public Task StopNodeAsync(string nodeId, DateTimeOffset now, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+        => Redis.ScriptEvaluateAsync(RedisScripts.StopNode, values: [nodeId]);
 
-    public Task<IReadOnlyList<NodeInfo>> GetNodesAsync(CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async Task<IReadOnlyList<NodeInfo>> GetNodesAsync(CancellationToken cancellationToken)
+    {
+        var ids = (await Redis.SetMembersAsync(P + "nodes")).Select(v => (string)v!).Order(StringComparer.Ordinal).ToList();
+        var hashes = await Task.WhenAll(ids.Select(id => Redis.HashGetAllAsync(P + "node:" + id)));
+        return [.. hashes.Where(h => h.Length > 0).Select(h => ToDictionary(h)).Select(h => new NodeInfo
+        {
+            NodeId = h["id"],
+            Roles = JsonSerializer.Deserialize<string[]>(h["roles"])!,
+            Status = (NodeStatus)int.Parse(h["status"], CultureInfo.InvariantCulture),
+            StartedAt = Time(h["started"]),
+            LastHeartbeatAt = Time(h["last"]),
+        })];
+    }
 
-    public Task<RecurringJob> SeedRecurringJobAsync(RecurringJobSeed seed, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    // ---------------------------------------------------------------- recurring jobs
 
-    public Task<RecurringJob?> GetRecurringJobAsync(string name, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async Task<RecurringJob> SeedRecurringJobAsync(RecurringJobSeed seed, CancellationToken cancellationToken)
+    {
+        var args = new Dictionary<string, object?> { ["name"] = seed.Name, ["cron"] = seed.Cron, ["tz"] = seed.TimeZone, ["payload"] = seed.Payload, ["now"] = Ticks(seed.Now) };
+        return ToRecurring(ToDictionary((RedisResult[])(await Redis.ScriptEvaluateAsync(RedisScripts.Seed, values: [Json(args)]))!));
+    }
 
-    public Task<IReadOnlyList<RecurringJob>> GetRecurringJobsAsync(CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async Task<RecurringJob?> GetRecurringJobAsync(string name, CancellationToken cancellationToken)
+    {
+        var hash = await Redis.HashGetAllAsync(P + "rec:" + name);
+        return hash.Length == 0 ? null : ToRecurring(ToDictionary(hash));
+    }
 
-    public Task<bool> UpdateRecurringJobAsync(RecurringJobUpdate update, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async Task<IReadOnlyList<RecurringJob>> GetRecurringJobsAsync(CancellationToken cancellationToken)
+    {
+        var names = (await Redis.SetMembersAsync(P + "recs")).Select(v => (string)v!).Order(StringComparer.Ordinal).ToList();
+        var hashes = await Task.WhenAll(names.Select(n => Redis.HashGetAllAsync(P + "rec:" + n)));
+        return [.. hashes.Where(h => h.Length > 0).Select(h => ToRecurring(ToDictionary(h)))];
+    }
 
-    public Task<bool> TryAdvanceRecurringJobAsync(string name, DateTimeOffset? expectedLastOccurrence, DateTimeOffset occurrence, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async Task<bool> UpdateRecurringJobAsync(RecurringJobUpdate update, CancellationToken cancellationToken)
+    {
+        var args = new Dictionary<string, object?>
+        {
+            ["name"] = update.Name,
+            ["cron"] = update.Cron,
+            ["tz"] = update.TimeZone,
+            ["paused"] = update.IsPaused is { } paused ? (paused ? "1" : "0") : null,
+            ["last"] = Ticks(update.LastOccurrence),
+            ["now"] = Ticks(update.Now),
+            ["by"] = update.UpdatedBy,
+        };
+        return (int)await Redis.ScriptEvaluateAsync(RedisScripts.UpdateRecurring, values: [Json(args)]) == 1;
+    }
 
-    public Task<IReadOnlyList<string>> RemoveRecurringJobsExceptAsync(IReadOnlyCollection<string> keep, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async Task<bool> TryAdvanceRecurringJobAsync(string name, DateTimeOffset? expectedLastOccurrence, DateTimeOffset occurrence, CancellationToken cancellationToken)
+        => (int)await Redis.ScriptEvaluateAsync(RedisScripts.Advance, values: [name, Ticks(expectedLastOccurrence) ?? "", Ticks(occurrence)]) == 1;
 
-    public Task AppendLogsAsync(IReadOnlyList<ExecutionLogEntry> entries, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async Task<IReadOnlyList<string>> RemoveRecurringJobsExceptAsync(IReadOnlyCollection<string> keep, CancellationToken cancellationToken)
+    {
+        var removed = (await Redis.SetMembersAsync(P + "recs")).Select(v => (string)v!).Where(n => !keep.Contains(n)).ToList();
+        foreach (var name in removed)
+        {
+            var transaction = Redis.CreateTransaction();
+            _ = transaction.KeyDeleteAsync(P + "rec:" + name);
+            _ = transaction.SetRemoveAsync(P + "recs", name);
+            await transaction.ExecuteAsync();
+        }
 
-    public Task<IReadOnlyList<ExecutionLogEntry>> GetLogsAsync(JobId jobId, int? attempt, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+        return removed;
+    }
+
+    // ---------------------------------------------------------------- logs, progress, audit
+
+    public async Task AppendLogsAsync(IReadOnlyList<ExecutionLogEntry> entries, CancellationToken cancellationToken)
+    {
+        foreach (var group in entries.GroupBy(e => e.JobId))
+        {
+            var lines = group.Select(e => (RedisValue)JsonSerializer.Serialize(new LogLine(e.Attempt, e.Timestamp.UtcTicks, e.Level, e.Category, e.Message, e.Exception))).ToArray();
+            await Redis.ListRightPushAsync(P + "logs:" + Key(group.Key), lines);
+        }
+    }
+
+    public async Task<IReadOnlyList<ExecutionLogEntry>> GetLogsAsync(JobId jobId, int? attempt, CancellationToken cancellationToken)
+    {
+        var lines = await Redis.ListRangeAsync(P + "logs:" + Key(jobId));
+        return [.. lines.Select(l => JsonSerializer.Deserialize<LogLine>((string)l!)!)
+            .Where(l => attempt is null || l.Attempt == attempt)
+            .Select(l => new ExecutionLogEntry
+            {
+                JobId = jobId, Attempt = l.Attempt, Timestamp = new DateTimeOffset(l.Timestamp, TimeSpan.Zero), Level = l.Level,
+                Category = l.Category, Message = l.Message, Exception = l.Exception,
+            })];
+    }
+
+    private sealed record LogLine(int Attempt, long Timestamp, LogLevel Level, string? Category, string Message, string? Exception);
 
     public Task SetProgressAsync(JobId jobId, int percent, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+        => Redis.ScriptEvaluateAsync(RedisScripts.Progress, values: [Key(jobId), percent]);
 
-    public Task AppendAuditAsync(AuditEntry entry, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async Task AppendAuditAsync(AuditEntry entry, CancellationToken cancellationToken)
+    {
+        var id = entry.Id.ToString("N");
+        var score = entry.Timestamp.UtcTicks;
+        var transaction = Redis.CreateTransaction();
+        _ = transaction.StringSetAsync(P + "audit:" + id, JsonSerializer.Serialize(entry));
+        _ = transaction.SortedSetAddAsync(P + "audit", id, score);
+        if (entry.Target is { } target)
+        {
+            _ = transaction.SortedSetAddAsync(P + "audit:t:" + target, id, score);
+        }
 
-    public Task<Page<AuditEntry>> QueryAuditAsync(AuditQuery query, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+        await transaction.ExecuteAsync();
+    }
 
-    public Task<string?> GetValueAsync(string scope, string key, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async Task<Page<AuditEntry>> QueryAuditAsync(AuditQuery query, CancellationToken cancellationToken)
+    {
+        var limit = Math.Max(1, query.Limit);
+        var cursor = query.Cursor is { } c ? ParseCursor(c) : ((double, string)?)null;
+        var key = query.Target is { } target ? P + "audit:t:" + target : P + "audit";
+        var ids = new List<(string Id, double Score)>();
+        await foreach (var entry in SortedSetAsync(key, desc: true, cursor).WithCancellation(cancellationToken))
+        {
+            ids.Add(entry);
+            if (ids.Count > limit)
+            {
+                break;
+            }
+        }
 
-    public Task SetValueAsync(string scope, string key, string value, DateTimeOffset? expiresAt, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+        // Ties in the page come in descending member order already; keep the page as the cursor sees it.
+        var page = ids.Take(limit).ToList();
+        var values = await Task.WhenAll(page.Select(e => Redis.StringGetAsync(P + "audit:" + e.Id)));
+        var next = ids.Count > limit ? Cursor(page[^1].Score, page[^1].Id) : null;
+        return new Page<AuditEntry>([.. values.Where(v => v.HasValue).Select(v => JsonSerializer.Deserialize<AuditEntry>((string)v!)!)], next);
+    }
 
-    public Task<long> IncrementCounterAsync(string key, long delta, DateTimeOffset expiresAt, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    // ---------------------------------------------------------------- key-value and counters
 
-    public Task<int> PurgeFinishedJobsAsync(DateTimeOffset finishedBefore, IReadOnlyCollection<JobState> states, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async Task<string?> GetValueAsync(string scope, string key, CancellationToken cancellationToken)
+        => await Redis.HashGetAsync(P + "val:" + scope, key);
+
+    public async Task SetValueAsync(string scope, string key, string value, DateTimeOffset? expiresAt, CancellationToken cancellationToken)
+    {
+        var transaction = Redis.CreateTransaction();
+        _ = transaction.HashSetAsync(P + "val:" + scope, key, value);
+        _ = expiresAt is { } expires
+            ? transaction.SortedSetAddAsync(P + "valexp", scope + "\n" + key, expires.UtcTicks)
+            : transaction.SortedSetRemoveAsync(P + "valexp", scope + "\n" + key);
+        await transaction.ExecuteAsync();
+    }
+
+    public async Task<long> IncrementCounterAsync(string key, long delta, DateTimeOffset expiresAt, CancellationToken cancellationToken)
+        => (long)await Redis.ScriptEvaluateAsync(RedisScripts.Increment, values: [key, delta, Ticks(expiresAt)]);
+
+    // ---------------------------------------------------------------- retention
+
+    public async Task<int> PurgeFinishedJobsAsync(DateTimeOffset finishedBefore, IReadOnlyCollection<JobState> states, CancellationToken cancellationToken)
+    {
+        var before = Ticks(finishedBefore);
+        var stateList = JsonSerializer.Serialize(states.Select(s => Int((int)s)));
+        var total = 0;
+        for (var offset = 0; ;)
+        {
+            var result = (RedisResult[])(await Redis.ScriptEvaluateAsync(RedisScripts.Purge, values: [before, stateList, offset]))!;
+            int deleted = (int)result[0], scanned = (int)result[1];
+            total += deleted;
+            offset += scanned - deleted;
+            if (scanned < 500)
+            {
+                break;
+            }
+        }
+
+        // ponytail: the SPI passes no "now" to the value and counter calls, so expired values and counters are collected here, with the retention delay.
+        await Redis.ScriptEvaluateAsync(RedisScripts.CollectExpired, values: [before]);
+        return total;
+    }
+
+    // ---------------------------------------------------------------- mapping
+
+    private static string Json(object value) => JsonSerializer.Serialize(value);
+
+    private static string Key(JobId id) => id.ToString();
+
+    private static JobId Parse(string id) => new(Guid.ParseExact(id, "N"));
+
+    private static string Int(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string Ticks(DateTimeOffset time) => time.UtcTicks.ToString(CultureInfo.InvariantCulture);
+
+    private static string? Ticks(DateTimeOffset? time) => time is { } t ? Ticks(t) : null;
+
+    private static DateTimeOffset Time(string ticks) => new(long.Parse(ticks, CultureInfo.InvariantCulture), TimeSpan.Zero);
+
+    private static DateTimeOffset? Time(Dictionary<string, string> hash, string field) => hash.TryGetValue(field, out var v) ? Time(v) : null;
+
+    private static RedisKey StateKey(JobState state) => P + "state:" + Int((int)state);
+
+    private static string Cursor(double score, string id) => $"{score.ToString("R", CultureInfo.InvariantCulture)}_{id}";
+
+    private static (double Score, string Id) ParseCursor(string cursor)
+    {
+        var sep = cursor.LastIndexOf('_');
+        return sep > 0 && double.TryParse(cursor.AsSpan(0, sep), NumberStyles.Float, CultureInfo.InvariantCulture, out var score)
+            ? (score, cursor[(sep + 1)..])
+            : throw new ArgumentException($"Invalid cursor '{cursor}'.", nameof(cursor));
+    }
+
+    private static IReadOnlyList<JobId> Ids(RedisResult result) => [.. ((RedisResult[])result!).Select(r => Parse((string)r!))];
+
+    private static Dictionary<string, string> ToDictionary(HashEntry[] hash) => hash.ToDictionary(e => (string)e.Name!, e => (string)e.Value!);
+
+    private static Dictionary<string, string> ToDictionary(RedisResult[] flat)
+    {
+        var hash = new Dictionary<string, string>();
+        for (var i = 0; i + 1 < flat.Length; i += 2)
+        {
+            hash[(string)flat[i]!] = (string)flat[i + 1]!;
+        }
+
+        return hash;
+    }
+
+    private static int Int(Dictionary<string, string> hash, string field) => int.Parse(hash[field], CultureInfo.InvariantCulture);
+
+    private static JobExecution ToJob(Dictionary<string, string> h) => new()
+    {
+        Id = Parse(h["id"]),
+        JobName = h["name"],
+        State = (JobState)Int(h, "state"),
+        Queue = h["queue"],
+        Payload = h.GetValueOrDefault("payload"),
+        PayloadVersion = Int(h, "pv"),
+        CreatedAt = Time(h["created"]),
+        DueAt = Time(h["due"]),
+        ExpiresAt = Time(h, "expires"),
+        StartedAt = Time(h, "started"),
+        FinishedAt = Time(h, "finished"),
+        Attempt = Int(h, "attempt"),
+        RetryBudgetStart = Int(h, "budget"),
+        NodeId = h.GetValueOrDefault("node"),
+        CancelRequested = h["cancel"] == "1",
+        IdempotencyKey = h.GetValueOrDefault("idem"),
+        OccurrenceKey = h.GetValueOrDefault("occ"),
+        RecurringJobName = h.GetValueOrDefault("rec"),
+        ConcurrencyKey = h.GetValueOrDefault("ckey"),
+        RequiredRoles = JsonSerializer.Deserialize<string[]>(h["roles"])!,
+        Result = h.GetValueOrDefault("result"),
+        ErrorCode = h.GetValueOrDefault("err"),
+        Progress = h.TryGetValue("progress", out var progress) ? int.Parse(progress, CultureInfo.InvariantCulture) : null,
+        Metadata = JsonSerializer.Deserialize<Dictionary<string, string>>(h["meta"])!,
+    };
+
+    private static JobAttempt ToAttempt(JobId jobId, Dictionary<string, string> h) => new()
+    {
+        JobId = jobId,
+        Number = Int(h, "number"),
+        NodeId = h.GetValueOrDefault("node"),
+        StartedAt = Time(h["started"]),
+        FinishedAt = Time(h, "finished"),
+        Outcome = h.TryGetValue("outcome", out var outcome) ? (AttemptOutcome)int.Parse(outcome, CultureInfo.InvariantCulture) : null,
+        CountsTowardRetries = h["counts"] == "1",
+        ExceptionType = h.GetValueOrDefault("extype"),
+        ExceptionMessage = h.GetValueOrDefault("exmsg"),
+        ExceptionDetails = h.GetValueOrDefault("exdet"),
+        ErrorCode = h.GetValueOrDefault("err"),
+        Metadata = h.TryGetValue("meta", out var meta) && meta != "{}" ? JsonSerializer.Deserialize<Dictionary<string, string>>(meta)! : new Dictionary<string, string>(),
+    };
+
+    private static RecurringJob ToRecurring(Dictionary<string, string> h) => new()
+    {
+        Name = h["name"],
+        Cron = h["cron"],
+        TimeZone = h.GetValueOrDefault("tz"),
+        Payload = h.GetValueOrDefault("payload"),
+        CodeCron = h.GetValueOrDefault("codeCron"),
+        CodeTimeZone = h.GetValueOrDefault("codeTz"),
+        IsPaused = h.GetValueOrDefault("paused") == "1",
+        CreatedAt = Time(h["created"]),
+        LastOccurrence = Time(h, "last"),
+        UpdatedAt = Time(h["updated"]),
+        UpdatedBy = h.GetValueOrDefault("by"),
+    };
 }
