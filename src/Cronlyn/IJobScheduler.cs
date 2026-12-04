@@ -58,6 +58,17 @@ public interface IJobScheduler
     /// <exception cref="CronlynException"><c>CRN-BACKFILL-RANGE</c>: the range ends in the future or before it starts, or has more than 1000 occurrences.</exception>
     Task<BackfillResult> BackfillAsync(string name, DateTimeOffset first, DateTimeOffset last, bool dryRun = false, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Why the job has not run, or does not run yet: checks the recurring job (paused, its last occurrence missed, skipped for an overlap or a
+    /// holiday), its queue, the live nodes and their roles, its concurrency and rate limits, and its latest waiting (else latest) execution
+    /// (LLM limits, token budget, expiry, due time). Read-only.
+    /// </summary>
+    Task<JobDiagnosis> DiagnoseAsync(string jobName, CancellationToken cancellationToken = default);
+
+    /// <summary>Why this execution has not run, or does not run yet: the checks of <see cref="DiagnoseAsync(string, CancellationToken)"/>, about this execution. Read-only.</summary>
+    /// <exception cref="InvalidOperationException">No execution has this id.</exception>
+    Task<JobDiagnosis> DiagnoseAsync(JobId jobId, CancellationToken cancellationToken = default);
+
     /// <summary>No job of the queue starts until it is resumed, on any node; running jobs finish, and jobs can still be enqueued in it. Recorded in the audit log.</summary>
     Task PauseQueueAsync(string queue, CancellationToken cancellationToken = default);
 

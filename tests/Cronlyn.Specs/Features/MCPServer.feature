@@ -7,7 +7,7 @@ Feature: MCP server
   Scenario: List the available tools
     Given the MCP endpoint is mapped at "/cronlyn/mcp"
     When an MCP client lists the tools
-    Then the tools include "list_jobs", "get_job", "get_execution_logs", "schedule_job", "retry_job", "pause_job", "delete_job" and "explain_failure"
+    Then the tools include "list_jobs", "get_job", "get_execution_logs", "schedule_job", "retry_job", "pause_job", "pause_queue", "backfill_job", "delete_job", "explain_failure" and "diagnose_job"
     And each tool has a JSON schema for its input and its output
 
   Scenario: Read-only access by default

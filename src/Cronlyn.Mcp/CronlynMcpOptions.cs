@@ -61,6 +61,8 @@ public static class McpToolNames
     public const string GetExecutionLogs = "get_execution_logs";
     /// <summary>A short explanation of why a job failed (<c>jobs:read</c>).</summary>
     public const string ExplainFailure = "explain_failure";
+    /// <summary>Why a job, or one execution, has not run or does not run yet (<c>jobs:read</c>).</summary>
+    public const string DiagnoseJob = "diagnose_job";
     /// <summary>Enqueues, delays or schedules an exposed job type (<c>jobs:write</c>).</summary>
     public const string ScheduleJob = "schedule_job";
     /// <summary>Replays a dead-lettered job (<c>jobs:write</c>).</summary>

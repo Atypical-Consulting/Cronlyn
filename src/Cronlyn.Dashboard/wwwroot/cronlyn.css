@@ -306,6 +306,9 @@ code.args:empty { display: none; }
 .rec a:hover { text-decoration: underline; }
 .rec .next { color: var(--cr-color-text-muted); font-size: var(--cr-text-sm); text-align: right; white-space: nowrap; }
 .rec .when { grid-column: 1 / -1; color: var(--cr-color-text-muted); font-size: var(--cr-text-xs); }
+.findings { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--cr-space-2); }
+.findings li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--cr-space-2); overflow-wrap: anywhere; }
+.findings .tag { flex: none; }
 .spend-today { display: flex; align-items: baseline; justify-content: space-between; gap: var(--cr-space-3); }
 .spend-today strong { font: var(--cr-weight-semibold) var(--cr-text-xl) / 1.2 var(--cr-font-display); font-variant-numeric: tabular-nums; }
 .spend-days { list-style: none; margin: 0; padding: 0; font-size: var(--cr-text-sm); }

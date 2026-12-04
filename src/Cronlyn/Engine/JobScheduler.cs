@@ -116,6 +116,18 @@ internal sealed class JobScheduler(
         return CronSchedule.Parse(recurring.Cron, recurring.TimeZone).NextOccurrences(from, count);
     }
 
+    public Task<JobDiagnosis> DiagnoseAsync(string jobName, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobName);
+        return JobDiagnoser.DiagnoseAsync(storage, Registry, timeProvider.GetUtcNow(), jobName, null, cancellationToken);
+    }
+
+    public async Task<JobDiagnosis> DiagnoseAsync(JobId jobId, CancellationToken cancellationToken = default)
+    {
+        var job = await storage.GetJobAsync(jobId, cancellationToken) ?? throw new InvalidOperationException($"No execution has the id {jobId}.");
+        return await JobDiagnoser.DiagnoseAsync(storage, Registry, timeProvider.GetUtcNow(), job.JobName, job, cancellationToken);
+    }
+
     public async Task<BackfillResult> BackfillAsync(string name, DateTimeOffset first, DateTimeOffset last, bool dryRun = false, CancellationToken cancellationToken = default)
     {
         var recurring = await storage.GetRecurringJobAsync(name, cancellationToken)

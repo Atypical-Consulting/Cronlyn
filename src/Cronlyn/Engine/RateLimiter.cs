@@ -15,6 +15,9 @@ internal static class RateLimiter
     /// <summary>The reason of an attempt held back by its job's <see cref="JobBuilder.RateLimit"/>.</summary>
     public const string RateLimitReason = "rate-limit";
 
+    /// <summary>The reasons of throttled LLM attempts (<c>Cronlyn.AI</c>), named here so a diagnosis can read them.</summary>
+    public const string CostLimitReason = "cost-limit", TokensPerMinuteReason = "tokens-per-minute", ProviderRateLimitReason = "provider-rate-limit", BatchReason = "batch";
+
     public static DateTimeOffset WindowStart(DateTimeOffset now, TimeSpan window) => new(now.UtcTicks - now.UtcTicks % window.Ticks, TimeSpan.Zero);
 
     /// <summary>The counter of one limit, one key and one window.</summary>

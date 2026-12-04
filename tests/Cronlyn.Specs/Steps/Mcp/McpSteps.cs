@@ -94,6 +94,9 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
                 bulk.Filter = null;
                 arguments = new() { ["jobName"] = jobName };
                 break;
+            case McpToolNames.DiagnoseJob:
+                arguments = new() { ["jobName"] = jobName };
+                break;
             case McpToolNames.ScheduleJob:
                 RegisterBeforeTheHostStarts(jobName);
                 arguments = new() { ["jobName"] = jobName };
@@ -459,5 +462,12 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
     {
         var entry = (await Storage.QueryAuditAsync(new AuditQuery { Target = name, Action = "backfill" })).Items.ShouldHaveSingleItem();
         (entry.Actor, entry.Source, entry.Succeeded).ShouldBe((CronlynTestContext.McpAgentName, "mcp", true));
+    }
+
+    [Then(@"^the response lists the finding ""([^""]+)""$")]
+    public void ThenTheResponseListsTheFinding(string check)
+    {
+        var findings = Structured(context.ResultAs<CallToolResult>())["findings"]!.AsArray();
+        findings.Select(f => (string)f!["check"]!).ShouldBe([check]);
     }
 }

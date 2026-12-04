@@ -1,0 +1,61 @@
+@v1
+Feature: Job diagnosis
+  As an operator or an agent
+  I want to ask why a job did not run
+  So that I find what holds it back without reading the code
+
+  Scenario: A paused recurring job in a paused queue
+    Given "nightly-report" runs with cron "0 2 * * *"
+    When I pause "nightly-report"
+    And I pause the queue "default"
+    And I ask why "nightly-report" did not run
+    Then the diagnosis finds "Paused" and "QueuePaused"
+    And the "Paused" finding says "The recurring job 'nightly-report' is paused: its occurrences create no execution until it is resumed."
+
+  Scenario: An occurrence missed while no node was up
+    Given "hourly-sync" runs with cron "0 * * * *"
+    And the application was down from 10:05 to 13:05
+    And the misfire policy is "Skip"
+    When the application restarts
+    And I ask why "hourly-sync" did not run
+    Then the diagnosis finds "Misfired" and "NotDueYet"
+
+  Scenario: An occurrence skipped on a holiday
+    Given the current time is 2026-12-24T12:00:00Z
+    And "nightly-report" runs with cron "0 2 * * *", except on 2026-12-25
+    When the clock advances to 2026-12-25T12:00:00Z
+    And I ask why "nightly-report" did not run
+    Then the diagnosis finds "Holiday"
+    And the "Holiday" finding says "The occurrence of 2026-12-25T02:00:00.0000000+00:00 was skipped: holiday 2026-12-25."
+
+  Scenario: A job over its rate limit
+    Given the current time is 2026-12-04T10:00:00Z
+    And "send-sms" is limited to 2 executions per minute
+    When "send-sms" is enqueued 3 times
+    And I ask why "send-sms" did not run
+    Then the diagnosis finds "RateLimit" and "NotDueYet"
+
+  Scenario: No live node has the role a job requires
+    Given "render-video" runs only on nodes with the role "gpu"
+    When "render-video" is enqueued
+    And I ask why "render-video" did not run
+    Then the diagnosis finds "NoLiveNode"
+    And the "NoLiveNode" finding says "'render-video' requires the role gpu, which no live node has."
+
+  Scenario: Ask about one execution
+    Given the current time is 2026-12-04T10:00:00Z
+    And "send-sms" is limited to 2 executions per minute
+    When "send-sms" is enqueued 3 times
+    And I ask why the waiting "send-sms" execution did not run
+    Then the diagnosis is about that execution and finds "RateLimit" and "NotDueYet"
+
+  Scenario: Ask an agent's question through MCP
+    Given the agent paused "nightly-report" through MCP
+    When the agent calls "diagnose_job" for "nightly-report"
+    Then the response lists the finding "Paused"
+
+  Scenario: See why a job does not run on its page
+    Given "nightly-report" runs with cron "0 2 * * *"
+    When I pause "nightly-report"
+    And an operator opens the page of "nightly-report"
+    Then the page explains "The recurring job 'nightly-report' is paused: its occurrences create no execution until it is resumed."

@@ -19,3 +19,4 @@ const Cronlyn.Mcp.McpToolNames.PauseQueue = "pause_queue" -> string!
 Cronlyn.Mcp.CronlynMcpOptions.MaxChangesPerMinute.get -> int?
 Cronlyn.Mcp.CronlynMcpOptions.MaxChangesPerMinute.set -> void
 const Cronlyn.Mcp.McpToolNames.BackfillJob = "backfill_job" -> string!
+const Cronlyn.Mcp.McpToolNames.DiagnoseJob = "diagnose_job" -> string!

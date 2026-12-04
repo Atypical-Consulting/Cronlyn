@@ -458,7 +458,8 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
     private static readonly TimeSpan OneMinute = TimeSpan.FromMinutes(1);
 
     /// <summary>The reasons of throttled LLM attempts, in their metadata (<see cref="RateLimiter.ThrottledKey"/>).</summary>
-    internal const string CostLimitReason = "cost-limit", TokensPerMinuteReason = "tokens-per-minute", ProviderRateLimitReason = "provider-rate-limit", BatchReason = "batch";
+    internal const string CostLimitReason = RateLimiter.CostLimitReason, TokensPerMinuteReason = RateLimiter.TokensPerMinuteReason,
+        ProviderRateLimitReason = RateLimiter.ProviderRateLimitReason, BatchReason = RateLimiter.BatchReason;
 
     private static string HoldKey(LlmModelOptions model) => $"hold:{model.ChatClientKey}";
 

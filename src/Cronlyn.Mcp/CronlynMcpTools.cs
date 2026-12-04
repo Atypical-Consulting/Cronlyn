@@ -179,6 +179,20 @@ internal sealed class CronlynMcpTools(
         return await ActAsync(job.Id.ToString(), errors, dryRun, () => scheduler.RetryAsync(job.Id, cancellationToken));
     }
 
+    [McpServerTool(Name = McpToolNames.DiagnoseJob, ReadOnly = true, UseStructuredContent = true)]
+    [Description("Why a job has not run, or does not run yet: paused, queue paused, missed occurrence, overlap or holiday skip, no live node with its role, concurrency or rate limit, LLM limits, expiry, not due. Pass jobName, or jobId for one execution.")]
+    public async Task<DiagnosisResult> DiagnoseJobAsync(
+        [Description("The job's name.")] string? jobName = null,
+        [Description("One execution's id, instead of jobName.")] string? jobId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var diagnosis = jobId is not null
+            ? await scheduler.DiagnoseAsync((await FindJobAsync(jobId, cancellationToken)).Id, cancellationToken)
+            : await scheduler.DiagnoseAsync(jobName ?? throw new McpException("Pass jobName or jobId."), cancellationToken);
+        return new DiagnosisResult(
+            diagnosis.JobName, diagnosis.JobId?.ToString(), [.. diagnosis.Findings.Select(f => new DiagnosisItem(f.Check.ToString(), redactor.Redact(f.Message)))]);
+    }
+
     [McpServerTool(Name = McpToolNames.BackfillJob, Idempotent = true, UseStructuredContent = true)]
     [Description("Creates one execution per occurrence of a recurring job between from and to (both included, both in the past, at most 1000). An occurrence that already has an execution gets none, so calling it again creates nothing. dryRun=true lists the occurrences and creates nothing.")]
     public async Task<BackfillJobResult> BackfillJobAsync(
@@ -392,6 +406,12 @@ internal sealed class CronlynMcpTools(
 internal sealed record JobListPage(IReadOnlyList<JobSummary> Items, string? NextCursor);
 
 internal sealed record JobSummary(string Id, string Name, JobState State, DateTimeOffset? NextRunAt);
+
+/// <summary>The result of <c>diagnose_job</c>: the execution the findings are about, if any, and each reason found, the most blocking first.</summary>
+internal sealed record DiagnosisResult(string JobName, string? JobId, IReadOnlyList<DiagnosisItem> Findings);
+
+/// <summary>One reason of <c>diagnose_job</c>: the check (<c>Paused</c>, <c>RateLimit</c>...) and a sentence.</summary>
+internal sealed record DiagnosisItem(string Check, string Message);
 
 /// <summary>The result of <c>backfill_job</c>: the range's occurrences and how many executions were created (0 for a dry run).</summary>
 internal sealed record BackfillJobResult(string Name, bool DryRun, IReadOnlyList<DateTimeOffset> Occurrences, int Created);

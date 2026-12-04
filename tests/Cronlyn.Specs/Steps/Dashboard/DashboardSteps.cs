@@ -349,4 +349,14 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
         page.FindAll(".alert").Select(a => a.TextContent).ShouldBeEmpty();
         page.WaitForAssertion(() => page.Find("[data-backfill-result]").TextContent.Trim().ShouldBe(message));
     }
+
+    [When(@"^an operator opens the page of ""([^""]+)""$")]
+    public Task WhenAnOperatorOpensThePageOf(string name) => dashboard.RenderAsync<JobPage>((nameof(JobPage.Name), name));
+
+    [Then(@"^the page explains ""(.+)""$")]
+    public void ThenThePageExplains(string message)
+    {
+        var page = dashboard.Page!;
+        page.WaitForAssertion(() => page.FindAll("[data-diagnosis] li").Select(li => li.Children[1].TextContent).ShouldContain(message));
+    }
 }

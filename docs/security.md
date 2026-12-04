@@ -25,7 +25,7 @@ builder.Services.AddCronlyn(cronlyn => cronlyn.Security(s =>
 
 | Permission | Name | Grants |
 | --- | --- | --- |
-| `JobsRead` | `jobs:read` | Open the dashboard; see jobs, executions, logs and failure explanations; the MCP read tools (`list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `list_approvals`) |
+| `JobsRead` | `jobs:read` | Open the dashboard; see jobs, executions, logs, failure explanations and diagnoses; the MCP read tools (`list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `diagnose_job`, `list_approvals`) |
 | `JobsWrite` | `jobs:write` | Schedule, retry (one or in bulk), cancel, trigger, pause and resume jobs, change schedules |
 | `JobsDelete` | `jobs:delete` | Delete jobs |
 | `ApprovalsDecide` | `approvals:decide` | Approve or reject approval requests (v2), in the dashboard or with `ApprovalService` |
@@ -36,7 +36,7 @@ Each action needs one permission:
 
 | `CronlynAction` | Permission | Dashboard | MCP tool | Code |
 | --- | --- | --- | --- | --- |
-| `Read` | `jobs:read` | lists and pages | `list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `list_approvals` | |
+| `Read` | `jobs:read` | lists and pages | `list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `diagnose_job`, `list_approvals` | |
 | `Schedule` | `jobs:write` | | `schedule_job` | |
 | `Retry` | `jobs:write` | Retry, Retry all | `retry_job`, `retry_jobs` | |
 | `Cancel` | `jobs:write` | Cancel | | |

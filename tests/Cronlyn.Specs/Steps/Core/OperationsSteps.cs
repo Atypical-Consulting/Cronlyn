@@ -227,4 +227,37 @@ public sealed class OperationsSteps(CronlynTestContext context, CoreState state)
     [Then(@"^""([^""]+)"" has no execution$")]
     public async Task ThenHasNoExecution(string name)
         => (await (await context.EnsureStartedAsync()).Scheduler.GetExecutionsAsync(name)).ShouldBeEmpty();
+
+    // ------------------------------------------------------------ diagnosis
+
+    [When(@"^I ask why ""([^""]+)"" did not run$")]
+    public async Task WhenIAskWhy(string name)
+        => context.LastResult = await (await context.EnsureStartedAsync()).Scheduler.DiagnoseAsync(name);
+
+    [When(@"^I ask why the waiting ""([^""]+)"" execution did not run$")]
+    public async Task WhenIAskWhyTheExecution(string name)
+    {
+        var scheduler = (await context.EnsureStartedAsync()).Scheduler;
+        var waiting = (await scheduler.GetExecutionsAsync(name)).Single(j => j.State is JobState.Scheduled or JobState.Enqueued);
+        context.LastJobId = waiting.Id;
+        context.LastResult = await scheduler.DiagnoseAsync(waiting.Id);
+    }
+
+    [Then(@"^the diagnosis finds (""[^""]+""(?:(?:, | and )""[^""]+"")*)$")]
+    public void ThenTheDiagnosisFinds(string checks)
+        => context.ResultAs<JobDiagnosis>().Findings.Select(f => f.Check.ToString()).ShouldBe(checks.Split('"').Where((_, i) => i % 2 == 1));
+
+    [Then(@"^the diagnosis is about that execution and finds (""[^""]+""(?:(?:, | and )""[^""]+"")*)$")]
+    public void ThenTheDiagnosisIsAboutThatExecution(string checks)
+    {
+        context.ResultAs<JobDiagnosis>().JobId.ShouldBe(context.LastJobId);
+        ThenTheDiagnosisFinds(checks);
+    }
+
+    [Then(@"^the ""([^""]+)"" finding says ""(.+)""$")]
+    public void ThenTheFindingSays(string check, string message)
+        => context.ResultAs<JobDiagnosis>().Findings.Single(f => f.Check.ToString() == check).Message.ShouldBe(message);
+
+    [Given(@"^""([^""]+)"" runs only on nodes with the role ""([^""]+)""$")]
+    public void GivenRunsOnlyOnNodesWithTheRole(string name, string role) => context.RegisterJob(name, job => job.RequireRole(role));
 }

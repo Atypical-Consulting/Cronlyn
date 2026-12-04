@@ -149,6 +149,36 @@ await jobs.EnqueueAsync<SendOtp>(payload, new EnqueueOptions { TimeToLive = Time
 
 A job still waiting when its time-to-live runs out is not executed: its state becomes `Expired`. Use it for work that is useless when late, such as a one-time password. It can also be set for every job of a type with `job.TimeToLive`.
 
+## Why didn't a job run?
+
+```csharp
+var diagnosis = await jobs.DiagnoseAsync("nightly-report");   // or DiagnoseAsync(jobId) for one execution
+foreach (var finding in diagnosis.Findings)
+{
+    Console.WriteLine($"{finding.Check}: {finding.Message}");
+}
+```
+
+`DiagnoseAsync` answers from what storage holds, without changing anything. Asked for a job name, it looks at the recurring job, if any, and at the job's latest waiting execution (or its latest one); asked for an execution id, at that execution. Each finding names its check and says what it found, with the times and limits involved, the most blocking first. No finding means nothing holds the job back.
+
+| Check | Found when |
+| --- | --- |
+| `Paused` | The recurring job is paused |
+| `QueuePaused` | The job's [queue is paused](#pause-a-queue) |
+| `Misfired` | The recurring job's last occurrence has no execution: missed while no node was up, and not caught up by the [misfire policy](scheduling.md#misfires) |
+| `OverlapSkipped` | The last occurrence was skipped because the previous run was still running |
+| `Holiday` | The last occurrence fell on a [date the job skips](scheduling.md#holidays-and-calendars) |
+| `NoLiveNode` | No node is alive, or none has the roles the job requires |
+| `ConcurrencyLimit` | The job already runs its `MaxConcurrency` executions |
+| `RateLimit` | The job's [rate limit](#rate-limits) is reached for the current window, or held its last attempt back |
+| `LlmRateLimit` | The model's tokens per minute, the provider's HTTP 429 or a batch window held the last attempt back ([LLM jobs](llm-jobs.md)) |
+| `CostLimit` | The queue's daily LLM cost limit held the last attempt back |
+| `LlmBudget` | The execution used its whole token budget and was dead-lettered |
+| `Expired` | The execution waited longer than its [time-to-live](#time-to-live) |
+| `NotDueYet` | The execution, or the recurring job's next occurrence, is not due yet |
+
+The same answer is on the dashboard's job page, in a **Why it does not run** panel checked every second, and agents get it from the MCP tool [`diagnose_job`](mcp.md#tools) (`jobs:read`). To understand a failure instead, see [Failure diagnosis](mcp.md#failure-diagnosis).
+
 ## Middleware
 
 A middleware runs around every execution, with the job context:
