@@ -75,6 +75,13 @@ Feature: MCP server
     Then 50 jobs are replayed and the response reports 10 more to retry
 
   @v2
+  Scenario: Pause a queue
+    Given "send-newsletter" runs on the queue "emails"
+    And the agent has the permission "jobs:write"
+    When the agent calls "pause_queue" for the queue "emails"
+    Then the queue "emails" is paused
+    And the audit log records the authenticated caller's identity, the tool, the arguments and the result
+
   Scenario: Require human approval for destructive actions
     Given the policy requires approval for "delete_job"
     And the agent has the permission "jobs:delete"

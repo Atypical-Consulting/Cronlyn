@@ -116,6 +116,32 @@ internal sealed class JobScheduler(
         return CronSchedule.Parse(recurring.Cron, recurring.TimeZone).NextOccurrences(from, count);
     }
 
+    public async Task PauseQueueAsync(string queue, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(queue);
+        await QueuePauses.SetAsync(storage, queue, paused: true, cancellationToken);
+        await AuditAsync("pause-queue", queue, null, cancellationToken);
+    }
+
+    public async Task ResumeQueueAsync(string queue, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(queue);
+        await QueuePauses.SetAsync(storage, queue, paused: false, cancellationToken);
+        await AuditAsync("resume-queue", queue, null, cancellationToken);
+        engine.Wake();
+    }
+
+    public async Task<IReadOnlyList<QueueStatus>> GetQueuesAsync(CancellationToken cancellationToken = default)
+    {
+        var queues = new List<QueueStatus>();
+        foreach (var queue in QueuePauses.Known(options, Registry))
+        {
+            queues.Add(new QueueStatus(queue, await QueuePauses.IsPausedAsync(storage, queue, cancellationToken)));
+        }
+
+        return queues;
+    }
+
     public async Task CancelAsync(JobId jobId, CancellationToken cancellationToken = default)
     {
         var result = await storage.RequestCancellationAsync(jobId, timeProvider.GetUtcNow(), cancellationToken);

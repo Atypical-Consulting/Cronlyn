@@ -38,6 +38,7 @@ The MCP endpoint always requires an authenticated caller, through your applicati
 | `retry_job` | `jobs:write` | Replays a dead-lettered job |
 | `retry_jobs` | `jobs:write` | Replays the dead-lettered jobs that match a filter (job name, queue, creation time range), oldest first, at most 50 per call; the response lists the replayed job ids and how many more match; see [Bulk replay](#bulk-replay) |
 | `pause_job` | `jobs:write` | Pauses or resumes a recurring job |
+| `pause_queue` | `jobs:write` | Pauses a whole queue, or resumes it with `resume: true`: none of its jobs starts while it is paused; see [Pause a queue](execution.md#pause-a-queue) |
 | `delete_job` | `jobs:delete` | Deletes a job |
 | `list_approvals` | `jobs:read` | Approval requests, pending ones by default (`state` picks another), newest first, at most 50 per page, with a cursor for the next page; each has a link to its dashboard page (v2); see [Human approval](#human-approval-for-destructive-actions-v2) |
 
@@ -86,7 +87,7 @@ cronlyn.Security(s =>
 });
 ```
 
-`RequireApproval` accepts `retry_job`, `pause_job` and `delete_job`. The agent still needs the tool's permission: without it the call is refused with `CRN-MCP-FORBIDDEN` and no request is created. With it, the result is the usual one with `approvalRequestId` set, and nothing changes. A `dryRun` call creates no request.
+`RequireApproval` accepts `retry_job`, `pause_job`, `pause_queue` and `delete_job`. The agent still needs the tool's permission: without it the call is refused with `CRN-MCP-FORBIDDEN` and no request is created. With it, the result is the usual one with `approvalRequestId` set, and nothing changes. A `dryRun` call creates no request.
 
 A user with `approvals:decide` approves or rejects the request in the dashboard (or in code with `ApprovalService`; see [Wait for human approval](workflows.md#wait-for-human-approval)). Once it is approved, the agent calls the tool again with the same arguments and `approvalRequestId`. The request stores the arguments of the call that created it, and the second call goes ahead only if:
 

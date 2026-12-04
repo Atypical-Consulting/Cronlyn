@@ -130,3 +130,20 @@ Cronlyn.Storage.NewJob.Debounce.get -> bool
 Cronlyn.Storage.NewJob.Debounce.init -> void
 Cronlyn.JobBuilder.RateLimit(int executions, System.TimeSpan per) -> Cronlyn.JobBuilder!
 Cronlyn.JobBuilder<TPayload>.RateLimitKey(System.Func<TPayload, string!>! key) -> Cronlyn.JobBuilder<TPayload>!
+Cronlyn.IJobScheduler.GetQueuesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.QueueStatus!>!>!
+Cronlyn.IJobScheduler.PauseQueueAsync(string! queue, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Cronlyn.IJobScheduler.ResumeQueueAsync(string! queue, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Cronlyn.QueueStatus
+Cronlyn.QueueStatus.<Clone>$() -> Cronlyn.QueueStatus!
+Cronlyn.QueueStatus.Deconstruct(out string! Name, out bool IsPaused) -> void
+Cronlyn.QueueStatus.Equals(Cronlyn.QueueStatus? other) -> bool
+Cronlyn.QueueStatus.IsPaused.get -> bool
+Cronlyn.QueueStatus.IsPaused.init -> void
+Cronlyn.QueueStatus.Name.get -> string!
+Cronlyn.QueueStatus.Name.init -> void
+Cronlyn.QueueStatus.QueueStatus(string! Name, bool IsPaused) -> void
+override Cronlyn.QueueStatus.Equals(object? obj) -> bool
+override Cronlyn.QueueStatus.GetHashCode() -> int
+override Cronlyn.QueueStatus.ToString() -> string!
+static Cronlyn.QueueStatus.operator !=(Cronlyn.QueueStatus? left, Cronlyn.QueueStatus? right) -> bool
+static Cronlyn.QueueStatus.operator ==(Cronlyn.QueueStatus? left, Cronlyn.QueueStatus? right) -> bool

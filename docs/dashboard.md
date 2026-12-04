@@ -78,6 +78,7 @@ Secrets in log lines, logged exceptions and attempt errors (passwords, keys and 
 - **Cancel** a running or waiting job.
 - **Delete** a job. Delete asks first, in the page: **Delete for good** or **Keep it** (Escape keeps it too).
 - **Trigger** a recurring job now, **pause** or **resume** it, or **change its schedule**; see [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime).
+- **Pause** or **resume** a whole queue, from the Queues panel of the home page; see [Pause a queue](execution.md#pause-a-queue). The panel lists the queues this app knows, highest priority first.
 - **Approve or reject** an approval request (v2): an agent's destructive call, see [MCP server](mcp.md#human-approval-for-destructive-actions-v2), or a workflow's approval step, see [Workflows](workflows.md#wait-for-human-approval). The approval list shows the pending requests, newest first, and each request has its page at `<dashboard path>/approvals/<id>`. Only a user with `approvals:decide` (without `cronlyn.Security`: a user in the role `CronlynApprover`) sees the **Approve** and **Reject** buttons, with an optional comment, and the server refuses anyone else with `CRN-APPROVAL-FORBIDDEN`.
 - **Explain** a failure, from a failed or dead-lettered execution's page: its summary, probable cause and suggested fixes, written by the registered `IFailureExplainer` (an LLM with `Cronlyn.AI`, rules otherwise, secrets redacted); see [Failure diagnosis](mcp.md#failure-diagnosis). It changes nothing, so `jobs:read` is enough.
 

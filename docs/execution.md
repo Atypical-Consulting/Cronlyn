@@ -132,6 +132,15 @@ builder.Services.AddCronlyn(cronlyn =>
 
 Queues are listed by priority: a free worker always takes the next job from `critical` before `default`, so a busy `critical` queue can hold back `default`. Jobs without a queue go to `default`.
 
+### Pause a queue
+
+```csharp
+await jobs.PauseQueueAsync("emails");   // no job of "emails" starts, on any node
+await jobs.ResumeQueueAsync("emails");  // its waiting jobs start again, in their usual order
+```
+
+A paused queue still accepts jobs: they wait, and their [time-to-live](#time-to-live) keeps running. Running jobs finish. Every node reads which queues are paused at each poll, so a pause holds on all nodes within a second. `GetQueuesAsync` lists the queues the application knows (`Queues`, the queues of its jobs and `default`), in priority order, each with `IsPaused`. Each pause and resume is recorded in the audit log (`pause-queue`, `resume-queue`, the queue as target). The dashboard home page has the same **Pause** and **Resume** buttons, and agents have the MCP tool [`pause_queue`](mcp.md#tools). Pausing one recurring job instead is in [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime).
+
 ## Time-to-live
 
 ```csharp

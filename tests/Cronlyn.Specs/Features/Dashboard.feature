@@ -27,6 +27,12 @@ Feature: Dashboard
     When they click "Delete for good"
     Then the execution is no longer stored
 
+  Scenario: Pause a queue from the dashboard
+    Given "send-newsletter" runs on the queue "emails"
+    When an operator clicks "Pause" for the queue "emails" on the dashboard
+    Then the queue "emails" is paused
+    And the dashboard lists the queue "emails" as paused
+
   Scenario: Explain a failed job from the dashboard
     Given "sync-invoices" is dead-lettered
     When an operator clicks "Explain"

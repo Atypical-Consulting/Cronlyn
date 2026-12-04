@@ -98,6 +98,32 @@ public sealed class OperationsSteps(CronlynTestContext context, CoreState state)
         (attempt.Outcome, attempt.CountsTowardRetries, attempt.Metadata["cronlyn.throttled"]).ShouldBe((AttemptOutcome.Throttled, false, "rate-limit"));
     }
 
+    // ------------------------------------------------------------ queue pause
+
+    [Given(@"^""([^""]+)"" runs on the queue ""([^""]+)""$")]
+    public void GivenRunsOnTheQueue(string name, string queue) => context.RegisterJob(name, job => job.Queue = queue);
+
+    [When(@"^I pause the queue ""([^""]+)""$")]
+    public async Task WhenIPauseTheQueue(string queue)
+    {
+        await context.EnsureStartedAsync();
+        await context.Scheduler.PauseQueueAsync(queue);
+        context.ExpectedAudit = ("pause-queue", queue);
+    }
+
+    [When(@"^I resume the queue ""([^""]+)""$")]
+    public async Task WhenIResumeTheQueue(string queue)
+    {
+        await context.Scheduler.ResumeQueueAsync(queue);
+        await context.WaitUntilIdleAsync();
+    }
+
+    [Then(@"^the queue ""([^""]+)"" is paused$")]
+    public async Task ThenTheQueueIsPaused(string queue)
+    {
+        (await (await context.EnsureStartedAsync()).Scheduler.GetQueuesAsync()).ShouldContain(new QueueStatus(queue, IsPaused: true));
+    }
+
     private async Task<JobId> ScheduleWithDebounceAsync(string name, int seconds, string payload, string key)
     {
         context.EnsureJobRegistered(name);

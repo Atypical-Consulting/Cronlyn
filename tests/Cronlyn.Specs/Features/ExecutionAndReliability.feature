@@ -124,6 +124,16 @@ Feature: Execution and reliability
     When a worker is free
     Then it takes the next job from "critical" first
 
+  Scenario: Pause and resume a queue
+    Given "send-newsletter" runs on the queue "emails"
+    When I pause the queue "emails"
+    And "send-newsletter" is enqueued 2 times
+    Then "send-newsletter" has not run
+    And the queue "emails" is paused
+    And the action is recorded in the audit log
+    When I resume the queue "emails"
+    Then "send-newsletter" has run 2 times
+
   Scenario: Expire a job that waited too long in the queue
     Given "send-otp" has a time-to-live of 5 minutes
     And every worker is busy

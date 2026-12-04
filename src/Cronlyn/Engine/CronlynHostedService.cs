@@ -56,10 +56,7 @@ internal sealed partial class CronlynHostedService(
     private DateTimeOffset _nextOrphanCheck = DateTimeOffset.MinValue;
     private IReadOnlyDictionary<(string Job, string Queue), long> _queueDepth = new Dictionary<(string, string), long>();
 
-    private readonly string[] _queues = [.. options.Queues
-        .Concat(registry.All.Select(j => j.Options.Queue ?? "default"))
-        .Append("default")
-        .Distinct(StringComparer.Ordinal)];
+    private readonly string[] _queues = QueuePauses.Known(options, registry);
 
     private readonly string[] _jobNames = [.. registry.All.Select(j => j.Name)];
 
@@ -231,9 +228,11 @@ internal sealed partial class CronlynHostedService(
             // Heartbeats keep their pace however slow acquisitions are: a cycle that claims many jobs on a loaded database can outlast
             // NodeTimeout / 2, and a node silent that long neither marks dead nodes nor, past NodeTimeout, stays alive in the others' eyes.
             // Each call claims as many jobs as there are free workers; a short batch means nothing else is claimable now.
+            // ponytail: one read per queue and cycle to leave paused queues out; cache it if queues ever number in the hundreds.
             var claimed = 0;
-            var request = new AcquireRequest { NodeId = NodeId, Roles = options.Node.Roles, Queues = _queues, JobNames = _jobNames, Limits = _limits, Now = now };
-            while (options.Node.Workers - _running.Count is var free and > 0 && await HeartbeatThenAsync(storage, cancellationToken))
+            var queues = await QueuePauses.ActiveAsync(storage, _queues, cancellationToken);
+            var request = new AcquireRequest { NodeId = NodeId, Roles = options.Node.Roles, Queues = queues, JobNames = _jobNames, Limits = _limits, Now = now };
+            while (queues.Count > 0 && options.Node.Workers - _running.Count is var free and > 0 && await HeartbeatThenAsync(storage, cancellationToken))
             {
                 var leases = await storage.AcquireBatchAsync(request, free, cancellationToken);
                 foreach (var lease in leases)

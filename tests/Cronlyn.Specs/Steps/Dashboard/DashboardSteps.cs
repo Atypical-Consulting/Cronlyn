@@ -310,4 +310,21 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
         html.ShouldContain("Connecting with");
         context.LastResult = html; // ...and the shared step checks that no password is left
     }
+
+    [When(@"^an operator clicks ""([^""]+)"" for the queue ""([^""]+)"" on the dashboard$")]
+    public async Task WhenAnOperatorClicksForTheQueue(string action, string queue)
+    {
+        var page = await dashboard.RenderAsync<Home>();
+        var button = page.Find($"[data-queue='{queue}'] button");
+        button.TextContent.ShouldStartWith(action);
+        await button.ClickAsync(new MouseEventArgs());
+        page.FindAll(".alert").ShouldBeEmpty();
+    }
+
+    [Then(@"^the dashboard lists the queue ""([^""]+)"" as paused$")]
+    public void ThenTheDashboardListsTheQueueAsPaused(string queue)
+    {
+        var page = dashboard.Page!;
+        page.WaitForAssertion(() => page.Find($"[data-queue='{queue}'] .tag").TextContent.Trim().ShouldBe("Paused"));
+    }
 }

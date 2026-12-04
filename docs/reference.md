@@ -67,6 +67,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Overlap policy | `Skip` |
 | Rate limit (`job.RateLimit`) | None; fixed windows aligned on the UTC clock, one counter per rate-limit key (`*` without a key) |
 | Queue | `default` |
+| Paused queues | None; every node reads them at each poll (`PauseQueueAsync`, audit actions `pause-queue` and `resume-queue`) |
 | Cron time zone | UTC |
 | Idempotency window | 24 hours |
 | Finished execution retention | 30 days, every final state except `DeadLettered` |

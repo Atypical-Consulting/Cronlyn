@@ -41,7 +41,7 @@ Each action needs one permission:
 | `Retry` | `jobs:write` | Retry, Retry all | `retry_job`, `retry_jobs` | |
 | `Cancel` | `jobs:write` | Cancel | | |
 | `Trigger` | `jobs:write` | Trigger | | |
-| `Pause`, `Resume` | `jobs:write` | Pause, Resume | `pause_job` (`resume: true`) | |
+| `Pause`, `Resume` | `jobs:write` | Pause, Resume (a recurring job or a queue) | `pause_job`, `pause_queue` (`resume: true`) | |
 | `ChangeSchedule` | `jobs:write` | Change schedule | | |
 | `Delete` | `jobs:delete` | Delete | `delete_job` | |
 | `Approve`, `Reject` | `approvals:decide` | Approve, Reject | | `ApprovalService.ApproveAsync`, `RejectAsync` |
@@ -136,7 +136,7 @@ Set at least `Authority`, `ClientId` and `ClientSecret` in the delegate, and reg
 
 | Member | Content |
 | --- | --- |
-| `Name` | The job's name; for a workflow's approval request, the workflow's name |
+| `Name` | The job's name; for a workflow's approval request, the workflow's name; `*` when a whole queue is paused or resumed |
 | `Queue` | The execution's queue, or for a job type or a recurring job the queue of its registration (`default` when none is set). Null when unknown: a recurring job that never ran, seen from an app that does not register it (a dashboard hosted apart from the workers), or a deleted execution in the audit log |
 | `Id` | The execution's id, when the action is about one execution |
 

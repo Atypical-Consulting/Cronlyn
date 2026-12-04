@@ -85,7 +85,7 @@
         },
         {
           "feature": "Pause a whole queue",
-          "cronlyn": { "mark": "no", "text": "Recurring jobs only", "docs": [["../docs/scheduling.html#manage-recurring-jobs-at-runtime", "runtime changes"]] },
+          "cronlyn": { "mark": "yes", "text": "From code, the dashboard and the MCP tool <code>pause_queue</code>; audited", "docs": [["../docs/execution.html#pause-a-queue", "pause a queue"]] },
           "hangfire": { "mark": "no", "text": "Issue #225 open since 2014", "src": ["hangfire-225"] },
           "quartz": { "mark": "unknown" },
           "tickerq": { "mark": "unknown" }

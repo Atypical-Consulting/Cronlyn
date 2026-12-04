@@ -178,6 +178,23 @@ internal sealed class CronlynMcpTools(
         return await ActAsync(job.Id.ToString(), errors, dryRun, () => scheduler.RetryAsync(job.Id, cancellationToken));
     }
 
+    [McpServerTool(Name = McpToolNames.PauseQueue, Idempotent = true, UseStructuredContent = true)]
+    [Description("Pauses a queue: none of its jobs starts until it is resumed with resume=true; running jobs finish. dryRun=true changes nothing and returns the validation result.")]
+    [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "approvalRequestId is part of the tool schema; the approval filter reads it from the call arguments.")]
+    public Task<ActionResult> PauseQueueAsync(
+        [Description("The queue's name.")] string queue,
+        [Description("Resume instead of pausing.")] bool resume = false,
+        [Description("Validate only; nothing changes.")] bool dryRun = false,
+        [Description("The id of an approved approval request, when the operator's policy requires approval for this tool.")] long? approvalRequestId = null,
+        CancellationToken cancellationToken = default)
+    {
+        // Any name is accepted: the MCP host may not register every job, so it does not know every queue the workers claim from.
+        string[] errors = string.IsNullOrWhiteSpace(queue) ? ["The queue name is empty."] : [];
+        return ActAsync(queue, errors, dryRun, () => resume
+            ? scheduler.ResumeQueueAsync(queue, cancellationToken)
+            : scheduler.PauseQueueAsync(queue, cancellationToken));
+    }
+
     [McpServerTool(Name = McpToolNames.PauseJob, Idempotent = true, UseStructuredContent = true)]
     [Description("Pauses a recurring job, or resumes it with resume=true. dryRun=true changes nothing and returns the validation result.")]
     [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "approvalRequestId is part of the tool schema; the approval filter reads it from the call arguments.")]

@@ -118,6 +118,13 @@ internal sealed class DashboardActions(
 
     public async Task ResumeAsync(string name) => await ActAsync(CronlynAction.Resume, await TargetAsync(name), "resume", () => scheduler.ResumeRecurringAsync(name));
 
+    /// <summary>The target of an action on a whole queue, for the <c>Authorize</c> rules.</summary>
+    public static JobTarget QueueTarget(string queue) => new(JobTargets.AnyJob, queue);
+
+    public async Task PauseQueueAsync(string queue) => await ActAsync(CronlynAction.Pause, QueueTarget(queue), "pause-queue", () => scheduler.PauseQueueAsync(queue));
+
+    public async Task ResumeQueueAsync(string queue) => await ActAsync(CronlynAction.Resume, QueueTarget(queue), "resume-queue", () => scheduler.ResumeQueueAsync(queue));
+
     public async Task ChangeScheduleAsync(string name, string cron, string? timeZone)
         => await ActAsync(CronlynAction.ChangeSchedule, await TargetAsync(name), "update-schedule", () => scheduler.UpdateRecurringAsync(name, cron, timeZone));
 
@@ -278,7 +285,7 @@ internal sealed class DashboardActions(
                 Actor = actor.Name,
                 Source = Source,
                 Action = auditAction,
-                Target = target?.Id?.ToString() ?? target?.Name,
+                Target = target?.Id?.ToString() ?? (target is { Name: JobTargets.AnyJob } ? target.Queue : target?.Name),
                 Result = message,
                 Succeeded = false,
             });

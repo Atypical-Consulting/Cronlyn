@@ -1,5 +1,6 @@
 @inherits LivePage
 @inject IJobStorage Storage
+@inject IJobScheduler Scheduler
 
 <PageHeader Title="Jobs" TabTitle="@(_filtered ? "Executions" : "Jobs")" Subtitle="Every execution in storage, live: the page reads it again every second." />
 
@@ -128,6 +129,47 @@
             </section>
         }
 
+        @if (_queues.Count > 0)
+        {
+            <section class="panel" aria-labelledby="queues">
+                <div class="panel-head">
+                    <h2 id="queues">Queues</h2>
+                    <span class="hint">Highest priority first</span>
+                </div>
+                <ul class="rec queues">
+                    @foreach (var queue in _queues)
+                    {
+                        <li @key="queue.Name" data-queue="@queue.Name">
+                            <span class="mono strong">@queue.Name</span>
+                            <span class="next">
+                                @if (queue.IsPaused)
+                                {
+                                    <span class="tag tag-warn">@Ui.Icon("pause")Paused</span>
+                                }
+                                else
+                                {
+                                    <text>Running</text>
+                                }
+                            </span>
+                            @if (Can(queue.IsPaused ? CronlynAction.Resume : CronlynAction.Pause, DashboardActions.QueueTarget(queue.Name)))
+                            {
+                                <span class="when">
+                                    @if (queue.IsPaused)
+                                    {
+                                        <button type="button" class="btn btn-sm" @onclick="@(() => RunAsync(a => a.ResumeQueueAsync(queue.Name)))">@Ui.Icon("play")Resume<span class="sr-only"> queue @queue.Name</span></button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="btn btn-sm" @onclick="@(() => RunAsync(a => a.PauseQueueAsync(queue.Name)))">@Ui.Icon("pause")Pause<span class="sr-only"> queue @queue.Name</span></button>
+                                    }
+                                </span>
+                            }
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+
         @if (_recurring.Count > 0)
         {
             <section class="panel" aria-labelledby="recurring">
@@ -160,6 +202,7 @@
 
 @code {
     private IReadOnlyList<RecurringJob> _recurring = [];
+    private IReadOnlyList<QueueStatus> _queues = [];
     private IReadOnlyList<JobExecution> _executions = [];
     private Dictionary<JobState, long> _counts = [];
     private List<(DateTimeOffset Day, IReadOnlyList<(string Currency, decimal Amount)> Amounts)> _spend = [];
@@ -230,6 +273,8 @@
             }
         }
 
+        // Queues an Authorize rule hides from this user are left out, like their jobs.
+        _queues = [.. (await Scheduler.GetQueuesAsync()).Where(q => Can(CronlynAction.Read, DashboardActions.QueueTarget(q.Name)))];
         await LoadSpendAsync();
     }
 

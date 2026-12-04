@@ -243,6 +243,9 @@ public sealed class CronlynAuthorization
 /// <summary>What an action applies to, resolved from storage and registrations, for <see cref="CronlynAuthorization"/>.</summary>
 internal static class JobTargets
 {
+    /// <summary>The job name of a target that stands for every job of a queue (a queue paused or resumed).</summary>
+    public const string AnyJob = "*";
+
     public static JobTarget Of(JobExecution job) => new(job.JobName, job.Queue, job.Id);
 
     /// <summary>A job type or a recurring job: the queue of its registration, else of its latest execution.</summary>

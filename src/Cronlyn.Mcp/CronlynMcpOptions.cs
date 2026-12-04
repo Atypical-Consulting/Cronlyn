@@ -26,15 +26,15 @@ public sealed class CronlynMcpOptions
     /// <summary>
     /// An agent's call to one of <paramref name="tools"/> changes nothing: it creates an approval request, shown in the dashboard, and returns
     /// its id. Once a user with <c>approvals:decide</c> approves it, the agent calls the tool again with <c>approvalRequestId</c>.
-    /// Accepts <c>retry_job</c>, <c>pause_job</c> and <c>delete_job</c>.
+    /// Accepts <c>retry_job</c>, <c>pause_job</c>, <c>pause_queue</c> and <c>delete_job</c>.
     /// </summary>
     public CronlynMcpOptions RequireApproval(params string[] tools)
     {
         foreach (var tool in tools)
         {
-            if (tool is not (McpToolNames.RetryJob or McpToolNames.PauseJob or McpToolNames.DeleteJob))
+            if (tool is not (McpToolNames.RetryJob or McpToolNames.PauseJob or McpToolNames.PauseQueue or McpToolNames.DeleteJob))
             {
-                throw new ArgumentException($"Only retry_job, pause_job and delete_job can require approval, not '{tool}'.", nameof(tools));
+                throw new ArgumentException($"Only retry_job, pause_job, pause_queue and delete_job can require approval, not '{tool}'.", nameof(tools));
             }
         }
 
@@ -62,6 +62,8 @@ public static class McpToolNames
     public const string RetryJobs = "retry_jobs";
     /// <summary>Pauses or resumes a recurring job (<c>jobs:write</c>).</summary>
     public const string PauseJob = "pause_job";
+    /// <summary>Pauses or resumes a whole queue (<c>jobs:write</c>).</summary>
+    public const string PauseQueue = "pause_queue";
     /// <summary>Deletes a job (<c>jobs:delete</c>).</summary>
     public const string DeleteJob = "delete_job";
     /// <summary>Approval requests waiting for a human (<c>jobs:read</c>, v2).</summary>

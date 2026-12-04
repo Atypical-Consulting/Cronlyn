@@ -93,7 +93,7 @@ namespace Cronlyn
         {
             McpToolNames.ScheduleJob => CronlynAction.Schedule,
             McpToolNames.RetryJob or McpToolNames.RetryJobs => CronlynAction.Retry,
-            McpToolNames.PauseJob => Argument(arguments, "resume") is { ValueKind: JsonValueKind.True }
+            McpToolNames.PauseJob or McpToolNames.PauseQueue => Argument(arguments, "resume") is { ValueKind: JsonValueKind.True }
                 ? CronlynAction.Resume
                 : CronlynAction.Pause,
             McpToolNames.DeleteJob => CronlynAction.Delete,
@@ -101,7 +101,8 @@ namespace Cronlyn
         };
 
         /// <summary>
-        /// The job a call names, for the <c>Authorize</c> rules: <c>jobId</c> (an execution), <c>jobName</c> (a job type) or <c>name</c> (a recurring job).
+        /// The job a call names, for the <c>Authorize</c> rules: <c>jobId</c> (an execution), <c>jobName</c> (a job type), <c>name</c> (a recurring job)
+        /// or <c>queue</c> (every job of a queue, named <c>*</c>).
         /// Null for the tools that work on many jobs (they filter each one) and for a job id that does not exist (the tool reports it).
         /// </summary>
         private static async Task<JobTarget?> TargetAsync(
@@ -110,6 +111,11 @@ namespace Cronlyn
             if (tool is McpToolNames.ListJobs or McpToolNames.RetryJobs or McpToolNames.ListApprovals)
             {
                 return null;
+            }
+
+            if (tool is McpToolNames.PauseQueue)
+            {
+                return String(arguments, "queue") is { } queue ? new JobTarget(JobTargets.AnyJob, queue) : null;
             }
 
             var storage = services.GetRequiredService<IJobStorage>();
@@ -129,7 +135,7 @@ namespace Cronlyn
         private static string? Target(IDictionary<string, JsonElement>? arguments)
             => TargetArguments.Select(k => String(arguments, k)).FirstOrDefault(v => v is not null);
 
-        private static readonly string[] TargetArguments = ["jobId", "jobName", "name"];
+        private static readonly string[] TargetArguments = ["jobId", "jobName", "name", "queue"];
 
         /// <summary>
         /// A call to a tool that requires approval: without <c>approvalRequestId</c>, creates an approval request for the call's exact

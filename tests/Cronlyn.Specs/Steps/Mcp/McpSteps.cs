@@ -15,7 +15,7 @@ namespace Cronlyn.Specs.Steps.Mcp;
 [Binding]
 public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetryState bulk)
 {
-    private static readonly string[] TargetArguments = ["jobId", "jobName", "name"];
+    private static readonly string[] TargetArguments = ["jobId", "jobName", "name", "queue"];
 
     [AfterScenario]
     public Task DisposeMcpAsync() => context.DisposeMcpAsync();
@@ -115,6 +115,10 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
 
         context.LastResult = await context.CallMcpToolAsync(tool, arguments);
     }
+
+    [When(@"^the agent calls ""([^""]+)"" for the queue ""([^""]+)""$")]
+    public async Task WhenTheAgentCallsForTheQueue(string tool, string queue)
+        => context.LastResult = await context.CallMcpToolAsync(tool, new Dictionary<string, object?> { ["queue"] = queue });
 
     [When(@"^the agent calls ""schedule_job"" for ""([^""]+)"" with the cron ""([^""]+)"" and dryRun=(true|false)$")]
     public async Task WhenTheAgentSchedulesWithCron(string jobName, string cron, bool dryRun)

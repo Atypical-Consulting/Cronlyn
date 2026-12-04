@@ -49,6 +49,15 @@ public interface IJobScheduler
     /// <summary>The next occurrences of a recurring job, in the schedule's local time.</summary>
     Task<IReadOnlyList<DateTimeOffset>> GetNextOccurrencesAsync(string name, int count = 5, CancellationToken cancellationToken = default);
 
+    /// <summary>No job of the queue starts until it is resumed, on any node; running jobs finish, and jobs can still be enqueued in it. Recorded in the audit log.</summary>
+    Task PauseQueueAsync(string queue, CancellationToken cancellationToken = default);
+
+    /// <summary>The queue's waiting jobs start again, in their usual order. Recorded in the audit log.</summary>
+    Task ResumeQueueAsync(string queue, CancellationToken cancellationToken = default);
+
+    /// <summary>The queues this application knows (<see cref="CronlynBuilder.Queues"/>, the queues of its jobs and <c>default</c>), in priority order, and whether each is paused.</summary>
+    Task<IReadOnlyList<QueueStatus>> GetQueuesAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Cancels a job: one that has not started never runs; a running one has its token signalled within a second, on any node.</summary>
     Task CancelAsync(JobId jobId, CancellationToken cancellationToken = default);
 
@@ -111,6 +120,11 @@ public sealed record RetryFilter
     /// <summary>Only jobs created strictly before this instant.</summary>
     public DateTimeOffset? CreatedBefore { get; init; }
 }
+
+/// <summary>A queue and whether it is paused (<see cref="IJobScheduler.PauseQueueAsync"/>).</summary>
+/// <param name="Name">The queue's name.</param>
+/// <param name="IsPaused">True while paused: none of its jobs starts.</param>
+public sealed record QueueStatus(string Name, bool IsPaused);
 
 /// <summary>Who performs the actions of the current DI scope, for the audit log. The dashboard and the MCP server set it from the authenticated user.</summary>
 public sealed class CronlynActor
