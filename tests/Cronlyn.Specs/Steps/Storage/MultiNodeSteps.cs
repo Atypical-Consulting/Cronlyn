@@ -147,6 +147,70 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
         Assert.Equal(JobState.Succeeded, (await context.JobStorage.GetJobAsync(id))?.State);
     }
 
+    [Then(@"^more than one node runs jobs$")]
+    public void ThenMoreThanOneNodeRunsJobs()
+        => context.Runs.Of(CronlynTestContext.DefaultJobName).Select(r => r.Node).Distinct().Count().ShouldBeGreaterThan(1);
+
+    // ---------------------------------------------------------------- restart with the same name
+
+    private DateTimeOffset _crashedAt;
+    private string? _orphanedJob;
+
+    /// <summary>
+    /// The node's process ends without releasing its job (cut off from the storage while it dies), then a new process starts with the same
+    /// <c>Node.Name</c> before the cluster's node timeout: the clock does not move, so no other node can declare it dead.
+    /// </summary>
+    [When(@"^""([^""]+)"" crashes and starts again at once with the same node name$")]
+    public async Task WhenNodeCrashesAndStartsAgain(string node)
+    {
+        _crashedAt = context.Clock.GetUtcNow();
+        _orphanedJob = (await context.JobStorage.GetJobAsync(context.LastJobId!.Value)).ShouldNotBeNull().JobName;
+        lock (_partitioned)
+        {
+            _partitioned.Add(node);
+        }
+
+        var crashed = context.Nodes.Single(n => n.Services.GetRequiredService<TestNodeInfo>().Name == node);
+        var index = _nodes.Single(n => n.Value.Name == node).Key;
+        context.Nodes.Remove(crashed);
+        try
+        {
+            await crashed.DisposeAsync();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // A crashed node does not stop cleanly.
+        }
+
+        (await context.JobStorage.GetJobAsync(context.LastJobId!.Value)).ShouldNotBeNull().State.ShouldBe(JobState.Running); // orphaned
+        context.Runs.SetBehaviour(_orphanedJob, _ => Task.CompletedTask);
+        lock (_partitioned)
+        {
+            _partitioned.Remove(node);
+        }
+
+        context.Nodes.Add(await context.StartNodeAsync(index));
+    }
+
+    [Then(@"^""([^""]+)"" is released without waiting for the node timeout$")]
+    public async Task ThenJobIsReleasedWithoutWaiting(string jobName)
+    {
+        await context.WaitUntilIdleAsync();
+        var id = context.LastJobId!.Value;
+        var attempts = await context.JobStorage.GetAttemptsAsync(id);
+        (attempts[0].Outcome, attempts[0].CountsTowardRetries).ShouldBe((AttemptOutcome.Released, false));
+        (context.Clock.GetUtcNow() - _crashedAt).ShouldBeLessThan(TimeSpan.FromSeconds(60), "The job waited for the node timeout.");
+        (await context.JobStorage.GetJobAsync(id)).ShouldNotBeNull().JobName.ShouldBe(jobName);
+    }
+
+    [Then(@"^it runs again to completion$")]
+    public async Task ThenItRunsAgainToCompletion()
+    {
+        var id = context.LastJobId!.Value;
+        context.Runs.Of(_orphanedJob!).ShouldContain(r => r.JobId == id && r.Exception == null && !r.IsRunning);
+        (await context.JobStorage.GetJobAsync(id)).ShouldNotBeNull().State.ShouldBe(JobState.Succeeded);
+    }
+
     private async Task<NodeStatus?> StatusOfAsync(string node)
         => (await context.JobStorage.GetNodesAsync()).FirstOrDefault(n => n.NodeId == node)?.Status;
 

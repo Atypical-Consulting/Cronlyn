@@ -45,6 +45,7 @@ internal sealed class CronlynHostedService(
     private volatile bool _stopping;
     private volatile bool _waitingForPoll;
     private bool _seeded;
+    private bool _orphansReleased;
     private DateTimeOffset _startedAt;
     private DateTimeOffset? _lastHeartbeat;
     private DateTimeOffset _nextPurge = DateTimeOffset.MinValue;
@@ -195,6 +196,11 @@ internal sealed class CronlynHostedService(
             if (!_seeded)
             {
                 await SeedAsync(storage, cancellationToken);
+            }
+
+            if (!_orphansReleased)
+            {
+                await ReleaseOrphansAsync(storage, now, cancellationToken);
             }
 
             await HeartbeatAsync(storage, now, cancellationToken);
@@ -733,5 +739,40 @@ internal sealed class CronlynHostedService(
             Cancel.Dispose();
             Shutdown.Dispose();
         }
+    }
+
+    private async Task ReleaseOrphansAsync(IJobStorage storage, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        // Before this node claims anything, a job stored as running on its name was left by a previous process with the same Node.Name
+        // that crashed: nothing runs it, and a restart within the node timeout keeps the node alive, so no other node would release it.
+        // ponytail: reads every running job and filters by node in memory; add a NodeId filter to JobQuery if clusters run thousands at once.
+        var orphans = new List<JobExecution>();
+        string? cursor = null;
+        do
+        {
+            var page = await storage.QueryJobsAsync(new JobQuery { States = [JobState.Running], Cursor = cursor, Limit = 500 }, cancellationToken);
+            orphans.AddRange(page.Items.Where(j => j.NodeId == NodeId));
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+
+        foreach (var job in orphans)
+        {
+            await storage.CompleteAttemptAsync(new JobLease(job, NodeId, job.Attempt), new AttemptCompletion
+            {
+                Outcome = AttemptOutcome.Released,
+                NewState = JobState.Enqueued,
+                NextDueAt = now,
+                FinishedAt = now,
+                CountsTowardRetries = false,
+            }, cancellationToken);
+        }
+
+        if (orphans.Count > 0)
+        {
+            logger.LogWarning("Released {Count} jobs left running on node {NodeId} by its previous process.", orphans.Count, NodeId);
+        }
+
+        _orphansReleased = true;
     }
 }
