@@ -1,0 +1,452 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dotnet/dev-proxy/main/schemas/v4.0.0/mockresponseplugin.mocksfile.schema.json",
+  "mocks": [
+    {
+      "request": {
+        "url": "http://retry-after.llm.test/*",
+        "method": "POST",
+        "nth": 1
+      },
+      "response": {
+        "statusCode": 429,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "name": "Retry-After",
+            "value": "2"
+          }
+        ],
+        "body": {
+          "error": {
+            "message": "Rate limit reached for requests.",
+            "type": "requests",
+            "code": "rate_limit_exceeded"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "http://retry-after.llm.test/*",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "id": "chatcmpl-devproxy",
+          "object": "chat.completion",
+          "created": 1764806400,
+          "model": "mock-gpt",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "{\"title\": \"Refund request\", \"category\": \"billing\", \"actionItems\": [\"Refund order 42\"]}"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 120,
+            "completion_tokens": 30,
+            "total_tokens": 150
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "http://retry-after-zero.llm.test/*",
+        "method": "POST",
+        "nth": 1
+      },
+      "response": {
+        "statusCode": 429,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "name": "Retry-After",
+            "value": "0"
+          }
+        ],
+        "body": {
+          "error": {
+            "message": "Rate limit reached for requests.",
+            "type": "requests",
+            "code": "rate_limit_exceeded"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "http://retry-after-zero.llm.test/*",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "id": "chatcmpl-devproxy",
+          "object": "chat.completion",
+          "created": 1764806400,
+          "model": "mock-gpt",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "{\"title\": \"Refund request\", \"category\": \"billing\", \"actionItems\": [\"Refund order 42\"]}"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 120,
+            "completion_tokens": 30,
+            "total_tokens": 150
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "http://rate-limited-for-an-hour.llm.test/*",
+        "method": "POST",
+        "nth": 1
+      },
+      "response": {
+        "statusCode": 429,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "name": "Retry-After",
+            "value": "2"
+          }
+        ],
+        "body": {
+          "error": {
+            "message": "Rate limit reached for requests.",
+            "type": "requests",
+            "code": "rate_limit_exceeded"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "http://rate-limited-for-an-hour.llm.test/*",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 429,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "name": "Retry-After",
+            "value": "3599"
+          }
+        ],
+        "body": {
+          "error": {
+            "message": "Rate limit reached for requests.",
+            "type": "requests",
+            "code": "rate_limit_exceeded"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "http://rate-limiting.llm.test/*",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "id": "chatcmpl-devproxy",
+          "object": "chat.completion",
+          "created": 1764806400,
+          "model": "mock-gpt",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "{\"title\": \"Refund request\", \"category\": \"billing\", \"actionItems\": [\"Refund order 42\"]}"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 120,
+            "completion_tokens": 30,
+            "total_tokens": 150
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "http://slow.llm.test/*",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "id": "chatcmpl-devproxy",
+          "object": "chat.completion",
+          "created": 1764806400,
+          "model": "mock-gpt",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "{\"title\": \"Refund request\", \"category\": \"billing\", \"actionItems\": [\"Refund order 42\"]}"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 120,
+            "completion_tokens": 30,
+            "total_tokens": 150
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "http://malformed.llm.test/*",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": "{\"id\": \"chatcmpl-devproxy\", \"object\": \"chat.completion\", \"choices\": [{\"index\": 0, \"message\": {\"role\": \"assis"
+      }
+    },
+    {
+      "request": {
+        "url": "http://invalid.llm.test/*",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "id": "chatcmpl-devproxy",
+          "object": "chat.completion",
+          "created": 1764806400,
+          "model": "mock-gpt",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "Sure! The ticket is about billing: the customer wants a refund."
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 120,
+            "completion_tokens": 30,
+            "total_tokens": 150
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "http://budget.llm.test/*",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "id": "chatcmpl-devproxy",
+          "object": "chat.completion",
+          "created": 1764806400,
+          "model": "mock-gpt",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "Sure! The ticket is about billing: the customer wants a refund."
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 300,
+            "completion_tokens": 50,
+            "total_tokens": 350
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "http://stored.llm.test/*",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "id": "chatcmpl-devproxy",
+          "object": "chat.completion",
+          "created": 1764806400,
+          "model": "mock-gpt",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "{\"title\": \"Refund request\", \"category\": \"billing\", \"actionItems\": [\"Refund order 42\"]}"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 120,
+            "completion_tokens": 30,
+            "total_tokens": 150
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "http://costly.llm.test/*",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "id": "chatcmpl-devproxy",
+          "object": "chat.completion",
+          "created": 1764806400,
+          "model": "mock-gpt",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "{\"title\": \"Refund request\", \"category\": \"billing\", \"actionItems\": [\"Refund order 42\"]}"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 1000,
+            "completion_tokens": 500,
+            "total_tokens": 1500
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "http://*.backup.llm.test/*",
+        "method": "POST"
+      },
+      "response": {
+        "statusCode": 200,
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "id": "chatcmpl-devproxy",
+          "object": "chat.completion",
+          "created": 1764806400,
+          "model": "mock-backup",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "{\"title\": \"Refund request\", \"category\": \"billing\", \"actionItems\": [\"Refund order 42\"]}"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 120,
+            "completion_tokens": 30,
+            "total_tokens": 150
+          }
+        }
+      }
+    }
+  ]
+}

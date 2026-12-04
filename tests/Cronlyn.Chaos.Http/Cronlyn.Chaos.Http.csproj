@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    HTTP-level chaos on the LLM provider path (Category=slow and Category=devproxy): Cronlyn LLM jobs call a fake OpenAI-compatible host
+    with the real OpenAI .NET SDK, through Microsoft Dev Proxy, which mocks the chat completions and injects 429s, 5xx, latency and
+    malformed bodies. No real provider, no key. Plain HTTP only: Dev Proxy decrypts no TLS, so no certificate is created as trusted
+    and no system setting changes. Every test skips when devproxy is not on PATH.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Cronlyn\Cronlyn.csproj" />
+    <ProjectReference Include="..\..\src\Cronlyn.AI\Cronlyn.AI.csproj" />
+    <ProjectReference Include="..\..\src\Cronlyn.Generators\Cronlyn.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="devproxy\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

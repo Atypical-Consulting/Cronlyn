@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dotnet/dev-proxy/main/schemas/v4.0.0/genericrandomerrorplugin.errorsfile.schema.json",
+  "errors": [
+    {
+      "request": { "url": "http://unavailable.llm.test/*", "method": "POST" },
+      "responses": [
+        { "statusCode": 500, "body": { "error": { "message": "The server had an error while processing your request.", "type": "server_error" } } },
+        { "statusCode": 502, "body": { "error": { "message": "Bad gateway.", "type": "server_error" } } },
+        { "statusCode": 503, "body": { "error": { "message": "The engine is currently overloaded, please try again later.", "type": "server_error" } } }
+      ]
+    }
+  ]
+}

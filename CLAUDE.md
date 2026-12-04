@@ -38,7 +38,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ## Writing code
 
-- All time goes through `TimeProvider`. Tests use `FakeTimeProvider`; no real waits outside `tests/Cronlyn.E2E` and `tests/Cronlyn.Chaos`.
+- All time goes through `TimeProvider`. Tests use `FakeTimeProvider`; no real waits outside `tests/Cronlyn.E2E`, `tests/Cronlyn.Chaos` and `tests/Cronlyn.Chaos.Http`.
 - The `Cronlyn` package stays NativeAOT and trim compatible: no reflection-based discovery, System.Text.Json source generation for payloads.
 - Warnings are errors in `src/`.
 - Every new public member goes into its project's `PublicAPI.Unshipped.txt` (PublicApiAnalyzers).
@@ -61,6 +61,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - Trait `live`: smoke tests against a real LLM through any OpenAI-compatible endpoint; they skip unless `CRONLYN_LIVE_LLM_ENDPOINT` and `CRONLYN_LIVE_LLM_MODEL` are set (`CRONLYN_LIVE_LLM_KEY` if the provider needs one). With Ollama: `CRONLYN_LIVE_LLM_ENDPOINT=http://localhost:11434/v1 CRONLYN_LIVE_LLM_MODEL=qwen2.5:1.5b dotnet test --project tests/Cronlyn.E2E -- --filter-trait "Category=live"`. Their prompts are synthetic.
 - `dotnet test -- --filter-not-trait "Category=slow"`: everything but `tests/Cronlyn.Chaos`, the real-time chaos suite (several worker processes per storage, SIGKILL, SIGTERM, Toxiproxy network faults; Docker, about 3 minutes per provider). Its tests carry both `infra` and `slow`, so the `infra` filter above skips them too.
 - `dotnet test --project tests/Cronlyn.Chaos`: only the chaos suite. Set `CRONLYN_CHAOS_PROVIDERS=PostgreSQL,Redis` to run it on some providers only; measurements are appended to `$TMPDIR/cronlyn-chaos-results.txt`.
+- `tests/Cronlyn.Chaos.Http` (traits `slow` and `devproxy`): HTTP chaos on the LLM provider path. LLM jobs call fake OpenAI-compatible hosts (`*.llm.test`) with the real OpenAI SDK through [Dev Proxy](https://aka.ms/devproxy), which mocks the chat completions and injects 429 + `Retry-After`, 5xx, latency and malformed bodies (`tests/Cronlyn.Chaos.Http/devproxy/`). No provider, no key, no Docker; under a minute. Plain HTTP on loopback only: Dev Proxy is never the system proxy and never installs or trusts its certificate. Every test skips unless `devproxy` is on PATH (macOS: `brew tap dotnet/dev-proxy && brew install dev-proxy`). Run it alone with `dotnet test --project tests/Cronlyn.Chaos.Http`; leave it out with `--filter-not-trait "Category=devproxy"` (or the `slow` filter).
 - Gherkin tags become xUnit `Category` traits (`v1`, `v2`, `ai`, `infra`, and `slow` for the chaos suite). A scenario tag overrides its feature's tag.
 - A scenario with no step definitions fails, by design: red until implemented.
 
