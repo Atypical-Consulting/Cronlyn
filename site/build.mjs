@@ -288,7 +288,9 @@ for (const name of ['tutorial', 'compare']) {
 }
 
 // Architecture: the Archify render, framed by the site chrome.
-copy(path.join(DOCS, 'architecture', 'cronlyn.html'), 'architecture/cronlyn.html');
+// The render has no favicon, so the browser asks for /favicon.ico and gets a 404: add the brand one.
+write('architecture/cronlyn.html', read(path.join(DOCS, 'architecture', 'cronlyn.html'))
+  .replace('</head>', '<link rel="icon" href="../brand/favicon.svg" type="image/svg+xml">\n</head>'));
 write('architecture/index.html', page({
   file: 'architecture/index.html', title: 'Architecture', active: 'architecture', wide: true,
   description: 'The Cronlyn architecture: packages, storage, endpoints, external systems and trust boundaries, with v2 parts marked.',

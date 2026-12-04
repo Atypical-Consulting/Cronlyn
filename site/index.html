@@ -299,11 +299,15 @@ cronlyn.AddSummarizeTicketJob(job =&gt;
         <div class="prose">
           <h2>Agents operate it, within limits you set.</h2>
           <p><code>Cronlyn.Mcp</code> exposes the scheduler as an MCP server. Every caller is authenticated. Reading is allowed; changing needs a permission; every change can be simulated with <code>dryRun</code> and lands in the audit log. Logs sent to an agent have secrets redacted.</p>
-<pre class="inline"><code class="cs">cronlyn.AddMcp(mcp =&gt; mcp.ExposeJobs("send-reminder", "generate-report"));
+<pre class="inline"><code class="cs">cronlyn.AddMcp(mcp =&gt;
+    mcp.ExposeJobs("send-reminder", "generate-report"));
 cronlyn.Security(s =&gt;
 {
-    s.MapScope("cronlyn.write", CronlynPermissions.JobsRead | CronlynPermissions.JobsWrite);
-    s.AddApiKeys(builder.Configuration.GetSection("Cronlyn:ApiKeys"));
+    s.MapScope("cronlyn.write",
+        CronlynPermissions.JobsRead
+        | CronlynPermissions.JobsWrite);
+    s.AddApiKeys(
+        builder.Configuration.GetSection("Cronlyn:ApiKeys"));
 });
 
 app.MapCronlynMcp(); // /cronlyn/mcp</code></pre>
