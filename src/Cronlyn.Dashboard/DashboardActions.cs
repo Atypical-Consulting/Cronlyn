@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using Cronlyn.Storage;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -47,6 +48,31 @@ internal sealed class DashboardActions(
 
     public Task<JobTarget> TargetAsync(ApprovalRequest request) => JobTargets.OfApprovalAsync(request, storage, registry);
 
+    /// <summary>
+    /// The job an audit entry is about, for the <c>Authorize</c> rules: an approval's job, an execution (a deleted one keeps its id and an
+    /// unknown queue), or a job type or recurring job by name. Null for an entry about no single job (a bulk replay call).
+    /// </summary>
+    public async Task<JobTarget?> TargetAsync(AuditEntry entry)
+    {
+        if (entry.Target is not { } target)
+        {
+            return null;
+        }
+
+        if (entry.Action is "approve" or "reject" && long.TryParse(target, NumberStyles.None, CultureInfo.InvariantCulture, out var approvalId)
+            && await approvals.GetAsync(approvalId) is { } approval)
+        {
+            return await TargetAsync(approval);
+        }
+
+        if (JobId.TryParse(target, out var jobId))
+        {
+            return await TargetAsync(jobId);
+        }
+
+        return await TargetAsync(target);
+    }
+
     public async Task RetryAsync(JobId jobId) => await ActAsync(CronlynAction.Retry, await TargetAsync(jobId), "retry", () => scheduler.RetryAsync(jobId));
 
     public async Task CancelAsync(JobId jobId) => await ActAsync(CronlynAction.Cancel, await TargetAsync(jobId), "cancel", () => scheduler.CancelAsync(jobId));
@@ -74,23 +100,7 @@ internal sealed class DashboardActions(
                 return;
             }
 
-            var access = await AccessAsync();
-            var query = new JobQuery
-            {
-                JobName = filter.JobName, Queue = filter.Queue, States = [JobState.DeadLettered],
-                CreatedAtOrAfter = filter.CreatedAtOrAfter, CreatedBefore = filter.CreatedBefore, OldestFirst = true,
-            };
-            var allowed = new List<JobId>();
-            string? cursor = null;
-            do
-            {
-                var page = await storage.QueryJobsAsync(query with { Cursor = cursor, Limit = 500 });
-                allowed.AddRange(page.Items.Where(j => Allows(access, CronlynAction.Retry, JobTargets.Of(j))).Select(j => j.Id));
-                cursor = page.NextCursor;
-            }
-            while (cursor is not null);
-
-            foreach (var id in allowed)
+            foreach (var id in await RetryableAsync(filter, await AccessAsync()))
             {
                 try
                 {
@@ -105,6 +115,34 @@ internal sealed class DashboardActions(
         });
         return count;
     }
+
+    /// <summary>How many jobs "Retry all" would replay for this user: a count of the jobs the rules hide would reveal them.</summary>
+    public async Task<long> CountRetryableAsync(RetryFilter filter)
+        => HasRules
+            ? (await RetryableAsync(filter, await AccessAsync())).Count
+            : await storage.CountJobsAsync(Query(filter));
+
+    // ponytail: with rules, every matching dead-lettered job is read to check them; filter in storage if dead letters pile up.
+    private async Task<List<JobId>> RetryableAsync(RetryFilter filter, (ClaimsPrincipal User, CronlynPermissions Permissions) access)
+    {
+        var allowed = new List<JobId>();
+        string? cursor = null;
+        do
+        {
+            var page = await storage.QueryJobsAsync(Query(filter) with { Cursor = cursor, Limit = 500 });
+            allowed.AddRange(page.Items.Where(j => Allows(access, CronlynAction.Retry, JobTargets.Of(j))).Select(j => j.Id));
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+
+        return allowed;
+    }
+
+    private static JobQuery Query(RetryFilter filter) => new()
+    {
+        JobName = filter.JobName, Queue = filter.Queue, States = [JobState.DeadLettered],
+        CreatedAtOrAfter = filter.CreatedAtOrAfter, CreatedBefore = filter.CreatedBefore, OldestFirst = true,
+    };
 
     /// <summary>Whether the user may decide <paramref name="request"/>: the same rule <see cref="ApprovalService"/> enforces.</summary>
     public async Task<bool> CanDecideAsync(ApprovalRequest request)

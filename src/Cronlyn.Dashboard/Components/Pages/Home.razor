@@ -156,7 +156,7 @@
         // ponytail: jobs an Authorize rule hides are dropped after paging, so a page can list fewer than 50; filter in storage if that matters.
         var page = await Storage.QueryJobsAsync(_filter with { Cursor = _cursor, Limit = 50 });
         (_executions, _next) = ([.. page.Items.Where(CanSee)], page.NextCursor);
-        _matching = _deadLetteredOnly ? await Storage.CountJobsAsync(_filter) : 0;
+        _matching = _deadLetteredOnly ? await Actions.CountRetryableAsync(CurrentRetryFilter()) : 0;
     }
 
     private void ApplyFilter() => NavigateToQuery(new Dictionary<string, object?>
@@ -171,15 +171,17 @@
 
     private async Task RetryAllAsync()
     {
-        var filter = new RetryFilter
-        {
-            JobName = _filter.JobName,
-            Queue = _filter.Queue,
-            CreatedAtOrAfter = _filter.CreatedAtOrAfter,
-            CreatedBefore = _filter.CreatedBefore,
-        };
+        var filter = CurrentRetryFilter();
         var replayed = 0;
         await RunAsync(async actions => replayed = await actions.RetryManyAsync(filter));
         _replayed = replayed;
     }
+
+    private RetryFilter CurrentRetryFilter() => new()
+    {
+        JobName = _filter.JobName,
+        Queue = _filter.Queue,
+        CreatedAtOrAfter = _filter.CreatedAtOrAfter,
+        CreatedBefore = _filter.CreatedBefore,
+    };
 }
