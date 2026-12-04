@@ -1,0 +1,14 @@
+{
+  "status": "placeholder",
+  "note": "These numbers are illustrative, not measured. Every library gets the same value on purpose, so the placeholder cannot suggest a winner. Real BenchmarkDotNet results will replace this file.",
+  "results": [
+    { "scenario": "Enqueue 10,000 jobs", "library": "Cronlyn", "storage": "PostgreSQL", "metric": "Throughput", "value": 1000, "unit": "jobs/s", "environment": "placeholder", "date": "2026-12-04", "commit": "placeholder", "placeholder": true },
+    { "scenario": "Enqueue 10,000 jobs", "library": "Hangfire", "storage": "PostgreSQL", "metric": "Throughput", "value": 1000, "unit": "jobs/s", "environment": "placeholder", "date": "2026-12-04", "commit": "placeholder", "placeholder": true },
+    { "scenario": "Enqueue 10,000 jobs", "library": "Quartz.NET", "storage": "PostgreSQL", "metric": "Throughput", "value": 1000, "unit": "jobs/s", "environment": "placeholder", "date": "2026-12-04", "commit": "placeholder", "placeholder": true },
+    { "scenario": "Enqueue 10,000 jobs", "library": "TickerQ", "storage": "PostgreSQL", "metric": "Throughput", "value": 1000, "unit": "jobs/s", "environment": "placeholder", "date": "2026-12-04", "commit": "placeholder", "placeholder": true },
+    { "scenario": "Enqueue to start, no-op job", "library": "Cronlyn", "storage": "PostgreSQL", "metric": "Median latency", "value": 100, "unit": "ms", "environment": "placeholder", "date": "2026-12-04", "commit": "placeholder", "placeholder": true },
+    { "scenario": "Enqueue to start, no-op job", "library": "Hangfire", "storage": "PostgreSQL", "metric": "Median latency", "value": 100, "unit": "ms", "environment": "placeholder", "date": "2026-12-04", "commit": "placeholder", "placeholder": true },
+    { "scenario": "Enqueue to start, no-op job", "library": "Quartz.NET", "storage": "PostgreSQL", "metric": "Median latency", "value": 100, "unit": "ms", "environment": "placeholder", "date": "2026-12-04", "commit": "placeholder", "placeholder": true },
+    { "scenario": "Enqueue to start, no-op job", "library": "TickerQ", "storage": "PostgreSQL", "metric": "Median latency", "value": 100, "unit": "ms", "environment": "placeholder", "date": "2026-12-04", "commit": "placeholder", "placeholder": true }
+  ]
+}

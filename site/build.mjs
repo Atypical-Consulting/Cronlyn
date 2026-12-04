@@ -1,0 +1,287 @@
+// Builds the website into ../_site: the landing, every docs/*.md page, the tutorial, the comparison,
+// the benchmarks and the architecture page. Docs are rendered from docs/*.md on every build, never copied
+// by hand, so they cannot drift. Every link is relative, so the site works under /Cronlyn/ or anywhere.
+// Fails if an internal link or anchor does not resolve.
+//
+//   cd site && npm ci && node build.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import MarkdownIt from 'markdown-it';
+import { createHighlighter } from 'shiki';
+
+const SITE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(SITE, '..');
+const DOCS = path.join(ROOT, 'docs');
+const OUT = path.join(ROOT, '_site');
+const BASE_URL = 'https://atypical-consulting.github.io/Cronlyn/';
+const REPO = 'https://github.com/Atypical-Consulting/Cronlyn';
+const OG_IMAGE = BASE_URL + 'brand/social-preview.png';
+
+const read = (p) => fs.readFileSync(p, 'utf8');
+const write = (rel, text) => { const p = path.join(OUT, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
+const copy = (from, rel) => { const p = path.join(OUT, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.cpSync(from, p, { recursive: true }); };
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const unesc = (s) => s.replace(/&#10;/g, '\n').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+
+// ---------------------------------------------------------------- highlighting (Shiki, brand themes)
+// Colours are brand tokens; each pair clears 4.5:1 on the code surface (light #F1F4F7, dark #141A24).
+const theme = (name, type, c) => ({
+  name, type,
+  colors: { 'editor.background': c.bg, 'editor.foreground': c.fg },
+  tokenColors: [
+    { scope: ['comment', 'punctuation.definition.comment'], settings: { foreground: c.comment, fontStyle: 'italic' } },
+    { scope: ['keyword', 'storage', 'storage.type', 'storage.modifier', 'keyword.operator.new', 'constant.language', 'variable.language'], settings: { foreground: c.keyword } },
+    { scope: ['string', 'string.quoted', 'punctuation.definition.string', 'constant.character.escape'], settings: { foreground: c.string } },
+    { scope: ['constant.numeric'], settings: { foreground: c.number } },
+    { scope: ['entity.name.type', 'entity.name.class', 'support.type', 'support.class', 'entity.other.inherited-class', 'storage.type.cs', 'entity.name.tag'], settings: { foreground: c.type } },
+    { scope: ['entity.name.function', 'support.function', 'entity.other.attribute-name', 'support.type.property-name'], settings: { foreground: c.fn } },
+  ],
+});
+const LIGHT = theme('cronlyn-light', 'light', { bg: '#F1F4F7', fg: '#0B1018', comment: '#5B6779', keyword: '#0A5C53', string: '#8A5204', number: '#9A4E09', type: '#454BBF', fn: '#0A5F9C' });
+const DARK = theme('cronlyn-dark', 'dark', { bg: '#141A24', fg: '#F1F4F7', comment: '#8D99AA', keyword: '#6FD3C1', string: '#FAC85C', number: '#F2A85B', type: '#A3A8F5', fn: '#6CB6EC' });
+const LANGS = { csharp: 'csharp', cs: 'csharp', 'c#': 'csharp', bash: 'bash', sh: 'bash', shell: 'bash', json: 'json', jsonc: 'json', xml: 'xml', csproj: 'xml', html: 'html' };
+const shiki = await createHighlighter({ themes: [LIGHT, DARK], langs: ['csharp', 'bash', 'json', 'xml', 'html'] });
+function highlight(code, lang) {
+  const l = LANGS[(lang || '').toLowerCase()] || 'text';
+  return shiki.codeToHtml(code.replace(/\n$/, ''), { lang: l, themes: { light: 'cronlyn-light', dark: 'cronlyn-dark' }, defaultColor: false })
+    .replace('<pre class="shiki', `<pre data-lang="${esc(lang || 'text')}" class="shiki`);
+}
+
+// ---------------------------------------------------------------- markdown
+function slugger() {
+  const seen = new Map();
+  return (text) => {
+    const base = text.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
+    const n = seen.get(base) ?? 0; seen.set(base, n + 1);
+    return n ? `${base}-${n}` : base;
+  };
+}
+function markdown({ html = false, rewrite = (h) => h } = {}) {
+  const md = new MarkdownIt({ html, highlight: (code, lang) => highlight(code, lang) });
+  let slug, toc;
+  md.core.ruler.push('collect', (state) => {
+    slug = slugger(); toc = [];
+    const t = state.tokens;
+    for (let i = 0; i < t.length; i++) {
+      if (t[i].type !== 'heading_open') continue;
+      const text = t[i + 1].children.map((c) => c.content).join('');
+      const id = slug(text);
+      t[i].attrSet('id', id);
+      if (t[i].tag === 'h2') toc.push({ id, text });
+    }
+  });
+  const link = md.renderer.rules.link_open || ((t, i, o, e, s) => s.renderToken(t, i, o));
+  md.renderer.rules.link_open = (t, i, o, e, s) => {
+    const href = t[i].attrGet('href');
+    if (href) t[i].attrSet('href', rewrite(href));
+    return link(t, i, o, e, s);
+  };
+  md.renderer.rules.table_open = () => '<div class="table"><table>\n';
+  md.renderer.rules.table_close = () => '</table></div>\n';
+  return { render: (src) => { const body = md.render(src); return { body, toc }; } };
+}
+const plain = (s) => s.replace(/`([^`]*)`/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_]/g, '').replace(/\s+/g, ' ').trim();
+function describe(src) {
+  const para = src.split(/\n\s*\n/).map((b) => b.trim()).find((b) => b && !/^(#|```|\||-|>|<)/.test(b)) || '';
+  const t = plain(para);
+  return t.length > 158 ? t.slice(0, t.lastIndexOf(' ', 155)) + '...' : t;
+}
+
+// ---------------------------------------------------------------- layout for content pages
+const LOCKUP = read(path.join(SITE, 'partials', 'lockup.svg')).trim();
+const TOP = [
+  ['docs/index.html', 'Docs', 'docs'],
+  ['tutorial/index.html', 'Tutorial', 'tutorial'],
+  ['compare/index.html', 'Compare', 'compare'],
+  ['benchmarks/index.html', 'Benchmarks', 'benchmarks'],
+  ['architecture/index.html', 'Architecture', 'architecture'],
+];
+function page({ file, title, description, body, active, side = '', toc = [], foot = '', wide = false }) {
+  const depth = file.split('/').length - 1;
+  const r = depth ? '../'.repeat(depth) : './';
+  const canonical = BASE_URL + file.replace(/index\.html$/, '');
+  const nav = TOP.map(([href, label, key]) =>
+    `<a href="${r}${href}"${key === active ? ' aria-current="page"' : ''}>${label}</a>`).join('');
+  const tocHtml = toc.length > 1
+    ? `<nav class="toc" aria-label="On this page"><p class="toc__k">On this page</p><ol>${toc.map((h) => `<li><a href="#${h.id}">${esc(plain(h.text))}</a></li>`).join('')}</ol></nav>` : '';
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)} · Cronlyn</title>
+<meta name="description" content="${esc(description)}">
+<link rel="canonical" href="${canonical}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Cronlyn">
+<meta property="og:title" content="${esc(title)} · Cronlyn">
+<meta property="og:description" content="${esc(description)}">
+<meta property="og:url" content="${canonical}">
+<meta property="og:image" content="${OG_IMAGE}">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="${OG_IMAGE}">
+<link rel="icon" href="${r}brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="${r}brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="preload" href="${r}fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="${r}brand/tokens.css">
+<link rel="stylesheet" href="${r}css/docs.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <a class="top__brand" href="${r}index.html" aria-label="Cronlyn home">${LOCKUP}</a>
+  <nav class="top__nav" aria-label="Site">${nav}<a href="${REPO}">GitHub</a></nav>
+</header>
+<div class="layout${side ? '' : ' layout--single'}${wide ? ' layout--wide' : ''}">
+  ${side ? `<nav class="side" aria-label="Documentation">${side}</nav>` : ''}
+  <main id="content" class="content">
+    <article class="prose">
+${body}
+    </article>
+    ${foot}
+  </main>
+  ${tocHtml}
+</div>
+<footer class="site-foot">
+  <span>Cronlyn is MIT-licensed. Built by Atypical Consulting. Version 0.1.0-preview.1, not on nuget.org yet.</span>
+  <span><a href="${r}llms.txt">llms.txt</a> · <a href="${REPO}">GitHub</a></span>
+</footer>
+</body>
+</html>
+`;
+}
+
+// ---------------------------------------------------------------- start clean
+fs.rmSync(OUT, { recursive: true, force: true });
+fs.mkdirSync(OUT, { recursive: true });
+
+// Static files and brand assets.
+for (const dir of ['css', 'js', 'vendor', 'fonts', 'assets', 'data']) copy(path.join(SITE, dir), dir);
+fs.rmSync(path.join(OUT, 'js', 'cron.check.mjs'), { force: true });
+copy(path.join(SITE, 'robots.txt'), 'robots.txt');
+for (const f of ['tokens.css', 'favicon.svg', 'favicon.ico', 'favicon-32.png', 'icon-512.png', 'social-preview.png'])
+  copy(path.join(ROOT, 'brand', f), `brand/${f}`);
+copy(path.join(ROOT, 'brand', 'favicon.ico'), 'favicon.ico');
+
+// Landing: highlight its hand-written code blocks with the same themes.
+write('index.html', read(path.join(SITE, 'index.html')).replace(
+  /<pre( class="[^"]*")?><code class="(cs|sh|json|xml)">([\s\S]*?)<\/code><\/pre>/g,
+  (_, cls, lang, code) => highlight(unesc(code), lang).replace('class="shiki', `class="${cls ? cls.slice(8, -1) + ' ' : ''}shiki`)));
+
+// ---------------------------------------------------------------- docs
+// Navigation follows the Documentation table of docs/index.md, Overview first.
+const indexSrc = read(path.join(DOCS, 'index.md'));
+const order = [['index.md', 'Overview']];
+for (const m of indexSrc.matchAll(/^\|\s*\[([^\]]+)\]\(([\w-]+\.md)\)\s*\|/gm)) order.push([m[2], m[1]]);
+const allDocs = fs.readdirSync(DOCS).filter((f) => f.endsWith('.md'));
+for (const f of allDocs) if (!order.some(([o]) => o === f)) order.push([f, f.replace(/\.md$/, '')]);
+
+const docLink = (href) => {
+  if (/^(https?:|mailto:|#)/.test(href)) return href;
+  const [p, hash] = href.split('#');
+  const h = hash ? '#' + hash : '';
+  if (/^[\w-]+\.md$/.test(p)) return p.replace(/\.md$/, '.html') + h;
+  if (p === 'architecture/cronlyn.html') return '../architecture/index.html' + h;
+  if (p === 'llms.txt') return 'llms.txt' + h;
+  return `${REPO}/blob/main/${path.posix.normalize('docs/' + p)}${h}`; // anything outside docs: the repository
+};
+const docsMd = markdown({ rewrite: docLink });
+const pages = [];
+order.forEach(([f, label], i) => {
+  const src = read(path.join(DOCS, f));
+  const title = (src.match(/^#\s+(.+)$/m) || [, label])[1].trim();
+  const { body, toc } = docsMd.render(src);
+  const file = `docs/${f.replace(/\.md$/, '.html')}`;
+  const side = `<ol>${order.map(([g, l]) => `<li><a href="${g.replace(/\.md$/, '.html')}"${g === f ? ' aria-current="page"' : ''}>${esc(l)}</a></li>`).join('')}</ol>
+    <p class="side__k">Also</p><ol><li><a href="../tutorial/index.html">Tutorial</a></li><li><a href="../architecture/index.html">Architecture</a></li><li><a href="llms.txt">llms.txt</a></li></ol>`;
+  const prev = order[i - 1], next = order[i + 1];
+  const foot = `<nav class="pager" aria-label="Previous and next page">
+      ${prev ? `<a href="${prev[0].replace(/\.md$/, '.html')}"><span>Previous</span>${esc(prev[1])}</a>` : '<span></span>'}
+      ${next ? `<a class="pager__next" href="${next[0].replace(/\.md$/, '.html')}"><span>Next</span>${esc(next[1])}</a>` : '<span></span>'}
+    </nav>
+    <p class="source">Generated from <a href="${REPO}/blob/main/docs/${f}">docs/${f}</a>. The executable specs in <code>tests/Cronlyn.Specs/Features</code> win when they disagree.</p>`;
+  write(file, page({ file, title: f === 'index.md' ? 'Documentation' : title, description: describe(src), body, active: 'docs', side, toc, foot }));
+  copy(path.join(DOCS, f), `docs/${f}`); // raw Markdown, for llms.txt readers
+  pages.push(file);
+});
+// llms.txt: verbatim next to the raw pages, and at the root with links pointing into docs/.
+copy(path.join(DOCS, 'llms.txt'), 'docs/llms.txt');
+write('llms.txt', read(path.join(DOCS, 'llms.txt')).replace(/\]\(([\w-]+\.md(?:#[\w-]+)?)\)/g, '](docs/$1)'));
+
+// ---------------------------------------------------------------- site pages (tutorial, compare, benchmarks)
+const siteLink = (href) => {
+  if (/^(https?:|mailto:|#|\.\.\/)/.test(href)) return href;
+  const [p, hash] = href.split('#');
+  const h = hash ? '#' + hash : '';
+  const m = p.match(/^docs\/([\w-]+)\.md$/);
+  if (m) return `../docs/${m[1]}.html${h}`; // tutorial and friends link docs by their source path
+  return href;
+};
+function frontMatter(src) {
+  const m = src.match(/^---\n([\s\S]*?)\n---\n/);
+  const meta = {};
+  if (m) for (const line of m[1].split('\n')) { const i = line.indexOf(':'); meta[line.slice(0, i).trim()] = line.slice(i + 1).trim(); }
+  return { meta, body: m ? src.slice(m[0].length) : src };
+}
+const siteMd = markdown({ html: true, rewrite: siteLink });
+for (const name of ['tutorial', 'compare']) {
+  const { meta, body: src } = frontMatter(read(path.join(SITE, 'content', `${name}.md`)));
+  const { body, toc } = siteMd.render(src);
+  const file = `${name}/index.html`;
+  write(file, page({ file, title: meta.title, description: meta.description, body, active: name, toc, wide: name === 'compare' }));
+  pages.push(file);
+}
+
+// Benchmarks: rendered at build time from data/benchmarks.json.
+{
+  const { renderBenchmarks } = await import('./bench.mjs');
+  const data = JSON.parse(read(path.join(SITE, 'data', 'benchmarks.json')));
+  const { meta, body: src } = frontMatter(read(path.join(SITE, 'content', 'benchmarks.md')));
+  const rendered = siteMd.render(src);
+  const toc = rendered.toc;
+  const body = rendered.body.replace('<!-- RESULTS -->', renderBenchmarks(data, esc));
+  const file = 'benchmarks/index.html';
+  write(file, page({ file, title: meta.title, description: meta.description, body, active: 'benchmarks', toc }));
+  pages.push(file);
+}
+
+// Architecture: the Archify render, framed by the site chrome.
+copy(path.join(DOCS, 'architecture', 'cronlyn.html'), 'architecture/cronlyn.html');
+write('architecture/index.html', page({
+  file: 'architecture/index.html', title: 'Architecture', active: 'architecture', wide: true,
+  description: 'The Cronlyn architecture: packages, storage, endpoints, external systems and trust boundaries, with v2 parts marked.',
+  body: `<h1>Architecture</h1>
+<p>Rendered with Archify from <a href="${REPO}/blob/main/docs/architecture/cronlyn.architecture.json">docs/architecture/cronlyn.architecture.json</a>. It follows the documentation; v2 parts are marked. <a href="cronlyn.html">Open it full screen</a>.</p>
+<iframe class="arch" src="cronlyn.html" title="Cronlyn architecture diagram, interactive" loading="lazy"></iframe>`,
+}));
+pages.push('architecture/index.html');
+
+// ---------------------------------------------------------------- sitemap
+const urls = ['index.html', ...pages].map((p) => `  <url><loc>${BASE_URL}${p.replace(/index\.html$/, '')}</loc></url>`);
+write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`);
+
+// ---------------------------------------------------------------- link check
+const ids = new Map();
+const idsOf = (file) => {
+  if (!ids.has(file)) ids.set(file, new Set([...read(file).matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])));
+  return ids.get(file);
+};
+const problems = [];
+for (const rel of ['index.html', ...pages]) {
+  const file = path.join(OUT, rel);
+  for (const m of read(file).matchAll(/\s(?:href|src)="([^"]+)"/g)) {
+    const url = unesc(m[1]);
+    if (/^(https?:|mailto:|data:)/.test(url)) continue;
+    const [p, hash] = url.split('#');
+    let target = p ? path.resolve(path.dirname(file), p) : file;
+    if (fs.existsSync(target) && fs.statSync(target).isDirectory()) target = path.join(target, 'index.html');
+    if (!fs.existsSync(target)) { problems.push(`${rel}: missing ${url}`); continue; }
+    if (hash && target.endsWith('.html') && !target.endsWith('architecture/cronlyn.html') && !idsOf(target).has(hash))
+      problems.push(`${rel}: no #${hash} in ${path.relative(OUT, target)}`);
+  }
+}
+if (problems.length) { console.error('Broken links:\n  ' + problems.join('\n  ')); process.exit(1); }
+console.log(`Built ${pages.length + 1} pages into ${path.relative(process.cwd(), OUT) || OUT}. Links and anchors resolve.`);
