@@ -22,7 +22,7 @@ The dashboard uses your application's authentication and authorization policies.
 | Who | Access |
 | --- | --- |
 | A user who meets `AdminPolicy` | Everything: see, retry, cancel, delete, trigger, change schedules |
-| A user who meets `ViewerPolicy` | Read only: job history, executions, logs |
+| A user who meets `ViewerPolicy` | Read only: job history, executions, logs, failure explanations |
 | Anyone else, for example an anonymous user | Denied |
 | No policy configured | Requests from the local machine only; every remote request is denied |
 
@@ -47,7 +47,7 @@ Open a running execution to see its `ILogger` lines and its progress (reported w
 - **Delete** a job.
 - **Trigger** a recurring job now, **pause** or **resume** it, or **change its schedule**; see [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime).
 - **Approve or reject** an approval request (v2): an agent's destructive call, see [MCP server](mcp.md#human-approval-for-destructive-actions-v2), or a workflow's approval step, see [Workflows](workflows.md#wait-for-human-approval). The approval list shows the pending requests, newest first, and each request has its page at `<dashboard path>/approvals/<id>`. Only a user in the request's approver role (`CronlynApprover` by default) sees the **Approve** and **Reject** buttons, with an optional comment, and the server refuses anyone else with `CRN-APPROVAL-FORBIDDEN`.
-- **Explain** a failure; see [Failure diagnosis](mcp.md#failure-diagnosis).
+- **Explain** a failure, from a failed or dead-lettered execution's page: its summary, probable cause and suggested fixes, written by the registered `IFailureExplainer` (an LLM with `Cronlyn.AI`, rules otherwise, secrets redacted); see [Failure diagnosis](mcp.md#failure-diagnosis). It changes nothing, so viewers can use it too.
 
 Every action that changes a job is recorded in the audit log with the operator's identity.
 

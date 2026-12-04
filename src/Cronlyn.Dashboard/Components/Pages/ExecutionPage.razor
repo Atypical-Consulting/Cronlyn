@@ -1,6 +1,7 @@
 @inherits LivePage
 @inject IJobStorage Storage
 @inject NavigationManager Navigation
+@inject IServiceProvider Services
 
 @if (_job is not { } job)
 {
@@ -10,9 +11,9 @@ else
 {
     <PageHeader Title="@job.JobName" Subtitle="@($"Execution {job.Id}")" />
 
-    @if (Error is not null)
+    @if ((Error ?? _explainError) is { } error)
     {
-        <Alert Severity="Severity.Error">@Error</Alert>
+        <Alert Severity="Severity.Error">@error</Alert>
     }
 
     <section class="card bg-base-100 shadow">
@@ -34,8 +35,30 @@ else
             {
                 <ExecutionActions Job="job" OnAction="OnActionAsync" />
             }
+            @if (HasFailed)
+            {
+                @* Read-only, so viewers may use it too. *@
+                <div><Button Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined" OnClick="ExplainAsync">Explain</Button></div>
+            }
         </div>
     </section>
+
+    @if (_explanation is { } explanation)
+    {
+        <section class="card bg-base-100 shadow" data-explanation>
+            <div class="card-body space-y-2">
+                <h2 class="card-title">Why it failed @(explanation.WrittenByModel ? "(written by a model)" : "")</h2>
+                <p data-explanation-summary>@explanation.Summary</p>
+                <p><strong>Probable cause:</strong> <span data-explanation-cause>@explanation.ProbableCause</span></p>
+                <ul class="list-disc pl-6" data-explanation-fixes>
+                    @foreach (var fix in explanation.SuggestedFixes)
+                    {
+                        <li>@fix</li>
+                    }
+                </ul>
+            </div>
+        </section>
+    }
 
     <section class="card bg-base-100 shadow">
         <div class="card-body">
@@ -74,6 +97,25 @@ else
     private JobExecution? _job;
     private IReadOnlyList<JobAttempt> _attempts = [];
     private IReadOnlyList<ExecutionLogEntry> _logs = [];
+    private FailureExplanation? _explanation;
+    private string? _explainError;
+
+    private bool HasFailed => _job?.State == JobState.DeadLettered
+        || _attempts.Any(a => a.Outcome is AttemptOutcome.Failed or AttemptOutcome.TimedOut);
+
+    /// <summary>The registered explainer (an LLM with Cronlyn.AI, rules otherwise), from the circuit's scope. It redacts secrets itself.</summary>
+    private async Task ExplainAsync()
+    {
+        (_explanation, _explainError) = (null, null);
+        try
+        {
+            _explanation = await Services.GetRequiredService<IFailureExplainer>().ExplainAsync(_job!.Id);
+        }
+        catch (Exception exception)
+        {
+            _explainError = exception.Message;
+        }
+    }
 
     protected override async Task LoadAsync()
     {

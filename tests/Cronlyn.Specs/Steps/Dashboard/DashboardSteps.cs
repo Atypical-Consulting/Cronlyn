@@ -153,6 +153,15 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
         Assert.Contains(audit.Items, entry => entry.Actor == DashboardDriver.Operator && entry.Source == DashboardActions.Source && entry.Action == "retry");
     }
 
+    [Then(@"^the page shows a summary, the probable cause and suggested fixes$")]
+    public void ThenThePageShowsAnExplanation()
+    {
+        var page = dashboard.Page!;
+        Assert.False(string.IsNullOrWhiteSpace(page.Find("[data-explanation-summary]").TextContent));
+        Assert.False(string.IsNullOrWhiteSpace(page.Find("[data-explanation-cause]").TextContent));
+        Assert.NotEmpty(page.FindAll("[data-explanation-fixes] li"));
+    }
+
     // ---------------------------------------------------------------- authorization
 
     [Given(@"^the dashboard requires the policy ""([^""]+)""$")]

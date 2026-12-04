@@ -65,6 +65,7 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
         bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<IJobStorage>());
         bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<IJobScheduler>());
         bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<CronlynActor>());
+        bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<IFailureExplainer>());
         bunit.Services.AddSingleton<TimeProvider>(context.Clock);
         bunit.Services.AddSingleton(new CronlynDashboardOptions { AdminPolicy = AdminPolicy, ViewerPolicy = ViewerPolicy });
         bunit.Services.AddCronlynDashboardComponents();
