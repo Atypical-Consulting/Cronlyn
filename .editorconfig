@@ -70,7 +70,7 @@ csharp_using_directive_placement = outside_namespace:warning
 # File-scoped namespaces everywhere; the few files that declare two namespaces (extension methods in Microsoft.* namespaces) need blocks.
 csharp_style_namespace_declarations = file_scoped:warning
 dotnet_style_namespace_match_folder = false
-# IDE0005: an unused using is an error (needs GenerateDocumentationFile, set in Directory.Build.props).
+# IDE0005: an unused using is an error (it needs GenerateDocumentationFile, which Directory.Build.props sets for every project).
 dotnet_diagnostic.IDE0005.severity = warning
 
 #### this. and predefined types ####
