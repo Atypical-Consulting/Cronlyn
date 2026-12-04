@@ -15,6 +15,10 @@ builder.Services.AddCronlyn(cronlyn =>
     cronlyn.AddMcp(mcp => mcp.ExposeJobs("heartbeat"));
 });
 builder.Services.AddCronlynDashboard();
+
+// The MCP endpoint only accepts authenticated callers. This bearer-token scheme answers 401 until your app issues tokens
+// (for example with MapIdentityApi); replace it with your own scheme (JWT bearer, Entra ID...) before you connect an agent.
+builder.Services.AddAuthentication().AddBearerToken();
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
@@ -28,7 +32,6 @@ using (var scope = app.Services.CreateScope())
 // Answers local requests only until you set AdminPolicy or ViewerPolicy.
 app.MapCronlynDashboard();
 
-// Always requires an authenticated caller: add your authentication scheme (for example JWT bearer) before you connect an agent.
-app.MapCronlynMcp();
+app.MapCronlynMcp(); // /cronlyn/mcp
 
 app.Run();
