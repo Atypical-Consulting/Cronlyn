@@ -58,7 +58,7 @@ namespace Cronlyn.Workflows
         }
 
         private Task<JobId> ResumeAsync(string name, string workflowId, CancellationToken cancellationToken)
-            => jobs.EnqueueAsync(name, JsonDocument.Parse(WorkflowStore.ResumePayload(workflowId)).RootElement, cancellationToken: cancellationToken);
+            => jobs.EnqueueAsync(name, JsonElement.Parse(WorkflowStore.ResumePayload(workflowId)), cancellationToken: cancellationToken);
     }
 
     /// <summary>Runs (or replays) a workflow. Each resume is one execution of this job; a wait ends the execution successfully.</summary>
