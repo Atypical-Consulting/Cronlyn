@@ -10,23 +10,26 @@ namespace Cronlyn.Redis;
 internal sealed class RedisJobStorage : IJobStorage, IDisposable
 {
     private const string P = RedisScripts.Prefix;
+
+    // The scripts' only declared key: it carries the {cronlyn} hash tag, so on Redis Cluster the client sends them to the node of that slot.
+    private static readonly RedisKey[] Slot = [P];
     private readonly Lazy<ConnectionMultiplexer> _connection;
 
-    public RedisJobStorage(string configuration)
+    /// <param name="options">A StackExchange.Redis configuration: one server, a cluster's nodes, or Sentinels with <c>serviceName</c>; TLS, password and so on. Copied, never changed.</param>
+    public RedisJobStorage(ConfigurationOptions options)
     {
-        Configuration = configuration;
         _connection = new Lazy<ConnectionMultiplexer>(() =>
         {
             // Not AbortOnConnectFail: the multiplexer keeps reconnecting, and calls fail (the health check turns unhealthy) while Redis is down.
-            var options = ConfigurationOptions.Parse(configuration);
-            options.AbortOnConnectFail = false;
-            return ConnectionMultiplexer.Connect(options);
+            var copy = options.Clone();
+            copy.AbortOnConnectFail = false;
+            return ConnectionMultiplexer.Connect(copy);
         });
     }
 
-    internal string Configuration { get; }
-
     private IDatabase Redis => _connection.Value.GetDatabase();
+
+    private Task<RedisResult> EvalAsync(string script, RedisValue[] values) => Redis.ScriptEvaluateAsync(script, Slot, values);
 
     public void Dispose()
     {
@@ -42,8 +45,19 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
 
     public async Task<EnqueueResult> EnqueueAsync(NewJob job, CancellationToken cancellationToken)
     {
-        var result = (RedisResult[])(await Redis.ScriptEvaluateAsync(RedisScripts.Enqueue, values: [Json(JobArgs(job))]))!;
+        var result = (RedisResult[])(await EvalAsync(RedisScripts.Enqueue, [Json(JobArgs(job))]))!;
         return new EnqueueResult(Parse((string)result[0]!), (int)result[1] == 1);
+    }
+
+    public async Task<IReadOnlyList<EnqueueResult>> EnqueueBatchAsync(IReadOnlyList<NewJob> jobs, CancellationToken cancellationToken)
+    {
+        var result = (RedisResult[])(await EvalAsync(RedisScripts.EnqueueBatch, [Json(jobs.Select(JobArgs).ToList())]))!;
+        if (result.Length == 1)
+        {
+            throw new InvalidOperationException($"Job {(string)result[0]!} already exists or appears twice in the batch; nothing was stored.");
+        }
+
+        return [.. Enumerable.Range(0, result.Length / 2).Select(i => new EnqueueResult(Parse((string)result[2 * i]!), (int)result[2 * i + 1] == 1))];
     }
 
     private static Dictionary<string, object?> JobArgs(NewJob job) => new(StringComparer.Ordinal)
@@ -63,7 +77,9 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         ["occ"] = job.OccurrenceKey,
         ["rec"] = job.RecurringJobName,
         ["skip"] = job.SkipIfRecurringJobRunning,
+        ["debounce"] = job.Debounce,
         ["ckey"] = job.ConcurrencyKey,
+        ["tenant"] = job.Tenant,
         ["roles"] = JsonSerializer.Serialize(job.RequiredRoles),
         ["meta"] = JsonSerializer.Serialize(job.Metadata),
     };
@@ -241,13 +257,13 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
     }
 
     public async Task<bool> DeleteJobAsync(JobId jobId, CancellationToken cancellationToken)
-        => (int)await Redis.ScriptEvaluateAsync(RedisScripts.Delete, values: [Key(jobId)]) == 1;
+        => (int)await EvalAsync(RedisScripts.Delete, [Key(jobId)]) == 1;
 
     public async Task<int> PromoteDueJobsAsync(DateTimeOffset now, CancellationToken cancellationToken)
-        => (int)await Redis.ScriptEvaluateAsync(RedisScripts.Promote, values: [Ticks(now)]);
+        => (int)await EvalAsync(RedisScripts.Promote, [Ticks(now)]);
 
     public async Task<IReadOnlyList<JobId>> ExpireJobsAsync(DateTimeOffset now, CancellationToken cancellationToken)
-        => Ids(await Redis.ScriptEvaluateAsync(RedisScripts.Expire, values: [Ticks(now)]));
+        => Ids(await EvalAsync(RedisScripts.Expire, [Ticks(now)]));
 
     // ---------------------------------------------------------------- leasing
 
@@ -274,26 +290,25 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
             ["meta"] = completion.AttemptMetadata is { Count: > 0 } meta ? JsonSerializer.Serialize(meta) : null,
             ["follow"] = completion.FollowUpJobs.Select(JobArgs).ToList(),
         };
-        return (int)await Redis.ScriptEvaluateAsync(RedisScripts.Complete, values: [Json(args)]) == 1;
+        return (int)await EvalAsync(RedisScripts.Complete, [Json(args)]) == 1;
     }
 
     public async Task<CancelResult> RequestCancellationAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken)
-        => (CancelResult)(int)await Redis.ScriptEvaluateAsync(RedisScripts.Cancel, values: [Key(jobId), Ticks(now)]);
+        => (CancelResult)(int)await EvalAsync(RedisScripts.Cancel, [Key(jobId), Ticks(now)]);
 
     public async Task<bool> ReplayAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken)
-        => (int)await Redis.ScriptEvaluateAsync(RedisScripts.Replay, values: [Key(jobId), Ticks(now)]) == 1;
+        => (int)await EvalAsync(RedisScripts.Replay, [Key(jobId), Ticks(now)]) == 1;
 
     // ---------------------------------------------------------------- nodes
 
     public async Task<IReadOnlyList<JobId>> HeartbeatAsync(NodeInfo node, DateTimeOffset now, CancellationToken cancellationToken)
-        => Ids(await Redis.ScriptEvaluateAsync(RedisScripts.Heartbeat,
-            values: [node.NodeId, JsonSerializer.Serialize(node.Roles), Ticks(now), node.StartedAt == default ? "" : Ticks(node.StartedAt)]));
+        => Ids(await EvalAsync(RedisScripts.Heartbeat, [node.NodeId, JsonSerializer.Serialize(node.Roles), Ticks(now), node.StartedAt == default ? "" : Ticks(node.StartedAt)]));
 
     public async Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(DateTimeOffset silentSince, DateTimeOffset now, CancellationToken cancellationToken)
-        => Ids(await Redis.ScriptEvaluateAsync(RedisScripts.MarkDead, values: [Ticks(silentSince), Ticks(now)]));
+        => Ids(await EvalAsync(RedisScripts.MarkDead, [Ticks(silentSince), Ticks(now)]));
 
     public Task StopNodeAsync(string nodeId, DateTimeOffset now, CancellationToken cancellationToken)
-        => Redis.ScriptEvaluateAsync(RedisScripts.StopNode, values: [nodeId]);
+        => EvalAsync(RedisScripts.StopNode, [nodeId]);
 
     public async Task<IReadOnlyList<NodeInfo>> GetNodesAsync(CancellationToken cancellationToken)
     {
@@ -314,7 +329,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
     public async Task<RecurringJob> SeedRecurringJobAsync(RecurringJobSeed seed, CancellationToken cancellationToken)
     {
         var args = new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = seed.Name, ["cron"] = seed.Cron, ["tz"] = seed.TimeZone, ["payload"] = seed.Payload, ["now"] = Ticks(seed.Now) };
-        return ToRecurring(ToDictionary((RedisResult[])(await Redis.ScriptEvaluateAsync(RedisScripts.Seed, values: [Json(args)]))!));
+        return ToRecurring(ToDictionary((RedisResult[])(await EvalAsync(RedisScripts.Seed, [Json(args)]))!));
     }
 
     public async Task<RecurringJob?> GetRecurringJobAsync(string name, CancellationToken cancellationToken)
@@ -342,11 +357,11 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
             ["now"] = Ticks(update.Now),
             ["by"] = update.UpdatedBy,
         };
-        return (int)await Redis.ScriptEvaluateAsync(RedisScripts.UpdateRecurring, values: [Json(args)]) == 1;
+        return (int)await EvalAsync(RedisScripts.UpdateRecurring, [Json(args)]) == 1;
     }
 
     public async Task<bool> TryAdvanceRecurringJobAsync(string name, DateTimeOffset? expectedLastOccurrence, DateTimeOffset occurrence, CancellationToken cancellationToken)
-        => (int)await Redis.ScriptEvaluateAsync(RedisScripts.Advance, values: [name, Ticks(expectedLastOccurrence) ?? "", Ticks(occurrence)]) == 1;
+        => (int)await EvalAsync(RedisScripts.Advance, [name, Ticks(expectedLastOccurrence) ?? "", Ticks(occurrence)]) == 1;
 
     public async Task<IReadOnlyList<string>> RemoveRecurringJobsExceptAsync(IReadOnlyCollection<string> keep, CancellationToken cancellationToken)
     {
@@ -388,7 +403,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
     private sealed record LogLine(int Attempt, long Timestamp, LogLevel Level, string? Category, string Message, string? Exception);
 
     public Task SetProgressAsync(JobId jobId, int percent, CancellationToken cancellationToken)
-        => Redis.ScriptEvaluateAsync(RedisScripts.Progress, values: [Key(jobId), percent]);
+        => EvalAsync(RedisScripts.Progress, [Key(jobId), percent]);
 
     public async Task AppendAuditAsync(AuditEntry entry, CancellationToken cancellationToken)
     {
@@ -498,7 +513,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
     }
 
     public async Task<long> IncrementCounterAsync(string key, long delta, DateTimeOffset expiresAt, CancellationToken cancellationToken)
-        => (long)await Redis.ScriptEvaluateAsync(RedisScripts.Increment, values: [key, delta, Ticks(expiresAt)]);
+        => (long)await EvalAsync(RedisScripts.Increment, [key, delta, Ticks(expiresAt)]);
 
     // ---------------------------------------------------------------- retention
 
@@ -509,7 +524,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         var total = 0;
         for (var offset = 0; ;)
         {
-            var result = (RedisResult[])(await Redis.ScriptEvaluateAsync(RedisScripts.Purge, values: [before, stateList, offset]))!;
+            var result = (RedisResult[])(await EvalAsync(RedisScripts.Purge, [before, stateList, offset]))!;
             int deleted = (int)result[0], scanned = (int)result[1];
             total += deleted;
             offset += scanned - deleted;
@@ -520,7 +535,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         }
 
         // ponytail: the SPI passes no "now" to the value and counter calls, so expired values and counters are collected here, with the retention delay.
-        await Redis.ScriptEvaluateAsync(RedisScripts.CollectExpired, values: [before]);
+        await EvalAsync(RedisScripts.CollectExpired, [before]);
         return total;
     }
 
@@ -592,6 +607,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         OccurrenceKey = h.GetValueOrDefault("occ"),
         RecurringJobName = h.GetValueOrDefault("rec"),
         ConcurrencyKey = h.GetValueOrDefault("ckey"),
+        Tenant = h.GetValueOrDefault("tenant"),
         RequiredRoles = JsonSerializer.Deserialize<string[]>(h["roles"])!,
         Result = h.GetValueOrDefault("result"),
         ErrorCode = h.GetValueOrDefault("err"),
@@ -652,7 +668,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
             ["now"] = Ticks(request.Now),
             ["max"] = maxJobs,
         };
-        var result = (RedisResult[])(await Redis.ScriptEvaluateAsync(RedisScripts.Acquire, values: [Json(args)]))!;
+        var result = (RedisResult[])(await EvalAsync(RedisScripts.Acquire, [Json(args)]))!;
         return [.. result.Select(hash => ToJob(ToDictionary((RedisResult[])hash!))).Select(job => new JobLease(job, request.NodeId, job.Attempt))];
     }
 }

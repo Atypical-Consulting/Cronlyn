@@ -246,7 +246,7 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
         await state.StopTask!;
         var job = await context.Scheduler.GetJobAsync(state.LongJobId);
         job!.State.ShouldBe(JobState.Enqueued);
-        job.NodeId.ShouldBeNull();
+        job.NodeId.ShouldBe(context.FirstNode.Name); // the node of its last attempt, until another node claims it
         var attempt = (await context.JobStorage.GetAttemptsAsync(state.LongJobId)).Single();
         attempt.Outcome.ShouldBe(AttemptOutcome.Released);
         attempt.CountsTowardRetries.ShouldBeFalse();

@@ -32,6 +32,10 @@
     <!-- The OIDC sign-in preset (AddOidc). Not in the ASP.NET Core shared framework. -->
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.0" />
   </ItemGroup>
+  <ItemGroup Label="Aspire">
+    <!-- Cronlyn.Aspire.Hosting, referenced by an AppHost only (never by the apps that run Cronlyn). -->
+    <PackageVersion Include="Aspire.Hosting" Version="17.0.1" />
+  </ItemGroup>
   <ItemGroup Label="Analyzers (every project, see Directory.Build.props)">
     <PackageVersion Include="Meziantou.Analyzer" Version="3.0.344" />
     <PackageVersion Include="Microsoft.VisualStudio.Threading.Analyzers" Version="18.12.1" />

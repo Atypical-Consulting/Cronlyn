@@ -3,6 +3,7 @@
 @inject NavigationManager Navigation
 @inject IServiceProvider Services
 @inject SecretRedactor Redactor
+@inject CronlynAuthorization Authorization
 
 @if (_job is null && _deletedFrom is { } deletedFrom)
 {
@@ -51,6 +52,10 @@ else
             {
                 <div><dt>Finished</dt><dd>@Ui.When(finished, Now)</dd></div>
             }
+            @if (job.Metadata.TryGetValue(Cronlyn.Engine.Holidays.SkipReasonKey, out var skipReason))
+            {
+                <div><dt>Skipped</dt><dd data-skip-reason>@skipReason</dd></div>
+            }
             @if (job.ExpiresAt is { } expires)
             {
                 <div><dt>Expires</dt><dd>@Ui.When(expires, Now)</dd></div>
@@ -94,7 +99,7 @@ else
 
         @if (job.Payload is { Length: > 0 } payload)
         {
-            <details class="more"><summary>Payload</summary><pre class="code-block">@Redact(payload)</pre></details>
+            <details class="more"><summary>Payload</summary><pre class="code-block" data-payload>@Authorization.ShowPayload(Permissions, payload, Redactor)</pre></details>
         }
         @if (job.Result is { Length: > 0 } result)
         {

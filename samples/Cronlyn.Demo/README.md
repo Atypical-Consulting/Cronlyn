@@ -6,6 +6,8 @@ One command starts an app that uses every Cronlyn feature and keeps the dashboar
 dotnet run --project samples/Cronlyn.Demo
 ```
 
+No .NET SDK? Run it [in a container](#run-it-in-a-container) or [in GitHub Codespaces](#github-codespaces).
+
 The browser opens `http://localhost:5080/`, the demo's home page. It shows:
 
 - the executions in storage per state, each linked to the latest execution in that state;
@@ -15,6 +17,43 @@ The browser opens `http://localhost:5080/`, the demo's home page. It shows:
 The page reads everything from Cronlyn's storage and refreshes itself every 5 seconds. It follows the system's light or dark theme, uses the brand's tokens (`brand/tokens.css`, embedded at build time) and self-hosts its fonts (SIL Open Font License, in `wwwroot/fonts/`) so it works offline. The console prints the URLs and the MCP token.
 
 Every job, state, attempt, log line and metric you see is produced by Cronlyn. The only simulated parts are named as such: the scripted model that stands in for an LLM, and the provider failures it can play (HTTP 429, HTTP 503, an answer that is not JSON).
+
+## Run it in a container
+
+The image is published to GitHub Container Registry with every release, for `linux/amd64` and `linux/arm64`:
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/atypical-consulting/cronlyn-demo
+```
+
+Open `http://localhost:8080/` (MCP clients: `http://localhost:8080/cronlyn/mcp`, same token). Or build it from this repository (the build context is the repository root):
+
+```bash
+docker build -f samples/Cronlyn.Demo/Dockerfile -t cronlyn-demo .
+docker run --rm -p 127.0.0.1:8080:8080 cronlyn-demo
+```
+
+The image runs as a non-root user on the chiseled ASP.NET Core runtime (no shell), listens on port 8080 and keeps SQLite in `/tmp`: every run starts from scratch. It has no `HEALTHCHECK` (no tool to run one); probe `GET /health`, which answers `Healthy`. Every setting below works as an environment variable: `docker run --rm -p 127.0.0.1:8080:8080 -e Demo__ActivityPerMinute=60 cronlyn-demo`.
+
+On PostgreSQL instead of SQLite, with Docker Compose:
+
+```bash
+docker compose -f samples/Cronlyn.Demo/compose.yaml up --build
+```
+
+**For your own machine only.** Through Docker's port publishing no request comes from loopback, so the demo's dev-only shortcuts ([the local operator](#approve-from-the-dashboard), the approver sign-in and [the MCP token](#connect-an-mcp-client)) would refuse every visitor. The image turns them on for any address with `Demo__TrustNonLocalVisitors=true`, and the demo logs a warning at startup: anyone who can reach the port can retry, trigger and delete jobs, and call the MCP tools. That is why the commands above publish the port on `127.0.0.1` only. Never run this image on a host others can reach. `-e Demo__TrustNonLocalVisitors=false` brings back the default: HTTP 401 for every visitor.
+
+### GitHub Codespaces
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Atypical-Consulting/Cronlyn)
+
+The dev container (`.devcontainer/devcontainer.json`) has the .NET 11 SDK and Node.js, and forwards port 8080 as "Cronlyn demo". In the codespace's terminal:
+
+```bash
+dotnet run --project samples/Cronlyn.Demo --urls http://localhost:8080
+```
+
+It sets `Demo__TrustNonLocalVisitors=true` too, since forwarded requests may not come from loopback. Codespaces forwards ports privately, to your GitHub account only: leave the port private.
 
 ## What each demo shows
 
@@ -54,7 +93,7 @@ The infrastructure lives in [`Infrastructure/`](Infrastructure/): the activity g
 
 ## Approve from the dashboard
 
-The demo configures `cronlyn.Security` (`DemoAuth.Permissions`): the role `operator` gets `jobs:read`, `jobs:write` and `audit:read`, `admin` gets `jobs:delete`, and `CronlynApprover` gets `approvals:decide`. With security configured, the dashboard no longer trusts local requests by itself, so the demo signs a request from the local machine in as **`demo-operator`** (roles `operator` and `admin`): you open `/cronlyn` without signing in and can retry, cancel, trigger or delete jobs, and the audit log names `demo-operator`. This shortcut is dev-only; remote requests get HTTP 401.
+The demo configures `cronlyn.Security` (`DemoAuth.Permissions`): the role `operator` gets `jobs:read`, `jobs:write` and `audit:read`, `admin` gets `jobs:delete`, and `CronlynApprover` gets `approvals:decide`. With security configured, the dashboard no longer trusts local requests by itself, so the demo signs a request from the local machine in as **`demo-operator`** (roles `operator` and `admin`): you open `/cronlyn` without signing in and can retry, cancel, trigger or delete jobs, and the audit log names `demo-operator`. This shortcut is dev-only; remote requests get HTTP 401 (unless `Demo:TrustNonLocalVisitors` is on, see [Run it in a container](#run-it-in-a-container)).
 
 Deciding an approval needs `approvals:decide`: on the home page, under **Try it yourself**, press **Sign in as the demo approver** (a dev-only cookie sign-in, accepted from the local machine only): it opens the pending request in the dashboard, where you approve or reject `publish-article`. The workflow resumes and publishes the article, or tells the author.
 
@@ -74,6 +113,7 @@ Other settings, in `appsettings.json` or as environment variables (`Demo__Worker
 | `Demo:Workers` | `8` | `cronlyn.Node.Workers` |
 | `Demo:Mcp:Token` | `cronlyn-demo-token` | The MCP bearer token; empty for a random one per run |
 | `Demo:Mcp:Roles` | `operator`, `admin` | The token's roles: `operator` grants `jobs:read` and `jobs:write`, `admin` grants `jobs:delete` |
+| `Demo:TrustNonLocalVisitors` | `false` | `true` gives every visitor, not only the local machine, the local operator, the approver sign-in and the MCP token. For [containers](#run-it-in-a-container) on your own machine only |
 | `Telemetry:ConsoleMetrics` | `true` | Metrics to the console every 60 s when no OTLP endpoint is set |
 | `Telemetry:ConsoleTraces` | `false` | Spans to the console too |
 
@@ -81,7 +121,7 @@ The SQLite database is `cronlyn-demo.db` in the project folder. Delete it to sta
 
 ## Connect an MCP client
 
-The demo token is **for local development only**: it is in `appsettings.json`, it is accepted only from the local machine, and it grants write and delete. Never reuse this authentication in a real app.
+The demo token is **for local development only**: it is in `appsettings.json`, it is accepted only from the local machine (or from any address in [a container](#run-it-in-a-container)), and it grants write and delete. Never reuse this authentication in a real app.
 
 ### MCP Inspector
 
@@ -149,3 +189,5 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 dotnet run --project samples/C
 ```bash
 dotnet test --project tests/Cronlyn.E2E -- --filter-class "*DemoTests*"
 ```
+
+`tests/Cronlyn.Tests/DemoVisitorsTests.cs` (fast) checks `Demo:TrustNonLocalVisitors`: off, only loopback gets the shortcuts; on, any address does. CI builds the container image for both platforms on every pull request.

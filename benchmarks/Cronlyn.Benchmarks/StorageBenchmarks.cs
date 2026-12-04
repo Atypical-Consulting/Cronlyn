@@ -58,6 +58,7 @@ public class StorageBenchmarks
         _scope = _root.CreateAsyncScope();
         _storage = _scope.ServiceProvider.GetRequiredService<IJobStorage>();
         EnqueueMany(Backlog);
+        EnqueueMany(Backlog, tenants: true);
     }
 
     [GlobalCleanup]
@@ -69,6 +70,9 @@ public class StorageBenchmarks
 
     [IterationSetup(Targets = [nameof(Claim), nameof(ClaimBatch), nameof(ClaimAndComplete)])]
     public void RefillQueue() => EnqueueMany(Ops);
+
+    [IterationSetup(Target = nameof(ClaimBatchTenants))]
+    public void RefillTenantQueue() => EnqueueMany(Ops, tenants: true);
 
     [IterationSetup(Target = nameof(Complete))]
     public void ClaimForComplete()
@@ -112,6 +116,17 @@ public class StorageBenchmarks
         }
     }
 
+    /// <summary>As <see cref="ClaimBatch"/>, in a queue whose jobs belong to 10 tenants: the claims go round-robin between them.</summary>
+    [Benchmark(OperationsPerInvoke = Ops)]
+    public async Task ClaimBatchTenants()
+    {
+        for (var claimed = 0; claimed < Ops;)
+        {
+            var batch = await _storage.AcquireBatchAsync(Request("tenants"), Math.Min(20, Ops - claimed));
+            claimed += batch.Count > 0 ? batch.Count : throw new InvalidOperationException("Nothing to claim.");
+        }
+    }
+
     /// <summary>One attempt completed as succeeded (fenced update of the job and its attempt).</summary>
     [Benchmark(OperationsPerInvoke = Ops)]
     public async Task Complete()
@@ -135,9 +150,9 @@ public class StorageBenchmarks
 
     private static readonly AttemptCompletion Succeeded = new() { Outcome = AttemptOutcome.Succeeded, NewState = JobState.Succeeded, FinishedAt = T0.AddMinutes(1) };
 
-    private static AcquireRequest Request() => new() { NodeId = "bench-node", Queues = ["default"], JobNames = Names, Now = T0.AddMinutes(1) };
+    private static AcquireRequest Request(string queue = "default") => new() { NodeId = "bench-node", Queues = [queue], JobNames = Names, Now = T0.AddMinutes(1) };
 
-    private NewJob NewJob()
+    private NewJob NewJob(bool tenant = false)
     {
         var created = T0.AddTicks(Interlocked.Increment(ref _sequence));
         return new NewJob
@@ -148,14 +163,16 @@ public class StorageBenchmarks
             CreatedAt = created,
             DueAt = created,
             Payload = """{"orderId":12345,"customer":"ACME"}""",
+            Queue = tenant ? "tenants" : "default",
+            Tenant = tenant ? $"tenant-{_sequence % 10}" : null,
         };
     }
 
-    private void EnqueueMany(int count)
+    private void EnqueueMany(int count, bool tenants = false)
     {
         for (var i = 0; i < count; i++)
         {
-            _storage.EnqueueAsync(NewJob()).GetAwaiter().GetResult();
+            _storage.EnqueueAsync(NewJob(tenants)).GetAwaiter().GetResult();
         }
     }
 }

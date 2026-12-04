@@ -56,10 +56,7 @@ internal sealed partial class CronlynHostedService(
     private DateTimeOffset _nextOrphanCheck = DateTimeOffset.MinValue;
     private IReadOnlyDictionary<(string Job, string Queue), long> _queueDepth = new Dictionary<(string, string), long>();
 
-    private readonly string[] _queues = [.. options.Queues
-        .Concat(registry.All.Select(j => j.Options.Queue ?? "default"))
-        .Append("default")
-        .Distinct(StringComparer.Ordinal)];
+    private readonly string[] _queues = QueuePauses.Known(options, registry);
 
     private readonly string[] _jobNames = [.. registry.All.Select(j => j.Name)];
 
@@ -84,11 +81,19 @@ internal sealed partial class CronlynHostedService(
             CronSchedule.Parse(job.Options.Schedule!.Cron, job.Options.Schedule.TimeZone); // an invalid schedule in code fails the start
         }
 
+        Holidays.Validate(options, registry);
+
         _startedAt = timeProvider.GetUtcNow();
         try
         {
             await using var scope = scopes.CreateAsyncScope();
-            await SeedAsync(scope.ServiceProvider.GetRequiredService<IJobStorage>(), cancellationToken);
+            var storage = scope.ServiceProvider.GetRequiredService<IJobStorage>();
+            await SeedAsync(storage, cancellationToken);
+
+            // Registers the node before StartAsync returns, so a started node is listed (and not diagnosed as "no live node") before its loop's
+            // first cycle. The loop's own heartbeat keeps its schedule; this one writes the same values.
+            await storage.HeartbeatAsync(
+                new NodeInfo { NodeId = NodeId, Roles = options.Node.Roles, StartedAt = _startedAt, LastHeartbeatAt = _startedAt }, _startedAt, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -231,9 +236,11 @@ internal sealed partial class CronlynHostedService(
             // Heartbeats keep their pace however slow acquisitions are: a cycle that claims many jobs on a loaded database can outlast
             // NodeTimeout / 2, and a node silent that long neither marks dead nodes nor, past NodeTimeout, stays alive in the others' eyes.
             // Each call claims as many jobs as there are free workers; a short batch means nothing else is claimable now.
+            // ponytail: one read per queue and cycle to leave paused queues out; cache it if queues ever number in the hundreds.
             var claimed = 0;
-            var request = new AcquireRequest { NodeId = NodeId, Roles = options.Node.Roles, Queues = _queues, JobNames = _jobNames, Limits = _limits, Now = now };
-            while (options.Node.Workers - _running.Count is var free and > 0 && await HeartbeatThenAsync(storage, cancellationToken))
+            var queues = await QueuePauses.ActiveAsync(storage, _queues, cancellationToken);
+            var request = new AcquireRequest { NodeId = NodeId, Roles = options.Node.Roles, Queues = queues, JobNames = _jobNames, Limits = _limits, Now = now };
+            while (queues.Count > 0 && options.Node.Workers - _running.Count is var free and > 0 && await HeartbeatThenAsync(storage, cancellationToken))
             {
                 var leases = await storage.AcquireBatchAsync(request, free, cancellationToken);
                 foreach (var lease in leases)
@@ -421,10 +428,8 @@ internal sealed partial class CronlynHostedService(
 
             foreach (var occurrence in toRun)
             {
-                await storage.EnqueueAsync(JobScheduler.CreateJob(job, recurring.Payload, null, options, timeProvider) with
+                await storage.EnqueueAsync(JobScheduler.CreateOccurrence(job, recurring, occurrence, options, timeProvider) with
                 {
-                    OccurrenceKey = $"{recurring.Name}@{occurrence.UtcDateTime:O}",
-                    RecurringJobName = recurring.Name,
                     SkipIfRecurringJobRunning = occurrence >= lateBefore && job.Options.Overlap == OverlapPolicy.Skip,
                 }, cancellationToken);
             }
@@ -498,6 +503,11 @@ internal sealed partial class CronlynHostedService(
         try
         {
             payload = MigratePayload(definition, job);
+            if (definition.Options.ExecutionRateLimit is { } rateLimit)
+            {
+                await TakeRateLimitAsync(definition, rateLimit, payload);
+            }
+
             string? result = null;
             var invoked = false;
             await using (var scope = scopes.CreateAsyncScope())
@@ -542,7 +552,10 @@ internal sealed partial class CronlynHostedService(
         // Values the job or a middleware added for this attempt (Cronlyn.AI: model, token usage, fallback).
         if (context is not null && AttemptMetadata.Get(context) is { } metadata)
         {
-            completion = completion with { AttemptMetadata = metadata };
+            completion = completion with
+            {
+                AttemptMetadata = completion.AttemptMetadata is null ? metadata : new Dictionary<string, string>(metadata.Concat(completion.AttemptMetadata), StringComparer.Ordinal),
+            };
         }
 
         // A lost outcome would leave the job Running on a live node forever: retry until the storage answers. Once it does, the fencing
@@ -613,6 +626,7 @@ internal sealed partial class CronlynHostedService(
                 NewState = JobState.Scheduled,
                 NextDueAt = throttled.RetryAt > now ? throttled.RetryAt : now,
                 CountsTowardRetries = false,
+                AttemptMetadata = new Dictionary<string, string>(StringComparer.Ordinal) { [RateLimiter.ThrottledKey] = throttled.Reason },
             };
         }
 
@@ -623,7 +637,7 @@ internal sealed partial class CronlynHostedService(
 
         var policy = definition.Options.Retry;
         var retryable = policy.ShouldRetry(exception)
-            && exception is not CronlynException { Code: CronlynErrorCodes.PayloadNoMigration }
+            && exception is not CronlynException { Code: CronlynErrorCodes.PayloadNoMigration or CronlynErrorCodes.WorkflowVersionMissing }
             && !(exception is CronlynException cronlyn && cronlyn.Code.StartsWith("CRN-LLM-", StringComparison.Ordinal));
         if (retryable)
         {
@@ -701,6 +715,16 @@ internal sealed partial class CronlynHostedService(
         }
 
         return payload.ToJsonString();
+    }
+
+    /// <summary>Takes one execution of the job's rate limit for this payload's key, or throws <see cref="JobThrottledException"/> until the next window.</summary>
+    private async Task TakeRateLimitAsync(JobDefinition definition, (int Executions, TimeSpan Per) limit, string? payload)
+    {
+        var (counter, start, key) = RateLimiter.OfJob(definition, limit, payload, timeProvider.GetUtcNow());
+        await using var scope = scopes.CreateAsyncScope();
+        await RateLimiter.TakeAsync(
+            scope.ServiceProvider.GetRequiredService<IJobStorage>(), counter, limit.Executions, start, limit.Per,
+            $"Job '{definition.Name}' reached its rate limit of {limit.Executions} executions per {limit.Per} (key '{key}'); it runs again from {start + limit.Per:O}.");
     }
 
     private async Task SetProgressAsync(JobId jobId, int percent)

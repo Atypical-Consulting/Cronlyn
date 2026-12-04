@@ -26,11 +26,12 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | --- | --- |
 | [Getting started](getting-started.md) | Install, first job, first recurring job, dashboard |
 | [Jobs](jobs.md) | Defining jobs, payloads, results, DI, payload versioning, NativeAOT |
-| [Scheduling](scheduling.md) | Enqueue, delay, cron, time zones and DST, misfires, runtime changes, natural language |
-| [Execution and reliability](execution.md) | Job states, retries, dead letter, idempotency, timeouts, cancellation, concurrency, queues, middleware |
+| [Scheduling](scheduling.md) | Enqueue, delay, cron, time zones and DST, misfires, holidays, backfill, runtime changes, natural language |
+| [Execution and reliability](execution.md) | Job states, retries, dead letter, idempotency and debounce, timeouts, cancellation, concurrency and rate limits, queues, why a job did not run, middleware |
 | [Chaining and workflows](workflows.md) | Continuations, compensation, fan-out/fan-in, durable workflows |
 | [Storage and clustering](storage-and-clustering.md) | Providers, migrations, transactions, retention, multi-node, roles, client mode |
 | [Observability](observability.md) | Traces, metrics, logs, health checks |
+| [Aspire](aspire.md) | Dashboard link in the AppHost, Cronlyn telemetry in the Aspire dashboard |
 | [Dashboard](dashboard.md) | Mapping, authorization, live activity, logs and progress |
 | [Security](security.md) | One permission model for the dashboard and the MCP server: roles, scopes, claims, API keys, OIDC sign-in, rules per job |
 | [LLM jobs](llm-jobs.md) | `LlmJob`, budgets, rate limits, costs, fallback, jobs as LLM tools |
@@ -44,11 +45,12 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | --- | --- | --- |
 | `Cronlyn` | Core scheduler, source generator, Roslyn analyzers, rule-based natural-language schedules, OpenTelemetry instrumentation, health checks | v1 |
 | `Cronlyn.EntityFrameworkCore` | Storage in your DbContext: PostgreSQL, SQL Server, SQLite, MySQL | v1 |
-| `Cronlyn.Redis` | Storage in Redis | v1 |
+| `Cronlyn.Redis` | Storage in Redis: one server, Sentinel or Cluster, TLS | v1 |
 | `Cronlyn.Dashboard` | Real-time Blazor dashboard | v1 |
 | `Cronlyn.AI` | LLM jobs, LLM fallback for natural-language schedules and failure diagnosis | v1 |
 | `Cronlyn.Mcp` | MCP server for agents | v1 |
 | `Cronlyn.Workflows` | Durable workflows, human approval, external events | v2 |
+| `Cronlyn.Aspire.Hosting` | Aspire AppHost integration: a link to the Cronlyn dashboard | v1 |
 | `Cronlyn.Templates` | `dotnet new cronlyn-worker`, `cronlyn-job` and `cronlyn-llm-job` templates | v1 |
 
 In-memory storage ships in `Cronlyn` for tests and single-process apps.

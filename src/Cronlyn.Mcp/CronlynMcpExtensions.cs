@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Cronlyn.Engine;
 using Cronlyn.Mcp;
 using Cronlyn.Storage;
 using Microsoft.AspNetCore.Authentication;
@@ -71,6 +72,11 @@ namespace Cronlyn
                 }
 
                 var options = services.GetRequiredService<CronlynMcpOptions>();
+                if (action != CronlynAction.Read && options.MaxChangesPerMinute is { } limit && Argument(arguments, "dryRun") is not { ValueKind: JsonValueKind.True })
+                {
+                    await TakeChangeAsync(services, caller, limit, cancellationToken);
+                }
+
                 result = options.ApprovalRequiredTools.Contains(tool, StringComparer.Ordinal)
                     ? await RequireApprovalAsync(services, caller, tool, request.Params?.Arguments, cancellationToken) ?? await next(request, cancellationToken)
                     : await next(request, cancellationToken);
@@ -89,11 +95,32 @@ namespace Cronlyn
             return result;
         }
 
+        /// <summary>Counts one change of the caller in the current minute, or refuses the call when the caller already made <paramref name="limit"/>.</summary>
+        private static async Task TakeChangeAsync(IServiceProvider services, string caller, int limit, CancellationToken cancellationToken)
+        {
+            var storage = services.GetRequiredService<IJobStorage>();
+            var minute = RateLimiter.WindowStart(services.GetRequiredService<TimeProvider>().GetUtcNow(), OneMinute);
+            var counter = RateLimiter.Counter("mcp", caller, minute);
+            if (await RateLimiter.AddAsync(storage, counter, 1, minute, OneMinute, cancellationToken) <= limit)
+            {
+                return;
+            }
+
+            await RateLimiter.AddAsync(storage, counter, -1, minute, OneMinute, CancellationToken.None);
+            throw new CronlynException(
+                CronlynErrorCodes.McpRateLimited,
+                $"'{caller}' made {limit} changes this minute, the limit (MaxChangesPerMinute); call again from {minute + OneMinute:O}.",
+                "Wait for the next minute, replay many jobs in one retry_jobs call, or raise CronlynMcpOptions.MaxChangesPerMinute.");
+        }
+
+        private static readonly TimeSpan OneMinute = TimeSpan.FromMinutes(1);
+
         private static CronlynAction ActionOf(string tool, IDictionary<string, JsonElement>? arguments) => tool switch
         {
             McpToolNames.ScheduleJob => CronlynAction.Schedule,
             McpToolNames.RetryJob or McpToolNames.RetryJobs => CronlynAction.Retry,
-            McpToolNames.PauseJob => Argument(arguments, "resume") is { ValueKind: JsonValueKind.True }
+            McpToolNames.BackfillJob => CronlynAction.Trigger,
+            McpToolNames.PauseJob or McpToolNames.PauseQueue => Argument(arguments, "resume") is { ValueKind: JsonValueKind.True }
                 ? CronlynAction.Resume
                 : CronlynAction.Pause,
             McpToolNames.DeleteJob => CronlynAction.Delete,
@@ -101,7 +128,8 @@ namespace Cronlyn
         };
 
         /// <summary>
-        /// The job a call names, for the <c>Authorize</c> rules: <c>jobId</c> (an execution), <c>jobName</c> (a job type) or <c>name</c> (a recurring job).
+        /// The job a call names, for the <c>Authorize</c> rules: <c>jobId</c> (an execution), <c>jobName</c> (a job type), <c>name</c> (a recurring job)
+        /// or <c>queue</c> (every job of a queue, named <c>*</c>).
         /// Null for the tools that work on many jobs (they filter each one) and for a job id that does not exist (the tool reports it).
         /// </summary>
         private static async Task<JobTarget?> TargetAsync(
@@ -110,6 +138,11 @@ namespace Cronlyn
             if (tool is McpToolNames.ListJobs or McpToolNames.RetryJobs or McpToolNames.ListApprovals)
             {
                 return null;
+            }
+
+            if (tool is McpToolNames.PauseQueue)
+            {
+                return String(arguments, "queue") is { } queue ? new JobTarget(JobTargets.AnyJob, queue) : null;
             }
 
             var storage = services.GetRequiredService<IJobStorage>();
@@ -129,7 +162,7 @@ namespace Cronlyn
         private static string? Target(IDictionary<string, JsonElement>? arguments)
             => TargetArguments.Select(k => String(arguments, k)).FirstOrDefault(v => v is not null);
 
-        private static readonly string[] TargetArguments = ["jobId", "jobName", "name"];
+        private static readonly string[] TargetArguments = ["jobId", "jobName", "name", "queue"];
 
         /// <summary>
         /// A call to a tool that requires approval: without <c>approvalRequestId</c>, creates an approval request for the call's exact

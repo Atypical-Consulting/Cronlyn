@@ -47,8 +47,14 @@ public static class CronlynErrorCodes
     /// <summary>The provider throttled a job for more than 1 hour in total; the job moves to <see cref="JobState.DeadLettered"/>.</summary>
     public const string LlmRateLimited = "CRN-LLM-RATE-LIMITED";
 
+    /// <summary>A backfill's range is not in the past, ends before it starts, or holds more than 1000 occurrences; nothing was created.</summary>
+    public const string BackfillRange = "CRN-BACKFILL-RANGE";
+
     /// <summary>An agent called an MCP tool without the permission; the error names it.</summary>
     public const string McpForbidden = "CRN-MCP-FORBIDDEN";
+
+    /// <summary>An agent made more changes in the current minute than <c>CronlynMcpOptions.MaxChangesPerMinute</c> allows; nothing changed.</summary>
+    public const string McpRateLimited = "CRN-MCP-RATE-LIMITED";
 
     /// <summary>An agent tried to schedule a job type not exposed to MCP.</summary>
     public const string McpJobNotExposed = "CRN-MCP-JOB-NOT-EXPOSED";
@@ -64,4 +70,10 @@ public static class CronlynErrorCodes
     /// a request; the request stays pending.
     /// </summary>
     public const string ApprovalForbidden = "CRN-APPROVAL-FORBIDDEN";
+
+    /// <summary>
+    /// A durable workflow run could not resume: the version of the workflow it started with is no longer registered (v2). The job moves to
+    /// <see cref="JobState.DeadLettered"/> without retrying; register that version again and replay it.
+    /// </summary>
+    public const string WorkflowVersionMissing = "CRN-WORKFLOW-VERSION-MISSING";
 }

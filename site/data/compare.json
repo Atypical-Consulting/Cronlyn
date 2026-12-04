@@ -38,7 +38,7 @@
         },
         {
           "feature": "Cap on agent changes per minute",
-          "cronlyn": { "mark": "no" },
+          "cronlyn": { "mark": "yes", "text": "<code>MaxChangesPerMinute</code>, per caller, across all nodes; refusals audited", "docs": [["../docs/mcp.html#cap-changes-per-caller", "cap changes per caller"]] },
           "hangfire": { "mark": "unknown" },
           "quartz": { "mark": "yes", "text": "<code>MaxChangesPerMinute</code>", "src": ["quartz-mcp"] },
           "tickerq": { "mark": "unknown" }
@@ -85,7 +85,7 @@
         },
         {
           "feature": "Pause a whole queue",
-          "cronlyn": { "mark": "no", "text": "Recurring jobs only", "docs": [["../docs/scheduling.html#manage-recurring-jobs-at-runtime", "runtime changes"]] },
+          "cronlyn": { "mark": "yes", "text": "From code, the dashboard and the MCP tool <code>pause_queue</code>; audited", "docs": [["../docs/execution.html#pause-a-queue", "pause a queue"]] },
           "hangfire": { "mark": "no", "text": "Issue #225 open since 2014", "src": ["hangfire-225"] },
           "quartz": { "mark": "unknown" },
           "tickerq": { "mark": "unknown" }
@@ -104,14 +104,14 @@
         },
         {
           "feature": "Rate limit per time window, any job",
-          "cronlyn": { "mark": "partial", "text": "LLM jobs only: tokens per minute per key", "docs": [["../docs/llm-jobs.html#tokens-per-minute", "tokens per minute"]] },
+          "cronlyn": { "mark": "yes", "text": "Free: N executions per window, optionally per key; LLM jobs add tokens per minute", "docs": [["../docs/execution.html#rate-limits", "rate limits"], ["../docs/llm-jobs.html#tokens-per-minute", "tokens per minute"]] },
           "hangfire": { "mark": "partial", "text": "Paid: rate limiters in Ace", "src": ["hangfire-throttling", "hangfire-pricing"] },
           "quartz": { "mark": "unknown" },
           "tickerq": { "mark": "unknown" }
         },
         {
           "feature": "Batches, fan-out and fan-in",
-          "cronlyn": { "mark": "v2", "text": "Designed", "docs": [["../docs/workflows.html#fan-out-and-fan-in-v2", "fan-out"]] },
+          "cronlyn": { "mark": "v2", "text": "Atomic batches, fan-out and fan-in, cancel a whole batch", "docs": [["../docs/workflows.html#fan-out-and-fan-in-v2", "fan-out"]] },
           "hangfire": { "mark": "partial", "text": "Paid: Pro batches", "src": ["hangfire-batches"] },
           "quartz": { "mark": "unknown" },
           "tickerq": { "mark": "unknown" }
@@ -123,7 +123,7 @@
       "rows": [
         {
           "feature": "Redis as a job store",
-          "cronlyn": { "mark": "yes", "text": "<code>Cronlyn.Redis</code>; Cluster, Sentinel and TLS not documented yet", "docs": [["../docs/storage-and-clustering.html#storage-providers", "storage"]] },
+          "cronlyn": { "mark": "yes", "text": "<code>Cronlyn.Redis</code>, free, with Cluster, Sentinel and TLS", "docs": [["../docs/storage-and-clustering.html#redis-cluster-sentinel-and-tls", "storage"]] },
           "hangfire": { "mark": "partial", "text": "Paid: Hangfire.<wbr>Pro.<wbr>Redis, with Cluster, Sentinel and TLS", "src": ["hangfire-redis"] },
           "quartz": { "mark": "reported", "text": "Redis for the distributed lock only" },
           "tickerq": { "mark": "yes", "src": ["tickerq-docs"] }
@@ -142,7 +142,7 @@
       "rows": [
         {
           "feature": "Business or holiday calendars",
-          "cronlyn": { "mark": "no" },
+          "cronlyn": { "mark": "yes", "text": "Holiday dates per job or in named shared calendars; skipped occurrences recorded with the reason", "docs": [["../docs/scheduling.html#holidays-and-calendars", "holidays and calendars"]] },
           "hangfire": { "mark": "unknown" },
           "quartz": { "mark": "reported", "text": "<code>ICalendar</code>" },
           "tickerq": { "mark": "yes", "src": ["tickerq-docs"] }

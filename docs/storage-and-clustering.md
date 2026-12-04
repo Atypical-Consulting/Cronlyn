@@ -10,10 +10,37 @@ Cronlyn stores jobs in the database your application already uses. Several insta
 | SQL Server | `Cronlyn.EntityFrameworkCore` | same, with a DbContext on SQL Server |
 | SQLite | `Cronlyn.EntityFrameworkCore` | same, with a DbContext on SQLite |
 | MySQL | `Cronlyn.EntityFrameworkCore` | same, with a DbContext on MySQL through Oracle's `MySql.EntityFrameworkCore` (Pomelo has no EF Core 11 release yet) |
-| Redis | `Cronlyn.Redis` | `cronlyn.UseRedis("localhost:6379")` |
+| Redis | `Cronlyn.Redis` | `cronlyn.UseRedis("localhost:6379")`; a cluster, Sentinel and TLS too, see [below](#redis-cluster-sentinel-and-tls) |
 | In memory | `Cronlyn` | `cronlyn.UseInMemory()` |
 
 With every provider except in-memory, a job enqueued before a restart is still pending afterwards and runs. In-memory storage loses everything on restart: use it for tests and single-process tools.
+
+## Redis Cluster, Sentinel and TLS
+
+`UseRedis` takes a [StackExchange.Redis configuration string](https://stackexchange.github.io/StackExchange.Redis/Configuration), so every topology it supports works:
+
+```csharp
+// Redis Cluster: list some of its nodes, the client discovers the others.
+cronlyn.UseRedis("redis-1:6379,redis-2:6379,redis-3:6379");
+
+// Sentinel: list the Sentinels and name the monitored primary; failovers are followed.
+cronlyn.UseRedis("sentinel-1:26379,sentinel-2:26379,serviceName=mymaster");
+
+// TLS with a password (managed services such as Azure Cache for Redis or Amazon ElastiCache).
+cronlyn.UseRedis("cache.example.com:6380,ssl=true,password=" + builder.Configuration["Redis:Password"]);
+```
+
+For what a string cannot hold, pass `ConfigurationOptions` built in code, for example to trust the private certificate authority that signed the server's certificate:
+
+```csharp
+var options = StackExchange.Redis.ConfigurationOptions.Parse("redis.internal:6380,ssl=true,password=" + builder.Configuration["Redis:Password"]);
+options.TrustIssuer("/etc/ssl/redis-ca.crt");
+cronlyn.UseRedis(options);
+```
+
+Every Cronlyn key starts with `{cronlyn}:`. The braces are a Redis hash tag: on a cluster all the keys live in one hash slot, so the Lua scripts behind each atomic operation (enqueue, claim, complete, cancel), which touch several keys, run on one node as one command. Cronlyn passes that prefix as each script's key, so the client sends the script to the node that owns the slot, and follows it when the slot moves.
+
+The trade-off: on a cluster, Cronlyn's data sits on one primary and its replicas. The cluster gives Cronlyn failover, not more capacity; share the cluster with your other data, or give Cronlyn a small primary of its own. A Redis Cluster has a single database, so do not use `defaultDatabase` with it.
 
 ## EF Core migrations
 
@@ -27,7 +54,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 }
 ```
 
-Your next EF Core migration creates the Cronlyn tables in the `cronlyn` schema. On SQLite and MySQL, whose EF Core providers do not support schemas, the tables get the prefix `cronlyn_` instead. Cronlyn upgrades come with their table changes, which you pick up with a new migration. This preview adds the `approvals` table (approval requests, queried by state and paged in storage): approval requests created by earlier previews are not carried over, so decide them before you upgrade.
+Your next EF Core migration creates the Cronlyn tables in the `cronlyn` schema. On SQLite and MySQL, whose EF Core providers do not support schemas, the tables get the prefix `cronlyn_` instead. Cronlyn upgrades come with their table changes, which you pick up with a new migration. This preview adds the `tenants` table and the `Tenant` column of `jobs` with its index (tenant fairness, see [Share the workers between tenants](execution.md#share-the-workers-between-tenants-v2)), and the `approvals` table (approval requests, queried by state and paged in storage): approval requests created by earlier previews are not carried over, so decide them before you upgrade.
 
 The migration also creates the indexes the nodes' queries need. The one that matters most is on `jobs (State, Queue, DueAt, Id)`: a node reads the jobs it can claim straight from it, already in claim order, so claiming stays fast however many jobs wait. The others serve the dashboard's lists (`CreatedAt`, `JobName`), retention (`State, FinishedAt`), dead-node release (`NodeId, State`) and overlap checks (`RecurringJobName, State`). Concurrency limits use one row per limited job name in the `locks` table, created by the first claim of that job.
 
@@ -58,7 +85,7 @@ A daily cleanup deletes succeeded, skipped, expired and cancelled executions tha
 Run as many instances as you need: they share the work through the storage. Multi-node needs PostgreSQL, SQL Server, MySQL or Redis; SQLite and in-memory storage are single-node.
 
 - **Distribution.** Jobs are spread across nodes, and each job runs exactly once under normal operation.
-- **Polling and heartbeats.** Each node looks for due jobs in the storage every second, so a job enqueued by another application (a client, another node) starts within a second of its due time, and sends a heartbeat at the same pace. A node silent for 60 seconds is marked `Dead`, and the jobs it was running are released and picked up by another node. Change the delay with `cronlyn.Cluster.NodeTimeout`.
+- **Polling and heartbeats.** Each node looks for due jobs in the storage every second, so a job enqueued by another application (a client, another node) starts within a second of its due time, and sends a heartbeat at the same pace; the first one is written before the host's start returns, so a started node is listed (dashboard, `DiagnoseAsync`) at once. A node silent for 60 seconds is marked `Dead`, and the jobs it was running are released and picked up by another node. Change the delay with `cronlyn.Cluster.NodeTimeout`.
 - **Restart with the same name.** A node that starts with the `Node.Name` of a node that crashed (a pinned name, such as a pod's stable hostname) releases the jobs left `Running` under that name at once, without waiting for the node timeout: they run again. Give every running node its own name; two live nodes with the same name would release each other's jobs.
 - **Lost claims.** A claim can commit in the storage while its answer never reaches the node (a connection cut at commit), leaving the job `Running` on a node that never started it. Every half `NodeTimeout` (30 seconds by default), each node releases the jobs the storage shows `Running` under its name that it is not running; they run again, and the release does not count toward the retry limit.
 - **At least once.** A job released from a dead node can run a second time if the node was only slow. Make jobs idempotent; see [Execution and reliability](execution.md).

@@ -36,6 +36,13 @@ public sealed record NewJob
     /// <summary>With <see cref="IdempotencyKey"/>: an existing job created at or after this instant deduplicates.</summary>
     public DateTimeOffset? IdempotencyWindowStart { get; init; }
 
+    /// <summary>
+    /// With <see cref="IdempotencyKey"/>: when the key's holder deduplicates and has not started (<see cref="JobState.Scheduled"/> or
+    /// <see cref="JobState.Enqueued"/>), its payload, payload version, due time, state, expiry and concurrency key are replaced with this job's;
+    /// when it has started or finished, this job is inserted and takes the key over.
+    /// </summary>
+    public bool Debounce { get; init; }
+
     /// <summary>Unique key of a recurring occurrence (for example <c>nightly-report@2026-12-05T01:00:00Z</c>): a second job with the same key is never inserted.</summary>
     public string? OccurrenceKey { get; init; }
 
@@ -47,6 +54,12 @@ public sealed record NewJob
 
     /// <summary>The key that <see cref="ConcurrencyLimit.MaxPerKey"/> counts running jobs by; null when the job has no per-key limit.</summary>
     public string? ConcurrencyKey { get; init; }
+
+    /// <summary>
+    /// The tenant the job belongs to, or null. Once a queue holds a job with a tenant, claims in that queue go round-robin between its tenants
+    /// (see <see cref="IJobStorage.TryAcquireAsync"/>); the jobs without a tenant share one turn.
+    /// </summary>
+    public string? Tenant { get; init; }
 
     /// <summary>Roles a node must all have to claim the job.</summary>
     public IReadOnlyList<string> RequiredRoles { get; init; } = [];

@@ -27,6 +27,7 @@ internal sealed class JobRow
     public string? OccurrenceKey { get; set; }
     public string? RecurringJobName { get; set; }
     public string? ConcurrencyKey { get; set; }
+    public string? Tenant { get; set; }
 
     /// <summary>JSON array.</summary>
     public string RequiredRoles { get; set; } = "[]";
@@ -137,6 +138,17 @@ internal sealed class CounterRow
 }
 
 /// <summary>One row per job name with a concurrency limit (created by its first claim), locked by the node claiming jobs of that name.</summary>
+/// <summary>
+/// One row per (queue, tenant) once the queue held a job with a tenant, plus the row of tenant "" (the jobs without one): the claim turn that
+/// served the tenant last. Claims in a queue with rows go round-robin, the lowest turn first.
+/// </summary>
+internal sealed class TenantRow
+{
+    public string Queue { get; set; } = "";
+    public string Tenant { get; set; } = "";
+    public long Turn { get; set; }
+}
+
 internal sealed class LockRow
 {
     public string Name { get; set; } = "";

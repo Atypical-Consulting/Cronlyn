@@ -20,7 +20,10 @@ public sealed class TestWorkflow(WorkflowStepRecorder recorder) : IWorkflow<Test
     public const string Name = "test-workflow";
     public const string TimeoutBranch = "timeout-branch";
 
-    public async Task RunAsync(TestWorkflowPlan plan, WorkflowContext workflow, CancellationToken cancellationToken)
+    public Task RunAsync(TestWorkflowPlan plan, WorkflowContext workflow, CancellationToken cancellationToken)
+        => RunPlanAsync(plan, recorder, workflow, cancellationToken);
+
+    public static async Task RunPlanAsync(TestWorkflowPlan plan, WorkflowStepRecorder recorder, WorkflowContext workflow, CancellationToken cancellationToken)
     {
         string? previous = null;
         foreach (var step in plan.Steps)
@@ -48,6 +51,27 @@ public sealed class TestWorkflow(WorkflowStepRecorder recorder) : IWorkflow<Test
             }
         }
     }
+}
+
+/// <summary>The code of each deployed version of the versioned test workflow, and which versions the next node start registers.</summary>
+public sealed class TestWorkflowVersions
+{
+    public Dictionary<int, TestWorkflowPlan> Code { get; } = [];
+
+    public HashSet<int> Deployed { get; } = [];
+}
+
+/// <summary>Version 1 and version 2 of one workflow, <see cref="TestWorkflow.Name"/>: two classes, as two versions of the code would be. The input is unused.</summary>
+public sealed class TestWorkflowV1(WorkflowStepRecorder recorder, TestWorkflowVersions versions) : IWorkflow<string>
+{
+    public Task RunAsync(string input, WorkflowContext workflow, CancellationToken cancellationToken)
+        => TestWorkflow.RunPlanAsync(versions.Code[1], recorder, workflow, cancellationToken);
+}
+
+public sealed class TestWorkflowV2(WorkflowStepRecorder recorder, TestWorkflowVersions versions) : IWorkflow<string>
+{
+    public Task RunAsync(string input, WorkflowContext workflow, CancellationToken cancellationToken)
+        => TestWorkflow.RunPlanAsync(versions.Code[2], recorder, workflow, cancellationToken);
 }
 
 public sealed record WorkflowStepRun(string Name, string? Input, Exception? Exception);
@@ -153,12 +177,18 @@ public sealed record BatchOutput(int Index, int Products);
 
 public sealed class ProcessBatch(FanOutRecorder recorder) : IJob<CatalogBatch, BatchOutput>
 {
-    public Task<BatchOutput> ExecuteAsync(CatalogBatch payload, JobContext context, CancellationToken cancellationToken)
+    public async Task<BatchOutput> ExecuteAsync(CatalogBatch payload, JobContext context, CancellationToken cancellationToken)
     {
         recorder.Batches.Enqueue(payload.Index);
+        if (recorder.RunUntilCancelled)
+        {
+            recorder.Running.Release();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+
         return payload.Index == recorder.FailingBatch
-            ? Task.FromException<BatchOutput>(new InvalidOperationException($"Batch {payload.Index} failed."))
-            : Task.FromResult(new BatchOutput(payload.Index, 100 + payload.Index));
+            ? throw new InvalidOperationException($"Batch {payload.Index} failed.")
+            : new BatchOutput(payload.Index, 100 + payload.Index);
     }
 }
 
@@ -174,6 +204,14 @@ public sealed class MergeResults(FanOutRecorder recorder) : IJob<BatchOutput?[]>
 public sealed class FanOutRecorder
 {
     public int? FailingBatch { get; set; }
+
+    /// <summary>At most this many batch jobs run at once (null: no limit).</summary>
+    public int? MaxRunning { get; set; }
+
+    /// <summary>Each batch job signals <see cref="Running"/>, then runs until its cancellation token fires.</summary>
+    public bool RunUntilCancelled { get; set; }
+
+    public SemaphoreSlim Running { get; } = new(0);
 
     public ConcurrentQueue<int> Batches { get; } = new();
 

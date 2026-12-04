@@ -40,9 +40,11 @@ public static class CronlynModelBuilderExtensions
         jobs.Property(j => j.OccurrenceKey).HasMaxLength(400);
         jobs.Property(j => j.RecurringJobName).HasMaxLength(200);
         jobs.Property(j => j.ConcurrencyKey).HasMaxLength(200);
+        jobs.Property(j => j.Tenant).HasMaxLength(200);
         jobs.Property(j => j.ErrorCode).HasMaxLength(100);
         jobs.HasIndex(j => j.OccurrenceKey).IsUnique();
         jobs.HasIndex(j => new { j.State, j.Queue, j.DueAt, j.Id }); // claims: one index range per state, already in claim order
+        jobs.HasIndex(j => new { j.State, j.Queue, j.Tenant, j.DueAt, j.Id }); // claims in a queue with tenants: one range per tenant
         jobs.HasIndex(j => new { j.State, j.FinishedAt });
         jobs.HasIndex(j => new { j.NodeId, j.State });
         jobs.HasIndex(j => new { j.JobName, j.CreatedAt });
@@ -104,6 +106,11 @@ public static class CronlynModelBuilderExtensions
         var counters = Table<CounterRow>("counters");
         counters.HasKey(c => c.Key);
         counters.Property(c => c.Key).HasMaxLength(400);
+
+        var tenants = Table<TenantRow>("tenants");
+        tenants.HasKey(t => new { t.Queue, t.Tenant });
+        tenants.Property(t => t.Queue).HasMaxLength(100);
+        tenants.Property(t => t.Tenant).HasMaxLength(200);
 
         var locks = Table<LockRow>("locks");
         locks.HasKey(l => l.Name);

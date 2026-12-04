@@ -13,6 +13,7 @@ A step text is bound **exactly once** in this project. Before adding a binding, 
 | `Observability.feature` (health check: CORE; STORAGE may help with the unreachable provider) | CORE | `Steps/Core/` |
 | `StructuredErrors.feature` | CORE | `Steps/Core/` |
 | `NaturalLanguageSchedules.feature` | CORE | `Steps/Core/` |
+| `JobDiagnosis.feature`, and the debounce, rate-limit, queue-pause, holiday and backfill scenarios of `Scheduling.feature` and `ExecutionAndReliability.feature` | CORE | `Steps/Core/OperationsSteps.cs` (MCP and dashboard steps in their own folders) |
 | `JobDefinitionAndRegistration.feature`: DI scopes, fake clock, payload versioning (2 scenarios) | CORE | `Steps/Core/` |
 | `JobDefinitionAndRegistration.feature`: source generator, duplicate names, NativeAOT | GEN | `Steps/Generators/` |
 | `RoslynAnalyzersAndCodeFixes.feature` | GEN | `Steps/Generators/` |
@@ -23,7 +24,7 @@ A step text is bound **exactly once** in this project. Before adding a binding, 
 | `BatchLLMProcessing.feature` (v2) | AI | `Steps/AI/` |
 | `MCPServer.feature` | MCP | `Steps/Mcp/` |
 | `Dashboard.feature` | DASH | `Steps/Dashboard/` |
-| `Security.feature`: permissions shared by the dashboard, MCP and approvals, API keys, OIDC, `Authorize` rules, the local-only shortcut, open-dashboard revalidation (`HardeningSteps`); also the audit-page rule scenario of `Dashboard.feature` | AUTH | `Steps/Security/` |
+| `Security.feature`: permissions shared by the dashboard, MCP and approvals, API keys, OIDC, `Authorize` rules, the local-only shortcut, open-dashboard revalidation (`HardeningSteps`), payload visibility (`PayloadVisibilitySteps`, also used by `Dashboard.feature` and `MCPServer.feature`); also the audit-page rule scenario of `Dashboard.feature` | AUTH | `Steps/Security/` |
 | `DurableWorkflows.feature` (v2) | V2 | `Steps/V2/` |
 | `ProjectScaffolding.feature` | TEMPLATES | `Steps/Templates/ProjectScaffoldingSteps.cs` |
 | `AIReadableDocumentation.feature` | DOCS | `Steps/Docs/` |

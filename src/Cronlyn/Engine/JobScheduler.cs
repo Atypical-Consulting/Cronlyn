@@ -116,6 +116,91 @@ internal sealed class JobScheduler(
         return CronSchedule.Parse(recurring.Cron, recurring.TimeZone).NextOccurrences(from, count);
     }
 
+    public Task<JobDiagnosis> DiagnoseAsync(string jobName, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobName);
+        return JobDiagnoser.DiagnoseAsync(storage, Registry, timeProvider.GetUtcNow(), jobName, null, cancellationToken);
+    }
+
+    public async Task<JobDiagnosis> DiagnoseAsync(JobId jobId, CancellationToken cancellationToken = default)
+    {
+        var job = await storage.GetJobAsync(jobId, cancellationToken) ?? throw new InvalidOperationException($"No execution has the id {jobId}.");
+        return await JobDiagnoser.DiagnoseAsync(storage, Registry, timeProvider.GetUtcNow(), job.JobName, job, cancellationToken);
+    }
+
+    public async Task<BackfillResult> BackfillAsync(string name, DateTimeOffset first, DateTimeOffset last, bool dryRun = false, CancellationToken cancellationToken = default)
+    {
+        var recurring = await storage.GetRecurringJobAsync(name, cancellationToken)
+            ?? throw new InvalidOperationException($"No recurring job is named '{name}'.");
+        var definition = Find(name);
+        var now = timeProvider.GetUtcNow();
+        if (last > now || first > last)
+        {
+            throw new CronlynException(
+                CronlynErrorCodes.BackfillRange,
+                $"Cannot backfill '{name}' from {first:O} to {last:O}: the range must end at or before now ({now:O}) and start at or before its end.",
+                "Pass a range in the past, its first occurrence before its last.");
+        }
+
+        var occurrences = CronSchedule.Parse(recurring.Cron, recurring.TimeZone).Between(first.AddTicks(-1), last, MaxBackfill + 1);
+        if (occurrences.Count > MaxBackfill)
+        {
+            throw new CronlynException(
+                CronlynErrorCodes.BackfillRange,
+                $"Cannot backfill '{name}' from {first:O} to {last:O}: the range has more than {MaxBackfill} occurrences.",
+                $"Split the range into backfills of at most {MaxBackfill} occurrences.");
+        }
+
+        if (dryRun)
+        {
+            return new BackfillResult(occurrences, 0);
+        }
+
+        var created = 0;
+        foreach (var occurrence in occurrences)
+        {
+            if ((await storage.EnqueueAsync(CreateOccurrence(definition, recurring, occurrence, options, timeProvider), cancellationToken)).Created)
+            {
+                created++;
+            }
+        }
+
+        engine.Wake();
+        await AuditAsync(
+            "backfill", name, new JsonObject { ["from"] = first.ToString("O", System.Globalization.CultureInfo.InvariantCulture), ["to"] = last.ToString("O", System.Globalization.CultureInfo.InvariantCulture) },
+            cancellationToken, $"{created} of {occurrences.Count} occurrences created");
+        return new BackfillResult(occurrences, created);
+    }
+
+    /// <summary>The most occurrences one backfill creates.</summary>
+    internal const int MaxBackfill = 1000;
+
+    public async Task PauseQueueAsync(string queue, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(queue);
+        await QueuePauses.SetAsync(storage, queue, paused: true, cancellationToken);
+        await AuditAsync("pause-queue", queue, null, cancellationToken);
+    }
+
+    public async Task ResumeQueueAsync(string queue, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(queue);
+        await QueuePauses.SetAsync(storage, queue, paused: false, cancellationToken);
+        await AuditAsync("resume-queue", queue, null, cancellationToken);
+        engine.Wake();
+    }
+
+    public async Task<IReadOnlyList<QueueStatus>> GetQueuesAsync(CancellationToken cancellationToken = default)
+    {
+        var queues = new List<QueueStatus>();
+        foreach (var queue in QueuePauses.Known(options, Registry))
+        {
+            queues.Add(new QueueStatus(queue, await QueuePauses.IsPausedAsync(storage, queue, cancellationToken)));
+        }
+
+        return queues;
+    }
+
     public async Task CancelAsync(JobId jobId, CancellationToken cancellationToken = default)
     {
         var result = await storage.RequestCancellationAsync(jobId, timeProvider.GetUtcNow(), cancellationToken);
@@ -241,13 +326,24 @@ internal sealed class JobScheduler(
             DueAt = due,
             ExpiresAt = timeToLive is { } ttl ? due + ttl : null,
             IdempotencyKey = enqueue?.IdempotencyKey,
+            Tenant = enqueue?.Tenant is { } tenant ? (string.IsNullOrWhiteSpace(tenant) ? throw new ArgumentException("A tenant cannot be empty.", nameof(enqueue)) : tenant) : null,
             IdempotencyWindowStart = enqueue?.IdempotencyKey is null ? null : now - cronlyn.IdempotencyWindow,
+            Debounce = enqueue is { IdempotencyKey: not null, Debounce: true },
             ConcurrencyKey = definition.Options.ConcurrencyKeySelector is { } selector
                 ? selector(payload is null || definition.PayloadTypeInfo is null ? null : JsonSerializer.Deserialize(payload, definition.PayloadTypeInfo))
                 : null,
             RequiredRoles = [.. definition.Options.RequiredRoles],
             Metadata = metadata,
         };
+    }
+
+    /// <summary>Stores several jobs atomically (all or none) through <see cref="IJobStorage.EnqueueBatchAsync"/>; returns their ids, in order.</summary>
+    internal async Task<IReadOnlyList<JobId>> EnqueueBatchAsync(
+        IReadOnlyList<(JobDefinition Definition, string? Payload, EnqueueOptions? Options)> jobs, CancellationToken cancellationToken)
+    {
+        var results = await storage.EnqueueBatchAsync([.. jobs.Select(j => CreateJob(j.Definition, j.Payload, j.Options, options, timeProvider))], cancellationToken);
+        engine.Wake();
+        return [.. results.Select(r => r.Id)];
     }
 
     private async Task<JobId> StoreAsync(JobDefinition definition, string? payload, EnqueueOptions? enqueue, DateTimeOffset? runAt, CancellationToken cancellationToken)
@@ -335,4 +431,17 @@ internal sealed class JobScheduler(
         CreatedBefore = filter.CreatedBefore,
         OldestFirst = true,
     };
+
+    /// <summary>One occurrence of a recurring job, keyed by its occurrence (created once, by a node or a backfill); on a date the job skips, created Skipped with the reason.</summary>
+    internal static NewJob CreateOccurrence(JobDefinition definition, RecurringJob recurring, DateTimeOffset occurrence, CronlynBuilder cronlyn, TimeProvider timeProvider)
+    {
+        var job = CreateJob(definition, recurring.Payload, null, cronlyn, timeProvider) with
+        {
+            OccurrenceKey = $"{recurring.Name}@{occurrence.UtcDateTime:O}",
+            RecurringJobName = recurring.Name,
+        };
+        return Holidays.ReasonFor(cronlyn, definition, occurrence, recurring.TimeZone) is { } reason
+            ? job with { State = JobState.Skipped, Metadata = new Dictionary<string, string>(job.Metadata, StringComparer.Ordinal) { [Holidays.SkipReasonKey] = reason } }
+            : job;
+    }
 }

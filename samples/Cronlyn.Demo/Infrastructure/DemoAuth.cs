@@ -1,4 +1,3 @@
-using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -18,7 +17,8 @@ namespace Cronlyn.Demo;
 /// </list>
 /// <see cref="Permissions"/> maps their roles to Cronlyn permissions. Once <c>cronlyn.Security</c> is configured, the dashboard no longer
 /// trusts local requests by itself; the third scheme keeps the demo's "open /cronlyn and retry" experience, and says so in a name the audit
-/// log records. A real app uses its own scheme (JWT bearer, Entra ID, ASP.NET Core Identity...). Never deploy this.
+/// log records. "The local machine" becomes any visitor when <c>Demo:TrustNonLocalVisitors</c> is on (<see cref="DemoVisitors"/>), for the
+/// container image and Codespaces only. A real app uses its own scheme (JWT bearer, Entra ID, ASP.NET Core Identity...). Never deploy this.
 /// </summary>
 public static class DemoAuth
 {
@@ -60,8 +60,9 @@ public static class DemoAuth
     /// <summary>The dashboard's pages and Blazor circuit, not the MCP endpoint under the same prefix.</summary>
     private static bool IsDashboard(PathString path) => path.StartsWithSegments("/cronlyn", StringComparison.OrdinalIgnoreCase) && !path.StartsWithSegments("/cronlyn/mcp", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The local machine, or any visitor when <c>Demo:TrustNonLocalVisitors</c> is on (containers, Codespaces; see <see cref="DemoVisitors"/>).</summary>
     private static bool IsLocal(HttpContext context)
-        => context.Connection.RemoteIpAddress is not { } remote || IPAddress.IsLoopback(remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote);
+        => DemoVisitors.IsTrusted(context.Connection.RemoteIpAddress, context.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>(DemoVisitors.TrustNonLocalVisitorsKey));
 
     /// <summary>The token MCP clients send; <c>Demo:Mcp:Token</c>, or a random one per run when it is empty.</summary>
     public static string Token(IConfiguration configuration) => configuration["Demo:Mcp:Token"] is { Length: > 0 } token ? token : RandomToken.Value;

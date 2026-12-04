@@ -100,6 +100,50 @@ Feature: Scheduling
     And the clock advances by 1 day
     Then "nightly-report" has run 1 time
 
+  Scenario: Skip a recurring job on given dates
+    Given the current time is 2026-12-24T12:00:00Z
+    And "nightly-report" runs with cron "0 2 * * *", except on 2026-12-25
+    When the clock advances to 2026-12-26T12:00:00Z
+    Then "nightly-report" has run 1 time
+    And the occurrence of 2026-12-25 is recorded as Skipped with the reason "holiday 2026-12-25"
+
+  Scenario: Skip a recurring job on the dates of a shared calendar
+    Given the current time is 2026-12-24T12:00:00Z
+    And the calendar "be-holidays" holds 2026-12-25 and 2027-01-01
+    And "nightly-report" runs with cron "0 2 * * *" in time zone "Europe/Brussels", except on the dates of "be-holidays"
+    When the clock advances to 2026-12-26T12:00:00Z
+    Then "nightly-report" has run 1 time
+    And the occurrence of 2026-12-25 is recorded as Skipped with the reason "holiday 2026-12-25 in calendar 'be-holidays'"
+
+  Scenario: A recurring job that names an unknown calendar does not start
+    Given "nightly-report" runs with cron "0 2 * * *", except on the dates of "be-holidays"
+    When the application tries to start
+    Then the start fails with a message naming the calendar "be-holidays"
+
+  Scenario: Backfill a past range
+    Given the current time is 2026-12-04T10:00:00Z
+    And "hourly-sync" runs with cron "0 * * * *"
+    And "hourly-sync" already has an execution for the occurrence of 2026-12-04T07:00:00Z
+    When I backfill "hourly-sync" from 2026-12-04T05:00:00Z to 2026-12-04T08:00:00Z
+    Then the backfill lists 4 occurrences and creates 3 executions
+    And "hourly-sync" has one execution for each occurrence: 05:00, 06:00, 07:00 and 08:00
+    When I backfill "hourly-sync" from 2026-12-04T05:00:00Z to 2026-12-04T08:00:00Z
+    Then the backfill lists 4 occurrences and creates 0 executions
+
+  Scenario: Preview a backfill
+    Given the current time is 2026-12-04T10:00:00Z
+    And "hourly-sync" runs with cron "0 * * * *"
+    When I preview a backfill of "hourly-sync" from 2026-12-04T05:00:00Z to 2026-12-04T08:00:00Z
+    Then the backfill lists 4 occurrences and creates 0 executions
+    And "hourly-sync" has no execution
+
+  Scenario: A backfill cannot reach into the future
+    Given the current time is 2026-12-04T10:00:00Z
+    And "hourly-sync" runs with cron "0 * * * *"
+    When I backfill "hourly-sync" from 2026-12-04T09:00:00Z to 2026-12-04T11:00:00Z
+    Then the backfill is refused with code "CRN-BACKFILL-RANGE"
+    And "hourly-sync" has no execution
+
   Scenario: Trigger a recurring job now
     Given the current time is 2026-12-04T10:00:00Z
     And "nightly-report" runs with cron "0 2 * * *"

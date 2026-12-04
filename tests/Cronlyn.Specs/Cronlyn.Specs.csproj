@@ -28,6 +28,8 @@
     <PackageReference Include="Testcontainers.MsSql" />
     <PackageReference Include="Testcontainers.MySql" />
     <PackageReference Include="Testcontainers.Redis" />
+    <!-- The real SDK for the OpenTelemetry calls of docs/observability.md and docs/aspire.md (doc samples compile against it). -->
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
   </ItemGroup>
 
   <ItemGroup>
@@ -38,6 +40,7 @@
     <ProjectReference Include="..\..\src\Cronlyn.AI\Cronlyn.AI.csproj" />
     <ProjectReference Include="..\..\src\Cronlyn.Mcp\Cronlyn.Mcp.csproj" />
     <ProjectReference Include="..\..\src\Cronlyn.Workflows\Cronlyn.Workflows.csproj" />
+    <ProjectReference Include="..\..\src\Cronlyn.Aspire.Hosting\Cronlyn.Aspire.Hosting.csproj" />
     <!-- Runs on the Specs' own job classes (as in a user's project) and is loaded in-process to compile test snippets. -->
     <ProjectReference Include="..\..\src\Cronlyn.Generators\Cronlyn.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
   </ItemGroup>

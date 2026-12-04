@@ -62,7 +62,7 @@ A pull request is ready when `dotnet test` is green (at least the v1 scope witho
 
 ## Continuous integration
 
-[`ci.yml`](.github/workflows/ci.yml) runs on every pull request and push to `main`: actionlint on the workflows, the build with warnings as errors, the tests without Docker, the `infra` tests on Docker, `dotnet pack` with package validation, and a dependency audit that fails on a high or critical vulnerability. The `slow` suites (E2E in Chrome, chaos, the demo smoke test) run nightly and on manual dispatch only. Mutation testing never runs in CI: run Stryker.NET locally.
+[`ci.yml`](.github/workflows/ci.yml) runs on every pull request and push to `main`: actionlint on the workflows, the build with warnings as errors, the tests without Docker, the `infra` tests on Docker, a build of the demo's container image (not pushed), `dotnet pack` with package validation, and a dependency audit that fails on a high or critical vulnerability. The `slow` suites (E2E in Chrome, chaos, the demo smoke test) run nightly and on manual dispatch only. Mutation testing never runs in CI: run Stryker.NET locally.
 
 Dependencies are updated by [Renovate](renovate.json) (weekly, with a dependency dashboard issue); there is no Dependabot. Actions are pinned to a full commit SHA with the version in a comment.
 
@@ -71,7 +71,7 @@ Dependencies are updated by [Renovate](renovate.json) (weekly, with a dependency
 Releases are automated by [release-please](https://github.com/googleapis/release-please) ([`release.yml`](.github/workflows/release.yml)). All packages share one version, in `src/Directory.Build.props`.
 
 1. Every push to `main` updates a release pull request, "chore(main): release X", built from the Conventional Commits since the last release: `feat` and `fix` bump the preview number (`0.1.0-preview.1`, `0.1.0-preview.2`, ...), `build`, `ci`, `docs`, `test` and `chore` do not open one. The release pull request writes `CHANGELOG.md`, the version in `src/Directory.Build.props` and the install commands in the READMEs. Never edit those by hand.
-2. Merging it tags `vX.Y.Z`, creates the GitHub release (marked as a prerelease), and the `publish` job builds, tests, packs, pushes every `.nupkg` and `.snupkg` to nuget.org, and attaches them to the GitHub release.
+2. Merging it tags `vX.Y.Z`, creates the GitHub release (marked as a prerelease), and the `publish` job builds, tests, packs, pushes every `.nupkg` and `.snupkg` to nuget.org, and attaches them to the GitHub release. The `demo-image` job pushes the demo's container image to `ghcr.io/atypical-consulting/cronlyn-demo`, tagged with the version and `latest`, for `linux/amd64` and `linux/arm64`.
 
 The first release is `0.1.0-preview.1`: the release pull request appears with the first `feat` or `fix` commit on `main` after the release setup (`bootstrap-sha` in `release-please-config.json`, so the changelog starts there).
 
@@ -84,6 +84,7 @@ On GitHub (Settings of `Atypical-Consulting/Cronlyn`):
 3. **Actions → General:** allow GitHub Actions to create and approve pull requests (release-please opens the release pull request).
 4. Optional: a secret `RELEASE_PLEASE_TOKEN` (a fine-grained PAT or GitHub App token with contents and pull requests write). A pull request opened with the default `GITHUB_TOKEN` does not trigger CI, so without it the release pull request has no checks; required status checks would block it.
 5. Install the [Renovate GitHub App](https://github.com/apps/renovate) on the repository. Renovate automerges only patch updates of dev dependencies (tests, analyzers, actions, site dev dependencies), so require the CI checks on `main` in branch protection.
+6. After the first release: **Packages → `cronlyn-demo` → Package settings → Change visibility → Public**, so `docker run ghcr.io/atypical-consulting/cronlyn-demo` works without signing in. A new container package starts private.
 
 On nuget.org (signed in as the owner of the packages, or an organization member):
 

@@ -28,6 +28,11 @@
     <EmbeddedResource Include="Payloads.cs" LogicalName="Payloads.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The demo's trust switch for container visitors (DemoVisitorsTests), without referencing the whole demo app. -->
+    <Compile Include="..\..\samples\Cronlyn.Demo\Infrastructure\DemoVisitors.cs" Link="Demo\DemoVisitors.cs" />
+  </ItemGroup>
+
   <!-- The fake clock that reports armed timers, shared with Cronlyn.Specs and Cronlyn.Properties. -->
   <ItemGroup>
     <Compile Include="../Shared/TestClock.cs" Link="Support/TestClock.cs" />

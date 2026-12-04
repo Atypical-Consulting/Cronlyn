@@ -7,7 +7,7 @@ Feature: MCP server
   Scenario: List the available tools
     Given the MCP endpoint is mapped at "/cronlyn/mcp"
     When an MCP client lists the tools
-    Then the tools include "list_jobs", "get_job", "get_execution_logs", "schedule_job", "retry_job", "pause_job", "delete_job" and "explain_failure"
+    Then the tools include "list_jobs", "get_job", "get_execution_logs", "schedule_job", "retry_job", "pause_job", "pause_queue", "backfill_job", "delete_job", "explain_failure" and "diagnose_job"
     And each tool has a JSON schema for its input and its output
 
   Scenario: Read-only access by default
@@ -75,6 +75,35 @@ Feature: MCP server
     Then 50 jobs are replayed and the response reports 10 more to retry
 
   @v2
+  Scenario: Pause a queue
+    Given "send-newsletter" runs on the queue "emails"
+    And the agent has the permission "jobs:write"
+    When the agent calls "pause_queue" for the queue "emails"
+    Then the queue "emails" is paused
+    And the audit log records the authenticated caller's identity, the tool, the arguments and the result
+
+  Scenario: Cap the changes an agent makes per minute
+    Given the current time is 2026-12-04T10:00:00Z
+    And the MCP server allows 2 changes per minute per caller
+    And the agent has the permission "jobs:write"
+    When the agent calls "pause_queue" for the queue "emails" 3 times
+    Then the last call is refused with code "CRN-MCP-RATE-LIMITED" and the queue "emails" was changed 2 times
+    And the refusal is recorded in the audit log with the agent's identity
+    When the clock advances to 2026-12-04T10:01:00Z
+    And the agent calls "pause_queue" for the queue "emails"
+    Then the call succeeds
+
+  Scenario: Backfill a past range, after a dry run
+    Given the current time is 2026-12-04T10:00:00Z
+    And "hourly-sync" runs with cron "0 * * * *"
+    And the agent has the permission "jobs:write"
+    When the agent calls "backfill_job" for "hourly-sync" from 2026-12-04T05:00:00Z to 2026-12-04T08:00:00Z with dryRun=true
+    Then the response lists 4 occurrences and 0 created
+    And "hourly-sync" has no execution
+    When the agent calls "backfill_job" for "hourly-sync" from 2026-12-04T05:00:00Z to 2026-12-04T08:00:00Z with dryRun=false
+    Then the response lists 4 occurrences and 4 created
+    And the audit log records the backfill of "hourly-sync" by the agent
+
   Scenario: Require human approval for destructive actions
     Given the policy requires approval for "delete_job"
     And the agent has the permission "jobs:delete"
@@ -136,6 +165,24 @@ Feature: MCP server
     Given "sync-invoices" is dead-lettered after 2 attempts
     When the agent calls "get_job" for "sync-invoices"
     Then the response has the state "DeadLettered" and 2 attempts, each with its exception
+
+  Scenario Outline: Show payloads only to agents that can change jobs
+    Given "charge-order" was enqueued with the payload {"customer":"jane@example.com"}
+    And the agent has the permission "<permission>"
+    When the agent calls "get_job" for "charge-order"
+    Then the payload reads <payload>
+
+    Examples:
+      | permission | payload                         |
+      | jobs:read  | [REDACTED]                      |
+      | jobs:write | {"customer":"jane@example.com"} |
+
+  Scenario: Show payloads to every reader
+    Given payloads are visible with "jobs:read"
+    And "charge-order" was enqueued with the payload {"customer":"jane@example.com"}
+    And the agent has the permission "jobs:read"
+    When the agent calls "get_job" for "charge-order"
+    Then the payload reads {"customer":"jane@example.com"}
 
   Scenario: Page through long execution logs
     Given the execution of "import-catalog" wrote 120 log lines

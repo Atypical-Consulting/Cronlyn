@@ -149,6 +149,94 @@ public abstract class StorageContractTests
     }
 
     [Fact]
+    public async Task A_job_with_both_keys_returns_the_occurrence_match_before_the_idempotency_match()
+    {
+        await using var h = await CreateAsync();
+        var occurrence = Job() with { OccurrenceKey = "job@1", RecurringJobName = "job" };
+        var keyed = Job(created: T0.AddSeconds(1)) with { IdempotencyKey = "k", IdempotencyWindowStart = T0.AddDays(-1) };
+        await h.Storage.EnqueueAsync(occurrence, Ct);
+        await h.Storage.EnqueueAsync(keyed, Ct);
+
+        var both = await h.Storage.EnqueueAsync(Job(created: T0.AddSeconds(2)) with { OccurrenceKey = "job@1", IdempotencyKey = "k", IdempotencyWindowStart = T0.AddDays(-1) }, Ct);
+        var newOccurrence = await h.Storage.EnqueueAsync(Job(created: T0.AddSeconds(3)) with { OccurrenceKey = "job@2", IdempotencyKey = "k", IdempotencyWindowStart = T0.AddDays(-1) }, Ct);
+
+        both.ShouldBe(new EnqueueResult(occurrence.Id, false));
+        newOccurrence.ShouldBe(new EnqueueResult(keyed.Id, false));
+        (await h.Storage.CountJobsAsync(new JobQuery(), Ct)).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task The_idempotency_key_is_held_by_the_last_job_inserted_with_it_whatever_the_windows()
+    {
+        await using var h = await CreateAsync();
+        var first = Job() with { IdempotencyKey = "k", IdempotencyWindowStart = T0.AddDays(-1) };
+        var second = Job(created: T0.AddMinutes(10)) with { IdempotencyKey = "k", IdempotencyWindowStart = T0.AddMinutes(5) };
+        await h.Storage.EnqueueAsync(first, Ct);
+        (await h.Storage.EnqueueAsync(second, Ct)).ShouldBe(new EnqueueResult(second.Id, true));
+
+        // A wider window covers both jobs: the holder answers, not the older job.
+        var wide = await h.Storage.EnqueueAsync(Job(created: T0.AddMinutes(11)) with { IdempotencyKey = "k", IdempotencyWindowStart = T0.AddHours(-1) }, Ct);
+        wide.ShouldBe(new EnqueueResult(second.Id, false));
+
+        // Deleting the holder frees the key: the older job does not take it back.
+        await h.Storage.DeleteJobAsync(second.Id, Ct);
+        var afterDelete = Job(created: T0.AddMinutes(12)) with { IdempotencyKey = "k", IdempotencyWindowStart = T0.AddHours(-1) };
+        (await h.Storage.EnqueueAsync(afterDelete, Ct)).ShouldBe(new EnqueueResult(afterDelete.Id, true));
+    }
+
+    [Fact]
+    public async Task Debounce_replaces_the_payload_and_due_time_of_a_holder_that_has_not_started()
+    {
+        await using var h = await CreateAsync();
+        var first = Job(state: JobState.Scheduled, due: T0.AddSeconds(30)) with
+        {
+            Payload = """{"v":1}""",
+            IdempotencyKey = "doc-42",
+            IdempotencyWindowStart = T0.AddDays(-1),
+            Debounce = true,
+            ConcurrencyKey = "a",
+        };
+        await h.Storage.EnqueueAsync(first, Ct);
+
+        var again = Job(state: JobState.Scheduled, created: T0.AddSeconds(10), due: T0.AddSeconds(40)) with
+        {
+            Payload = """{"v":2}""",
+            PayloadVersion = 2,
+            ExpiresAt = T0.AddMinutes(5),
+            IdempotencyKey = "doc-42",
+            IdempotencyWindowStart = T0.AddDays(-1),
+            Debounce = true,
+            ConcurrencyKey = "b",
+        };
+        (await h.Storage.EnqueueAsync(again, Ct)).ShouldBe(new EnqueueResult(first.Id, false));
+
+        var stored = await h.Storage.GetJobAsync(first.Id, Ct);
+        (stored!.State, stored.Payload, stored.PayloadVersion, stored.DueAt, stored.ExpiresAt, stored.ConcurrencyKey, stored.CreatedAt)
+            .ShouldBe((JobState.Scheduled, """{"v":2}""", 2, T0.AddSeconds(40), (DateTimeOffset?)T0.AddMinutes(5), "b", T0));
+
+        // Not yet due: the promoted job is claimed at its new due time only.
+        (await h.Storage.TryAcquireAsync(Acquire(now: T0.AddSeconds(39)), Ct)).ShouldBeNull();
+        (await h.Storage.TryAcquireAsync(Acquire(now: T0.AddSeconds(40)), Ct))!.Job.Id.ShouldBe(first.Id);
+    }
+
+    [Fact]
+    public async Task Debounce_inserts_a_new_job_once_the_holder_has_started()
+    {
+        await using var h = await CreateAsync();
+        var first = Job() with { Payload = """{"v":1}""", IdempotencyKey = "doc-42", IdempotencyWindowStart = T0.AddDays(-1), Debounce = true };
+        await h.Storage.EnqueueAsync(first, Ct);
+        await AcquireAsync(h.Storage, first.Id, T0);
+
+        var second = Job(created: T0.AddSeconds(1)) with { Payload = """{"v":2}""", IdempotencyKey = "doc-42", IdempotencyWindowStart = T0.AddDays(-1), Debounce = true };
+        (await h.Storage.EnqueueAsync(second, Ct)).ShouldBe(new EnqueueResult(second.Id, true));
+
+        // The new job holds the key: a plain enqueue with the key now returns it.
+        var plain = await h.Storage.EnqueueAsync(Job(created: T0.AddSeconds(2)) with { IdempotencyKey = "doc-42", IdempotencyWindowStart = T0.AddDays(-1) }, Ct);
+        plain.ShouldBe(new EnqueueResult(second.Id, false));
+        (await h.Storage.GetJobAsync(first.Id, Ct))!.Payload.ShouldBe("""{"v":1}""");
+    }
+
+    [Fact]
     public async Task Concurrent_enqueues_with_the_same_idempotency_key_insert_one_job()
     {
         await using var h = await CreateAsync();
@@ -325,7 +413,118 @@ public abstract class StorageContractTests
         (await h.Storage.GetJobAsync(running.Id, Ct))!.State.ShouldBe(JobState.Running);
     }
 
+    [Fact]
+    public async Task EnqueueBatch_stores_every_job_in_order()
+    {
+        await using var h = await CreateAsync();
+        NewJob[] jobs = [Job(), Job("other"), Job("pdf")];
+
+        var results = await h.Storage.EnqueueBatchAsync(jobs, Ct);
+
+        results.ShouldBe([new EnqueueResult(jobs[0].Id, true), new EnqueueResult(jobs[1].Id, true), new EnqueueResult(jobs[2].Id, true)]);
+        (await h.Storage.GetJobsAsync([.. jobs.Select(j => j.Id)], Ct)).Select(j => j.JobName).Order().ShouldBe(["job", "other", "pdf"]);
+    }
+
+    [Fact]
+    public async Task EnqueueBatch_applies_the_idempotency_key_between_jobs_of_the_batch()
+    {
+        await using var h = await CreateAsync();
+        var first = Job() with { IdempotencyKey = "order-42", IdempotencyWindowStart = T0.AddDays(-1) };
+        var second = Job() with { IdempotencyKey = "order-42", IdempotencyWindowStart = T0.AddDays(-1) };
+
+        var results = await h.Storage.EnqueueBatchAsync([first, second], Ct);
+
+        results.ShouldBe([new EnqueueResult(first.Id, true), new EnqueueResult(first.Id, false)]);
+        (await h.Storage.GetJobAsync(second.Id, Ct)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task EnqueueBatch_stores_nothing_when_one_job_already_exists()
+    {
+        await using var h = await CreateAsync();
+        var existing = Job("sync");
+        await h.Storage.EnqueueAsync(existing, Ct);
+        NewJob[] jobs = [Job(), existing with { JobName = "pdf" }, Job("other")];
+
+        await Should.ThrowAsync<InvalidOperationException>(() => h.Storage.EnqueueBatchAsync(jobs, Ct));
+
+        (await h.Storage.GetJobAsync(jobs[0].Id, Ct)).ShouldBeNull();
+        (await h.Storage.GetJobAsync(jobs[2].Id, Ct)).ShouldBeNull();
+        (await h.Storage.GetJobAsync(existing.Id, Ct))!.JobName.ShouldBe("sync");
+        (await h.Storage.CountJobsAsync(new JobQuery(), Ct)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task EnqueueBatch_stores_nothing_when_an_id_appears_twice()
+    {
+        await using var h = await CreateAsync();
+        var job = Job();
+
+        await Should.ThrowAsync<InvalidOperationException>(() => h.Storage.EnqueueBatchAsync([Job("other"), job, job with { JobName = "pdf" }], Ct));
+
+        (await h.Storage.CountJobsAsync(new JobQuery(), Ct)).ShouldBe(0);
+    }
+
     // ---------------------------------------------------------------- leasing
+
+    /// <summary>acme's 4 jobs are all due before globex's 2: by due order alone, acme would take the first 4 claims.</summary>
+    private static async Task EnqueueTwoTenantsAsync(IJobStorage storage)
+    {
+        for (var i = 0; i < 4; i++)
+        {
+            await storage.EnqueueAsync(Job(due: T0.AddSeconds(i), created: T0.AddSeconds(i)) with { Tenant = "acme" }, Ct);
+        }
+
+        for (var i = 0; i < 2; i++)
+        {
+            await storage.EnqueueAsync(Job(due: T0.AddSeconds(10 + i), created: T0.AddSeconds(10 + i)) with { Tenant = "globex" }, Ct);
+        }
+    }
+
+    [Fact]
+    public async Task Claims_go_round_robin_between_the_tenants_of_a_queue()
+    {
+        await using var h = await CreateAsync();
+        await EnqueueTwoTenantsAsync(h.Storage);
+
+        var tenants = new List<string?>();
+        while (await h.Storage.TryAcquireAsync(Acquire(now: T0.AddMinutes(1)), Ct) is { } lease)
+        {
+            tenants.Add(lease.Job.Tenant);
+        }
+
+        tenants.ShouldBe(["acme", "globex", "acme", "globex", "acme", "acme"]);
+    }
+
+    [Fact]
+    public async Task AcquireBatch_goes_round_robin_between_the_tenants_of_a_queue()
+    {
+        await using var h = await CreateAsync();
+        await EnqueueTwoTenantsAsync(h.Storage);
+
+        var leases = await h.Storage.AcquireBatchAsync(Acquire(now: T0.AddMinutes(1)), 10, Ct);
+
+        leases.Select(l => l.Job.Tenant).ShouldBe(["acme", "globex", "acme", "globex", "acme", "acme"]);
+        leases.Where(l => l.Job.Tenant == "acme").Select(l => l.Job.DueAt).ShouldBe([T0, T0.AddSeconds(1), T0.AddSeconds(2), T0.AddSeconds(3)]);
+    }
+
+    [Fact]
+    public async Task Jobs_without_a_tenant_share_one_turn_once_a_queue_has_tenants()
+    {
+        await using var h = await CreateAsync();
+        await h.Storage.EnqueueAsync(Job(due: T0, created: T0), Ct);
+        await h.Storage.EnqueueAsync(Job(due: T0.AddSeconds(1), created: T0.AddSeconds(1)), Ct);
+        await h.Storage.EnqueueAsync(Job(due: T0.AddSeconds(2), created: T0.AddSeconds(2)) with { Tenant = "acme" }, Ct);
+        await h.Storage.EnqueueAsync(Job(due: T0.AddSeconds(3), created: T0.AddSeconds(3)) with { Tenant = "acme" }, Ct);
+
+        var tenants = new List<string?>();
+        while (await h.Storage.TryAcquireAsync(Acquire(now: T0.AddMinutes(1)), Ct) is { } lease)
+        {
+            tenants.Add(lease.Job.Tenant);
+        }
+
+        tenants.ShouldBe([null, "acme", null, "acme"]);
+    }
 
     [Fact]
     public async Task Acquire_claims_a_job_and_starts_an_attempt()
@@ -705,6 +904,26 @@ public abstract class StorageContractTests
         await h.Storage.RequestCancellationAsync(job.Id, T0.AddSeconds(61), Ct);
         (await h.Storage.HeartbeatAsync(new NodeInfo { NodeId = "api-2" }, T0.AddSeconds(61), Ct)).ShouldBeEmpty();
         (await h.Storage.GetNodesAsync(Ct)).Single(n => n.NodeId == "api-2").Status.ShouldBe(NodeStatus.Active);
+    }
+
+    [Fact]
+    public async Task A_job_keeps_the_node_of_its_last_attempt_after_a_retry_or_a_release()
+    {
+        await using var h = await CreateAsync();
+        await h.Storage.HeartbeatAsync(new NodeInfo { NodeId = "api-2" }, T0, Ct);
+        var retried = Job();
+        var released = Job("other", created: T0.AddSeconds(1));
+        await h.Storage.EnqueueAsync(retried, Ct);
+        await h.Storage.EnqueueAsync(released, Ct);
+        var lease = await h.Storage.TryAcquireAsync(Acquire("api-1", T0.AddSeconds(1), names: ["job"]), Ct);
+        await h.Storage.TryAcquireAsync(Acquire("api-2", T0.AddSeconds(1), names: ["other"]), Ct);
+
+        (await h.Storage.CompleteAttemptAsync(lease!, Completion(JobState.Scheduled, T0.AddSeconds(2)) with { NextDueAt = T0.AddMinutes(1) }, Ct)).ShouldBeTrue();
+        await h.Storage.MarkDeadNodesAsync(T0.AddSeconds(30), T0.AddSeconds(61), Ct);
+
+        (await h.Storage.GetJobAsync(retried.Id, Ct))!.NodeId.ShouldBe("api-1");
+        var stored = await h.Storage.GetJobAsync(released.Id, Ct);
+        (stored!.State, stored.NodeId).ShouldBe((JobState.Enqueued, "api-2"));
     }
 
     [Fact]

@@ -48,6 +48,7 @@ When a job starts, succeeds or fails, the dashboard shows the new state without 
 - Each of the 8 states has its colour, its icon and a plain name: Scheduled, Enqueued, Running, Succeeded, Skipped, Expired, Cancelled, Dead-lettered. Running is the only one that moves, and it stops moving when the system asks for reduced motion.
 - Times are relative ("2 min ago", "in 4 h 32 min"); hover one to see the exact UTC time. Log lines keep their UTC clock time. Every execution shows how long it ran, or has been running.
 - Every page below the jobs list has a breadcrumb (**Jobs › job › Execution**, **Approvals › Request #3**), and the browser tab names the page.
+- An execution's payload is folded under **Payload**, shown only to users with `jobs:write` (others see `[REDACTED]`); see [Payloads](security.md#payloads).
 - A stack trace is folded under **Stack trace**, with redacted secrets and file paths cut to their last folder (`…/Billing/Invoices.cs:line 42`). **Show full file paths** reveals the paths as the exception recorded them.
 - The dashboard follows the system's light or dark setting. The button at the right of the top bar switches theme; the choice is kept in the browser (`localStorage`).
 - The pages work on a phone: tables become one card per row, and buttons and fields are large enough to tap.
@@ -78,6 +79,9 @@ Secrets in log lines, logged exceptions and attempt errors (passwords, keys and 
 - **Cancel** a running or waiting job.
 - **Delete** a job. Delete asks first, in the page: **Delete for good** or **Keep it** (Escape keeps it too).
 - **Trigger** a recurring job now, **pause** or **resume** it, or **change its schedule**; see [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime).
+- **Why it does not run**: a job's page lists what holds it back (paused, queue paused, missed occurrence, holiday, no node with its role, a limit, not due yet), checked every second; see [Why didn't a job run?](execution.md#why-didnt-a-job-run). Read-only.
+- **Backfill** a past range of a recurring job from its page: times in UTC, **Preview** lists how many occurrences the range holds, **Backfill** creates the missing executions; see [Backfill a past range](scheduling.md#backfill-a-past-range).
+- **Pause** or **resume** a whole queue, from the Queues panel of the home page; see [Pause a queue](execution.md#pause-a-queue). The panel lists the queues this app knows, highest priority first.
 - **Approve or reject** an approval request (v2): an agent's destructive call, see [MCP server](mcp.md#human-approval-for-destructive-actions-v2), or a workflow's approval step, see [Workflows](workflows.md#wait-for-human-approval). The approval list shows the pending requests, newest first, and each request has its page at `<dashboard path>/approvals/<id>`. Only a user with `approvals:decide` (without `cronlyn.Security`: a user in the role `CronlynApprover`) sees the **Approve** and **Reject** buttons, with an optional comment, and the server refuses anyone else with `CRN-APPROVAL-FORBIDDEN`.
 - **Explain** a failure, from a failed or dead-lettered execution's page: its summary, probable cause and suggested fixes, written by the registered `IFailureExplainer` (an LLM with `Cronlyn.AI`, rules otherwise, secrets redacted); see [Failure diagnosis](mcp.md#failure-diagnosis). It changes nothing, so `jobs:read` is enough.
 

@@ -52,6 +52,20 @@ public sealed class RedisStorageTests : StorageContractTests
     protected override Task<StorageHarness> CreateAsync() => StorageHarness.RedisAsync();
 }
 
+/// <summary>The contract on a Redis Cluster of 3 masters: every script declares the hash-tagged prefix as its key, so it runs on the node of that slot.</summary>
+[Trait("Category", "infra")]
+public sealed class RedisClusterStorageTests : StorageContractTests
+{
+    protected override async Task<StorageHarness> CreateAsync() => StorageHarness.Redis(await TestDatabases.RedisClusterAsync());
+}
+
+/// <summary>The contract over TLS, with a password, through <c>UseRedis(ConfigurationOptions)</c>.</summary>
+[Trait("Category", "infra")]
+public sealed class RedisTlsStorageTests : StorageContractTests
+{
+    protected override async Task<StorageHarness> CreateAsync() => StorageHarness.Redis(await TestDatabases.RedisTlsAsync());
+}
+
 /// <summary>The contract, plus what only the EF Core provider promises: it joins the DbContext's transaction and never saves its pending changes.</summary>
 public abstract class EntityFrameworkCoreStorageTests : StorageContractTests
 {

@@ -25,6 +25,11 @@ public enum WorkflowState
     WaitingForEvent,
     /// <summary>Ran to the end.</summary>
     Succeeded,
+    /// <summary>
+    /// Could not resume: the version it started with is no longer registered (<c>CRN-WORKFLOW-VERSION-MISSING</c>). Register that version again
+    /// and replay the dead-lettered job to resume it.
+    /// </summary>
+    Failed,
 }
 
 /// <summary>The kind of an entry in a workflow's history.</summary>
@@ -46,6 +51,8 @@ public enum WorkflowEventKind
     EventReceived,
     /// <summary>The run ran to the end.</summary>
     Succeeded,
+    /// <summary>The run could not resume; the entry's detail is the error code.</summary>
+    Failed,
 }
 
 /// <summary>One entry of a workflow's history.</summary>
@@ -65,6 +72,9 @@ public sealed record WorkflowInstance
 
     /// <summary>The input, as JSON.</summary>
     public string? Input { get; init; }
+
+    /// <summary>The version of the workflow's code the run started with, and resumes with (1 for a run stored before versions existed).</summary>
+    public int Version { get; init; } = 1;
 
     /// <summary>When the run was started.</summary>
     public DateTimeOffset CreatedAt { get; init; }
@@ -90,7 +100,14 @@ public sealed record ApprovalDecision(ApprovalState State, string? DecidedBy, st
 }
 
 /// <summary>A workflow registered with <c>AddWorkflow</c>.</summary>
-public sealed record WorkflowDefinition(string Name, Type WorkflowType, Type InputType);
+public sealed record WorkflowDefinition(string Name, Type WorkflowType, Type InputType)
+{
+    /// <summary>The version of the workflow's code: a run records the version it started with and resumes only with that version. 1 by default.</summary>
+    public int Version { get; init; } = 1;
+
+    // Resolves the workflow and runs it with the stored input: built where the generic types are known, so no reflection.
+    internal Func<IServiceProvider, string?, WorkflowContext, CancellationToken, Task>? Run { get; init; }
+}
 
 /// <summary>Durable steps and waits, passed to <see cref="IWorkflow{TInput}.RunAsync"/>.</summary>
 public sealed class WorkflowContext

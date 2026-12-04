@@ -27,3 +27,21 @@ Feature: Job chaining
     When 1 of the 10 batch jobs is dead-lettered
     Then "merge-results" does not run
     And the workflow state is "Failed" with the failing branch identified
+
+  @v2
+  Scenario: Store the branches of a fan-out all together or not at all
+    Given a workflow that splits a catalog into 10 batches processed in parallel
+    When the storage refuses the 7th batch job while the fan-out is enqueued
+    Then the fan-out is refused
+    And none of the 10 batch jobs is stored
+
+  @v2
+  Scenario: Cancel a whole fan-out
+    Given a workflow that splits a catalog into 10 batches processed in parallel
+    And at most 3 batch jobs run at once
+    And 3 batch jobs are running and 7 are waiting
+    When the fan-out is cancelled
+    Then the 7 waiting batch jobs are cancelled without running
+    And the 3 running batch jobs are asked to stop and end cancelled
+    And "merge-results" does not run
+    And the fan-out state is "Cancelled"
