@@ -133,6 +133,9 @@ public sealed record JobExecution
     /// <summary>The key the job's concurrency limit counts by (<c>LimitConcurrency</c> with <c>perKey</c>).</summary>
     public string? ConcurrencyKey { get; init; }
 
+    /// <summary>The tenant the job was enqueued for (<see cref="EnqueueOptions.Tenant"/>); the workers of a queue are shared round-robin between its tenants.</summary>
+    public string? Tenant { get; init; }
+
     /// <summary>Node roles required to run the job; only a node with these roles picks it up.</summary>
     public IReadOnlyList<string> RequiredRoles { get; init; } = [];
 

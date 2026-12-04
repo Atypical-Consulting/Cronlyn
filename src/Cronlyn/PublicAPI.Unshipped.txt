@@ -129,3 +129,9 @@ Cronlyn.FanOutState.Cancelled = 3 -> Cronlyn.FanOutState
 Cronlyn.Storage.InMemoryJobStorage.EnqueueBatchAsync(System.Collections.Generic.IReadOnlyList<Cronlyn.Storage.NewJob!>! jobs, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.Storage.EnqueueResult!>!>!
 Cronlyn.FanOutScheduler.CancelAsync(System.Guid id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 Cronlyn.Storage.IJobStorage.EnqueueBatchAsync(System.Collections.Generic.IReadOnlyList<Cronlyn.Storage.NewJob!>! jobs, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.Storage.EnqueueResult!>!>!
+Cronlyn.Storage.NewJob.Tenant.get -> string?
+Cronlyn.Storage.NewJob.Tenant.init -> void
+Cronlyn.EnqueueOptions.Tenant.get -> string?
+Cronlyn.EnqueueOptions.Tenant.init -> void
+Cronlyn.JobExecution.Tenant.get -> string?
+Cronlyn.JobExecution.Tenant.init -> void

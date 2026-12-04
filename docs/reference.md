@@ -66,6 +66,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Node polling and heartbeat interval | 1 second |
 | Overlap policy | `Skip` |
 | Queue | `default` |
+| Tenant claims (v2) | Round-robin between the tenants of a queue once it held a job with a tenant; jobs without a tenant share one turn |
 | Cron time zone | UTC |
 | Idempotency window | 24 hours |
 | Redis keys | Prefixed `{cronlyn}:`, one hash slot of a Redis Cluster; every Lua script declares the prefix as its key |

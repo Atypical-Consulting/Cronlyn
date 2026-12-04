@@ -83,6 +83,9 @@ public interface IJobStorage
     /// <item>has a name in <see cref="AcquireRequest.JobNames"/> and all its <see cref="JobExecution.RequiredRoles"/> in <see cref="AcquireRequest.Roles"/>;</item>
     /// <item>would not exceed <see cref="ConcurrencyLimit.MaxConcurrency"/> running jobs of its name, nor <see cref="ConcurrencyLimit.MaxPerKey"/> running jobs of its name and <see cref="JobExecution.ConcurrencyKey"/>.</item>
     /// </list>
+    /// <b>Tenants.</b> Once a queue has held a job with a <see cref="NewJob.Tenant"/>, its claims go round-robin between tenants: the job is the
+    /// first claimable one, in the order above, of the tenant of that queue claimed least recently (never claimed first; ties by tenant, ordinal,
+    /// the jobs without a tenant counting as the tenant <c>""</c>). A queue that never held a tenant job is claimed exactly as above.
     /// The claimed job becomes <see cref="JobState.Running"/> with <c>NodeId</c>, <c>StartedAt = Now</c> and <c>Attempt + 1</c>, and a new
     /// <see cref="JobAttempt"/> row is started. Returns null when nothing is claimable.
     /// </summary>

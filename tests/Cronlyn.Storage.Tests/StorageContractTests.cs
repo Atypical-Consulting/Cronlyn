@@ -379,6 +379,65 @@ public abstract class StorageContractTests
 
     // ---------------------------------------------------------------- leasing
 
+    /// <summary>acme's 4 jobs are all due before globex's 2: by due order alone, acme would take the first 4 claims.</summary>
+    private static async Task EnqueueTwoTenantsAsync(IJobStorage storage)
+    {
+        for (var i = 0; i < 4; i++)
+        {
+            await storage.EnqueueAsync(Job(due: T0.AddSeconds(i), created: T0.AddSeconds(i)) with { Tenant = "acme" }, Ct);
+        }
+
+        for (var i = 0; i < 2; i++)
+        {
+            await storage.EnqueueAsync(Job(due: T0.AddSeconds(10 + i), created: T0.AddSeconds(10 + i)) with { Tenant = "globex" }, Ct);
+        }
+    }
+
+    [Fact]
+    public async Task Claims_go_round_robin_between_the_tenants_of_a_queue()
+    {
+        await using var h = await CreateAsync();
+        await EnqueueTwoTenantsAsync(h.Storage);
+
+        var tenants = new List<string?>();
+        while (await h.Storage.TryAcquireAsync(Acquire(now: T0.AddMinutes(1)), Ct) is { } lease)
+        {
+            tenants.Add(lease.Job.Tenant);
+        }
+
+        tenants.ShouldBe(["acme", "globex", "acme", "globex", "acme", "acme"]);
+    }
+
+    [Fact]
+    public async Task AcquireBatch_goes_round_robin_between_the_tenants_of_a_queue()
+    {
+        await using var h = await CreateAsync();
+        await EnqueueTwoTenantsAsync(h.Storage);
+
+        var leases = await h.Storage.AcquireBatchAsync(Acquire(now: T0.AddMinutes(1)), 10, Ct);
+
+        leases.Select(l => l.Job.Tenant).ShouldBe(["acme", "globex", "acme", "globex", "acme", "acme"]);
+        leases.Where(l => l.Job.Tenant == "acme").Select(l => l.Job.DueAt).ShouldBe([T0, T0.AddSeconds(1), T0.AddSeconds(2), T0.AddSeconds(3)]);
+    }
+
+    [Fact]
+    public async Task Jobs_without_a_tenant_share_one_turn_once_a_queue_has_tenants()
+    {
+        await using var h = await CreateAsync();
+        await h.Storage.EnqueueAsync(Job(due: T0, created: T0), Ct);
+        await h.Storage.EnqueueAsync(Job(due: T0.AddSeconds(1), created: T0.AddSeconds(1)), Ct);
+        await h.Storage.EnqueueAsync(Job(due: T0.AddSeconds(2), created: T0.AddSeconds(2)) with { Tenant = "acme" }, Ct);
+        await h.Storage.EnqueueAsync(Job(due: T0.AddSeconds(3), created: T0.AddSeconds(3)) with { Tenant = "acme" }, Ct);
+
+        var tenants = new List<string?>();
+        while (await h.Storage.TryAcquireAsync(Acquire(now: T0.AddMinutes(1)), Ct) is { } lease)
+        {
+            tenants.Add(lease.Job.Tenant);
+        }
+
+        tenants.ShouldBe([null, "acme", null, "acme"]);
+    }
+
     [Fact]
     public async Task Acquire_claims_a_job_and_starts_an_attempt()
     {

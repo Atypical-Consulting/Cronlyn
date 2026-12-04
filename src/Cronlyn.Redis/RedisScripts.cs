@@ -6,7 +6,7 @@ namespace Cronlyn.Redis;
 /// prefix <c>{cronlyn}:</c> as <c>KEYS[1]</c> and builds its keys from it: the client routes the script to the node that owns that slot.
 /// </summary>
 /// <remarks>
-/// Layout: <c>job:{id}</c> hash; indexes <c>jobs</c>, <c>jobs:name:{name}</c>, <c>state:{state}</c> (by creation, scored with <c>cs</c>, see <c>RedisJobStorage.CreatedScore</c>), <c>ready:{queue}</c>,
+/// Layout: <c>job:{id}</c> hash; indexes <c>jobs</c>, <c>jobs:name:{name}</c>, <c>state:{state}</c> (by creation, scored with <c>cs</c>, see <c>RedisJobStorage.CreatedScore</c>), <c>ready:{queue}</c> (<c>ready:{queue}\n{tenant}</c> for a job with a tenant, likewise for <c>sched:</c>; <c>tenants:{queue}</c> scores each tenant with the claim turn that served it last),
 /// <c>sched:{queue}</c>, <c>sched</c> (by due time), <c>held:{name}\n{key}</c> (enqueued jobs taken out of <c>ready:{queue}</c> while their
 /// concurrency key is at its limit, put back when a job of that key stops running), <c>expiring</c>, <c>finished</c>; running sets per name, per name and key, per recurring job
 /// and per node; <c>occ:{key}</c>, <c>idem:{name}\n{key}</c>; <c>attempt:{id}:{n}</c> hashes; <c>logs:{id}</c> lists; <c>node:{id}</c>,
@@ -28,6 +28,8 @@ internal static class RedisScripts
           return j
         end
         local function final(s) return s == '3' or s == '4' or s == '5' or s == '6' or s == '7' end
+        -- The suffix of a job's ready:/sched: sets: its queue, and its tenant when it has one (each tenant waits in sets of its own).
+        local function lane(queue, tenant) if tenant then return queue .. '\n' .. tenant end return queue end
         local function runningSets(j)
           local sets = { P .. 'running:name:' .. j.name }
           if j.ckey then sets[#sets + 1] = P .. 'running:key:' .. j.name .. '\n' .. j.ckey end
@@ -40,8 +42,8 @@ internal static class RedisScripts
           local key = P .. 'held:' .. name .. '\n' .. ckey
           local held = redis.call('ZRANGE', key, 0, -1, 'WITHSCORES')
           for i = 1, #held, 2 do
-            local queue = redis.call('HGET', P .. 'job:' .. held[i], 'queue')
-            if queue then redis.call('ZADD', P .. 'ready:' .. queue, held[i + 1], held[i]) end
+            local f = redis.call('HMGET', P .. 'job:' .. held[i], 'queue', 'tenant')
+            if f[1] then redis.call('ZADD', P .. 'ready:' .. lane(f[1], f[2]), held[i + 1], held[i]) end
           end
           if #held > 0 then redis.call('DEL', key) end
         end
@@ -49,11 +51,11 @@ internal static class RedisScripts
           local s = j.state
           redis.call('ZREM', P .. 'state:' .. s, id)
           if s == '0' then
-            redis.call('ZREM', P .. 'sched:' .. j.queue, id)
+            redis.call('ZREM', P .. 'sched:' .. lane(j.queue, j.tenant), id)
             redis.call('ZREM', P .. 'sched', id)
             redis.call('ZREM', P .. 'expiring', id)
           elseif s == '1' then
-            redis.call('ZREM', P .. 'ready:' .. j.queue, id)
+            redis.call('ZREM', P .. 'ready:' .. lane(j.queue, j.tenant), id)
             if j.ckey then redis.call('ZREM', P .. 'held:' .. j.name .. '\n' .. j.ckey, id) end
             redis.call('ZREM', P .. 'expiring', id)
           elseif s == '2' then
@@ -68,10 +70,10 @@ internal static class RedisScripts
           redis.call('ZADD', P .. 'state:' .. s, j.cs, id)
           if s == '0' or s == '1' then
             if s == '0' then
-              redis.call('ZADD', P .. 'sched:' .. j.queue, j.due, id)
+              redis.call('ZADD', P .. 'sched:' .. lane(j.queue, j.tenant), j.due, id)
               redis.call('ZADD', P .. 'sched', j.due, id)
             else
-              redis.call('ZADD', P .. 'ready:' .. j.queue, j.due, id)
+              redis.call('ZADD', P .. 'ready:' .. lane(j.queue, j.tenant), j.due, id)
             end
             if j.expires then redis.call('ZADD', P .. 'expiring', j.expires, id) end
           elseif s == '2' then
@@ -107,7 +109,11 @@ internal static class RedisScripts
           end
           local j = { id = job.id, name = job.name, state = job.state, queue = job.queue, payload = nn(job.payload), pv = job.pv,
             created = job.created, cs = job.cs, due = job.due, expires = nn(job.expires), attempt = '0', budget = '0', cancel = '0',
-            idem = idem, occ = occ, rec = nn(job.rec), ckey = nn(job.ckey), roles = job.roles, meta = job.meta }
+            idem = idem, occ = occ, rec = nn(job.rec), ckey = nn(job.ckey), tenant = nn(job.tenant), roles = job.roles, meta = job.meta }
+          if j.tenant then
+            redis.call('ZADD', P .. 'tenants:' .. j.queue, 'NX', 0, j.tenant)
+            redis.call('ZADD', P .. 'tenants:' .. j.queue, 'NX', 0, '')
+          end
           if j.state ~= '4' and job.skip and j.rec and redis.call('SCARD', P .. 'running:rec:' .. j.rec) > 0 then j.state = '4' end
           if j.state == '4' then j.finished = j.created end
           local fields = {}
@@ -206,14 +212,20 @@ internal static class RedisScripts
           return s
         end
         -- ponytail: jobs held back by roles or a job-wide limit are rescanned on each acquire; only those held back by their key leave the queue.
-        for _, q in ipairs(r.queues) do
-          local ready, sched = stream(P .. 'ready:' .. q, nil), stream(P .. 'sched:' .. q, r.now)
-          while #claimed < max do
-            local a, sa = ready.peek()
-            local b, sb = sched.peek()
+        -- The ready and scheduled jobs of a queue, of one tenant ('' for the jobs without one).
+        local function laneOf(q, t)
+          local k = lane(q, t ~= '' and t or nil)
+          return { ready = stream(P .. 'ready:' .. k, nil), sched = stream(P .. 'sched:' .. k, r.now), readyKey = P .. 'ready:' .. k }
+        end
+        -- Claims up to most jobs from a lane; returns how many.
+        local function claimFrom(L, most)
+          local n = 0
+          while n < most and #claimed < max do
+            local a, sa = L.ready.peek()
+            local b, sb = L.sched.peek()
             local id, from, score
-            if a and (not b or sa < sb or (sa == sb and a < b)) then id, from, score = a, ready, sa
-            elseif b then id, from, score = b, sched, sb
+            if a and (not b or sa < sb or (sa == sb and a < b)) then id, from, score = a, L.ready, sa
+            elseif b then id, from, score = b, L.sched, sb
             else break end
             local j = load(id)
             local ok, byKey = false, false
@@ -224,12 +236,40 @@ internal static class RedisScripts
               update(id, j, { state = '2', node = r.node, started = r.now, finished = false, attempt = attempt })
               redis.call('HSET', P .. 'attempt:' .. id .. ':' .. attempt, 'number', attempt, 'node', r.node, 'started', r.now, 'counts', '1', 'meta', '{}')
               claimed[#claimed + 1] = redis.call('HGETALL', P .. 'job:' .. id)
-            elseif byKey and from == ready then
+              n = n + 1
+            elseif byKey and from == L.ready then
               from.skip(true)
-              redis.call('ZREM', P .. 'ready:' .. q, id)
+              redis.call('ZREM', L.readyKey, id)
               redis.call('ZADD', P .. 'held:' .. j.name .. '\n' .. j.ckey, score, id)
             else
               from.skip(false)
+            end
+          end
+          return n
+        end
+        for _, q in ipairs(r.queues) do
+          local turns = redis.call('ZRANGE', P .. 'tenants:' .. q, 0, -1, 'WITHSCORES')
+          if #turns == 0 then
+            claimFrom(laneOf(q, ''), max)
+          else
+            -- Round-robin: one job at a time from the tenant served least recently; a tenant with nothing claimable leaves the round.
+            local round, top = {}, 0
+            for i = 1, #turns, 2 do
+              local turn = tonumber(turns[i + 1])
+              round[#round + 1] = { t = turns[i], turn = turn }
+              if turn > top then top = turn end
+            end
+            while #claimed < max and #round > 0 do
+              table.sort(round, function(x, y) return x.turn < y.turn or (x.turn == y.turn and x.t < y.t) end)
+              local T = round[1]
+              T.lane = T.lane or laneOf(q, T.t)
+              if claimFrom(T.lane, 1) == 0 then
+                table.remove(round, 1)
+              else
+                top = top + 1
+                T.turn = top
+                redis.call('ZADD', P .. 'tenants:' .. q, top, T.t)
+              end
             end
           end
         end

@@ -78,6 +78,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         ["rec"] = job.RecurringJobName,
         ["skip"] = job.SkipIfRecurringJobRunning,
         ["ckey"] = job.ConcurrencyKey,
+        ["tenant"] = job.Tenant,
         ["roles"] = JsonSerializer.Serialize(job.RequiredRoles),
         ["meta"] = JsonSerializer.Serialize(job.Metadata),
     };
@@ -605,6 +606,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         OccurrenceKey = h.GetValueOrDefault("occ"),
         RecurringJobName = h.GetValueOrDefault("rec"),
         ConcurrencyKey = h.GetValueOrDefault("ckey"),
+        Tenant = h.GetValueOrDefault("tenant"),
         RequiredRoles = JsonSerializer.Deserialize<string[]>(h["roles"])!,
         Result = h.GetValueOrDefault("result"),
         ErrorCode = h.GetValueOrDefault("err"),

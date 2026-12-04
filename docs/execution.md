@@ -106,6 +106,20 @@ builder.Services.AddCronlyn(cronlyn =>
 
 Queues are listed by priority: a free worker always takes the next job from `critical` before `default`, so a busy `critical` queue can hold back `default`. Jobs without a queue go to `default`.
 
+### Share the workers between tenants (v2)
+
+In a multi-tenant app, one tenant that enqueues 10,000 jobs should not make every other tenant wait for them. Give each job the tenant it runs for:
+
+```csharp
+await jobs.EnqueueAsync<SendOtp>(payload, new EnqueueOptions { Tenant = "acme" });
+```
+
+Once a queue has held a job with a tenant, its workers are shared round-robin between tenants: a free worker takes the next job of the tenant served least recently, then of the next one, and so on. With 1 worker, 4 jobs of `acme` waiting and 2 of `globex` due after them, the jobs run for `acme`, `globex`, `acme`, `globex`, `acme`, `acme`. Within a tenant, jobs keep their usual order (by due time), and a tenant with nothing to run is skipped. The jobs without a tenant share one turn, like one more tenant. Queue priority comes first: `critical` is still emptied before `default`, and the round-robin applies inside each queue.
+
+The tenant is stored on the job (`JobExecution.Tenant`). A queue that never held a job with a tenant is claimed exactly as before, at no extra cost. The tenant cannot be empty. Retries, releases and replays keep the job's tenant; chain continuations do not inherit it.
+
+Every storage provider shares the workers the same way, across all the nodes: each remembers, per queue and tenant, the claim that served the tenant last. With EF Core it is the `tenants` table (and the `Tenant` column of `jobs`, indexed with the state, queue and due time); with Redis, each tenant's jobs wait in their own sets and `tenants:{queue}` holds the turns. Concurrency limits, roles and time-to-live apply as usual.
+
 ## Time-to-live
 
 ```csharp

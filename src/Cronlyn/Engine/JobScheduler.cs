@@ -241,6 +241,7 @@ internal sealed class JobScheduler(
             DueAt = due,
             ExpiresAt = timeToLive is { } ttl ? due + ttl : null,
             IdempotencyKey = enqueue?.IdempotencyKey,
+            Tenant = enqueue?.Tenant is { } tenant ? (string.IsNullOrWhiteSpace(tenant) ? throw new ArgumentException("A tenant cannot be empty.", nameof(enqueue)) : tenant) : null,
             IdempotencyWindowStart = enqueue?.IdempotencyKey is null ? null : now - cronlyn.IdempotencyWindow,
             ConcurrencyKey = definition.Options.ConcurrencyKeySelector is { } selector
                 ? selector(payload is null || definition.PayloadTypeInfo is null ? null : JsonSerializer.Deserialize(payload, definition.PayloadTypeInfo))
