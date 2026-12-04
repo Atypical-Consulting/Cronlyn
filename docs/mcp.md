@@ -88,7 +88,7 @@ cronlyn.Security(s =>
 
 `RequireApproval` accepts `retry_job`, `pause_job` and `delete_job`. The agent still needs the tool's permission: without it the call is refused with `CRN-MCP-FORBIDDEN` and no request is created. With it, the result is the usual one with `approvalRequestId` set, and nothing changes. A `dryRun` call creates no request.
 
-A user with `approvals:decide` approves or rejects the request in the dashboard (or in code with `ApprovalService`; see [Wait for human approval](workflows.md#wait-for-human-approval)). Once it is approved, the agent calls the tool again with the same arguments and `approvalRequestId`; the call goes ahead only if that request is approved, for the same tool and the same job. The agent can follow its requests with `list_approvals`. Both calls are in the audit log.
+A user with `approvals:decide` approves or rejects the request in the dashboard (or in code with `ApprovalService`; see [Wait for human approval](workflows.md#wait-for-human-approval)). Once it is approved, the agent calls the tool again with the same arguments and `approvalRequestId`; the call goes ahead only if that request is approved, for the same tool and the same job, and was created by the same caller. An approval is good for one call: a second call with the same `approvalRequestId` is refused. The agent can follow its requests with `list_approvals`. Both calls are in the audit log.
 
 ## Failure diagnosis
 
@@ -103,9 +103,9 @@ Without an LLM, the explanation is built from rules: error grouping, first and l
 
 ## Secret redaction
 
-Secrets are removed whenever logs leave Cronlyn for an LLM, an agent or a person: in `get_execution_logs` results, in the facts sent to the model for a diagnosis, and in the dashboard's logs, attempt errors and audit page. A password in a connection string, for example, is replaced by `[REDACTED]`.
+Secrets are removed whenever logs leave Cronlyn for an LLM, an agent or a person: in `get_execution_logs` results, in `get_job`'s payload, result and attempt errors, in `explain_failure`'s attempts and log lines and the facts sent to the model for a diagnosis, and in the dashboard's logs, attempt errors and audit page. A password in a connection string, for example, is replaced by `[REDACTED]`.
 
-Cronlyn knows the common patterns (connection-string passwords, bearer tokens, API keys). Add your own:
+Cronlyn knows the common patterns: passwords, secrets, keys and tokens as `key=value`, `key: value` or JSON (`"password": "..."`, `AccountKey=`, `aws_secret_access_key`, `sig=`), bearer tokens and `Authorization: Basic`, passwords in URLs (`postgres://user:...@host`), JWTs, Cronlyn API keys (`crn_...`) and provider key formats (`sk-...`, AWS, GitHub, Slack, Google). Add your own:
 
 ```csharp
 cronlyn.Redaction.Add(new Regex(@"iban=\w+"));

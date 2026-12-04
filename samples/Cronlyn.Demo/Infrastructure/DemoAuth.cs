@@ -73,6 +73,12 @@ public static class DemoAuth
         // The approver: the role CronlynApprover, mapped to approvals:decide in Permissions.
         app.MapPost("/demo/sign-in", async (HttpContext http) =>
         {
+            // From the local machine only, like the token and the local operator: a remote visitor never gets the approver's roles.
+            if (!IsLocal(http))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
             // The approver also keeps what a local visitor can do in the dashboard (see Permissions).
             Claim[] claims = [new(ClaimTypes.Name, Approver), new(ClaimTypes.Role, ApprovalService.DefaultApproverRole), new(ClaimTypes.Role, "operator"), new(ClaimTypes.Role, "admin")];
             await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(new ClaimsIdentity(claims, "cookie")));
