@@ -60,7 +60,8 @@ public sealed class WorkerApp : IAsyncLifetime
 
         ProjectDirectory = Path.Combine(Temporary("cronlyn-e2e-app"), "E2EWorker");
         Directory.CreateDirectory(ProjectDirectory);
-        await Dotnet.RunAsync(ProjectDirectory, "new", "cronlyn-worker", "--debug:custom-hive", hive);
+        // --no-restore: the nuget.config that points at the local feed is written next.
+        await Dotnet.RunAsync(ProjectDirectory, "new", "cronlyn-worker", "--no-restore", "--debug:custom-hive", hive);
         await Dotnet.WriteLocalFeedNuGetConfigAsync(ProjectDirectory, feed, Temporary("cronlyn-e2e-packages"));
         AddTestSetup();
         await Dotnet.RunAsync(ProjectDirectory, "build", "--disable-build-servers", "-nodeReuse:false");

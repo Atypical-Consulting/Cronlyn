@@ -112,8 +112,8 @@
       "type": "external",
       "label": "Cronlyn.Templates",
       "sublabel": "dotnet new cronlyn-worker",
-      "tag": "v2",
-      "explanation": "Planned for v2: a worker project template with a sample job, SQLite storage, the dashboard and the MCP server."
+      "tag": "v1",
+      "explanation": "dotnet new templates: cronlyn-worker (a worker with a sample job, storage of your choice: SQLite by default, PostgreSQL, SQL Server, MySQL, Redis or in memory; the dashboard and the MCP server unless --no-dashboard or --no-mcp; an LLM job on an OpenAI-compatible endpoint with --ai), plus the cronlyn-job and cronlyn-llm-job item templates. Projects reference the Cronlyn packages at the template package's version."
     }
   ],
   "boundaries": [
@@ -216,7 +216,7 @@
       "id": "scaffold",
       "from": "templates",
       "to": "client",
-      "label": "scaffolds (v2)",
+      "label": "scaffolds",
       "variant": "dashed"
     }
   ],
@@ -243,7 +243,7 @@
       "dot": "amber",
       "title": "v2 (planned)",
       "items": [
-        "Cronlyn.Workflows, Cronlyn.Templates",
+        "Cronlyn.Workflows",
         "Fan-out/fan-in in Cronlyn core, batch LLM, MCP approvals"
       ]
     }
