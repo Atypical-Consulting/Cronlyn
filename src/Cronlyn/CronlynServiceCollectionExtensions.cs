@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
+/// <summary>Registers Cronlyn in a service collection.</summary>
 public static class CronlynServiceCollectionExtensions
 {
     /// <summary>Adds the Cronlyn scheduler: it stores jobs and runs them on this node.</summary>

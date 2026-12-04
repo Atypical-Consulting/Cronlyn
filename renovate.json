@@ -1,0 +1,89 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    ":semanticCommitTypeAll(build)"
+  ],
+  "dependencyDashboard": { "enabled": true },
+  "timezone": "Europe/Brussels",
+  "schedule": ["before 6am on monday"],
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on monday"]
+  },
+  "packageRules": [
+    {
+      "description": ".NET 11 platform: Microsoft.Extensions, ASP.NET Core and EF Core move together.",
+      "matchManagers": ["nuget"],
+      "matchPackageNames": [
+        "Microsoft.Extensions.**",
+        "Microsoft.AspNetCore.**",
+        "Microsoft.EntityFrameworkCore**",
+        "Npgsql.EntityFrameworkCore.PostgreSQL",
+        "MySql.EntityFrameworkCore"
+      ],
+      "groupName": ".NET 11 platform"
+    },
+    {
+      "description": "Roslyn packages move together.",
+      "matchManagers": ["nuget"],
+      "matchPackageNames": ["Microsoft.CodeAnalysis.**"],
+      "groupName": "Roslyn"
+    },
+    {
+      "description": "Test packages.",
+      "matchManagers": ["nuget"],
+      "matchPackageNames": [
+        "xunit.**",
+        "Reqnroll.**",
+        "Shouldly",
+        "bunit",
+        "Testcontainers**",
+        "Microsoft.Playwright",
+        "Microsoft.Testing.**",
+        "Microsoft.Extensions.TimeProvider.Testing",
+        "Microsoft.AspNetCore.TestHost",
+        "Microsoft.Extensions.AI.OpenAI"
+      ],
+      "groupName": "test packages",
+      "semanticCommitScope": "specs"
+    },
+    {
+      "description": "Patch updates of dev-only dependencies (tests, analyzers, actions, site) merge on green CI. Runtime dependencies of the packages never automerge.",
+      "matchUpdateTypes": ["patch", "digest", "pin"],
+      "matchPackageNames": [
+        "xunit.**",
+        "Reqnroll.**",
+        "Shouldly",
+        "bunit",
+        "Testcontainers**",
+        "Microsoft.Playwright",
+        "Microsoft.Testing.**",
+        "Microsoft.Extensions.TimeProvider.Testing",
+        "Microsoft.AspNetCore.TestHost",
+        "Microsoft.CodeAnalysis.PublicApiAnalyzers"
+      ],
+      "automerge": true
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["patch", "digest", "pin"],
+      "automerge": true,
+      "semanticCommitType": "ci"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchFileNames": ["site/**"],
+      "groupName": "site",
+      "semanticCommitScope": "site"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchFileNames": ["site/**"],
+      "matchDepTypes": ["devDependencies"],
+      "matchUpdateTypes": ["patch"],
+      "automerge": true
+    }
+  ]
+}

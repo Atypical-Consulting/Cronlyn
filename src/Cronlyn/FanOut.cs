@@ -15,8 +15,10 @@ public enum FanInPolicy
     AllComplete,
 }
 
+/// <summary>Where a fan-out stands.</summary>
 public enum FanOutState
 {
+    /// <summary>Branches are still running; the merge job is not enqueued yet.</summary>
     Running,
     /// <summary>The fan-in condition was met and the merge job was enqueued.</summary>
     Succeeded,
@@ -27,9 +29,16 @@ public enum FanOutState
 /// <summary>A fan-out: its branches, its merge job, and where it stands.</summary>
 public sealed record FanOutStatus
 {
+    /// <summary>The fan-out's id, returned by <see cref="FanOut.EnqueueAsync"/>.</summary>
     public required Guid Id { get; init; }
+
+    /// <summary>Where the fan-out stands.</summary>
     public required FanOutState State { get; init; }
+
+    /// <summary>When the merge job runs.</summary>
     public required FanInPolicy Policy { get; init; }
+
+    /// <summary>The name of the job that runs once with the branches' outputs.</summary>
     public required string MergeJobName { get; init; }
 
     /// <summary>The branch jobs, in the order of the payloads.</summary>
@@ -38,6 +47,7 @@ public sealed record FanOutStatus
     /// <summary>The branches that did not succeed (dead-lettered, cancelled, expired or deleted).</summary>
     public IReadOnlyList<JobId> FailedBranches { get; init; } = [];
 
+    /// <summary>The merge job, once enqueued; null until then, and forever when the fan-out failed.</summary>
     public JobId? MergeJobId { get; init; }
 }
 
@@ -85,6 +95,7 @@ public sealed class FanOutScheduler(IJobScheduler jobs, IJobStorage storage, Tim
     public FanOut FanOut<TJob>(IEnumerable<object> payloads) where TJob : class
         => new(this, jobs.Registry.Get<TJob>(), [.. payloads]);
 
+    /// <summary>The state of fan-out <paramref name="id"/>, or null when there is none (or its branches are still being enqueued).</summary>
     public async Task<FanOutStatus?> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var json = await storage.GetValueAsync(Scope, id.ToString("N"), cancellationToken);
@@ -121,6 +132,7 @@ public sealed class FanOutScheduler(IJobScheduler jobs, IJobStorage storage, Tim
         => storage.SetValueAsync(Scope, status.Id.ToString("N"), JsonSerializer.Serialize(status, FanOutJsonContext.Default.FanOutStatus), null, cancellationToken);
 }
 
+/// <summary>Registers fan-out/fan-in on <see cref="CronlynBuilder"/>.</summary>
 public static class FanOutExtensions
 {
     /// <summary>

@@ -23,10 +23,12 @@ public sealed class InMemoryJobStorage : IJobStorage
 
     private static readonly JobState[] FinalStates = [JobState.Succeeded, JobState.Skipped, JobState.Expired, JobState.Cancelled, JobState.DeadLettered];
 
+    /// <inheritdoc />
     public Task PingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     // ---------------------------------------------------------------- jobs
 
+    /// <inheritdoc />
     public Task<EnqueueResult> EnqueueAsync(NewJob job, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -35,6 +37,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -43,6 +46,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<IReadOnlyList<JobAttempt>> GetAttemptsAsync(JobId jobId, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -51,6 +55,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<Page<JobExecution>> QueryJobsAsync(JobQuery query, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -79,6 +84,7 @@ public sealed class InMemoryJobStorage : IJobStorage
             => ticksA != ticksB ? ticksA.CompareTo(ticksB) : string.CompareOrdinal(idA, idB);
     }
 
+    /// <inheritdoc />
     public Task<long> CountJobsAsync(JobQuery query, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -87,6 +93,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<bool> DeleteJobAsync(JobId jobId, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -95,6 +102,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<int> PromoteDueJobsAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -109,6 +117,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<IReadOnlyList<JobId>> ExpireJobsAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -127,6 +136,7 @@ public sealed class InMemoryJobStorage : IJobStorage
 
     // ---------------------------------------------------------------- leasing
 
+    /// <inheritdoc />
     public Task<JobLease?> TryAcquireAsync(AcquireRequest request, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -166,6 +176,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<bool> CompleteAttemptAsync(JobLease lease, AttemptCompletion completion, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -200,6 +211,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<CancelResult> RequestCancellationAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -223,6 +235,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<bool> ReplayAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -246,6 +259,7 @@ public sealed class InMemoryJobStorage : IJobStorage
 
     // ---------------------------------------------------------------- nodes
 
+    /// <inheritdoc />
     public Task<IReadOnlyList<JobId>> HeartbeatAsync(NodeInfo node, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -265,6 +279,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(DateTimeOffset silentSince, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -291,6 +306,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task StopNodeAsync(string nodeId, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -304,6 +320,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<IReadOnlyList<NodeInfo>> GetNodesAsync(CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -314,6 +331,7 @@ public sealed class InMemoryJobStorage : IJobStorage
 
     // ---------------------------------------------------------------- recurring jobs
 
+    /// <inheritdoc />
     public Task<RecurringJob> SeedRecurringJobAsync(RecurringJobSeed seed, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -356,6 +374,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<RecurringJob?> GetRecurringJobAsync(string name, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -364,6 +383,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<IReadOnlyList<RecurringJob>> GetRecurringJobsAsync(CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -372,6 +392,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<bool> UpdateRecurringJobAsync(RecurringJobUpdate update, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -394,6 +415,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<bool> TryAdvanceRecurringJobAsync(string name, DateTimeOffset? expectedLastOccurrence, DateTimeOffset occurrence, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -408,6 +430,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<IReadOnlyList<string>> RemoveRecurringJobsExceptAsync(IReadOnlyCollection<string> keep, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -420,6 +443,7 @@ public sealed class InMemoryJobStorage : IJobStorage
 
     // ---------------------------------------------------------------- logs, progress, audit
 
+    /// <inheritdoc />
     public Task AppendLogsAsync(IReadOnlyList<ExecutionLogEntry> entries, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -438,6 +462,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<IReadOnlyList<ExecutionLogEntry>> GetLogsAsync(JobId jobId, int? attempt, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -448,6 +473,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task SetProgressAsync(JobId jobId, int percent, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -461,6 +487,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task AppendAuditAsync(AuditEntry entry, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -470,6 +497,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<Page<AuditEntry>> QueryAuditAsync(AuditQuery query, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -501,6 +529,7 @@ public sealed class InMemoryJobStorage : IJobStorage
 
     // ---------------------------------------------------------------- key-value and counters
 
+    /// <inheritdoc />
     public Task<string?> GetValueAsync(string scope, string key, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -509,6 +538,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task SetValueAsync(string scope, string key, string value, DateTimeOffset? expiresAt, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -518,6 +548,7 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
     public Task<long> IncrementCounterAsync(string key, long delta, DateTimeOffset expiresAt, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -530,6 +561,7 @@ public sealed class InMemoryJobStorage : IJobStorage
 
     // ---------------------------------------------------------------- retention
 
+    /// <inheritdoc />
     public Task<int> PurgeFinishedJobsAsync(DateTimeOffset finishedBefore, IReadOnlyCollection<JobState> states, CancellationToken cancellationToken = default)
     {
         lock (_lock)

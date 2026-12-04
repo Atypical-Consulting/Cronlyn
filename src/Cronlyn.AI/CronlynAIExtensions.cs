@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Cronlyn;
 
+/// <summary>Registers Cronlyn.AI (<c>AddAI</c>), hands jobs to an LLM as tools, and adds the LLM settings of a job registration.</summary>
 public static class CronlynAIExtensions
 {
     /// <summary>Adds LLM jobs, and the LLM fallbacks of <see cref="IScheduleParser"/> and <see cref="IFailureExplainer"/> (with a <c>default</c> model).</summary>
@@ -119,12 +120,19 @@ public static class CronlynAIExtensions
     /// <summary>Keys of <see cref="JobBuilder.Properties"/> owned by Cronlyn.AI.</summary>
     public static class Keys
     {
+        /// <summary>The key of <c>job.Model</c>.</summary>
         public const string Model = "Cronlyn.AI.Model";
+        /// <summary>The key of <c>job.TokenBudget</c>.</summary>
         public const string TokenBudget = "Cronlyn.AI.TokenBudget";
+        /// <summary>The key of <c>job.StructuredOutputRetries</c>.</summary>
         public const string StructuredOutputRetries = "Cronlyn.AI.StructuredOutputRetries";
+        /// <summary>The key of the description given by <c>job.AllowAsTool</c>; its presence allows the job as a tool.</summary>
         public const string ToolDescription = "Cronlyn.AI.ToolDescription";
+        /// <summary>The key of the payload-to-key function given by <c>job.RateLimitKey</c>.</summary>
         public const string RateLimitKey = "Cronlyn.AI.RateLimitKey";
+        /// <summary>The key of <c>job.Mode</c> (v2).</summary>
         public const string Mode = "Cronlyn.AI.Mode";
+        /// <summary>The key of <c>job.BatchWindow</c> (v2).</summary>
         public const string BatchWindow = "Cronlyn.AI.BatchWindow";
     }
 

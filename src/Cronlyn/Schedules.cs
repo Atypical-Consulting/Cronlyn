@@ -50,6 +50,7 @@ public sealed partial class RuleBasedScheduleParser(TimeProvider timeProvider) :
 
     internal TimeProvider TimeProvider { get; } = timeProvider;
 
+    /// <inheritdoc />
     public Task<ScheduleParseResult> ParseAsync(string text, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
@@ -79,6 +80,7 @@ public sealed partial class RuleBasedScheduleParser(TimeProvider timeProvider) :
         return Task.FromResult(new ScheduleParseResult(cron, timeZone, schedule.NextOccurrences(TimeProvider.GetUtcNow(), 5)));
     }
 
+    /// <inheritdoc />
     public string Describe(string cron)
     {
         Engine.CronSchedule.Parse(cron, null);

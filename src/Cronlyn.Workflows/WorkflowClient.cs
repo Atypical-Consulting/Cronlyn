@@ -38,6 +38,7 @@ namespace Cronlyn.Workflows
             return instance.Id;
         }
 
+        /// <summary>The workflow run with this id, or <see langword="null"/> when there is none.</summary>
         public Task<WorkflowInstance?> GetAsync(string workflowId, CancellationToken cancellationToken = default)
             => new WorkflowStore(storage, workflowId).GetInstanceAsync(cancellationToken);
 
@@ -99,6 +100,7 @@ namespace Cronlyn.Workflows
 
 namespace Cronlyn
 {
+    /// <summary>Registers durable workflows (<c>AddWorkflow</c>).</summary>
     public static class CronlynWorkflowExtensions
     {
         /// <summary>

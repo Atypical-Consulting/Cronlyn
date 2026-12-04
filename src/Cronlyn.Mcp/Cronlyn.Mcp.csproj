@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <Description>Cronlyn MCP server: AI agents list, schedule, retry and diagnose jobs, with permissions, dry runs and an audit log.</Description>
+    <PackageTags>$(PackageTags);mcp;model-context-protocol;ai-agents</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 

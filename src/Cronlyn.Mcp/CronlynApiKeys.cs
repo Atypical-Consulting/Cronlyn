@@ -136,6 +136,7 @@ namespace Cronlyn.Mcp
 
 namespace Cronlyn
 {
+    /// <summary>API keys for the MCP endpoint (<c>s.AddApiKeys(...)</c>).</summary>
     public static class CronlynApiKeyExtensions
     {
         /// <summary>

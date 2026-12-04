@@ -34,6 +34,7 @@ public interface IJobStorage
     /// </summary>
     Task<EnqueueResult> EnqueueAsync(NewJob job, CancellationToken cancellationToken = default);
 
+    /// <summary>The job with this id, or null when it does not exist (never created, or deleted).</summary>
     Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken = default);
 
     /// <summary>The attempts of a job, in order.</summary>
@@ -115,6 +116,7 @@ public interface IJobStorage
     /// <summary>Marks a node <see cref="NodeStatus.Stopped"/> after a graceful shutdown (its jobs were released through <see cref="CompleteAttemptAsync"/>).</summary>
     Task StopNodeAsync(string nodeId, DateTimeOffset now, CancellationToken cancellationToken = default);
 
+    /// <summary>Every known node, whatever its status (active, stopped or dead).</summary>
     Task<IReadOnlyList<NodeInfo>> GetNodesAsync(CancellationToken cancellationToken = default);
 
     // ---------------------------------------------------------------- recurring jobs
@@ -127,8 +129,10 @@ public interface IJobStorage
     /// </summary>
     Task<RecurringJob> SeedRecurringJobAsync(RecurringJobSeed seed, CancellationToken cancellationToken = default);
 
+    /// <summary>The recurring job with this name, or null when it does not exist.</summary>
     Task<RecurringJob?> GetRecurringJobAsync(string name, CancellationToken cancellationToken = default);
 
+    /// <summary>Every stored recurring job.</summary>
     Task<IReadOnlyList<RecurringJob>> GetRecurringJobsAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Applies the non-null fields of the update (runtime schedule change, pause, resume). <b>Atomic per name.</b> Returns false when the job does not exist.</summary>
@@ -152,8 +156,10 @@ public interface IJobStorage
     /// <summary>The log lines of a job, oldest first; of one attempt when <paramref name="attempt"/> is set.</summary>
     Task<IReadOnlyList<ExecutionLogEntry>> GetLogsAsync(JobId jobId, int? attempt = null, CancellationToken cancellationToken = default);
 
+    /// <summary>Records a running job's progress, in percent, shown in the dashboard. Does nothing when the job does not exist.</summary>
     Task SetProgressAsync(JobId jobId, int percent, CancellationToken cancellationToken = default);
 
+    /// <summary>Appends an entry to the audit log (who changed what, from code, the dashboard or MCP).</summary>
     Task AppendAuditAsync(AuditEntry entry, CancellationToken cancellationToken = default);
 
     /// <summary>Audit entries, newest first.</summary>

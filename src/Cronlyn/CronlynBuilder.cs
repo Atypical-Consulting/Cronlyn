@@ -19,6 +19,7 @@ public sealed class CronlynBuilder
         IsClient = isClient;
     }
 
+    /// <summary>The application's service collection, for packages that extend the builder.</summary>
     public IServiceCollection Services { get; }
 
     /// <summary>True in client mode: the application stores jobs and never runs them.</summary>
@@ -30,8 +31,10 @@ public sealed class CronlynBuilder
     /// <summary>How long an idempotency key deduplicates enqueues of the same job name. 24 hours by default.</summary>
     public TimeSpan IdempotencyWindow { get; set; } = TimeSpan.FromHours(24);
 
+    /// <summary>How long finished executions are kept.</summary>
     public RetentionOptions Retention { get; } = new();
 
+    /// <summary>How nodes sharing the storage detect each other's failure.</summary>
     public ClusterOptions Cluster { get; } = new();
 
     /// <summary>This node's identity and roles.</summary>
@@ -174,18 +177,21 @@ public sealed class CronlynBuilder
     }
 }
 
+/// <summary>How long finished executions are kept before the daily cleanup deletes them.</summary>
 public sealed class RetentionOptions
 {
     /// <summary>Succeeded, skipped, expired and cancelled executions older than this are deleted by the daily cleanup. 30 days by default.</summary>
     public TimeSpan Finished { get; set; } = TimeSpan.FromDays(30);
 }
 
+/// <summary>Cluster settings shared by the nodes of one storage.</summary>
 public sealed class ClusterOptions
 {
     /// <summary>A node silent for this long is marked <see cref="NodeStatus.Dead"/> and its jobs are released. 60 seconds by default.</summary>
     public TimeSpan NodeTimeout { get; set; } = TimeSpan.FromSeconds(60);
 }
 
+/// <summary>This node's identity, roles and worker count.</summary>
 public sealed class NodeOptions
 {
     /// <summary>This node's id in storage and the dashboard.</summary>
@@ -223,14 +229,21 @@ public sealed class JobDefinition
         SerializePayloadCore = serializePayload;
     }
 
+    /// <summary>The job's unique name, stored with each execution.</summary>
     public string Name { get; }
+
     internal Type JobType { get; }
+
+    /// <summary>The payload type, or null for a job with no payload.</summary>
     public Type? PayloadType { get; }
+
+    /// <summary>The result type, or null for a job with no result.</summary>
     public Type? ResultType { get; }
 
     /// <summary>The payload's JSON metadata: deserialize MCP input, export a JSON schema (<c>JsonSchemaExporter</c>).</summary>
     public JsonTypeInfo? PayloadTypeInfo { get; }
 
+    /// <summary>The result's JSON metadata, or null for a job with no result.</summary>
     public JsonTypeInfo? ResultTypeInfo { get; }
 
     /// <summary>The options set in the registration delegate.</summary>
@@ -253,12 +266,16 @@ public sealed class JobRegistry(IEnumerable<JobDefinition> jobs)
 {
     private readonly Dictionary<string, JobDefinition> _byName = jobs.ToDictionary(j => j.Name);
 
+    /// <summary>Every registered job.</summary>
     public IReadOnlyCollection<JobDefinition> All => _byName.Values;
 
+    /// <summary>The job registered under this name, or null.</summary>
     public JobDefinition? Find(string name) => _byName.GetValueOrDefault(name);
 
+    /// <summary>The job registered for this job class, or null.</summary>
     public JobDefinition? Find(Type jobType) => _byName.Values.FirstOrDefault(j => j.JobType == jobType);
 
+    /// <summary>The job registered for <typeparamref name="TJob"/>; throws when it is not registered.</summary>
     public JobDefinition Get<TJob>() => Find(typeof(TJob))
         ?? throw new InvalidOperationException($"{typeof(TJob).Name} is not registered. Call cronlyn.Add{typeof(TJob).Name}Job().");
 }

@@ -6,6 +6,8 @@
   -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <!-- dotnet pack Cronlyn.slnx (CI, release) skips it without a warning. -->
+    <WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- The dashboard needs Blazor's script (_framework/blazor.web.js); a project without .razor files of its own must ask for it. -->
     <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>

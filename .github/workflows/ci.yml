@@ -1,0 +1,159 @@
+name: CI
+
+# Every pull request and push to main: lint the workflows, build (warnings as errors), test without Docker,
+# test with Docker (Category=infra), pack and validate the packages, audit the dependencies.
+# Nightly and on demand: also the slow suites (E2E in Chrome, chaos, demo smoke test).
+# Mutation testing (Stryker.NET) never runs here, not even on demand: run it locally (see CLAUDE.md).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+
+jobs:
+  lint:
+    name: Lint workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
+
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          # Central package management: every version is in this one file.
+          cache-dependency-path: Directory.Packages.props
+      - run: dotnet restore Cronlyn.slnx
+      - run: dotnet build Cronlyn.slnx --no-restore -warnaserror
+      - name: Test (v1 and v2, without Docker and slow suites)
+        run: dotnet test --no-build -- --filter-not-trait "Category=infra" --filter-not-trait "Category=slow"
+
+  infra:
+    name: Test with Docker (infra)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: Directory.Packages.props
+      - run: dotnet build Cronlyn.slnx
+      # Testcontainers starts PostgreSQL, SQL Server, MySQL and Redis on the runner's Docker.
+      - name: Test (Category=infra, without slow suites)
+        run: dotnet test --no-build -- --filter-trait "Category=infra" --filter-not-trait "Category=slow"
+
+  slow:
+    name: Slow suites (E2E, chaos, demo)
+    # Never on every pull request: they pack the packages, start real apps, Chrome and Docker, and take minutes.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: Directory.Packages.props
+      - run: dotnet build Cronlyn.slnx
+      # The runner image has Google Chrome (Playwright uses Channel = "chrome"), Node.js (npx for the MCP Inspector) and Docker.
+      # The live LLM tests skip: no CRONLYN_LIVE_LLM_* variables here.
+      - name: Test (Category=slow)
+        run: dotnet test --no-build -- --filter-trait "Category=slow"
+
+  pack:
+    name: Pack and validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: Directory.Packages.props
+      # EnablePackageValidation (src/Directory.Build.props) fails the pack on an invalid package.
+      - run: dotnet pack Cronlyn.slnx -c Release -o artifacts/packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: artifacts/packages
+          retention-days: 7
+
+  dependencies:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: Directory.Packages.props
+      - run: dotnet restore Cronlyn.slnx
+      - name: Vulnerable packages (fails on high or critical)
+        run: |
+          dotnet list Cronlyn.slnx package --vulnerable --include-transitive --format json > vulnerable.json
+          jq -r '.projects[].frameworks[]? | (.topLevelPackages // []) + (.transitivePackages // []) | .[]
+                 | select(.vulnerabilities) | .id as $id | .resolvedVersion as $v
+                 | .vulnerabilities[] | "\(.severity)\t\($id) \($v)\t\(.advisoryurl)"' vulnerable.json | sort -u | tee vulnerable.txt
+          if grep -qE '^(High|Critical)' vulnerable.txt; then
+            echo "::error::High or critical vulnerability in a dependency (see above)."
+            exit 1
+          fi
+      - name: Outdated packages (informational)
+        run: |
+          {
+            echo '### Outdated packages'
+            echo '```'
+            dotnet list Cronlyn.slnx package --outdated
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

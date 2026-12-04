@@ -12,6 +12,7 @@ namespace Cronlyn;
 [Flags]
 public enum CronlynPermissions
 {
+    /// <summary>No permission: what an anonymous user, or a signed-in user who matches no rule, has.</summary>
     None = 0,
 
     /// <summary><c>jobs:read</c>: see jobs, executions, logs and failure explanations, list approval requests, open the dashboard.</summary>
@@ -29,6 +30,7 @@ public enum CronlynPermissions
     /// <summary><c>audit:read</c>: read the dashboard's audit page.</summary>
     AuditRead = 16,
 
+    /// <summary>Every permission above.</summary>
     All = JobsRead | JobsWrite | JobsDelete | ApprovalsDecide | AuditRead,
 }
 
@@ -85,6 +87,7 @@ public sealed class CronlynSecurityBuilder
         Authorization = authorization;
     }
 
+    /// <summary>The application's services, for extension methods that add an authentication scheme (API keys, OpenID Connect).</summary>
     public IServiceCollection Services { get; }
 
     internal CronlynAuthorization Authorization { get; }
