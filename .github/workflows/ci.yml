@@ -1,6 +1,6 @@
 name: CI
 
-# Every pull request and push to main: lint the workflows, build (warnings as errors), test without Docker,
+# Every pull request and push to main: lint (workflows, dotnet format, Markdown, Gherkin, JS, CSS), build (warnings as errors), test without Docker,
 # test with Docker (Category=infra), pack and validate the packages, audit the dependencies.
 # Nightly and on demand: also the slow suites (E2E in Chrome, chaos, demo smoke test).
 # Mutation testing (Stryker.NET) never runs here, not even on demand: run it locally (see CLAUDE.md).
@@ -25,9 +25,9 @@ env:
 
 jobs:
   lint:
-    name: Lint workflows
+    name: Lint (workflows, C# style, Markdown, Gherkin, JS, CSS)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -35,6 +35,21 @@ jobs:
         with:
           persist-credentials: false
       - uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: Directory.Packages.props
+      # .editorconfig: whitespace, code style and analyzer rules. The build enforces them too; this reports every file at once.
+      - run: dotnet format Cronlyn.slnx --verify-no-changes
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      # markdownlint-cli2, gherklin, ESLint and Stylelint (package.json).
+      - run: npm run lint
 
   build:
     name: Build and test
