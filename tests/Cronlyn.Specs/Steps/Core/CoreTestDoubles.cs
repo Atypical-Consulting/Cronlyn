@@ -22,6 +22,7 @@ public sealed class CoreState : IDisposable
     public TestRun? LongRun { get; set; }
     public Type? ExpectedException { get; set; }
     public DateTimeOffset ShutdownStartedAt { get; set; }
+    public DateTimeOffset OccurrenceDue { get; set; }
     public Task? StopTask { get; set; }
     public Stopwatch CancelWatch { get; } = new();
     public Dictionary<string, JobId> Jobs { get; } = [];

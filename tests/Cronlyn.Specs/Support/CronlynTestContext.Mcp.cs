@@ -37,6 +37,9 @@ public sealed partial class CronlynTestContext
     /// <summary>The job types given to <c>ExposeJobs</c>. Null: every job the scenario registered, as a sample app would.</summary>
     public List<string>? McpExposedJobs { get; set; }
 
+    /// <summary>True: the MCP host keeps Cronlyn's default permissions (no <c>GrantWrite</c>/<c>GrantDelete</c>).</summary>
+    public bool McpDefaultPermissions { get; set; }
+
     /// <summary>Applied to the MCP options after the defaults (exposed jobs, write and delete policies).</summary>
     public List<Action<Cronlyn.Mcp.CronlynMcpOptions>> McpConfiguration { get; } = [];
 
@@ -87,8 +90,12 @@ public sealed partial class CronlynTestContext
             cronlyn.AddMcp(mcp =>
             {
                 mcp.ExposeJobs([.. exposed]);
-                mcp.GrantWrite(policy: "CronlynOperator");
-                mcp.GrantDelete(policy: "CronlynAdmin");
+                if (!McpDefaultPermissions)
+                {
+                    mcp.GrantWrite(policy: "CronlynOperator");
+                    mcp.GrantDelete(policy: "CronlynAdmin");
+                }
+
                 McpConfiguration.ForEach(c => c(mcp));
             });
 

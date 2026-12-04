@@ -49,7 +49,10 @@ public sealed class JobAssertionSteps(CronlynTestContext context)
     [Then(@"^the (?:action|change) is recorded in the audit log$")]
     public async Task ThenRecordedInTheAuditLog()
     {
-        var page = await context.JobStorage.QueryAuditAsync(new AuditQuery());
-        Assert.NotEmpty(page.Items);
+        var (action, target) = context.ExpectedAudit ?? throw new InvalidOperationException("No audited action in this scenario.");
+        var page = await context.JobStorage.QueryAuditAsync(new AuditQuery { Target = target });
+        var entry = Assert.Single(page.Items, e => e.Action == action);
+        Assert.Equal(("code", true), (entry.Source, entry.Succeeded));
+        Assert.False(string.IsNullOrEmpty(entry.Actor));
     }
 }

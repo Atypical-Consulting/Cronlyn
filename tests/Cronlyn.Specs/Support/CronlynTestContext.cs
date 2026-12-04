@@ -67,6 +67,9 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
     /// <summary>The attempt count of the job when the shared "is dead-lettered" step left it.</summary>
     public int DeadLetteredAttemptCount { get; set; }
 
+    /// <summary>The audit entry the last operator action must have written (action, target): set by the When step that performed it.</summary>
+    public (string Action, string Target)? ExpectedAudit { get; set; }
+
     /// <summary>Payloads to use when a step enqueues a job by name without one.</summary>
     public Dictionary<string, JsonObject> DefaultPayloads { get; } = [];
 

@@ -64,7 +64,13 @@ public sealed class JobSetupSteps(CronlynTestContext context)
     public async Task ThenIsEnqueued(string name)
     {
         await context.WaitUntilIdleAsync();
-        Assert.NotNull(await context.FindLatestJobAsync(name));
+        var jobs = (await context.JobStorage.QueryJobsAsync(new JobQuery { JobName = name })).Items;
+        var compensation = Assert.Single(jobs);
+
+        // Only once the failing step was dead-lettered, not when it first failed.
+        var failed = await context.JobStorage.QueryJobsAsync(new JobQuery { States = [JobState.DeadLettered] });
+        var deadLettered = Assert.Single(failed.Items);
+        Assert.True(compensation.CreatedAt >= deadLettered.FinishedAt, $"'{name}' was created at {compensation.CreatedAt:O}, before the step was dead-lettered at {deadLettered.FinishedAt:O}.");
     }
 
     // ------------------------------------------------------------ dependency injection
@@ -99,7 +105,13 @@ public sealed class JobSetupSteps(CronlynTestContext context)
     }
 
     [Then(@"^each instance is disposed when its execution ends$")]
-    public void ThenEachInstanceIsDisposed() => Assert.All(EmailLog().Used, sender => Assert.True(sender.Disposed));
+    public void ThenEachInstanceIsDisposed()
+    {
+        // The host is still running: only the end of each execution's scope can have disposed them.
+        var used = EmailLog().Used.ToList();
+        Assert.Equal(2, used.Count);
+        Assert.All(used, sender => Assert.True(sender.Disposed));
+    }
 
     // ------------------------------------------------------------ payload versioning
 

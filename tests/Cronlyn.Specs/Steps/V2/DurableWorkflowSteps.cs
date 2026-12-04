@@ -10,7 +10,7 @@ namespace Cronlyn.Specs.Steps.V2;
 
 /// <summary>V2 work package: DurableWorkflows.feature. The workflow is <see cref="TestWorkflow"/>, which interprets a plan of steps.</summary>
 [Binding]
-public sealed partial class DurableWorkflowSteps(CronlynTestContext context, V2Scenario scenario)
+public sealed partial class DurableWorkflowSteps(CronlynTestContext context, V2Scenario scenario, Dashboard.DashboardDriver dashboard)
 {
     private const string ApprovalStep = "await-approval";
 
@@ -21,40 +21,71 @@ public sealed partial class DurableWorkflowSteps(CronlynTestContext context, V2S
     [Given(@"^""([^""]+)"" and ""([^""]+)"" have completed$")]
     public async Task GivenStepsHaveCompleted(string first, string second)
     {
-        // The process "crashes" during the step after them: its first run fails, and its retry is pending in storage.
+        // The process will crash during the step after them: its first run never finishes.
         var next = scenario.Plan!.Steps.SkipWhile(s => s.Name != second).Skip(1).First().Name;
-        scenario.Recorder.Behaviours[next] = previousRuns =>
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scenario.Recorder.Behaviours[next] = previousStarts =>
         {
-            if (previousRuns == 0)
+            if (previousStarts > 0)
             {
-                throw new InvalidOperationException("Simulated crash.");
+                return Task.CompletedTask;
             }
+
+            reached.TrySetResult();
+            return Task.Delay(Timeout.Infinite, context.Runs.ScenarioEnd); // ignores its token, as a hung process would
         };
 
-        await scenario.StartWorkflowAsync();
+        var node = await context.EnsureStartedAsync();
+        scenario.WorkflowId = await scenario.Workflows.StartAsync<TestWorkflow>(scenario.Plan);
+        using (var kick = new CancellationTokenSource())
+        {
+            // WaitUntilIdleAsync makes the engine pick the workflow up at once; it never returns while the step hangs, so it is cancelled after.
+            var idle = node.Scheduler.WaitUntilIdleAsync(kick.Token);
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await kick.CancelAsync();
+            await Task.WhenAny(idle);
+        }
+
         Assert.Single(scenario.Recorder.Of(first));
         Assert.Single(scenario.Recorder.Of(second));
-        Assert.NotNull(Assert.Single(scenario.Recorder.Of(next)).Exception);
+        Assert.Empty(scenario.Recorder.Of(next));
     }
 
+    /// <summary>
+    /// A crash: the host is disposed without a graceful stop, so its running workflow is never released by it. The process restarts as a new
+    /// node (a restarted process gets a new node name), which marks the silent one dead after the node timeout and takes the workflow over.
+    /// </summary>
     [When(@"^the process crashes and restarts$")]
-    public Task WhenTheProcessCrashesAndRestarts() => context.RestartAsync();
+    public async Task WhenTheProcessCrashesAndRestarts()
+    {
+        var crashed = context.FirstNode;
+        context.Nodes.Remove(crashed);
+        crashed.Host.Dispose();
+
+        var execution = Assert.Single((await context.SharedInMemoryStorage.QueryJobsAsync(new JobQuery { JobName = TestWorkflow.Name })).Items);
+        Assert.Equal(JobState.Running, execution.State); // not released: the crashed process could not say goodbye
+
+        context.Nodes.Add(await context.StartNodeAsync(1));
+        for (var elapsed = TimeSpan.Zero; elapsed < TimeSpan.FromSeconds(90); elapsed += TimeSpan.FromSeconds(30))
+        {
+            await context.AdvanceAsync(TimeSpan.FromSeconds(30)); // the node timeout (60 s), in steps a live node keeps up with
+        }
+    }
 
     [Then(@"^the workflow resumes at ""([^""]+)""$")]
     public async Task ThenTheWorkflowResumesAt(string step)
     {
         await context.RunPendingAsync(TimeSpan.FromMinutes(1));
-        var runs = scenario.Recorder.Of(step);
-        Assert.Equal(2, runs.Count);
-        Assert.Null(runs[^1].Exception);
+        Assert.Equal(2, scenario.Recorder.StartsOf(step)); // the hung run, and the resumed one
+        Assert.Null(Assert.Single(scenario.Recorder.Of(step)).Exception);
         Assert.Equal(WorkflowState.Succeeded, (await scenario.GetWorkflowAsync()).State);
     }
 
     [Then(@"^""([^""]+)"" and ""([^""]+)"" are not executed again$")]
     public void ThenStepsAreNotExecutedAgain(string first, string second)
     {
-        Assert.Single(scenario.Recorder.Of(first));
-        Assert.Single(scenario.Recorder.Of(second));
+        Assert.Equal(1, scenario.Recorder.StartsOf(first));
+        Assert.Equal(1, scenario.Recorder.StartsOf(second));
     }
 
     [Given(@"^a workflow step ""([^""]+)"" with a timeout of (\d+) hours$")]
@@ -99,8 +130,8 @@ public sealed partial class DurableWorkflowSteps(CronlynTestContext context, V2S
         Assert.Equal(ApprovalState.Pending, approval.State);
         Assert.Equal($"approvals/{id}", approval.Link);
 
-        // Dashboard: its approval list is ApprovalService.ListAsync (the UI belongs to the dashboard work package).
-        Assert.Contains(await scenario.Approvals.ListAsync(), a => a.Id == id && a.Link == approval.Link);
+        // Dashboard: its approval list page shows the request and links to it.
+        await dashboard.AssertApprovalListedAsync(id, approval.Link);
 
         // MCP server: list_approvals.
         var result = await context.CallMcpToolAsync(McpToolNames.ListApprovals);
@@ -154,7 +185,16 @@ public sealed partial class DurableWorkflowSteps(CronlynTestContext context, V2S
     }
 
     [When(@"^the clock advances by (\d+) hours with no answer$")]
-    public Task WhenTheClockAdvancesWithNoAnswer(int hours) => context.AdvanceAsync(TimeSpan.FromHours(hours));
+    public async Task WhenTheClockAdvancesWithNoAnswer(int hours)
+    {
+        // Still waiting one second before the timeout...
+        await context.AdvanceAsync(TimeSpan.FromHours(hours) - TimeSpan.FromSeconds(1));
+        Assert.Empty(scenario.Recorder.Of(TestWorkflow.TimeoutBranch));
+        Assert.Equal(WorkflowState.WaitingForApproval, (await scenario.GetWorkflowAsync()).State);
+
+        // ...and expired at the timeout.
+        await context.AdvanceAsync(TimeSpan.FromSeconds(1));
+    }
 
     [Then(@"^the timeout branch runs$")]
     public void ThenTheTimeoutBranchRuns()

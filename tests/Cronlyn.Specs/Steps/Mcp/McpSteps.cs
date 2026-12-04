@@ -21,7 +21,12 @@ public sealed partial class McpSteps(CronlynTestContext context)
     public void GivenTheMcpEndpointIsMappedAt(string pattern) => context.McpPattern = pattern;
 
     [Given(@"^the MCP server is configured with default permissions$")]
-    public void GivenDefaultPermissions() => Assert.Empty(context.AgentPermissions);
+    public void GivenDefaultPermissions()
+    {
+        // No GrantWrite/GrantDelete: the refusal must come from the default configuration, so the agent even carries the write claim.
+        context.McpDefaultPermissions = true;
+        context.AgentPermissions.Add(McpPermissions.Write);
+    }
 
     [Given(@"^the MCP server exposes job types (.+) only$")]
     public void GivenTheMcpServerExposesJobTypes(string names) => context.McpExposedJobs = Quoted(names);
@@ -166,15 +171,11 @@ public sealed partial class McpSteps(CronlynTestContext context)
         Assert.Empty(response["errors"]!.AsArray());
 
         // "0 9 * * 1-5" from Friday 2026-12-04 10:00 UTC: the next five weekdays at 09:00.
+        Assert.Equal(new DateTimeOffset(2026, 12, 4, 10, 0, 0, TimeSpan.Zero), context.Clock.GetUtcNow());
         var occurrences = response["nextOccurrences"]!.AsArray().Select(o => o!.GetValue<DateTimeOffset>()).ToList();
-        Assert.Equal(count, occurrences.Count);
-        Assert.All(occurrences, o =>
-        {
-            Assert.Equal(new TimeSpan(9, 0, 0), o.UtcDateTime.TimeOfDay);
-            Assert.InRange(o.UtcDateTime.DayOfWeek, DayOfWeek.Monday, DayOfWeek.Friday);
-            Assert.True(o > context.Clock.GetUtcNow());
-        });
-        Assert.Equal(occurrences.Order(), occurrences);
+        DateTimeOffset[] expected = [.. new[] { 7, 8, 9, 10, 11 }.Select(day => new DateTimeOffset(2026, 12, day, 9, 0, 0, TimeSpan.Zero))];
+        Assert.Equal(count, expected.Length);
+        Assert.Equal(expected, occurrences);
     }
 
     [Then(@"^the audit log records the authenticated caller's identity, the tool, the arguments and the result$")]
@@ -203,14 +204,15 @@ public sealed partial class McpSteps(CronlynTestContext context)
     [Then(@"^each item contains only the job id, name, state and next run time$")]
     public void ThenEachItemContainsOnlyTheJobIdNameStateAndNextRunTime()
     {
-        string[] allowed = ["id", "name", "state", "nextRunAt"];
+        // Every seeded job is scheduled, so each one has a next run time.
+        string[] expected = ["id", "name", "state", "nextRunAt"];
         Assert.All(Structured(context.ResultAs<CallToolResult>())["items"]!.AsArray(), item =>
         {
-            var keys = item!.AsObject().Select(p => p.Key).ToList();
-            Assert.Subset(allowed.ToHashSet(), keys.ToHashSet());
-            Assert.Contains("id", keys);
-            Assert.Contains("name", keys);
-            Assert.Contains("state", keys);
+            var job = item!.AsObject();
+            Assert.Equal(expected.Order(StringComparer.Ordinal), job.Select(p => p.Key).Order(StringComparer.Ordinal));
+            Assert.Equal(JobState.Scheduled.ToString(), job["state"]!.GetValue<string>());
+            Assert.StartsWith("bulk-job-", job["name"]!.GetValue<string>(), StringComparison.Ordinal);
+            Assert.True(job["nextRunAt"]!.GetValue<DateTimeOffset>() > context.Clock.GetUtcNow());
         });
     }
 
