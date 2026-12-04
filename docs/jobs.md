@@ -82,7 +82,7 @@ cronlyn.AddSendWelcomeEmailJob(job =>
 });
 ```
 
-A payload without a declared version is version 1. A migration works on the raw JSON, so the old payload type does not have to exist anymore. Before execution, Cronlyn applies the migrations in order and runs the job with the current payload.
+A payload without a declared version is version 1. A migration works on the raw JSON, so the old payload type does not have to exist anymore. Before execution, Cronlyn applies the migrations in order and runs the job with the current payload. When several migrations start from the same version, Cronlyn takes the one that leads to the current version: a migration that leads nowhere (from 1 to 2, with none from 2) does not hide another one (from 1 to 3).
 
 A stored payload whose version has no migration path to the current one goes straight to `DeadLettered` with code `CRN-PAYLOAD-NO-MIGRATION`, without retries.
 

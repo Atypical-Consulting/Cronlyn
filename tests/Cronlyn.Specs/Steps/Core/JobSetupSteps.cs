@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using Cronlyn.Storage;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,6 +10,9 @@ namespace Cronlyn.Specs.Steps.Core;
 public sealed class JobSetupSteps(CronlynTestContext context)
 {
     private const string VersionedJob = "versioned-job";
+
+    /// <summary>The payload migrations the engine applied, in order (from, to).</summary>
+    private readonly ConcurrentQueue<(int From, int To)> _migrations = new();
 
     // ------------------------------------------------------------ chains
 
@@ -142,6 +146,7 @@ public sealed class JobSetupSteps(CronlynTestContext context)
     [Given(@"^a migration from version (\d+) to (\d+) is registered$")]
     public void GivenAMigration(int from, int to) => context.RegisterJob(VersionedJob, job => job.MigratePayload(from, to, payload =>
     {
+        _migrations.Enqueue((from, to));
         payload["locale"] = "en";
         return payload;
     }));
@@ -157,11 +162,14 @@ public sealed class JobSetupSteps(CronlynTestContext context)
     public void ThenThePayloadIsMigrated() => ((string?)context.Runs.Of(VersionedJob).ShouldHaveSingleItem().Payload!["locale"]).ShouldBe("en");
 
     [Then(@"^the execution uses the version (\d+) payload$")]
-    public void ThenTheExecutionUsesTheVersion2Payload(int version)
+    public void ThenTheExecutionUsesTheVersionPayload(int version)
     {
-        version.ShouldBe(2);
+        _migrations.Last().To.ShouldBe(version);
         JsonNode.DeepEquals(JsonNode.Parse("""{"userId":42,"locale":"en"}"""), context.Runs.Of(VersionedJob).Single().Payload).ShouldBeTrue();
     }
+
+    [Then(@"^only the migration from version (\d+) to (\d+) is applied$")]
+    public void ThenOnlyTheMigrationIsApplied(int from, int to) => _migrations.ShouldBe([(from, to)]);
 
     [Then(@"^the attempt is recorded with code ""([^""]+)""$")]
     public async Task ThenTheAttemptIsRecordedWithCode(string code)

@@ -17,6 +17,12 @@ Feature: Multi-node coordination
     Then "api-2" is marked "Dead"
     And "import-catalog" is released and picked up by another node
 
+  Scenario: A cancel request survives a release by a dead node
+    Given node "api-2" is running job "import-catalog"
+    When "import-catalog" is cancelled through "api-1" while "api-2" is cut off from the storage
+    And "api-2" stops sending heartbeats for 60 seconds
+    Then "import-catalog" is released, and its next attempt on "api-1" is cancelled
+
   Scenario: Release its own orphaned jobs when a node restarts with the same name
     Given node "api-2" is running job "import-catalog"
     When "api-2" crashes and starts again at once with the same node name

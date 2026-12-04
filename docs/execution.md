@@ -74,7 +74,7 @@ Pass the `CancellationToken` to every async call, or timeouts and cancellation c
 
 ## Cancellation
 
-`IJobScheduler.CancelAsync(jobId)` cancels a job. A job that has not started yet never runs. If it is running, its `CancellationToken` is signalled within a second, on whichever node runs it. The job's state becomes `Cancelled`.
+`IJobScheduler.CancelAsync(jobId)` cancels a job. A job that has not started yet never runs. If it is running, its `CancellationToken` is signalled within a second, on whichever node runs it. The job's state becomes `Cancelled`. The request is kept in the storage: if the node running the job cannot hear it (cut off, then declared dead) and the job is released, the next attempt is cancelled the same way, on the node that picked it up.
 
 ## Graceful shutdown
 

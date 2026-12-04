@@ -147,6 +147,37 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
         ((await context.JobStorage.GetJobAsync(id))?.State).ShouldBe(JobState.Succeeded);
     }
 
+    /// <summary>
+    /// The node running the job is cut off first, so it never hears of the request; every later run of the job waits for its token, so only
+    /// the request can end it.
+    /// </summary>
+    [When(@"^""([^""]+)"" is cancelled through ""([^""]+)"" while ""([^""]+)"" is cut off from the storage$")]
+    public async Task WhenCancelledThroughWhileCutOff(string jobName, string through, string cutOff)
+    {
+        lock (_partitioned)
+        {
+            _partitioned.Add(cutOff);
+        }
+
+        context.Runs.SetBehaviour(jobName, run => run.BlockUntilCancelled());
+        var node = context.Nodes.Single(n => n.Services.GetRequiredService<TestNodeInfo>().Name == through);
+        await node.Scheduler.CancelAsync(context.LastJobId!.Value);
+        ((await node.Storage.GetJobAsync(context.LastJobId.Value))?.CancelRequested).ShouldBe(true);
+    }
+
+    [Then(@"^""([^""]+)"" is released, and its next attempt on ""([^""]+)"" is cancelled$")]
+    public async Task ThenReleasedAndNextAttemptCancelled(string jobName, string node)
+    {
+        // The node that took the job learns of the request on its next heartbeat, a second at most.
+        await context.AdvanceAsync(TimeSpan.FromSeconds(1));
+        var id = context.LastJobId!.Value;
+        var attempts = (await context.JobStorage.GetAttemptsAsync(id)).OrderBy(a => a.Number).ToList();
+        attempts.Select(a => (a.Number, a.Outcome, a.CountsTowardRetries)).ShouldBe([(1, AttemptOutcome.Released, false), (2, AttemptOutcome.Cancelled, false)]);
+        attempts[1].NodeId.ShouldBe(node);
+        context.Runs.Of(jobName).Where(r => r.JobId == id).Select(r => r.Node).ShouldBe(["api-2", node]);
+        ((await context.JobStorage.GetJobAsync(id))?.State).ShouldBe(JobState.Cancelled);
+    }
+
     [Then(@"^more than one node runs jobs$")]
     public void ThenMoreThanOneNodeRunsJobs()
         => context.Runs.Of(CronlynTestContext.DefaultJobName).Select(r => r.Node).Distinct().Count().ShouldBeGreaterThan(1);
