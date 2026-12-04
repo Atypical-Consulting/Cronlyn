@@ -362,4 +362,17 @@ internal sealed class JobScheduler(
         CreatedBefore = filter.CreatedBefore,
         OldestFirst = true,
     };
+
+    /// <summary>One occurrence of a recurring job, keyed by its occurrence (created once, by a node or a backfill); on a date the job skips, created Skipped with the reason.</summary>
+    internal static NewJob CreateOccurrence(JobDefinition definition, RecurringJob recurring, DateTimeOffset occurrence, CronlynBuilder cronlyn, TimeProvider timeProvider)
+    {
+        var job = CreateJob(definition, recurring.Payload, null, cronlyn, timeProvider) with
+        {
+            OccurrenceKey = $"{recurring.Name}@{occurrence.UtcDateTime:O}",
+            RecurringJobName = recurring.Name,
+        };
+        return Holidays.ReasonFor(cronlyn, definition, occurrence, recurring.TimeZone) is { } reason
+            ? job with { State = JobState.Skipped, Metadata = new Dictionary<string, string>(job.Metadata, StringComparer.Ordinal) { [Holidays.SkipReasonKey] = reason } }
+            : job;
+    }
 }

@@ -150,3 +150,6 @@ static Cronlyn.QueueStatus.operator ==(Cronlyn.QueueStatus? left, Cronlyn.QueueS
 const Cronlyn.CronlynErrorCodes.McpRateLimited = "CRN-MCP-RATE-LIMITED" -> string!
 Cronlyn.CronlynSecurityBuilder.PayloadPermission.get -> Cronlyn.CronlynPermissions
 Cronlyn.CronlynSecurityBuilder.PayloadPermission.set -> void
+Cronlyn.CronlynBuilder.AddCalendar(string! name, System.Collections.Generic.IEnumerable<System.DateOnly>! dates) -> Cronlyn.CronlynBuilder!
+Cronlyn.JobBuilder.SkipOn(params System.DateOnly[]! dates) -> Cronlyn.JobBuilder!
+Cronlyn.JobBuilder.SkipOn(string! calendar) -> Cronlyn.JobBuilder!

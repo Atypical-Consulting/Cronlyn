@@ -66,6 +66,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Workers per node (`cronlyn.Node.Workers`) | 5 per processor, at most 20 |
 | Node polling and heartbeat interval | 1 second |
 | Overlap policy | `Skip` |
+| Holidays (`job.SkipOn`) | None; dates in the schedule's time zone; a skipped occurrence is `Skipped` with `cronlyn.skip_reason` in its metadata |
 | Rate limit (`job.RateLimit`) | None; fixed windows aligned on the UTC clock, one counter per rate-limit key (`*` without a key) |
 | Queue | `default` |
 | Paused queues | None; every node reads them at each poll (`PauseQueueAsync`, audit actions `pause-queue` and `resume-queue`) |

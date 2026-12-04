@@ -25,6 +25,26 @@ public sealed class CronlynBuilder
     /// <summary>True in client mode: the application stores jobs and never runs them.</summary>
     internal bool IsClient { get; }
 
+    /// <summary>The shared calendars, by name: dates on which the recurring jobs that name them (<see cref="JobBuilder.SkipOn(string)"/>) do not run.</summary>
+    internal Dictionary<string, HashSet<DateOnly>> Calendars { get; } = [with(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// Adds dates to a named calendar (bank holidays, a closing period) that recurring jobs can skip with <c>job.SkipOn("name")</c>. Calling it
+    /// again with the same name adds to the calendar.
+    /// </summary>
+    public CronlynBuilder AddCalendar(string name, IEnumerable<DateOnly> dates)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(dates);
+        if (!Calendars.TryGetValue(name, out var calendar))
+        {
+            Calendars[name] = calendar = [];
+        }
+
+        calendar.UnionWith(dates);
+        return this;
+    }
+
     /// <summary>Queues by priority: a free worker always takes the next job from the first queue that has one.</summary>
     public IReadOnlyList<string> Queues { get; set; } = ["default"];
 

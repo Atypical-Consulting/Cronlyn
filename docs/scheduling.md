@@ -72,6 +72,21 @@ Catch-up executions run one after another; the overlap policy does not skip them
 
 By default, an occurrence that comes due while the previous run of the same recurring job is still running is skipped and recorded as `Skipped`. No second run starts. To allow overlaps, set `job.Overlap = OverlapPolicy.Allow`.
 
+### Holidays and calendars
+
+```csharp
+builder.Services.AddCronlyn(cronlyn =>
+{
+    cronlyn.AddCalendar("be-holidays", [new DateOnly(2026, 12, 25), new DateOnly(2027, 1, 1)]);
+    cronlyn.AddNightlyReportJob(job => job
+        .RunOn("0 2 * * *", "Europe/Brussels")
+        .SkipOn("be-holidays")                    // a shared calendar
+        .SkipOn(new DateOnly(2026, 12, 24)));    // or dates of this job only
+});
+```
+
+A recurring job does not run on the dates it skips. The date is the occurrence's local date in the schedule's time zone: the 02:00 Brussels run of 25 December is skipped, whatever its UTC time. The skipped occurrence is still recorded, as a `Skipped` execution whose metadata `cronlyn.skip_reason` says why (`holiday 2026-12-25 in calendar 'be-holidays'`), shown on its dashboard page. The next occurrence runs as usual. A calendar is shared by every job that names it, and `AddCalendar` called again with the same name adds dates to it. A job that names a calendar never added fails the start of the application, with a message naming the calendar.
+
 ## Manage recurring jobs at runtime
 
 A recurring job's id is its job name.

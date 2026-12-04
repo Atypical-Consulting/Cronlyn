@@ -142,7 +142,7 @@
       "rows": [
         {
           "feature": "Business or holiday calendars",
-          "cronlyn": { "mark": "no" },
+          "cronlyn": { "mark": "yes", "text": "Holiday dates per job or in named shared calendars; skipped occurrences recorded with the reason", "docs": [["../docs/scheduling.html#holidays-and-calendars", "holidays and calendars"]] },
           "hangfire": { "mark": "unknown" },
           "quartz": { "mark": "reported", "text": "<code>ICalendar</code>" },
           "tickerq": { "mark": "yes", "src": ["tickerq-docs"] }

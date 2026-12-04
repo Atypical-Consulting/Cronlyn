@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -134,5 +135,46 @@ public sealed class OperationsSteps(CronlynTestContext context, CoreState state)
         context.LastJobId = id;
         await context.WaitUntilIdleAsync();
         return id;
+    }
+
+    [Then(@"^the occurrence of (\S+) is recorded as Skipped with the reason ""([^""]+)""$")]
+    public async Task ThenTheOccurrenceIsSkipped(string date, string reason)
+    {
+        var name = context.RegisteredJobNames.Single();
+        var skipped = (await context.Scheduler.GetExecutionsAsync(name)).Where(j => j.State == JobState.Skipped).ToList();
+        var job = skipped.ShouldHaveSingleItem();
+        (job.RecurringJobName, job.Metadata["cronlyn.skip_reason"]).ShouldBe((name, reason));
+        job.Metadata["cronlyn.skip_reason"].ShouldContain(date);
+    }
+
+    [When(@"^the application tries to start$")]
+    public async Task WhenTheApplicationTriesToStart()
+            => context.LastResult = await Should.ThrowAsync<InvalidOperationException>(() => context.EnsureStartedAsync());
+
+    [Then(@"^the start fails with a message naming the calendar ""([^""]+)""$")]
+    public void ThenTheStartFails(string calendar)
+            => context.ResultAs<InvalidOperationException>().Message.ShouldContain($"calendar '{calendar}'");
+
+    [Given(@"^the calendar ""([^""]+)"" holds (\S+) and (\S+)$")]
+    public void GivenTheCalendarHolds(string calendar, string first, string second)
+            => context.CronlynConfiguration.Add(c => c.AddCalendar(calendar, [DateOnly.Parse(first, CultureInfo.InvariantCulture), DateOnly.Parse(second, CultureInfo.InvariantCulture)]));
+
+    [Given(@"^""([^""]+)"" runs with cron ""([^""]+)""((?: in time zone ""[^""]+"")?), except on (the dates of ""[^""]+""|\d{4}-\d\d-\d\d)$")]
+    public void GivenRunsWithCronExcept(string name, string cron, string timeZonePart, string skipped)
+    {
+        // Optional parts are captured as a whole, because Reqnroll drops unmatched groups.
+        var timeZone = timeZonePart.Length == 0 ? null : timeZonePart.Split('"')[1];
+        context.RegisterJob(name, job =>
+        {
+            job.RunOn(cron, timeZone);
+            if (skipped.StartsWith("the dates of", StringComparison.Ordinal))
+            {
+                job.SkipOn(skipped.Split('"')[1]);
+            }
+            else
+            {
+                job.SkipOn(DateOnly.Parse(skipped, CultureInfo.InvariantCulture));
+            }
+        });
     }
 }

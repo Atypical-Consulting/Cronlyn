@@ -87,6 +87,26 @@ Feature: Scheduling
     And the clock advances by 1 day
     Then "nightly-report" has run 1 time
 
+  Scenario: Skip a recurring job on given dates
+    Given the current time is 2026-12-24T12:00:00Z
+    And "nightly-report" runs with cron "0 2 * * *", except on 2026-12-25
+    When the clock advances to 2026-12-26T12:00:00Z
+    Then "nightly-report" has run 1 time
+    And the occurrence of 2026-12-25 is recorded as Skipped with the reason "holiday 2026-12-25"
+
+  Scenario: Skip a recurring job on the dates of a shared calendar
+    Given the current time is 2026-12-24T12:00:00Z
+    And the calendar "be-holidays" holds 2026-12-25 and 2027-01-01
+    And "nightly-report" runs with cron "0 2 * * *" in time zone "Europe/Brussels", except on the dates of "be-holidays"
+    When the clock advances to 2026-12-26T12:00:00Z
+    Then "nightly-report" has run 1 time
+    And the occurrence of 2026-12-25 is recorded as Skipped with the reason "holiday 2026-12-25 in calendar 'be-holidays'"
+
+  Scenario: A recurring job that names an unknown calendar does not start
+    Given "nightly-report" runs with cron "0 2 * * *", except on the dates of "be-holidays"
+    When the application tries to start
+    Then the start fails with a message naming the calendar "be-holidays"
+
   Scenario: Trigger a recurring job now
     Given the current time is 2026-12-04T10:00:00Z
     And "nightly-report" runs with cron "0 2 * * *"

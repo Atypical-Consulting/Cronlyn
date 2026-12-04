@@ -81,6 +81,8 @@ internal sealed partial class CronlynHostedService(
             CronSchedule.Parse(job.Options.Schedule!.Cron, job.Options.Schedule.TimeZone); // an invalid schedule in code fails the start
         }
 
+        Holidays.Validate(options, registry);
+
         _startedAt = timeProvider.GetUtcNow();
         try
         {
@@ -420,10 +422,8 @@ internal sealed partial class CronlynHostedService(
 
             foreach (var occurrence in toRun)
             {
-                await storage.EnqueueAsync(JobScheduler.CreateJob(job, recurring.Payload, null, options, timeProvider) with
+                await storage.EnqueueAsync(JobScheduler.CreateOccurrence(job, recurring, occurrence, options, timeProvider) with
                 {
-                    OccurrenceKey = $"{recurring.Name}@{occurrence.UtcDateTime:O}",
-                    RecurringJobName = recurring.Name,
                     SkipIfRecurringJobRunning = occurrence >= lateBefore && job.Options.Overlap == OverlapPolicy.Skip,
                 }, cancellationToken);
             }
