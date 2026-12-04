@@ -1,0 +1,19 @@
+// GitHub Codespaces (or any dev container): the .NET 11 SDK, Node.js for the site and the linters, and the demo's port.
+// Start the demo with: dotnet run --project samples/Cronlyn.Demo --urls http://localhost:8080
+{
+  "name": "Cronlyn",
+  "image": "mcr.microsoft.com/devcontainers/dotnet:2-11.0",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" }
+  },
+  "containerEnv": {
+    // Forwarded requests may not come from loopback: extend the demo's DEV-ONLY sign-in and MCP token to them
+    // (samples/Cronlyn.Demo/README.md, "Run it in a container"). Codespaces forwards ports privately, to you only: keep it so.
+    "Demo__TrustNonLocalVisitors": "true"
+  },
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": { "label": "Cronlyn demo", "onAutoForward": "openBrowser" }
+  },
+  "postCreateCommand": "dotnet restore Cronlyn.slnx && npm ci"
+}

@@ -42,6 +42,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - The `Cronlyn` package stays NativeAOT and trim compatible: no reflection-based discovery, System.Text.Json source generation for payloads.
 - Warnings are errors in `src/`.
 - Every new public member goes into its project's `PublicAPI.Unshipped.txt` (PublicApiAnalyzers).
+- Regular expressions use the source generator (`[GeneratedRegex]` on a `static partial` method or property) whenever the pattern is a constant; `SYSLIB1045` is an error. A runtime `Regex` is only for patterns that come from the user (e.g. `CronlynBuilder.Redaction`).
 - Package versions live only in `Directory.Packages.props`. Do not add a package for what a few lines do.
 - Linting:
   - C#: `.editorconfig` holds the style and analyzer rules (every .NET analyzer, Meziantou, VS Threading), enforced by the build in every project; `dotnet format` fixes, `dotnet format --verify-no-changes` checks.

@@ -161,9 +161,15 @@ Error codes, analyzers, telemetry names and defaults are in the [Reference](http
 
 The [comparison page](https://atypical-consulting.github.io/Cronlyn/compare/) sets Cronlyn against Hangfire, Quartz.NET and TickerQ, feature by feature. Every competitor cell links to its source and the page is dated; it also lists where the others are at parity or ahead. Corrections are welcome as issues. [Benchmarks](https://atypical-consulting.github.io/Cronlyn/benchmarks/) name the storage, machine and commit behind each number.
 
-## Demo
+## Try the demo
 
-[`samples/Cronlyn.Demo`](samples/Cronlyn.Demo) is a complete app with recurring jobs, an LLM job, the dashboard and the MCP server. It is being built; the [tutorial](https://atypical-consulting.github.io/Cronlyn/tutorial/) walks through the same app step by step.
+[`samples/Cronlyn.Demo`](samples/Cronlyn.Demo) runs every feature at once, with the dashboard and the MCP server: SQLite, a scripted LLM, no API key. Pick one:
+
+- **Docker**, nothing else to install: `docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/atypical-consulting/cronlyn-demo`, then open `http://localhost:8080/`. Or build the image from source: `docker build -f samples/Cronlyn.Demo/Dockerfile -t cronlyn-demo .`
+- **GitHub Codespaces**: [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Atypical-Consulting/Cronlyn), then `dotnet run --project samples/Cronlyn.Demo --urls http://localhost:8080`.
+- **The .NET 11 SDK**: `dotnet run --project samples/Cronlyn.Demo`.
+
+The container and the codespace sign every visitor in as the demo operator, who can delete jobs: for your own machine only, never on a host others can reach ([details](samples/Cronlyn.Demo/README.md#run-it-in-a-container)). The [tutorial](https://atypical-consulting.github.io/Cronlyn/tutorial/) builds the same kind of app step by step.
 
 ## Architecture
 
