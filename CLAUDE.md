@@ -31,6 +31,6 @@ Before calling a change done:
 
 - `dotnet test -- --filter-not-trait "Category=v2"`: the v1 scope (the MVP).
 - `dotnet test -- --filter-not-trait "Category=v2" --filter-not-trait "Category=infra"`: v1 without the scenarios that need Docker (real PostgreSQL, SQL Server, MySQL, Redis).
-- `dotnet test`: everything, v2 included.
+- `dotnet test`: everything, v2 included, plus `tests/Cronlyn.Storage.Tests` (the `IJobStorage` contract suite run against every provider; its Docker tests carry the `infra` trait too).
 - Gherkin tags become xUnit `Category` traits (`v1`, `v2`, `ai`, `infra`). A scenario tag overrides its feature's tag.
 - A scenario with no step definitions fails, by design: red until implemented.
