@@ -1,8 +1,9 @@
-// Renders site/data/benchmarks.json into HTML at build time: one bar chart and one table per
-// scenario and metric, then the environments the numbers come from.
+// Renders site/data/benchmarks.json into HTML at build time: one table per scenario and metric, the value
+// cell carrying a bar scaled to the largest value, then the environments the numbers come from.
 // Accepts either an array of rows or { status, note, results: [rows] }.
 // Row: { scenario, library, storage, metric, value, unit, environment, date, commit, placeholder? }
-// A dataset with status "placeholder", or any row with placeholder: true, is labelled as such everywhere.
+// A dataset with status "placeholder", or any row with placeholder: true, is labelled as such everywhere:
+// a callout, a tag on every scenario, hatched bars, and "Not measured" instead of a run.
 const ORDER = ['Cronlyn', 'Hangfire', 'Quartz.NET', 'TickerQ'];
 const LOWER_IS_BETTER = /^(ns|µs|us|ms|s|b|kb|mb|gb|bytes|allocated)$/i;
 
@@ -21,7 +22,7 @@ export function renderBenchmarks(data, esc) {
 
   let html = '';
   if (placeholder) {
-    html += `<div class="callout callout--placeholder" role="note"><p><strong>Placeholder data.</strong> ${esc(data.note || 'These numbers are illustrative, not measured. They only show how the page will look once real BenchmarkDotNet results replace them.')}</p></div>\n`;
+    html += `<div class="callout callout--placeholder" role="note"><p><strong>Placeholder data.</strong> ${esc(data.note || 'These numbers are illustrative. They only show how the page will look once real BenchmarkDotNet results replace them.')}</p></div>\n`;
   }
   if (!rows.length) return html + '<p>No results yet.</p>';
 
@@ -30,23 +31,24 @@ export function renderBenchmarks(data, esc) {
     list.sort((a, b) => rank(a.library) - rank(b.library) || String(a.storage).localeCompare(String(b.storage)));
     const max = Math.max(...list.map((r) => r.value)) || 1;
     const lower = LOWER_IS_BETTER.test(unit);
-    const tag = placeholder || list.some((r) => r.placeholder) ? ' <span class="v v--partial">placeholder</span>' : '';
-    html += `<section class="bench">
-<h3>${esc(scenario)}: ${esc(metric)}${tag}</h3>
-<p class="chart__note">${esc(unit)}, ${lower ? 'lower is better' : 'higher is better'}.</p>
-<div class="chart${placeholder ? ' chart--placeholder' : ''}" aria-hidden="true">
-${list.map((r) => `<div class="chart__row"><span class="chart__k">${esc(r.library)} <span class="chart__note">${esc(r.storage)}</span></span><span class="chart__track"><span class="chart__bar${r.library === 'Cronlyn' ? ' chart__bar--us' : ''}" style="width:${((r.value / max) * 82).toFixed(1)}%"></span><span class="chart__v" style="left:${((r.value / max) * 82).toFixed(1)}%">${fmt(r.value)} ${esc(unit)}</span></span></div>`).join('\n')}
-</div>
-<div class="table"><table>
-<caption class="vh">${esc(scenario)}, ${esc(metric)} in ${esc(unit)}${placeholder ? ' (placeholder data)' : ''}</caption>
-<thead><tr><th scope="col">Library</th><th scope="col">Storage</th><th scope="col">${esc(metric)} (${esc(unit)})</th><th scope="col">Date</th><th scope="col">Commit</th></tr></thead>
+    const ph = placeholder || list.some((r) => r.placeholder);
+    html += `<section class="bench${ph ? ' bench--placeholder' : ''}">
+<h3>${esc(scenario)}${ph ? ' <span class="v v--partial">placeholder</span>' : ''}</h3>
+<p class="bench__how">${esc(metric)} in ${esc(unit)}, ${lower ? 'lower is better' : 'higher is better'}.</p>
+<div class="table"><table class="bench__t">
+<caption class="vh">${esc(scenario)}: ${esc(metric)} in ${esc(unit)}${ph ? ', placeholder data, not measured' : ''}</caption>
+<thead><tr><th scope="col">Library</th><th scope="col">Storage</th><th scope="col" class="bench__vh">${esc(metric)} (${esc(unit)})</th><th scope="col">Run</th></tr></thead>
 <tbody>
-${list.map((r) => `<tr><td>${esc(r.library)}</td><td>${esc(r.storage)}</td><td>${fmt(r.value)}</td><td>${esc(r.date)}</td><td><code>${esc(String(r.commit).slice(0, 12))}</code></td></tr>`).join('\n')}
+${list.map((r) => {
+    const us = r.library === 'Cronlyn';
+    const run = r.placeholder || placeholder ? '<span class="bench__none">Not measured</span>' : `${esc(r.date)} <code>${esc(String(r.commit).slice(0, 12))}</code>`;
+    return `<tr${us ? ' class="bench__us"' : ''}><th scope="row">${esc(r.library)}</th><td>${esc(r.storage)}</td><td class="bench__v"><span class="bench__bar" style="width:${((r.value / max) * 100).toFixed(1)}%" aria-hidden="true"></span><span class="bench__n">${fmt(r.value)}</span></td><td>${run}</td></tr>`;
+  }).join('\n')}
 </tbody></table></div>
 </section>\n`;
   }
 
-  const envs = [...new Set(rows.map((r) => r.environment))];
-  html += `<h2>Environment</h2>\n<ul>${envs.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>\n`;
+  const envs = [...new Set(rows.filter((r) => !r.placeholder && !placeholder).map((r) => r.environment))];
+  html += `<h2>Environment</h2>\n${envs.length ? `<ul>${envs.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : '<p>None yet: nothing on this page has been measured. Each real result will name its machine, OS, .NET and database versions here.</p>'}\n`;
   return html;
 }

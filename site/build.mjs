@@ -97,16 +97,43 @@ const TOP = [
   ['benchmarks/index.html', 'Benchmarks', 'benchmarks'],
   ['architecture/index.html', 'Architecture', 'architecture'],
 ];
+// Heading permalinks, and break opportunities after dots in inline code (Cronlyn.<wbr>EntityFrameworkCore).
+// Markdown tables get column scopes and are named by the heading above them.
+function enhance(html) {
+  let last = '';
+  return html
+    .replace(/<(h[23]) id="([^"]+)">([\s\S]*?)<\/\1>/g, (_, h, id, inner) => `<${h} id="${id}">${inner}<a class="anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a></${h}>`)
+    .replace(/<h[1-6] id="([^"]+)"|<div class="table"><table>/g, (m, id) => { if (id) { last = id; return m; } return `<div class="table"><table${last ? ` aria-labelledby="${last}"` : ''}>`; })
+    .replace(/<th>|<th style=/g, (m) => (m === '<th>' ? '<th scope="col">' : '<th scope="col" style='))
+    .replace(/<td><code>(Scheduled|Enqueued|Running|Succeeded|Skipped|Expired|Cancelled|DeadLettered)<\/code><\/td>/g, (_, st) => `<td><code class="st st--${st.toLowerCase()}">${st}</code></td>`)
+    .replace(/<code>([^<]*)<\/code>/g, (_, c) => `<code>${c.replace(/([./])(?=[A-Za-z])/g, '$1<wbr>')}</code>`);
+}
+// Static search: one entry per section of every content page, written to search.json.
+const SEARCH = [];
+const text = (h) => unesc(h.replace(/<a class="anchor"[^>]*>#<\/a>/g, '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+function index(file, title, body) {
+  for (const part of body.split(/(?=<h[1-3] id=")/)) {
+    const m = part.match(/^<h([1-3]) id="([^"]+)">([\s\S]*?)<\/h\1>/);
+    const x = text(m ? part.slice(m[0].length) : part).slice(0, 600);
+    if (!m && !x) continue;
+    SEARCH.push({ p: title, s: m ? text(m[3]) : title, u: file + (m && m[1] !== '1' ? '#' + m[2] : ''), x });
+  }
+}
 function page({ file, title, description, body, active, side = '', toc = [], foot = '', wide = false }) {
   const depth = file.split('/').length - 1;
   const r = depth ? '../'.repeat(depth) : './';
   const canonical = BASE_URL + file.replace(/index\.html$/, '');
   const nav = TOP.map(([href, label, key]) =>
     `<a href="${r}${href}"${key === active ? ' aria-current="page"' : ''}>${label}</a>`).join('');
-  const tocHtml = toc.length > 1
-    ? `<nav class="toc" aria-label="On this page"><p class="toc__k">On this page</p><ol>${toc.map((h) => `<li><a href="#${h.id}">${esc(plain(h.text))}</a></li>`).join('')}</ol></nav>` : '';
+  const tocList = `<ol>${toc.map((h) => `<li><a href="#${h.id}">${esc(plain(h.text))}</a></li>`).join('')}</ol>`;
+  const hasToc = toc.length > 1 && !wide;
+  const tocHtml = hasToc ? `<nav class="toc" aria-label="On this page"><p class="toc__k">On this page</p>${tocList}</nav>` : '';
+  // Phones and tablets: the docs menu and the on-page contents open from the top of the page, not after the article.
+  const mbar = side || hasToc ? `<div class="mbar">${side ? `<details class="mnav"><summary>Docs menu <span>${esc(title)}</span></summary><nav aria-label="Documentation">${side}</nav></details>` : ''}${hasToc ? `<details class="mtoc"><summary>On this page</summary><nav aria-label="On this page">${tocList}</nav></details>` : ''}</div>` : '';
+  body = enhance(body);
+  index(file, title, body);
   return `<!doctype html>
-<html lang="en">
+<html lang="en" data-root="${r}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -128,16 +155,19 @@ function page({ file, title, description, body, active, side = '', toc = [], foo
 <link rel="preload" href="${r}fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${r}brand/tokens.css">
 <link rel="stylesheet" href="${r}css/docs.css">
+<script src="${r}js/docs.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#content">Skip to content</a>
 <header class="top">
   <a class="top__brand" href="${r}index.html" aria-label="Cronlyn home">${LOCKUP}</a>
   <nav class="top__nav" aria-label="Site">${nav}<a href="${REPO}">GitHub</a></nav>
+  <button class="search-btn" type="button" data-search hidden aria-haspopup="dialog" aria-label="Search the docs" aria-keyshortcuts="/"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.75"/><path d="m10.5 10.5 3.25 3.25"/></svg><span>Search</span><kbd>/</kbd></button>
 </header>
 <div class="layout${side ? '' : ' layout--single'}${wide ? ' layout--wide' : ''}">
   ${side ? `<nav class="side" aria-label="Documentation">${side}</nav>` : ''}
   <main id="content" class="content">
+    ${mbar}
     <article class="prose">
 ${body}
     </article>
@@ -227,9 +257,12 @@ function frontMatter(src) {
   return { meta, body: m ? src.slice(m[0].length) : src };
 }
 const siteMd = markdown({ html: true, rewrite: siteLink });
+const { renderCompare } = await import('./compare.mjs');
+const compare = renderCompare(JSON.parse(read(path.join(SITE, 'data', 'compare.json'))));
 for (const name of ['tutorial', 'compare']) {
   const { meta, body: src } = frontMatter(read(path.join(SITE, 'content', `${name}.md`)));
-  const { body, toc } = siteMd.render(src);
+  let { body, toc } = siteMd.render(src);
+  if (name === 'compare') body = compare.prose(body.replace('<!-- MATRIX -->', compare.matrix).replace('<!-- SOURCES -->', compare.sources));
   const file = `${name}/index.html`;
   write(file, page({ file, title: meta.title, description: meta.description, body, active: name, toc, wide: name === 'compare' }));
   pages.push(file);
@@ -253,11 +286,15 @@ copy(path.join(DOCS, 'architecture', 'cronlyn.html'), 'architecture/cronlyn.html
 write('architecture/index.html', page({
   file: 'architecture/index.html', title: 'Architecture', active: 'architecture', wide: true,
   description: 'The Cronlyn architecture: packages, storage, endpoints, external systems and trust boundaries, with v2 parts marked.',
-  body: `<h1>Architecture</h1>
-<p>Rendered with Archify from <a href="${REPO}/blob/main/docs/architecture/cronlyn.architecture.json">docs/architecture/cronlyn.architecture.json</a>. It follows the documentation; v2 parts are marked. <a href="cronlyn.html">Open it full screen</a>.</p>
+  body: `<div class="arch-head"><div>
+<h1>Architecture</h1>
+<p>Packages, storage, endpoints, external systems and trust boundaries, with v2 parts marked. It follows the documentation; rendered with Archify from <a href="${REPO}/blob/main/docs/architecture/cronlyn.architecture.json">docs/<wbr>architecture/<wbr>cronlyn.architecture.json</a>.</p>
+</div><a class="btn-primary" href="cronlyn.html">Open full screen</a></div>
 <iframe class="arch" src="cronlyn.html" title="Cronlyn architecture diagram, interactive" loading="lazy"></iframe>`,
 }));
 pages.push('architecture/index.html');
+
+write('search.json', JSON.stringify(SEARCH));
 
 // ---------------------------------------------------------------- sitemap
 const urls = ['index.html', ...pages].map((p) => `  <url><loc>${BASE_URL}${p.replace(/index\.html$/, '')}</loc></url>`);
