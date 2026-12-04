@@ -62,6 +62,16 @@ await jobs.EnqueueAsync<ChargeOrder>(payload, new EnqueueOptions { IdempotencyKe
 
 Enqueuing the same job again with the same key within 24 hours of the first enqueue creates nothing new: the call returns the id of the existing job, whatever its state. A key only deduplicates jobs with the same job name. Change the window with `cronlyn.IdempotencyWindow`.
 
+A key belongs to the last job created with it. Once that job is older than the window, the next enqueue creates a new job, which takes the key over; deleting the job frees the key. So when the window changes between deployments, the answer is still the last job created with the key, never an older one, on every storage provider.
+
+### Debounce
+
+```csharp
+await jobs.ScheduleAsync<ReindexDocument>(payload, TimeSpan.FromSeconds(30), new EnqueueOptions { IdempotencyKey = "doc-42", Debounce = true });
+```
+
+With `Debounce = true`, a call whose key finds a job that has not started yet (`Scheduled` or `Enqueued`) updates that job instead of leaving it as it was: it gets the call's payload and due time, and the call returns its id. A burst of edits to document 42 thus runs one reindex, 30 seconds after the last edit, with the last payload. Once the job has started, the next call creates a new job, which takes the key over, so the last change is never lost. `Debounce` without an `IdempotencyKey` does nothing.
+
 ## Timeouts
 
 ```csharp
@@ -94,6 +104,22 @@ Limits hold across all nodes. With a per-key limit, jobs for customer 42 run one
 
 Each node also runs at most `cronlyn.Node.Workers` jobs at a time, whatever their type: 5 per processor, at most 20, by default.
 
+## Rate limits
+
+```csharp
+// At most 100 "send-sms" executions per minute, across all nodes
+cronlyn.AddSendSmsJob(job => job.RateLimit(100, per: TimeSpan.FromMinutes(1)));
+
+// At most 10 "sync-customer" executions per minute per customer
+cronlyn.AddSyncCustomerJob(job => job.RateLimitKey(p => p.CustomerId.ToString()).RateLimit(10, per: TimeSpan.FromMinutes(1)));
+```
+
+A concurrency limit caps how many executions run at once; a rate limit caps how many start per window, however short they are. Windows are fixed and aligned on the UTC clock: a one-minute window starts at second 0, a one-hour window at minute 0. The limit holds across all nodes: each execution takes its place in a counter in storage, in one atomic increment, before the job runs.
+
+A job over the limit does not run: its attempt is recorded as `Throttled`, with `cronlyn.throttled` = `rate-limit` in its metadata, and the job is `Scheduled` again at the start of the next window. It is not a failure: the attempt does not count toward the [retry policy](#retries). With a rate-limit key, each key has its own counter: when customer 42 has used its 10 executions of the minute, a job for customer 7 still runs.
+
+`RateLimitKey` is the key of every per-window limit of the job: with `Cronlyn.AI`, the model's [tokens per minute](llm-jobs.md#apply-the-limit-per-tenant) use it too.
+
 ## Queues and priority
 
 ```csharp
@@ -106,6 +132,15 @@ builder.Services.AddCronlyn(cronlyn =>
 
 Queues are listed by priority: a free worker always takes the next job from `critical` before `default`, so a busy `critical` queue can hold back `default`. Jobs without a queue go to `default`.
 
+### Pause a queue
+
+```csharp
+await jobs.PauseQueueAsync("emails");   // no job of "emails" starts, on any node
+await jobs.ResumeQueueAsync("emails");  // its waiting jobs start again, in their usual order
+```
+
+A paused queue still accepts jobs: they wait, and their [time-to-live](#time-to-live) keeps running. Running jobs finish. Every node reads which queues are paused at each poll, so a pause holds on all nodes within a second. `GetQueuesAsync` lists the queues the application knows (`Queues`, the queues of its jobs and `default`), in priority order, each with `IsPaused`. Each pause and resume is recorded in the audit log (`pause-queue`, `resume-queue`, the queue as target). The dashboard home page has the same **Pause** and **Resume** buttons, and agents have the MCP tool [`pause_queue`](mcp.md#tools). Pausing one recurring job instead is in [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime).
+
 ## Time-to-live
 
 ```csharp
@@ -113,6 +148,36 @@ await jobs.EnqueueAsync<SendOtp>(payload, new EnqueueOptions { TimeToLive = Time
 ```
 
 A job still waiting when its time-to-live runs out is not executed: its state becomes `Expired`. Use it for work that is useless when late, such as a one-time password. It can also be set for every job of a type with `job.TimeToLive`.
+
+## Why didn't a job run?
+
+```csharp
+var diagnosis = await jobs.DiagnoseAsync("nightly-report");   // or DiagnoseAsync(jobId) for one execution
+foreach (var finding in diagnosis.Findings)
+{
+    Console.WriteLine($"{finding.Check}: {finding.Message}");
+}
+```
+
+`DiagnoseAsync` answers from what storage holds, without changing anything. Asked for a job name, it looks at the recurring job, if any, and at the job's latest waiting execution (or its latest one); asked for an execution id, at that execution. Each finding names its check and says what it found, with the times and limits involved, the most blocking first. No finding means nothing holds the job back.
+
+| Check | Found when |
+| --- | --- |
+| `Paused` | The recurring job is paused |
+| `QueuePaused` | The job's [queue is paused](#pause-a-queue) |
+| `Misfired` | The recurring job's last occurrence has no execution: missed while no node was up, and not caught up by the [misfire policy](scheduling.md#misfires) |
+| `OverlapSkipped` | The last occurrence was skipped because the previous run was still running |
+| `Holiday` | The last occurrence fell on a [date the job skips](scheduling.md#holidays-and-calendars) |
+| `NoLiveNode` | No node is alive, or none has the roles the job requires |
+| `ConcurrencyLimit` | The job already runs its `MaxConcurrency` executions |
+| `RateLimit` | The job's [rate limit](#rate-limits) is reached for the current window, or held its last attempt back |
+| `LlmRateLimit` | The model's tokens per minute, the provider's HTTP 429 or a batch window held the last attempt back ([LLM jobs](llm-jobs.md)) |
+| `CostLimit` | The queue's daily LLM cost limit held the last attempt back |
+| `LlmBudget` | The execution used its whole token budget and was dead-lettered |
+| `Expired` | The execution waited longer than its [time-to-live](#time-to-live) |
+| `NotDueYet` | The execution, or the recurring job's next occurrence, is not due yet |
+
+The same answer is on the dashboard's job page, in a **Why it does not run** panel checked every second, and agents get it from the MCP tool [`diagnose_job`](mcp.md#tools) (`jobs:read`). To understand a failure instead, see [Failure diagnosis](mcp.md#failure-diagnosis).
 
 ## Middleware
 

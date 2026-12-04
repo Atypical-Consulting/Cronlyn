@@ -49,6 +49,35 @@ public interface IJobScheduler
     /// <summary>The next occurrences of a recurring job, in the schedule's local time.</summary>
     Task<IReadOnlyList<DateTimeOffset>> GetNextOccurrencesAsync(string name, int count = 5, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Creates one execution per occurrence of the recurring job in [<paramref name="first"/>, <paramref name="last"/>], both in the past, at most
+    /// 1000. Each is keyed by its occurrence, like the runs a node creates, so an occurrence that already has an execution gets no second one,
+    /// and a second backfill of the same range creates nothing. The job's holiday dates are skipped as usual. With <paramref name="dryRun"/>,
+    /// nothing is created. Recorded in the audit log, unless <paramref name="dryRun"/>.
+    /// </summary>
+    /// <exception cref="CronlynException"><c>CRN-BACKFILL-RANGE</c>: the range ends in the future or before it starts, or has more than 1000 occurrences.</exception>
+    Task<BackfillResult> BackfillAsync(string name, DateTimeOffset first, DateTimeOffset last, bool dryRun = false, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Why the job has not run, or does not run yet: checks the recurring job (paused, its last occurrence missed, skipped for an overlap or a
+    /// holiday), its queue, the live nodes and their roles, its concurrency and rate limits, and its latest waiting (else latest) execution
+    /// (LLM limits, token budget, expiry, due time). Read-only.
+    /// </summary>
+    Task<JobDiagnosis> DiagnoseAsync(string jobName, CancellationToken cancellationToken = default);
+
+    /// <summary>Why this execution has not run, or does not run yet: the checks of <see cref="DiagnoseAsync(string, CancellationToken)"/>, about this execution. Read-only.</summary>
+    /// <exception cref="InvalidOperationException">No execution has this id.</exception>
+    Task<JobDiagnosis> DiagnoseAsync(JobId jobId, CancellationToken cancellationToken = default);
+
+    /// <summary>No job of the queue starts until it is resumed, on any node; running jobs finish, and jobs can still be enqueued in it. Recorded in the audit log.</summary>
+    Task PauseQueueAsync(string queue, CancellationToken cancellationToken = default);
+
+    /// <summary>The queue's waiting jobs start again, in their usual order. Recorded in the audit log.</summary>
+    Task ResumeQueueAsync(string queue, CancellationToken cancellationToken = default);
+
+    /// <summary>The queues this application knows (<see cref="CronlynBuilder.Queues"/>, the queues of its jobs and <c>default</c>), in priority order, and whether each is paused.</summary>
+    Task<IReadOnlyList<QueueStatus>> GetQueuesAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Cancels a job: one that has not started never runs; a running one has its token signalled within a second, on any node.</summary>
     Task CancelAsync(JobId jobId, CancellationToken cancellationToken = default);
 
@@ -88,6 +117,12 @@ public sealed class EnqueueOptions
 
     /// <summary>A job still waiting when this runs out is <see cref="JobState.Expired"/> and never runs.</summary>
     public TimeSpan? TimeToLive { get; init; }
+
+    /// <summary>
+    /// With <see cref="IdempotencyKey"/>: a job with the same key that has not started yet takes this call's payload and due time instead of
+    /// staying as it was; once it has started, this call creates a new job.
+    /// </summary>
+    public bool Debounce { get; init; }
 }
 
 /// <summary>Which dead-lettered jobs <see cref="IJobScheduler.RetryManyAsync"/> replays. Every filter set must match; an empty filter matches every dead-lettered job.</summary>
@@ -105,6 +140,16 @@ public sealed record RetryFilter
     /// <summary>Only jobs created strictly before this instant.</summary>
     public DateTimeOffset? CreatedBefore { get; init; }
 }
+
+/// <summary>The outcome of <see cref="IJobScheduler.BackfillAsync"/>.</summary>
+/// <param name="Occurrences">Every occurrence of the range, oldest first.</param>
+/// <param name="Created">How many executions were created: occurrences that already had one are not counted; 0 for a dry run.</param>
+public sealed record BackfillResult(IReadOnlyList<DateTimeOffset> Occurrences, int Created);
+
+/// <summary>A queue and whether it is paused (<see cref="IJobScheduler.PauseQueueAsync"/>).</summary>
+/// <param name="Name">The queue's name.</param>
+/// <param name="IsPaused">True while paused: none of its jobs starts.</param>
+public sealed record QueueStatus(string Name, bool IsPaused);
 
 /// <summary>Who performs the actions of the current DI scope, for the audit log. The dashboard and the MCP server set it from the authenticated user.</summary>
 public sealed class CronlynActor

@@ -90,7 +90,7 @@ With `model.TokensPerMinute = 100_000`, Cronlyn adds up the tokens (input and ou
 cronlyn.AddSummarizeTicketJob(job => job.RateLimitKey(p => p.TenantId));
 ```
 
-With a rate-limit key, the model's limit applies per key: each tenant gets its own 100000 tokens per minute. When tenant `a` has used its tokens for the minute and has 1000 jobs waiting, a job enqueued by tenant `b` still calls the provider in the current minute.
+With a rate-limit key, the model's limit applies per key: each tenant gets its own 100000 tokens per minute. `RateLimitKey` belongs to every job, not only LLM jobs: the same key applies to the job's own [rate limit](execution.md#rate-limits), if it has one. When tenant `a` has used its tokens for the minute and has 1000 jobs waiting, a job enqueued by tenant `b` still calls the provider in the current minute.
 
 ## Token budget per execution
 

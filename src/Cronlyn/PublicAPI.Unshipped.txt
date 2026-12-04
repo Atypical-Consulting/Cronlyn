@@ -124,3 +124,94 @@ const Cronlyn.CronlynErrorCodes.McpApprovalInvalid = "CRN-MCP-APPROVAL-INVALID" 
 Cronlyn.CronlynSecurityBuilder.DashboardRevalidationInterval.get -> System.TimeSpan
 Cronlyn.CronlynSecurityBuilder.DashboardRevalidationInterval.set -> void
 Cronlyn.CronlynSecurityBuilder.RevalidateDashboardUser(System.Func<System.Security.Claims.ClaimsPrincipal!, System.IServiceProvider!, System.Threading.CancellationToken, System.Threading.Tasks.Task<bool>!>! isValid) -> Cronlyn.CronlynSecurityBuilder!
+Cronlyn.EnqueueOptions.Debounce.get -> bool
+Cronlyn.EnqueueOptions.Debounce.init -> void
+Cronlyn.Storage.NewJob.Debounce.get -> bool
+Cronlyn.Storage.NewJob.Debounce.init -> void
+Cronlyn.JobBuilder.RateLimit(int executions, System.TimeSpan per) -> Cronlyn.JobBuilder!
+Cronlyn.JobBuilder<TPayload>.RateLimitKey(System.Func<TPayload, string!>! key) -> Cronlyn.JobBuilder<TPayload>!
+Cronlyn.IJobScheduler.GetQueuesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.QueueStatus!>!>!
+Cronlyn.IJobScheduler.PauseQueueAsync(string! queue, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Cronlyn.IJobScheduler.ResumeQueueAsync(string! queue, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Cronlyn.QueueStatus
+Cronlyn.QueueStatus.<Clone>$() -> Cronlyn.QueueStatus!
+Cronlyn.QueueStatus.Deconstruct(out string! Name, out bool IsPaused) -> void
+Cronlyn.QueueStatus.Equals(Cronlyn.QueueStatus? other) -> bool
+Cronlyn.QueueStatus.IsPaused.get -> bool
+Cronlyn.QueueStatus.IsPaused.init -> void
+Cronlyn.QueueStatus.Name.get -> string!
+Cronlyn.QueueStatus.Name.init -> void
+Cronlyn.QueueStatus.QueueStatus(string! Name, bool IsPaused) -> void
+override Cronlyn.QueueStatus.Equals(object? obj) -> bool
+override Cronlyn.QueueStatus.GetHashCode() -> int
+override Cronlyn.QueueStatus.ToString() -> string!
+static Cronlyn.QueueStatus.operator !=(Cronlyn.QueueStatus? left, Cronlyn.QueueStatus? right) -> bool
+static Cronlyn.QueueStatus.operator ==(Cronlyn.QueueStatus? left, Cronlyn.QueueStatus? right) -> bool
+const Cronlyn.CronlynErrorCodes.McpRateLimited = "CRN-MCP-RATE-LIMITED" -> string!
+Cronlyn.CronlynSecurityBuilder.PayloadPermission.get -> Cronlyn.CronlynPermissions
+Cronlyn.CronlynSecurityBuilder.PayloadPermission.set -> void
+Cronlyn.CronlynBuilder.AddCalendar(string! name, System.Collections.Generic.IEnumerable<System.DateOnly>! dates) -> Cronlyn.CronlynBuilder!
+Cronlyn.JobBuilder.SkipOn(params System.DateOnly[]! dates) -> Cronlyn.JobBuilder!
+Cronlyn.JobBuilder.SkipOn(string! calendar) -> Cronlyn.JobBuilder!
+const Cronlyn.CronlynErrorCodes.BackfillRange = "CRN-BACKFILL-RANGE" -> string!
+Cronlyn.IJobScheduler.BackfillAsync(string! name, System.DateTimeOffset first, System.DateTimeOffset last, bool dryRun = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.BackfillResult!>!
+Cronlyn.BackfillResult
+Cronlyn.BackfillResult.<Clone>$() -> Cronlyn.BackfillResult!
+Cronlyn.BackfillResult.BackfillResult(System.Collections.Generic.IReadOnlyList<System.DateTimeOffset>! Occurrences, int Created) -> void
+Cronlyn.BackfillResult.Created.get -> int
+Cronlyn.BackfillResult.Created.init -> void
+Cronlyn.BackfillResult.Deconstruct(out System.Collections.Generic.IReadOnlyList<System.DateTimeOffset>! Occurrences, out int Created) -> void
+Cronlyn.BackfillResult.Equals(Cronlyn.BackfillResult? other) -> bool
+Cronlyn.BackfillResult.Occurrences.get -> System.Collections.Generic.IReadOnlyList<System.DateTimeOffset>!
+Cronlyn.BackfillResult.Occurrences.init -> void
+override Cronlyn.BackfillResult.Equals(object? obj) -> bool
+override Cronlyn.BackfillResult.GetHashCode() -> int
+override Cronlyn.BackfillResult.ToString() -> string!
+static Cronlyn.BackfillResult.operator !=(Cronlyn.BackfillResult? left, Cronlyn.BackfillResult? right) -> bool
+static Cronlyn.BackfillResult.operator ==(Cronlyn.BackfillResult? left, Cronlyn.BackfillResult? right) -> bool
+Cronlyn.IJobScheduler.DiagnoseAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.JobDiagnosis!>!
+Cronlyn.IJobScheduler.DiagnoseAsync(string! jobName, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.JobDiagnosis!>!
+Cronlyn.DiagnosisCheck
+Cronlyn.DiagnosisCheck.ConcurrencyLimit = 6 -> Cronlyn.DiagnosisCheck
+Cronlyn.DiagnosisCheck.CostLimit = 9 -> Cronlyn.DiagnosisCheck
+Cronlyn.DiagnosisCheck.Expired = 11 -> Cronlyn.DiagnosisCheck
+Cronlyn.DiagnosisCheck.Holiday = 4 -> Cronlyn.DiagnosisCheck
+Cronlyn.DiagnosisCheck.LlmBudget = 10 -> Cronlyn.DiagnosisCheck
+Cronlyn.DiagnosisCheck.LlmRateLimit = 8 -> Cronlyn.DiagnosisCheck
+Cronlyn.DiagnosisCheck.Misfired = 2 -> Cronlyn.DiagnosisCheck
+Cronlyn.DiagnosisCheck.NoLiveNode = 5 -> Cronlyn.DiagnosisCheck
+Cronlyn.DiagnosisCheck.NotDueYet = 12 -> Cronlyn.DiagnosisCheck
+Cronlyn.DiagnosisCheck.OverlapSkipped = 3 -> Cronlyn.DiagnosisCheck
+Cronlyn.DiagnosisCheck.Paused = 0 -> Cronlyn.DiagnosisCheck
+Cronlyn.DiagnosisCheck.QueuePaused = 1 -> Cronlyn.DiagnosisCheck
+Cronlyn.DiagnosisCheck.RateLimit = 7 -> Cronlyn.DiagnosisCheck
+Cronlyn.DiagnosisFinding
+Cronlyn.DiagnosisFinding.<Clone>$() -> Cronlyn.DiagnosisFinding!
+Cronlyn.DiagnosisFinding.Check.get -> Cronlyn.DiagnosisCheck
+Cronlyn.DiagnosisFinding.Check.init -> void
+Cronlyn.DiagnosisFinding.Deconstruct(out Cronlyn.DiagnosisCheck Check, out string! Message) -> void
+Cronlyn.DiagnosisFinding.DiagnosisFinding(Cronlyn.DiagnosisCheck Check, string! Message) -> void
+Cronlyn.DiagnosisFinding.Equals(Cronlyn.DiagnosisFinding? other) -> bool
+Cronlyn.DiagnosisFinding.Message.get -> string!
+Cronlyn.DiagnosisFinding.Message.init -> void
+Cronlyn.JobDiagnosis
+Cronlyn.JobDiagnosis.<Clone>$() -> Cronlyn.JobDiagnosis!
+Cronlyn.JobDiagnosis.Deconstruct(out string! JobName, out Cronlyn.JobId? JobId, out System.Collections.Generic.IReadOnlyList<Cronlyn.DiagnosisFinding!>! Findings) -> void
+Cronlyn.JobDiagnosis.Equals(Cronlyn.JobDiagnosis? other) -> bool
+Cronlyn.JobDiagnosis.Findings.get -> System.Collections.Generic.IReadOnlyList<Cronlyn.DiagnosisFinding!>!
+Cronlyn.JobDiagnosis.Findings.init -> void
+Cronlyn.JobDiagnosis.JobDiagnosis(string! JobName, Cronlyn.JobId? JobId, System.Collections.Generic.IReadOnlyList<Cronlyn.DiagnosisFinding!>! Findings) -> void
+Cronlyn.JobDiagnosis.JobId.get -> Cronlyn.JobId?
+Cronlyn.JobDiagnosis.JobId.init -> void
+Cronlyn.JobDiagnosis.JobName.get -> string!
+Cronlyn.JobDiagnosis.JobName.init -> void
+override Cronlyn.DiagnosisFinding.Equals(object? obj) -> bool
+override Cronlyn.DiagnosisFinding.GetHashCode() -> int
+override Cronlyn.DiagnosisFinding.ToString() -> string!
+override Cronlyn.JobDiagnosis.Equals(object? obj) -> bool
+override Cronlyn.JobDiagnosis.GetHashCode() -> int
+override Cronlyn.JobDiagnosis.ToString() -> string!
+static Cronlyn.DiagnosisFinding.operator !=(Cronlyn.DiagnosisFinding? left, Cronlyn.DiagnosisFinding? right) -> bool
+static Cronlyn.DiagnosisFinding.operator ==(Cronlyn.DiagnosisFinding? left, Cronlyn.DiagnosisFinding? right) -> bool
+static Cronlyn.JobDiagnosis.operator !=(Cronlyn.JobDiagnosis? left, Cronlyn.JobDiagnosis? right) -> bool
+static Cronlyn.JobDiagnosis.operator ==(Cronlyn.JobDiagnosis? left, Cronlyn.JobDiagnosis? right) -> bool

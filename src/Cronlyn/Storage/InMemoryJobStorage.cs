@@ -20,6 +20,7 @@ public sealed class InMemoryJobStorage : IJobStorage
     private readonly Dictionary<(string Scope, string Key), (string Value, DateTimeOffset? ExpiresAt)> _values = [];
     private readonly Dictionary<string, (long Value, DateTimeOffset ExpiresAt)> _counters = [with(StringComparer.Ordinal)];
     private readonly SortedDictionary<long, ApprovalRequest> _approvals = [];
+    private readonly Dictionary<(string JobName, string Key), JobId> _idempotencyHolders = [];
     private long _sequence;
 
     private static readonly JobState[] FinalStates = [JobState.Succeeded, JobState.Skipped, JobState.Expired, JobState.Cancelled, JobState.DeadLettered];
@@ -207,7 +208,6 @@ public sealed class InMemoryJobStorage : IJobStorage
                 State = completion.NewState,
                 DueAt = completion.NextDueAt ?? stored.Job.DueAt,
                 FinishedAt = final ? completion.FinishedAt : null,
-                NodeId = final ? stored.Job.NodeId : null,
                 Result = completion.Result ?? stored.Job.Result,
                 ErrorCode = completion.ErrorCode,
             };
@@ -308,7 +308,7 @@ public sealed class InMemoryJobStorage : IJobStorage
                         FinishedAt = now,
                         CountsTowardRetries = false,
                     });
-                    stored.Job = stored.Job with { State = JobState.Enqueued, DueAt = now, NodeId = null };
+                    stored.Job = stored.Job with { State = JobState.Enqueued, DueAt = now };
                     released.Add(stored.Job.Id);
                 }
             }
@@ -636,16 +636,7 @@ public sealed class InMemoryJobStorage : IJobStorage
 
     private EnqueueResult Insert(NewJob job)
     {
-        if (job.IdempotencyKey is { } key)
-        {
-            var duplicate = _jobs.Values.Select(s => s.Job).FirstOrDefault(j =>
-                j.JobName == job.JobName && j.IdempotencyKey == key && !(j.CreatedAt < job.IdempotencyWindowStart));
-            if (duplicate is not null)
-            {
-                return new EnqueueResult(duplicate.Id, false);
-            }
-        }
-
+        // The occurrence key first: it is unique forever, so a job that also carries an idempotency key never gets a second execution of its occurrence.
         if (job.OccurrenceKey is { } occurrence)
         {
             var duplicate = _jobs.Values.Select(s => s.Job).FirstOrDefault(j => j.OccurrenceKey == occurrence);
@@ -653,6 +644,36 @@ public sealed class InMemoryJobStorage : IJobStorage
             {
                 return new EnqueueResult(duplicate.Id, false);
             }
+        }
+
+        // The key is held by the last job inserted with it, which deduplicates while it was created within the window.
+        if (job.IdempotencyKey is { } key)
+        {
+            if (_idempotencyHolders.TryGetValue((job.JobName, key), out var holderId)
+                && _jobs.TryGetValue(holderId, out var holder)
+                && !(holder.Job.CreatedAt < job.IdempotencyWindowStart))
+            {
+                if (!job.Debounce)
+                {
+                    return new EnqueueResult(holderId, false);
+                }
+
+                if (holder.Job.State is JobState.Scheduled or JobState.Enqueued)
+                {
+                    holder.Job = holder.Job with
+                    {
+                        Payload = job.Payload,
+                        PayloadVersion = job.PayloadVersion,
+                        DueAt = job.DueAt,
+                        State = job.State,
+                        ExpiresAt = job.ExpiresAt,
+                        ConcurrencyKey = job.ConcurrencyKey,
+                    };
+                    return new EnqueueResult(holderId, false);
+                }
+            }
+
+            _idempotencyHolders[(job.JobName, key)] = job.Id;
         }
 
         var skipped = job.SkipIfRecurringJobRunning && _jobs.Values.Any(s =>
@@ -688,6 +709,12 @@ public sealed class InMemoryJobStorage : IJobStorage
         foreach (var key in _values.Keys.Where(k => k.Scope == scope).ToList())
         {
             _values.Remove(key);
+        }
+
+        if (_jobs.TryGetValue(jobId, out var stored) && stored.Job.IdempotencyKey is { } idempotencyKey
+            && _idempotencyHolders.TryGetValue((stored.Job.JobName, idempotencyKey), out var holder) && holder == jobId)
+        {
+            _idempotencyHolders.Remove((stored.Job.JobName, idempotencyKey));
         }
 
         return _jobs.Remove(jobId);

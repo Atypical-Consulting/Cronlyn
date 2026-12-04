@@ -21,12 +21,17 @@ public interface IJobStorage
     // ---------------------------------------------------------------- jobs
 
     /// <summary>
-    /// Inserts a job. <b>Atomic</b> with its deduplication checks:
+    /// Inserts a job. <b>Atomic</b> with its deduplication checks, in this order:
     /// <list type="bullet">
-    /// <item>When <see cref="NewJob.IdempotencyKey"/> is set and a job with the same <see cref="NewJob.JobName"/> and key was created at or after
-    /// <see cref="NewJob.IdempotencyWindowStart"/>, nothing is inserted and that job's id is returned with <c>Created = false</c>, whatever its state.</item>
     /// <item>When <see cref="NewJob.OccurrenceKey"/> is set and a job with the same key exists (any state, until retention deletes it), nothing is
-    /// inserted and its id is returned with <c>Created = false</c>. This is what makes one recurring occurrence create exactly one execution across nodes.</item>
+    /// inserted and its id is returned with <c>Created = false</c>. This is what makes one recurring occurrence create exactly one execution across
+    /// nodes. It is checked first: a job that carries both keys and matches an occurrence returns that execution, whatever its idempotency key.</item>
+    /// <item>When <see cref="NewJob.IdempotencyKey"/> is set, the key of a <see cref="NewJob.JobName"/> is held by the last job inserted with it
+    /// (deleting or purging that job frees the key). If the holder was created at or after <see cref="NewJob.IdempotencyWindowStart"/>, nothing is
+    /// inserted and the holder's id is returned with <c>Created = false</c>, whatever its state; otherwise the new job is inserted and holds the
+    /// key. So with windows that vary between calls, the answer is always the holder, never an older job with the same key. With
+    /// <see cref="NewJob.Debounce"/>, a holder that deduplicates and has not started gets the new job's payload and due time instead (its id is
+    /// returned with <c>Created = false</c>), and a holder that has started is not a match: the new job is inserted and holds the key.</item>
     /// <item>When <see cref="NewJob.SkipIfRecurringJobRunning"/> is true and another job with the same <see cref="NewJob.RecurringJobName"/> is
     /// <see cref="JobState.Running"/>, the job is inserted in state <see cref="JobState.Skipped"/> (overlap policy <c>Skip</c>).</item>
     /// </list>
@@ -101,6 +106,7 @@ public interface IJobStorage
     /// declared dead and the job released). In one transaction: finishes the attempt row, moves the job to <see cref="AttemptCompletion.NewState"/>
     /// (with <see cref="AttemptCompletion.NextDueAt"/> for a retry or a release), stores result and error code, and inserts
     /// <see cref="AttemptCompletion.FollowUpJobs"/> (chain continuations, compensations) with the same rules as <see cref="EnqueueAsync"/>.
+    /// <see cref="JobExecution.NodeId"/> keeps the lease's node, whatever the new state (a retry or a release included), until the next claim.
     /// </summary>
     Task<bool> CompleteAttemptAsync(JobLease lease, AttemptCompletion completion, CancellationToken cancellationToken = default);
 
@@ -129,7 +135,8 @@ public interface IJobStorage
     /// <summary>
     /// <b>Atomic</b>: marks every active node whose last heartbeat is before <paramref name="silentSince"/> as <see cref="NodeStatus.Dead"/>,
     /// and releases its running jobs: each attempt finishes as <see cref="AttemptOutcome.Released"/> (not counting toward retries) and the job
-    /// becomes <see cref="JobState.Enqueued"/> with <c>DueAt = now</c>. Safe to call from every node concurrently. Returns the released job ids.
+    /// becomes <see cref="JobState.Enqueued"/> with <c>DueAt = now</c>; its <see cref="JobExecution.NodeId"/> keeps the dead node, the last one that
+    /// ran it, as after any completion. Safe to call from every node concurrently. Returns the released job ids.
     /// </summary>
     Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(DateTimeOffset silentSince, DateTimeOffset now, CancellationToken cancellationToken = default);
 

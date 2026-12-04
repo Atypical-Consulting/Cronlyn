@@ -45,6 +45,22 @@ Feature: Execution and reliability
     Then no new job is created
     And the call returns the id of the existing job
 
+  Scenario: Debounce on an idempotency key
+    Given the current time is 2026-12-04T10:00:00Z
+    And "reindex-document" was scheduled in 30 seconds with payload { "version": 1 } and debounce key "doc-42"
+    When "reindex-document" is scheduled in 30 seconds with payload { "version": 2 } and debounce key "doc-42", 10 seconds later
+    Then no new job is created
+    And the call returns the id of the existing job
+    When the clock advances to 2026-12-04T10:00:39Z
+    Then "reindex-document" has not run
+    When the clock advances to 2026-12-04T10:00:40Z
+    Then "reindex-document" has run 1 time, with payload { "version": 2 }
+
+  Scenario: Debounce creates a new job once the existing one has started
+    Given "reindex-document" is running with payload { "version": 1 } and debounce key "doc-42"
+    When "reindex-document" is scheduled in 30 seconds with payload { "version": 2 } and debounce key "doc-42", 10 seconds later
+    Then the call returns a new job, due in 30 seconds with payload { "version": 2 }
+
   Scenario: Enforce an execution timeout
     Given "generate-pdf" has a timeout of 30 seconds
     When an execution of "generate-pdf" is still running after 30 seconds
@@ -78,6 +94,22 @@ Feature: Execution and reliability
     Then the jobs for customer 42 run one after the other
     And the job for customer 7 runs in parallel with them
 
+  Scenario: Limit executions per time window
+    Given the current time is 2026-12-04T10:00:00Z
+    And "send-sms" is limited to 2 executions per minute
+    When "send-sms" is enqueued 3 times
+    Then "send-sms" has run 2 times
+    And one "send-sms" job waits until 2026-12-04T10:01:00Z, with a throttled attempt that does not count toward retries
+    When the clock advances to 2026-12-04T10:01:00Z
+    Then "send-sms" has run 3 times
+
+  Scenario: Limit executions per time window and per key
+    Given the current time is 2026-12-04T10:00:00Z
+    And "sync-customer" is limited to 1 execution per minute per customer
+    When "sync-customer" is enqueued for customers 42, 42 and 7
+    Then "sync-customer" has run 2 times, for customers 42 and 7
+    And one "sync-customer" job waits until 2026-12-04T10:01:00Z, with a throttled attempt that does not count toward retries
+
   Scenario: Skip a cron occurrence while the previous run is still running
     Given "hourly-sync" runs with cron "0 * * * *"
     And "hourly-sync" has the overlap policy "Skip"
@@ -91,6 +123,16 @@ Feature: Execution and reliability
     And queues "critical" and "default" both have pending jobs
     When a worker is free
     Then it takes the next job from "critical" first
+
+  Scenario: Pause and resume a queue
+    Given "send-newsletter" runs on the queue "emails"
+    When I pause the queue "emails"
+    And "send-newsletter" is enqueued 2 times
+    Then "send-newsletter" has not run
+    And the queue "emails" is paused
+    And the action is recorded in the audit log
+    When I resume the queue "emails"
+    Then "send-newsletter" has run 2 times
 
   Scenario: Expire a job that waited too long in the queue
     Given "send-otp" has a time-to-live of 5 minutes

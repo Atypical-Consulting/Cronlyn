@@ -61,7 +61,8 @@ internal sealed class CronlynMcpTools(
         var attempts = await storage.GetAttemptsAsync(job.Id, cancellationToken);
         var recurring = job.RecurringJobName is { } name ? await storage.GetRecurringJobAsync(name, cancellationToken) : null;
         return new JobDetails(
-            job.Id.ToString(), job.JobName, job.State, job.Queue, Redact(job.Payload), job.CreatedAt, job.DueAt, job.StartedAt, job.FinishedAt,
+            job.Id.ToString(), job.JobName, job.State, job.Queue,
+            authorization.ShowPayload(authorization.GetPermissions(actor.User ?? new()), job.Payload, redactor), job.CreatedAt, job.DueAt, job.StartedAt, job.FinishedAt,
             job.Attempt, job.ErrorCode, Redact(job.Result), job.RecurringJobName, recurring?.Cron, recurring?.TimeZone, recurring?.IsPaused,
             [.. attempts.Select(a => new AttemptSummary(a.Number, a.StartedAt, a.FinishedAt, a.Outcome, a.ExceptionType, Redact(a.ExceptionMessage), a.ErrorCode))]);
     }
@@ -176,6 +177,55 @@ internal sealed class CronlynMcpTools(
         var job = await FindJobAsync(jobId, cancellationToken);
         string[] errors = job.State == JobState.DeadLettered ? [] : [$"Only a dead-lettered job can be replayed; this one is {job.State}."];
         return await ActAsync(job.Id.ToString(), errors, dryRun, () => scheduler.RetryAsync(job.Id, cancellationToken));
+    }
+
+    [McpServerTool(Name = McpToolNames.DiagnoseJob, ReadOnly = true, UseStructuredContent = true)]
+    [Description("Why a job has not run, or does not run yet: paused, queue paused, missed occurrence, overlap or holiday skip, no live node with its role, concurrency or rate limit, LLM limits, expiry, not due. Pass jobName, or jobId for one execution.")]
+    public async Task<DiagnosisResult> DiagnoseJobAsync(
+        [Description("The job's name.")] string? jobName = null,
+        [Description("One execution's id, instead of jobName.")] string? jobId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var diagnosis = jobId is not null
+            ? await scheduler.DiagnoseAsync((await FindJobAsync(jobId, cancellationToken)).Id, cancellationToken)
+            : await scheduler.DiagnoseAsync(jobName ?? throw new McpException("Pass jobName or jobId."), cancellationToken);
+        return new DiagnosisResult(
+            diagnosis.JobName, diagnosis.JobId?.ToString(), [.. diagnosis.Findings.Select(f => new DiagnosisItem(f.Check.ToString(), redactor.Redact(f.Message)))]);
+    }
+
+    [McpServerTool(Name = McpToolNames.BackfillJob, Idempotent = true, UseStructuredContent = true)]
+    [Description("Creates one execution per occurrence of a recurring job between from and to (both included, both in the past, at most 1000). An occurrence that already has an execution gets none, so calling it again creates nothing. dryRun=true lists the occurrences and creates nothing.")]
+    public async Task<BackfillJobResult> BackfillJobAsync(
+        [Description("The recurring job's name.")] string name,
+        [Description("The start of the range, ISO 8601, included.")] DateTimeOffset from,
+        [Description("The end of the range, ISO 8601, included; not in the future.")] DateTimeOffset to,
+        [Description("List the occurrences only; nothing is created.")] bool dryRun = false,
+        CancellationToken cancellationToken = default)
+    {
+        if (await storage.GetRecurringJobAsync(name, cancellationToken) is null)
+        {
+            throw new McpException($"No recurring job named '{name}'.");
+        }
+
+        var result = await scheduler.BackfillAsync(name, from, to, dryRun, cancellationToken);
+        return new BackfillJobResult(name, dryRun, result.Occurrences, result.Created);
+    }
+
+    [McpServerTool(Name = McpToolNames.PauseQueue, Idempotent = true, UseStructuredContent = true)]
+    [Description("Pauses a queue: none of its jobs starts until it is resumed with resume=true; running jobs finish. dryRun=true changes nothing and returns the validation result.")]
+    [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "approvalRequestId is part of the tool schema; the approval filter reads it from the call arguments.")]
+    public Task<ActionResult> PauseQueueAsync(
+        [Description("The queue's name.")] string queue,
+        [Description("Resume instead of pausing.")] bool resume = false,
+        [Description("Validate only; nothing changes.")] bool dryRun = false,
+        [Description("The id of an approved approval request, when the operator's policy requires approval for this tool.")] long? approvalRequestId = null,
+        CancellationToken cancellationToken = default)
+    {
+        // Any name is accepted: the MCP host may not register every job, so it does not know every queue the workers claim from.
+        string[] errors = string.IsNullOrWhiteSpace(queue) ? ["The queue name is empty."] : [];
+        return ActAsync(queue, errors, dryRun, () => resume
+            ? scheduler.ResumeQueueAsync(queue, cancellationToken)
+            : scheduler.PauseQueueAsync(queue, cancellationToken));
     }
 
     [McpServerTool(Name = McpToolNames.PauseJob, Idempotent = true, UseStructuredContent = true)]
@@ -356,6 +406,15 @@ internal sealed class CronlynMcpTools(
 internal sealed record JobListPage(IReadOnlyList<JobSummary> Items, string? NextCursor);
 
 internal sealed record JobSummary(string Id, string Name, JobState State, DateTimeOffset? NextRunAt);
+
+/// <summary>The result of <c>diagnose_job</c>: the execution the findings are about, if any, and each reason found, the most blocking first.</summary>
+internal sealed record DiagnosisResult(string JobName, string? JobId, IReadOnlyList<DiagnosisItem> Findings);
+
+/// <summary>One reason of <c>diagnose_job</c>: the check (<c>Paused</c>, <c>RateLimit</c>...) and a sentence.</summary>
+internal sealed record DiagnosisItem(string Check, string Message);
+
+/// <summary>The result of <c>backfill_job</c>: the range's occurrences and how many executions were created (0 for a dry run).</summary>
+internal sealed record BackfillJobResult(string Name, bool DryRun, IReadOnlyList<DateTimeOffset> Occurrences, int Created);
 
 internal sealed record JobDetails(
     string Id, string Name, JobState State, string Queue, string? Payload, DateTimeOffset CreatedAt, DateTimeOffset DueAt,

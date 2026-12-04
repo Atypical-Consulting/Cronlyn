@@ -15,7 +15,7 @@ namespace Cronlyn.Specs.Steps.Mcp;
 [Binding]
 public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetryState bulk)
 {
-    private static readonly string[] TargetArguments = ["jobId", "jobName", "name"];
+    private static readonly string[] TargetArguments = ["jobId", "jobName", "name", "queue"];
 
     [AfterScenario]
     public Task DisposeMcpAsync() => context.DisposeMcpAsync();
@@ -94,6 +94,9 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
                 bulk.Filter = null;
                 arguments = new() { ["jobName"] = jobName };
                 break;
+            case McpToolNames.DiagnoseJob:
+                arguments = new() { ["jobName"] = jobName };
+                break;
             case McpToolNames.ScheduleJob:
                 RegisterBeforeTheHostStarts(jobName);
                 arguments = new() { ["jobName"] = jobName };
@@ -114,6 +117,45 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
         }
 
         context.LastResult = await context.CallMcpToolAsync(tool, arguments);
+    }
+
+    [When(@"^the agent calls ""([^""]+)"" for the queue ""([^""]+)""$")]
+    public async Task WhenTheAgentCallsForTheQueue(string tool, string queue)
+        => context.LastResult = await context.CallMcpToolAsync(tool, new Dictionary<string, object?> { ["queue"] = queue });
+
+    [Given(@"^the MCP server allows (\d+) changes per minute per caller$")]
+    public void GivenMaxChangesPerMinute(int limit) => context.McpConfiguration.Add(mcp => mcp.MaxChangesPerMinute = limit);
+
+    [When(@"^the agent calls ""([^""]+)"" for the queue ""([^""]+)"" (\d+) times$")]
+    public async Task WhenTheAgentCallsForTheQueueTimes(string tool, string queue, int times)
+    {
+        for (var i = 0; i < times; i++)
+        {
+            context.LastResult = await context.CallMcpToolAsync(tool, new Dictionary<string, object?> { ["queue"] = queue });
+        }
+    }
+
+    [Then(@"^the last call is refused with code ""([^""]+)"" and the queue ""([^""]+)"" was changed (\d+) times$")]
+    public async Task ThenTheLastCallIsRefusedAndTheQueueWasChanged(string code, string queue, int changes)
+    {
+        Error(context.ResultAs<CallToolResult>())["code"]!.GetValue<string>().ShouldBe(code);
+        var audit = await Storage.QueryAuditAsync(new AuditQuery { Target = queue, Action = "pause-queue" });
+        audit.Items.Count.ShouldBe(changes);
+    }
+
+    [Then(@"^the refusal is recorded in the audit log with the agent's identity$")]
+    public async Task ThenTheRefusalIsRecorded()
+    {
+        var audit = await Storage.QueryAuditAsync(new AuditQuery { Source = "mcp", Action = context.LastMcpTool });
+        var refusal = audit.Items.Where(e => !e.Succeeded).ShouldHaveSingleItem();
+        (refusal.Actor, refusal.Result!.Contains(CronlynErrorCodes.McpRateLimited, StringComparison.Ordinal)).ShouldBe((CronlynTestContext.McpAgentName, true));
+    }
+
+    [Then(@"^the call succeeds$")]
+    public void ThenTheCallSucceeds()
+    {
+        var result = context.ResultAs<CallToolResult>();
+        result.IsError.ShouldNotBe(true, Text(result));
     }
 
     [When(@"^the agent calls ""schedule_job"" for ""([^""]+)"" with the cron ""([^""]+)"" and dryRun=(true|false)$")]
@@ -398,4 +440,34 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
 
     [GeneratedRegex(@"""([^""]+)""")]
     private static partial Regex QuotedPattern();
+
+    [When(@"^the agent calls ""backfill_job"" for ""([^""]+)"" from (\S+) to (\S+) with dryRun=(true|false)$")]
+    public async Task WhenTheAgentBackfills(string name, string first, string last, bool dryRun)
+    {
+        await context.EnsureStartedAsync(); // the nodes seed the recurring job
+        context.LastResult = await context.CallMcpToolAsync(
+            McpToolNames.BackfillJob, new Dictionary<string, object?> { ["name"] = name, ["from"] = first, ["to"] = last, ["dryRun"] = dryRun });
+        await context.WaitUntilIdleAsync();
+    }
+
+    [Then(@"^the response lists (\d+) occurrences and (\d+) created$")]
+    public void ThenTheResponseListsOccurrences(int occurrences, int created)
+    {
+        var result = Structured(context.ResultAs<CallToolResult>());
+        (result["occurrences"]!.AsArray().Count, (int)result["created"]!).ShouldBe((occurrences, created));
+    }
+
+    [Then(@"^the audit log records the backfill of ""([^""]+)"" by the agent$")]
+    public async Task ThenTheAuditLogRecordsTheBackfill(string name)
+    {
+        var entry = (await Storage.QueryAuditAsync(new AuditQuery { Target = name, Action = "backfill" })).Items.ShouldHaveSingleItem();
+        (entry.Actor, entry.Source, entry.Succeeded).ShouldBe((CronlynTestContext.McpAgentName, "mcp", true));
+    }
+
+    [Then(@"^the response lists the finding ""([^""]+)""$")]
+    public void ThenTheResponseListsTheFinding(string check)
+    {
+        var findings = Structured(context.ResultAs<CallToolResult>())["findings"]!.AsArray();
+        findings.Select(f => (string)f!["check"]!).ShouldBe([check]);
+    }
 }

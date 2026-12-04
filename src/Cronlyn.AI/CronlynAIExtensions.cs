@@ -108,16 +108,6 @@ public static class CronlynAIExtensions
         }
     }
 
-    extension<TPayload>(JobBuilder<TPayload> job)
-    {
-        /// <summary>Applies the model's tokens-per-minute limit per key (for example per tenant).</summary>
-        public JobBuilder<TPayload> RateLimitKey(Func<TPayload, string> key)
-        {
-            job.Properties[Keys.RateLimitKey] = (Func<object?, string>)(payload => key((TPayload)payload!));
-            return job;
-        }
-    }
-
     /// <summary>Keys of <see cref="JobBuilder.Properties"/> owned by Cronlyn.AI.</summary>
     [SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "CronlynAIExtensions.Keys is the documented, shipped name of these constants.")]
     public static class Keys
@@ -130,8 +120,6 @@ public static class CronlynAIExtensions
         public const string StructuredOutputRetries = "Cronlyn.AI.StructuredOutputRetries";
         /// <summary>The key of the description given by <c>job.AllowAsTool</c>; its presence allows the job as a tool.</summary>
         public const string ToolDescription = "Cronlyn.AI.ToolDescription";
-        /// <summary>The key of the payload-to-key function given by <c>job.RateLimitKey</c>.</summary>
-        public const string RateLimitKey = "Cronlyn.AI.RateLimitKey";
         /// <summary>The key of <c>job.Mode</c> (v2).</summary>
         public const string Mode = "Cronlyn.AI.Mode";
         /// <summary>The key of <c>job.BatchWindow</c> (v2).</summary>

@@ -168,7 +168,10 @@ internal sealed class CostLimitMiddleware(CronlynAIBuilder ai, IJobStorage stora
             var spent = await storage.IncrementCounterAsync(LlmRuntime.CostKey(context.Queue, day), 0, day.AddDays(2));
             if (spent >= LlmRuntime.ToMicros(limit.PerUtcDay))
             {
-                throw new JobThrottledException(day.AddDays(1), $"Queue '{context.Queue}' reached its daily cost limit of {limit.PerUtcDay} {limit.Currency}.");
+                throw new JobThrottledException(day.AddDays(1), $"Queue '{context.Queue}' reached its daily cost limit of {limit.PerUtcDay} {limit.Currency}.")
+                {
+                    Reason = LlmRuntime.CostLimitReason,
+                };
             }
         }
 

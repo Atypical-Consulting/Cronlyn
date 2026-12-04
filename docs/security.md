@@ -25,7 +25,7 @@ builder.Services.AddCronlyn(cronlyn => cronlyn.Security(s =>
 
 | Permission | Name | Grants |
 | --- | --- | --- |
-| `JobsRead` | `jobs:read` | Open the dashboard; see jobs, executions, logs and failure explanations; the MCP read tools (`list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `list_approvals`) |
+| `JobsRead` | `jobs:read` | Open the dashboard; see jobs, executions, logs, failure explanations and diagnoses; the MCP read tools (`list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `diagnose_job`, `list_approvals`) |
 | `JobsWrite` | `jobs:write` | Schedule, retry (one or in bulk), cancel, trigger, pause and resume jobs, change schedules |
 | `JobsDelete` | `jobs:delete` | Delete jobs |
 | `ApprovalsDecide` | `approvals:decide` | Approve or reject approval requests (v2), in the dashboard or with `ApprovalService` |
@@ -36,12 +36,12 @@ Each action needs one permission:
 
 | `CronlynAction` | Permission | Dashboard | MCP tool | Code |
 | --- | --- | --- | --- | --- |
-| `Read` | `jobs:read` | lists and pages | `list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `list_approvals` | |
+| `Read` | `jobs:read` | lists and pages | `list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `diagnose_job`, `list_approvals` | |
 | `Schedule` | `jobs:write` | | `schedule_job` | |
 | `Retry` | `jobs:write` | Retry, Retry all | `retry_job`, `retry_jobs` | |
 | `Cancel` | `jobs:write` | Cancel | | |
-| `Trigger` | `jobs:write` | Trigger | | |
-| `Pause`, `Resume` | `jobs:write` | Pause, Resume | `pause_job` (`resume: true`) | |
+| `Trigger` | `jobs:write` | Trigger, Backfill | `backfill_job` | |
+| `Pause`, `Resume` | `jobs:write` | Pause, Resume (a recurring job or a queue) | `pause_job`, `pause_queue` (`resume: true`) | |
 | `ChangeSchedule` | `jobs:write` | Change schedule | | |
 | `Delete` | `jobs:delete` | Delete | `delete_job` | |
 | `Approve`, `Reject` | `approvals:decide` | Approve, Reject | | `ApprovalService.ApproveAsync`, `RejectAsync` |
@@ -136,7 +136,7 @@ Set at least `Authority`, `ClientId` and `ClientSecret` in the delegate, and reg
 
 | Member | Content |
 | --- | --- |
-| `Name` | The job's name; for a workflow's approval request, the workflow's name |
+| `Name` | The job's name; for a workflow's approval request, the workflow's name; `*` when a whole queue is paused or resumed |
 | `Queue` | The execution's queue, or for a job type or a recurring job the queue of its registration (`default` when none is set). Null when unknown: a recurring job that never ran, seen from an app that does not register it (a dashboard hosted apart from the workers), or a deleted execution in the audit log |
 | `Id` | The execution's id, when the action is about one execution |
 
@@ -174,6 +174,14 @@ A check returns false for a user who is no longer valid: disabled, role revoked,
 ## Secrets
 
 Secrets in logs, exception messages and audit entries are replaced by `[REDACTED]` before they leave Cronlyn, for every user, admins included: in the dashboard's pages, the MCP tools, the facts sent to an LLM, and the exceptions Cronlyn records on spans and in its own logs (see [Observability](observability.md#traces)). See [Secret redaction](mcp.md#secret-redaction).
+
+## Payloads
+
+A job's payload often holds personal data: an email address, an order, a customer id. Only users with `jobs:write` see it, on an execution's dashboard page and in the MCP tool `get_job`, with its secrets redacted as above. Users without it, read-only viewers and agents with `jobs:read`, see `[REDACTED]` in place of the whole payload. Without `cronlyn.Security`, MCP callers have `jobs:read` only, so agents never see payloads, while local dashboard requests do.
+
+```csharp
+cronlyn.Security(s => s.PayloadPermission = CronlynPermissions.JobsRead); // every reader sees payloads
+```
 
 ## Migrating from earlier previews
 

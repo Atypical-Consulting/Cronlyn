@@ -63,6 +63,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         ["occ"] = job.OccurrenceKey,
         ["rec"] = job.RecurringJobName,
         ["skip"] = job.SkipIfRecurringJobRunning,
+        ["debounce"] = job.Debounce,
         ["ckey"] = job.ConcurrencyKey,
         ["roles"] = JsonSerializer.Serialize(job.RequiredRoles),
         ["meta"] = JsonSerializer.Serialize(job.Metadata),

@@ -168,6 +168,22 @@ public sealed class SendOtp : IJob<OtpPayload>
     public Task ExecuteAsync(OtpPayload payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
+[CronlynJob("reindex-document")]
+public sealed class ReindexDocument : IJob<ReindexPayload>
+{
+    public Task ExecuteAsync(ReindexPayload payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+public sealed record ReindexPayload(int DocumentId);
+
+[CronlynJob("send-sms")]
+public sealed class SendSms : IJob<SmsPayload>
+{
+    public Task ExecuteAsync(SmsPayload payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+public sealed record SmsPayload(string To, string Text);
+
 [CronlynJob("send-reminder")]
 public sealed class SendReminder : IJob<ReminderPayload>
 {

@@ -9,4 +9,7 @@ internal sealed class JobThrottledException(DateTimeOffset retryAt, string messa
     : Exception(message, innerException)
 {
     public DateTimeOffset RetryAt { get; } = retryAt;
+
+    /// <summary>Why the job was held back, stored in the attempt's metadata (<see cref="RateLimiter.ThrottledKey"/>): <c>rate-limit</c>, <c>cost-limit</c>...</summary>
+    public string Reason { get; init; } = "throttled";
 }

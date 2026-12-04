@@ -98,9 +98,10 @@ public class StorageModelProperties
                     {
                         Id = JobId.New(clock), JobName = Names[e.Name], Queue = Queues[e.Queue], State = e.Scheduled ? JobState.Scheduled : JobState.Enqueued,
                         CreatedAt = now, DueAt = now.AddMinutes(e.DueIn), ExpiresAt = e.TtlMinutes is { } ttl ? now.AddMinutes(ttl) : null,
-                        IdempotencyKey = e.Idempotency is { } k ? $"key{k}" : null, IdempotencyWindowStart = e.Idempotency is null ? null : now.AddMinutes(-WindowOf(e)),
-                        // Never both keys: the engine sets one or the other, and the contract does not say which wins (EF Core checks the occurrence first).
-                        OccurrenceKey = e.Occurrence is { } o && e.Idempotency is null ? $"occ{o}" : null, ConcurrencyKey = e.ConcurrencyKey is { } ck ? $"ck{ck}" : null,
+                        // Windows vary between calls and a job may carry both keys: the contract says which existing job answers (the occurrence
+                        // first, then the key's holder).
+                        IdempotencyKey = e.Idempotency is { } k ? $"key{k}" : null, IdempotencyWindowStart = e.Idempotency is null ? null : now.AddMinutes(-e.WindowMinutes),
+                        OccurrenceKey = e.Occurrence is { } o ? $"occ{o}" : null, ConcurrencyKey = e.ConcurrencyKey is { } ck ? $"ck{ck}" : null,
                     };
                     var (m, r) = (await model.EnqueueAsync(job), await real.EnqueueAsync(job));
                     r.ShouldBe(m, at);
@@ -174,12 +175,6 @@ public class StorageModelProperties
         }
     }
 
-    /// <summary>
-    /// One window per job name, as the engine does: then at most one job matches. With windows that vary between calls, several can match and the
-    /// providers return different ones (the contract does not say which).
-    /// </summary>
-    private static int WindowOf(Enqueue e) => 3 + 5 * e.Name;
-
     private static async Task<List<JobId>> AllPagesAsync(IJobStorage storage, JobQuery query)
     {
         var all = new List<JobId>();
@@ -193,9 +188,9 @@ public class StorageModelProperties
         }
     }
 
-    /// <summary>The fields the contract fixes. NodeId only while running: after a release the in-memory provider clears it, the others keep the last node.</summary>
+    /// <summary>The fields the contract fixes, NodeId included: a job keeps the node of its last attempt after a retry or a release.</summary>
     private static string Snapshot(JobExecution? j) => j is null ? "(none)" : string.Join(" | ",
-        j.State, j.Queue, j.Attempt, j.RetryBudgetStart, j.State == JobState.Running ? j.NodeId : "", j.CancelRequested, j.ErrorCode, j.IdempotencyKey, j.OccurrenceKey, j.ConcurrencyKey,
+        j.State, j.Queue, j.Attempt, j.RetryBudgetStart, j.NodeId, j.CancelRequested, j.ErrorCode, j.IdempotencyKey, j.OccurrenceKey, j.ConcurrencyKey,
         j.CreatedAt.UtcDateTime.ToString("O"), j.DueAt.UtcDateTime.ToString("O"), j.ExpiresAt?.UtcDateTime.ToString("O"), j.StartedAt?.UtcDateTime.ToString("O"),
         j.FinishedAt?.UtcDateTime.ToString("O"));
 }

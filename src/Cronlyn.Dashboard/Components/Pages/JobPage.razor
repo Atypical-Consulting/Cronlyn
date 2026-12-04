@@ -1,5 +1,6 @@
 @inherits LivePage
 @inject IJobStorage Storage
+@inject IJobScheduler Scheduler
 
 <PageHeader Title="@Name" Mono="true" Trail="@([("Jobs", "./")])" Subtitle="@(_hidden ? null : _recurring is null ? "Job" : "Recurring job")" />
 
@@ -36,7 +37,7 @@ else
                 }
                 @if (recurring.UpdatedBy is not null)
                 {
-                    <text> · Changed by @recurring.UpdatedBy </text>@Ui.When(recurring.UpdatedAt, Now)
+                    <text> · Changed by @recurring.UpdatedBy@(" ")</text>@Ui.When(recurring.UpdatedAt, Now)
                 }
             </p>
             @if (_target is { } target && Can(CronlynAction.Trigger, target))
@@ -52,6 +53,38 @@ else
                     <button type="submit" class="btn">Change schedule</button>
                     <p class="hint field-hint">5 fields, or 6 with seconds first. An IANA time zone such as <code>Europe/Brussels</code>; empty means UTC.</p>
                 </form>
+                <form class="schedule-form" aria-label="Backfill a past range" @onsubmit="@(() => BackfillAsync(dryRun: false))">
+                    <label class="field">From (UTC) <input type="datetime-local" step="1" name="backfillFrom" class="input" @bind="_backfillFrom" /></label>
+                    <label class="field">To (UTC) <input type="datetime-local" step="1" name="backfillTo" class="input" @bind="_backfillTo" /></label>
+                    <div class="toolbar">
+                        <button type="button" class="btn" @onclick="@(() => BackfillAsync(dryRun: true))">Preview</button>
+                        <button type="submit" class="btn">Backfill</button>
+                    </div>
+                    <p class="hint field-hint" data-backfill-result role="status">@(_backfillResult ?? "One execution per occurrence in the range, both ends included; an occurrence that already has one gets none.")</p>
+                </form>
+            }
+        </section>
+    }
+
+    @if (!_hidden && _diagnosis is { } diagnosis)
+    {
+        <section class="panel" aria-labelledby="diagnosis" data-diagnosis>
+            <div class="panel-head">
+                <h2 id="diagnosis">Why it does not run</h2>
+                <span class="hint">Checked every second</span>
+            </div>
+            @if (diagnosis.Findings.Count == 0)
+            {
+                <p class="empty">Nothing holds this job back.</p>
+            }
+            else
+            {
+                <ul class="findings">
+                    @foreach (var finding in diagnosis.Findings)
+                    {
+                        <li data-check="@finding.Check"><span class="tag tag-warn">@Label(finding.Check)</span> <span>@finding.Message</span></li>
+                    }
+                </ul>
             }
         </section>
     }
@@ -109,9 +142,12 @@ else
     private string? _cron;
     private string? _timeZone;
     private string? _formFor;
+    private DateTime? _backfillFrom, _backfillTo;
+    private string? _backfillResult;
     private JobTarget? _target;
     private DateTimeOffset? _nextRun;
     private bool _hidden;
+    private JobDiagnosis? _diagnosis;
 
     private static JobTarget Target(JobExecution job) => new(job.JobName, job.Queue, job.Id);
 
@@ -122,12 +158,31 @@ else
         _recurring = _hidden ? null : await Storage.GetRecurringJobAsync(Name);
         _history = _hidden ? [] : [.. (await Storage.QueryJobsAsync(new JobQuery { JobName = Name, Limit = 50 })).Items.Where(CanSee)];
         _nextRun = NextRun();
+        // ponytail: a full diagnosis (a few storage reads) on every refresh; cache it if the job page ever weighs on storage.
+        _diagnosis = _hidden ? null : await Scheduler.DiagnoseAsync(Name);
         if (_formFor != Name)
         {
             // Fill the schedule form once per job, so a refresh does not overwrite what the operator is typing.
             (_formFor, _cron, _timeZone) = (Name, _recurring?.Cron, _recurring?.TimeZone);
         }
     }
+
+    private static string Label(DiagnosisCheck check) => check switch
+    {
+        DiagnosisCheck.Paused => "Paused",
+        DiagnosisCheck.QueuePaused => "Queue paused",
+        DiagnosisCheck.Misfired => "Missed",
+        DiagnosisCheck.OverlapSkipped => "Overlap",
+        DiagnosisCheck.Holiday => "Holiday",
+        DiagnosisCheck.NoLiveNode => "No node",
+        DiagnosisCheck.ConcurrencyLimit => "Concurrency",
+        DiagnosisCheck.RateLimit => "Rate limit",
+        DiagnosisCheck.LlmRateLimit => "LLM limit",
+        DiagnosisCheck.CostLimit => "Cost limit",
+        DiagnosisCheck.LlmBudget => "Token budget",
+        DiagnosisCheck.Expired => "Expired",
+        _ => "Not due",
+    };
 
     private DateTimeOffset? NextRun()
     {
@@ -145,6 +200,23 @@ else
             return null;
         }
     }
+
+    private Task BackfillAsync(bool dryRun) => RunAsync(async actions =>
+    {
+        _backfillResult = null;
+        if (_backfillFrom is not { } first || _backfillTo is not { } last)
+        {
+            throw new ArgumentException("Enter both ends of the range to backfill.");
+        }
+
+        var result = await actions.BackfillAsync(Name, Utc(first), Utc(last), dryRun);
+        _backfillResult = dryRun
+            ? $"{result.Occurrences.Count} occurrences in the range. Nothing created yet."
+            : $"{result.Created} executions created for {result.Occurrences.Count} occurrences.";
+    });
+
+    /// <summary>The form's times are UTC, as the label says.</summary>
+    private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
 
     private Task ChangeScheduleAsync()
         => RunAsync(a => a.ChangeScheduleAsync(Name, _cron ?? "", string.IsNullOrWhiteSpace(_timeZone) ? null! : _timeZone));

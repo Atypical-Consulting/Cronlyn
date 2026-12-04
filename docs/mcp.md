@@ -33,11 +33,14 @@ The MCP endpoint always requires an authenticated caller, through your applicati
 | `list_jobs` | `jobs:read` | Lists jobs, newest first (by creation time, then job id), at most 50 per page, with a cursor for the next page; each item has only the job id, name, state and next run time |
 | `get_job` | `jobs:read` | One job in full: state, attempts, schedule, result |
 | `get_execution_logs` | `jobs:read` | The log lines of a job, oldest first, at most 50 per page, with a cursor for the next page; [secrets redacted](#secret-redaction) |
+| `diagnose_job` | `jobs:read` | Why a job (`jobName`) or one execution (`jobId`) has not run or does not run yet: each finding's check and a sentence; see [Why didn't a job run?](execution.md#why-didnt-a-job-run) |
 | `explain_failure` | `jobs:read` | A short explanation of why a job failed; see [Failure diagnosis](#failure-diagnosis) |
 | `schedule_job` | `jobs:write` | Enqueues, delays or schedules an exposed job type |
 | `retry_job` | `jobs:write` | Replays a dead-lettered job |
 | `retry_jobs` | `jobs:write` | Replays the dead-lettered jobs that match a filter (job name, queue, creation time range), oldest first, at most 50 per call; the response lists the replayed job ids and how many more match; see [Bulk replay](#bulk-replay) |
 | `pause_job` | `jobs:write` | Pauses or resumes a recurring job |
+| `backfill_job` | `jobs:write` | Creates one execution per occurrence of a recurring job between `from` and `to` (both included, in the past, at most 1000); occurrences that already have one get none; `dryRun: true` lists the occurrences only; see [Backfill](scheduling.md#backfill-a-past-range) |
+| `pause_queue` | `jobs:write` | Pauses a whole queue, or resumes it with `resume: true`: none of its jobs starts while it is paused; see [Pause a queue](execution.md#pause-a-queue) |
 | `delete_job` | `jobs:delete` | Deletes a job |
 | `list_approvals` | `jobs:read` | Approval requests, pending ones by default (`state` picks another), newest first, at most 50 per page, with a cursor for the next page; each has a link to its dashboard page (v2); see [Human approval](#human-approval-for-destructive-actions-v2) |
 
@@ -69,6 +72,14 @@ Every tool that changes something accepts `dryRun: true`. Nothing changes; the r
 
 `retry_jobs` replays dead-lettered jobs in bulk, one page per call: at most 50 (or its `limit`, if lower), oldest first. With `dryRun: true` it lists the jobs it would replay and changes nothing. The response's `remaining` says how many matching jobs are left; call it again until it is 0. Each replay is recorded in the audit log as a `retry` of its job, with the agent's identity, on top of the `retry_jobs` call itself.
 
+## Cap changes per caller
+
+```csharp
+cronlyn.AddMcp(mcp => mcp.MaxChangesPerMinute = 20);
+```
+
+An agent in a loop can change many jobs fast. `MaxChangesPerMinute` caps how many changes each caller (its authenticated identity) makes per minute, across all nodes: every call to a tool that changes something counts, a dry run does not, nor a call refused for its permission. Minutes are aligned on the UTC clock. A call over the cap changes nothing: it is refused with `CRN-MCP-RATE-LIMITED`, whose message says when the next minute starts, and the refusal is recorded in the audit log. To replay many jobs, one `retry_jobs` call counts as one change. Without `MaxChangesPerMinute` (the default), there is no cap.
+
 ## Audit log
 
 Every call to a tool that changes something, and every refused call, is recorded with the caller's authenticated identity, the tool, its arguments and its result. The audit log is visible in the dashboard's [audit page](dashboard.md#audit-log).
@@ -86,7 +97,7 @@ cronlyn.Security(s =>
 });
 ```
 
-`RequireApproval` accepts `retry_job`, `pause_job` and `delete_job`. The agent still needs the tool's permission: without it the call is refused with `CRN-MCP-FORBIDDEN` and no request is created. With it, the result is the usual one with `approvalRequestId` set, and nothing changes. A `dryRun` call creates no request.
+`RequireApproval` accepts `retry_job`, `pause_job`, `pause_queue` and `delete_job`. The agent still needs the tool's permission: without it the call is refused with `CRN-MCP-FORBIDDEN` and no request is created. With it, the result is the usual one with `approvalRequestId` set, and nothing changes. A `dryRun` call creates no request.
 
 A user with `approvals:decide` approves or rejects the request in the dashboard (or in code with `ApprovalService`; see [Wait for human approval](workflows.md#wait-for-human-approval)). Once it is approved, the agent calls the tool again with the same arguments and `approvalRequestId`. The request stores the arguments of the call that created it, and the second call goes ahead only if:
 
@@ -112,7 +123,7 @@ Without an LLM, the explanation is built from rules: error grouping, first and l
 
 ## Secret redaction
 
-Secrets are removed whenever logs leave Cronlyn for an LLM, an agent or a person: in `get_execution_logs` results, in `get_job`'s payload, result and attempt errors, in `explain_failure`'s attempts and log lines and the facts sent to the model for a diagnosis, and in the dashboard's logs, attempt errors and audit page. A password in a connection string, for example, is replaced by `[REDACTED]`.
+Secrets are removed whenever logs leave Cronlyn for an LLM, an agent or a person: in `get_execution_logs` results, in `get_job`'s payload (hidden entirely from callers without `jobs:write`, see [Payloads](security.md#payloads)), result and attempt errors, in `explain_failure`'s attempts and log lines and the facts sent to the model for a diagnosis, and in the dashboard's logs, attempt errors and audit page. A password in a connection string, for example, is replaced by `[REDACTED]`.
 
 Cronlyn knows the common patterns: passwords, secrets, keys and tokens as `key=value`, `key: value` or JSON (`"password": "..."`, `AccountKey=`, `aws_secret_access_key`, `sig=`), bearer tokens and `Authorization: Basic`, passwords in URLs (`postgres://user:...@host`), JWTs, Cronlyn API keys (`crn_...`) and provider key formats (`sk-...`, AWS, GitHub, Slack, Google). Add your own:
 
