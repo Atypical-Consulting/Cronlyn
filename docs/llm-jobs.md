@@ -108,6 +108,15 @@ Cronlyn estimates the cost of each call from the token counts the provider repor
 - jobs in that queue that have not started wait until the next UTC day; running jobs finish,
 - a `CostLimitReached` event is logged at warning level.
 
+### Cost per execution and per day
+
+The estimate is recorded whether or not a queue has a limit, for every call to a model with a price:
+
+- each attempt's metadata carries `llm.cost`, the estimated cost of its calls (invariant culture, for example `0.000125`), and `llm.currency`, the price's currency (`EUR`). A call of 10 input and 10 output tokens at 2.50 and 10 EUR per million costs 0.000125 EUR;
+- the spend of every LLM job, per UTC day and currency, is added up in storage and kept for 32 days.
+
+The [dashboard](dashboard.md#llm-cost) shows both: an execution's cost and tokens on its page, and the spend of the last 7 UTC days on the jobs page.
+
 ## Model fallback
 
 With `model.FallbackTo = "backup"`, when the primary provider is unavailable for 3 consecutive attempts (the call throws, for example a timeout or an HTTP 5xx), the job's next attempts run on the `backup` model. These attempts go through the [retry policy](execution.md#retries) as usual; HTTP 429 and invalid output do not count. The fallback is recorded on the execution: the attempts that run on the fallback model carry `llm.fallback` (for example `default -> backup`) in their metadata. Change the count with `model.FallbackAfter`.
