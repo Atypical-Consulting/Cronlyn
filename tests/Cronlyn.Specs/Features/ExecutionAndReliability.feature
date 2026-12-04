@@ -116,3 +116,11 @@ Feature: Execution and reliability
     When a job is enqueued
     Then the job does not run
     And the job state is "Skipped"
+
+  Scenario: An outcome is recorded after the storage comes back
+    Given the storage fails every attempt to record a job's outcome
+    When "import-catalog" runs and succeeds during the outage
+    And 10 seconds pass on the node's clock
+    Then "import-catalog" is still running in the storage, and its node keeps trying to record the outcome
+    When the storage comes back
+    Then "import-catalog" is recorded as succeeded within 30 seconds

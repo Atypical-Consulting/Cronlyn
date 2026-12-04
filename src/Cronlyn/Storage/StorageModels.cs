@@ -249,5 +249,18 @@ public sealed record AuditQuery
     public int Limit { get; init; } = 50;
 }
 
+/// <summary>Filters for <see cref="IJobStorage.QueryApprovalsAsync"/>.</summary>
+public sealed record ApprovalQuery
+{
+    /// <summary>Only requests in this state; null: every state.</summary>
+    public ApprovalState? State { get; init; }
+
+    /// <summary>The opaque cursor of the page to read, from a previous <see cref="Page{T}.NextCursor"/>; null for the first page.</summary>
+    public string? Cursor { get; init; }
+
+    /// <summary>The maximum number of requests per page. 50 by default.</summary>
+    public int Limit { get; init; } = 50;
+}
+
 /// <summary>A page of results and the cursor of the next page (null on the last page).</summary>
 public sealed record Page<T>(IReadOnlyList<T> Items, string? NextCursor);

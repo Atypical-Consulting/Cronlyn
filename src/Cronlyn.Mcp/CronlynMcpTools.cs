@@ -204,13 +204,15 @@ internal sealed class CronlynMcpTools(
     }
 
     [McpServerTool(Name = McpToolNames.ListApprovals, ReadOnly = true, UseStructuredContent = true)]
-    [Description("Approval requests, newest first, at most 50: agents' destructive calls and workflow approval steps waiting for a human. Each has a link to its dashboard page, relative to the dashboard's path.")]
+    [Description("Approval requests, newest first, at most 50 per page: agents' destructive calls and workflow approval steps waiting for a human. Each has a link to its dashboard page, relative to the dashboard's path. Pass the returned cursor to get the next page.")]
     public async Task<ApprovalList> ListApprovals(
         [Description("Only requests in this state. Pending by default.")] ApprovalState state = ApprovalState.Pending,
+        [Description("The cursor of the page to read, from a previous call.")] string? cursor = null,
         CancellationToken cancellationToken = default)
     {
         var visible = new List<ApprovalRequest>();
-        foreach (var approval in await approvals.ListAsync(state, PageSize, cancellationToken))
+        var page = await approvals.QueryAsync(new ApprovalQuery { State = state, Cursor = cursor, Limit = PageSize }, cancellationToken);
+        foreach (var approval in page.Items)
         {
             var target = await JobTargets.OfApprovalAsync(approval, storage, registry, cancellationToken);
             if (authorization.RulesAllow(actor.User ?? new System.Security.Claims.ClaimsPrincipal(), CronlynAction.Read, target))
@@ -219,7 +221,7 @@ internal sealed class CronlynMcpTools(
             }
         }
 
-        return new ApprovalList([.. visible.Select(a => new ApprovalSummary(a.Id, a.Source, a.RequestedBy, a.Action, a.Target, a.State, a.CreatedAt, a.ExpiresAt, a.Link))]);
+        return new ApprovalList([.. visible.Select(a => new ApprovalSummary(a.Id, a.Source, a.RequestedBy, a.Action, a.Target, a.State, a.CreatedAt, a.ExpiresAt, a.Link))], page.NextCursor);
     }
 
     internal static CronlynException Forbidden(string tool, CronlynPermissions permission, bool configured) => new(
@@ -292,11 +294,18 @@ internal sealed class CronlynMcpTools(
         };
 
         // Only the jobs the Authorize rules let this caller retry count: the others are neither replayed nor reported as remaining.
+        // Without rules, one page and a count; with rules, the matching jobs stream in chunks of 500 (keeping one page) to count the allowed ones.
         var take = Math.Clamp(limit, 1, PageSize);
         var page = new List<JobExecution>();
         long matching = 0;
+        if (authorization.Rules.Count == 0)
+        {
+            page.AddRange((await storage.QueryJobsAsync(query with { Limit = take }, cancellationToken)).Items);
+            matching = await storage.CountJobsAsync(query, cancellationToken);
+        }
+
         string? next = null;
-        do
+        while (authorization.Rules.Count > 0)
         {
             var chunk = await storage.QueryJobsAsync(query with { Cursor = next, Limit = 500 }, cancellationToken);
             foreach (var job in chunk.Items.Where(j => Allows(CronlynAction.Retry, j)))
@@ -309,8 +318,11 @@ internal sealed class CronlynMcpTools(
             }
 
             next = chunk.NextCursor;
+            if (next is null)
+            {
+                break;
+            }
         }
-        while (next is not null);
 
         var replayed = new List<string>();
         foreach (var job in page)
@@ -364,8 +376,8 @@ internal sealed record ActionResult(string Target, bool DryRun, bool Valid, IRea
 /// <summary>The result of <c>retry_jobs</c>: the jobs replayed by this call (with <see cref="DryRun"/>, the jobs that would be), and how many more match.</summary>
 internal sealed record BulkRetryResult(bool DryRun, IReadOnlyList<string> JobIds, long Remaining);
 
-/// <summary>The result of <c>list_approvals</c>.</summary>
-internal sealed record ApprovalList(IReadOnlyList<ApprovalSummary> Items);
+/// <summary>A page of <c>list_approvals</c>: pass <see cref="NextCursor"/> back for the next page; null on the last page.</summary>
+internal sealed record ApprovalList(IReadOnlyList<ApprovalSummary> Items, string? NextCursor);
 
 internal sealed record ApprovalSummary(
     long Id, string Source, string RequestedBy, string Action, string? Target, ApprovalState State, DateTimeOffset CreatedAt, DateTimeOffset? ExpiresAt, string Link);

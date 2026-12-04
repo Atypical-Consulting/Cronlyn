@@ -2,7 +2,9 @@ using System.Net;
 using Cronlyn;
 using Cronlyn.Dashboard;
 using Cronlyn.Dashboard.Components;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -19,6 +21,7 @@ namespace Microsoft.Extensions.DependencyInjection
         {
             services.AddRazorComponents().AddInteractiveServerComponents();
             services.AddAuthorizationCore();
+            services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<CookieAuthenticationOptions>, CookieExpiry>());
             return services.AddCronlynDashboardComponents();
         }
 

@@ -18,12 +18,15 @@ public abstract class LivePage : ComponentBase, IDisposable
     private ITimer? _timer;
     private int _refreshing;
     private bool _listening;
+    private bool _reloading;
 
     [Inject] internal TimeProvider Time { get; set; } = default!;
 
     [Inject] internal DashboardActions Actions { get; set; } = default!;
 
     [Inject] internal NavigationManager Navigator { get; set; } = default!;
+
+    [Inject] internal SecretRedactor ErrorRedactor { get; set; } = default!;
 
     /// <summary>False without <c>jobs:write</c>: every action that changes a job is hidden (and refused by <see cref="DashboardActions"/>).</summary>
     protected bool CanChange => _access.Permissions.HasFlag(CronlynPermissions.JobsWrite);
@@ -60,6 +63,18 @@ public abstract class LivePage : ComponentBase, IDisposable
     private async Task ReloadAsync()
     {
         _access = await Actions.AccessAsync();
+        if (Actions.SignedOut)
+        {
+            // The user is no longer valid: a full reload sends a new request, which the app authenticates (or challenges) again.
+            if (!_reloading)
+            {
+                _reloading = true;
+                Navigator.NavigateTo(Navigator.Uri, forceLoad: true);
+            }
+
+            return;
+        }
+
         Now = Time.GetUtcNow();
         await LoadAsync();
     }
@@ -123,7 +138,7 @@ public abstract class LivePage : ComponentBase, IDisposable
         }
         catch (Exception exception)
         {
-            Error = exception.Message;
+            Error = ErrorRedactor.Redact(exception.Message);
         }
 
         await ReloadAsync();

@@ -61,6 +61,12 @@ public sealed record ApprovalRequest
     /// <summary>The payload as JSON that <see cref="ResumeJobName"/> is enqueued with.</summary>
     public string? ResumePayload { get; init; }
 
+    /// <summary>
+    /// For an agent's MCP call, the call's arguments as canonical JSON (names in lower case, sorted, without <c>approvalRequestId</c> and
+    /// <c>dryRun</c>): the approval is redeemed only by a call with exactly these arguments.
+    /// </summary>
+    public string? Arguments { get; init; }
+
     /// <summary>The request's page, relative to the dashboard's path: <c>approvals/{Id}</c>.</summary>
     public string Link => $"approvals/{Id}";
 }
@@ -79,6 +85,10 @@ public sealed record NewApprovalRequest
 
     /// <summary>What the action applies to: a workflow id, a job id, a recurring job name.</summary>
     public string? Target { get; init; }
+
+    /// <summary>For an agent's MCP call, the call's arguments as canonical JSON; see <see cref="ApprovalRequest.Arguments"/>.</summary>
+    public string? Arguments { get; init; }
+
     /// <summary>How long the request waits for an answer before it expires; null: never.</summary>
     public TimeSpan? Timeout { get; init; }
 
@@ -90,7 +100,7 @@ public sealed record NewApprovalRequest
 }
 
 /// <summary>
-/// Creates, lists and decides approval requests, stored through the storage SPI's key-value store. Used by <c>Cronlyn.Workflows</c>,
+/// Creates, lists and decides approval requests, stored through the storage SPI (<see cref="IJobStorage.SaveApprovalAsync"/>). Used by <c>Cronlyn.Workflows</c>,
 /// <c>Cronlyn.Mcp</c> and the dashboard's approval list. Register it with <c>services.TryAddScoped&lt;ApprovalService&gt;()</c>;
 /// <c>AddWorkflow</c> and <c>AddMcp</c> do. Deciding needs <c>approvals:decide</c> and the <c>Authorize</c> rules of <c>cronlyn.Security</c>.
 /// </summary>
@@ -120,34 +130,23 @@ public sealed class ApprovalService(
             State = ApprovalState.Pending,
             ResumeJobName = request.ResumeJobName,
             ResumePayload = request.ResumePayload,
+            Arguments = request.Arguments,
         };
         await SaveAsync(approval, cancellationToken);
         return approval;
     }
 
     /// <summary>The request with id <paramref name="id"/>, or null when there is none.</summary>
-    public async Task<ApprovalRequest?> GetAsync(long id, CancellationToken cancellationToken = default)
-    {
-        var json = await storage.GetValueAsync(Scope, Key(id), cancellationToken);
-        return json is null ? null : JsonSerializer.Deserialize(json, ApprovalJsonContext.Default.ApprovalRequest);
-    }
+    public Task<ApprovalRequest?> GetAsync(long id, CancellationToken cancellationToken = default)
+        => storage.GetApprovalAsync(id, cancellationToken);
 
-    /// <summary>The requests in <paramref name="state"/> (every state when null), newest first: what the dashboard's approval list shows.</summary>
+    /// <summary>The first <paramref name="limit"/> requests in <paramref name="state"/> (every state when null), newest first: what the dashboard's approval list shows.</summary>
     public async Task<IReadOnlyList<ApprovalRequest>> ListAsync(ApprovalState? state = ApprovalState.Pending, int limit = 50, CancellationToken cancellationToken = default)
-    {
-        // ponytail: scans every request ever created, newest first (the key-value SPI cannot list); add an SPI query if counts grow large.
-        var last = await storage.IncrementCounterAsync(SequenceCounter, 0, DateTimeOffset.MaxValue, cancellationToken);
-        var result = new List<ApprovalRequest>();
-        for (var id = last; id > 0 && result.Count < limit; id--)
-        {
-            if (await GetAsync(id, cancellationToken) is { } approval && (state is null || approval.State == state))
-            {
-                result.Add(approval);
-            }
-        }
+        => (await QueryAsync(new ApprovalQuery { State = state, Limit = limit }, cancellationToken)).Items;
 
-        return result;
-    }
+    /// <summary>A page of requests, newest first, filtered by state in the storage; pass <see cref="Page{T}.NextCursor"/> back for the next page.</summary>
+    public Task<Page<ApprovalRequest>> QueryAsync(ApprovalQuery query, CancellationToken cancellationToken = default)
+        => storage.QueryApprovalsAsync(query, cancellationToken);
 
     /// <summary>Approves a pending request and enqueues its resume job. A request that is no longer pending is returned unchanged.</summary>
     /// <exception cref="CronlynException"><see cref="CronlynErrorCodes.ApprovalForbidden"/> when <paramref name="approver"/> may not decide it (audited).</exception>
@@ -183,16 +182,22 @@ public sealed class ApprovalService(
         var name = approver.Identity?.Name ?? approver.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "anonymous";
         var action = decision == ApprovalState.Approved ? CronlynAction.Approve : CronlynAction.Reject;
         var target = await JobTargets.OfApprovalAsync(approval, storage, registry, cancellationToken);
-        if (!authorization.IsAllowed(approver, action, target))
+        var ownRequest = action == CronlynAction.Approve && IsRequester(approver, approval);
+        if (ownRequest || !authorization.IsAllowed(approver, action, target))
         {
-            var refusal = new CronlynException(
-                CronlynErrorCodes.ApprovalForbidden,
-                authorization.GetPermissions(approver).HasFlag(CronlynPermissions.ApprovalsDecide)
-                    ? $"'{name}' cannot decide approval request {id}: an Authorize rule refuses it on '{target.Name}'."
-                    : $"'{name}' cannot decide approval request {id}: it needs the permission 'approvals:decide'.",
-                authorization.IsConfigured
-                    ? "Map one of the user's roles, scopes or claims to CronlynPermissions.ApprovalsDecide in cronlyn.Security(...), or ask someone who has it."
-                    : $"Give the user the role '{DefaultApproverRole}', or configure cronlyn.Security(...).");
+            var refusal = ownRequest
+                ? new CronlynException(
+                    CronlynErrorCodes.ApprovalForbidden,
+                    $"'{name}' cannot approve approval request {id}: it asked for it, and a request needs a second person (four-eyes).",
+                    "Ask another user with the permission 'approvals:decide' to approve it.")
+                : new CronlynException(
+                    CronlynErrorCodes.ApprovalForbidden,
+                    authorization.GetPermissions(approver).HasFlag(CronlynPermissions.ApprovalsDecide)
+                        ? $"'{name}' cannot decide approval request {id}: an Authorize rule refuses it on '{target.Name}'."
+                        : $"'{name}' cannot decide approval request {id}: it needs the permission 'approvals:decide'.",
+                    authorization.IsConfigured
+                        ? "Map one of the user's roles, scopes or claims to CronlynPermissions.ApprovalsDecide in cronlyn.Security(...), or ask someone who has it."
+                        : $"Give the user the role '{DefaultApproverRole}', or configure cronlyn.Security(...).");
             await storage.AppendAuditAsync(new AuditEntry
             {
                 Timestamp = clock.GetUtcNow(),
@@ -243,6 +248,11 @@ public sealed class ApprovalService(
         return approval;
     }
 
+    /// <summary>Four-eyes: the identity that asked (the agent's, or a user's of the same name) never approves its own request.</summary>
+    private static bool IsRequester(ClaimsPrincipal approver, ApprovalRequest approval)
+        => new[] { approver.Identity?.Name, approver.FindFirst(ClaimTypes.NameIdentifier)?.Value }
+            .Any(n => n is not null && string.Equals(n, approval.RequestedBy, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>The first decision wins, across nodes: the decision counter is atomic.</summary>
     private async Task<bool> TryClaimAsync(long id, CancellationToken cancellationToken)
         => await storage.IncrementCounterAsync($"{Scope}:{Key(id)}:decision", 1, DateTimeOffset.MaxValue, cancellationToken) == 1;
@@ -250,13 +260,11 @@ public sealed class ApprovalService(
     private async Task<ApprovalRequest> GetRequiredAsync(long id, CancellationToken cancellationToken)
         => await GetAsync(id, cancellationToken) ?? throw new InvalidOperationException($"No approval request with id {id}.");
 
-    private Task SaveAsync(ApprovalRequest approval, CancellationToken cancellationToken)
-        => storage.SetValueAsync(Scope, Key(approval.Id), JsonSerializer.Serialize(approval, ApprovalJsonContext.Default.ApprovalRequest), null, cancellationToken);
+    private Task SaveAsync(ApprovalRequest approval, CancellationToken cancellationToken) => storage.SaveApprovalAsync(approval, cancellationToken);
 
     private static string Key(long id) => id.ToString(CultureInfo.InvariantCulture);
 }
 
-[JsonSerializable(typeof(ApprovalRequest))]
 [JsonSerializable(typeof(string))]
 [JsonSourceGenerationOptions(UseStringEnumConverter = true)]
 internal sealed partial class ApprovalJsonContext : JsonSerializerContext;

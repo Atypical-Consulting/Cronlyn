@@ -12,6 +12,8 @@ builder.Services.AddOpenTelemetry()
 
 Each execution produces a span. That span carries a link (`ActivityLink`) to the span that was current when the job was enqueued, so a job running later on another node still connects to the HTTP request that created it.
 
+A failed attempt sets the span's status to `Error` with the exception's message, and adds an `exception` event (`exception.type`, `exception.message`, `exception.stacktrace`). Secrets in the message and the stack trace are replaced by `[REDACTED]` first, with the same [redactor](mcp.md#secret-redaction) as the dashboard; LLM call spans do the same.
+
 LLM calls get spans, under the same `Cronlyn` source, that follow the OpenTelemetry GenAI conventions; see [LLM jobs](llm-jobs.md#tracing).
 
 ## Metrics
@@ -28,6 +30,8 @@ Every metric carries the job name and the queue as the tags `cronlyn.job.name` a
 ## Logs
 
 Logs written through `ILogger` during an execution carry the job id, the job name and the attempt number as the scope properties `JobId`, `JobName` and `Attempt`. You can filter all the logs of one execution in your log tool, and the [dashboard](dashboard.md#logs-and-progress) shows them live.
+
+Cronlyn's own logs (categories `Cronlyn.*`) pass exceptions through the same redactor: the exception they log carries the redacted message and stack trace. Your job's own log lines reach your logging providers as they are; the dashboard and the MCP tools redact them when they show them.
 
 ## Health checks
 

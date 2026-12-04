@@ -300,3 +300,8 @@ public sealed class PublishArticle : IWorkflow<ArticleRequest>
 {
     public Task RunAsync(ArticleRequest input, WorkflowContext workflow, CancellationToken cancellationToken) => Task.CompletedTask;
 }
+
+public interface IUserDirectory
+{
+    Task<bool> IsActiveAsync(string? userName, CancellationToken cancellationToken);
+}

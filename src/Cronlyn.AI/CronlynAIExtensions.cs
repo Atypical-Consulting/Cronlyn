@@ -37,7 +37,7 @@ public static class CronlynAIExtensions
             var time = sp.GetRequiredService<TimeProvider>();
             var rules = new RuleBasedScheduleParser(time);
             return ai.Models.TryGetValue("default", out var model) && LlmRuntime.ResolveClient(sp, model) is { } client
-                ? new LlmScheduleParser(rules, client, model, ai.RecordContent, time)
+                ? new LlmScheduleParser(rules, client, model, ai.RecordContent, time, sp.GetRequiredService<SecretRedactor>())
                 : rules;
         });
 

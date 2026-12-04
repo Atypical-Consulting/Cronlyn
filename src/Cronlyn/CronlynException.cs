@@ -53,6 +53,15 @@ public static class CronlynErrorCodes
     /// <summary>An agent tried to schedule a job type not exposed to MCP.</summary>
     public const string McpJobNotExposed = "CRN-MCP-JOB-NOT-EXPOSED";
 
-    /// <summary>A user without the request's approver role tried to approve or reject it; the request stays pending.</summary>
+    /// <summary>
+    /// An agent redeemed an approval request that is not an unused, approved request of its own for exactly this tool and these arguments;
+    /// nothing changed.
+    /// </summary>
+    public const string McpApprovalInvalid = "CRN-MCP-APPROVAL-INVALID";
+
+    /// <summary>
+    /// A user without <c>approvals:decide</c>, refused by an <c>Authorize</c> rule, or approving their own request (four-eyes), tried to decide
+    /// a request; the request stays pending.
+    /// </summary>
     public const string ApprovalForbidden = "CRN-APPROVAL-FORBIDDEN";
 }

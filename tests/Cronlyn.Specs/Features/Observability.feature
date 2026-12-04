@@ -47,3 +47,9 @@ Feature: Observability
   Scenario: Structured logs per execution
     When a job logs through ILogger
     Then each log entry includes the job id, job name and attempt number
+
+  Scenario: Keep secrets out of a failed job's span and Cronlyn's logs
+    Given "sync-invoices" throws an exception whose message holds a connection string with a password
+    When "sync-invoices" runs and fails
+    Then its span's status and exception event replace the password with "[REDACTED]"
+    And Cronlyn's log of the failure replaces the password with "[REDACTED]"

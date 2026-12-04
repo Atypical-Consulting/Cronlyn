@@ -32,6 +32,7 @@ internal sealed class LlmFailureExplainer(IFailureExplainer rules, SecretRedacto
                 new ChatOptions { ResponseFormat = ChatResponseFormat.ForJsonSchema<WrittenExplanation>(JsonSerializerOptions.Web) },
                 ai.RecordContent,
                 jobId,
+                redactor,
                 cancellationToken);
             if (JsonSerializer.Deserialize<WrittenExplanation>(response.Text, JsonSerializerOptions.Web) is { Summary.Length: > 0, ProbableCause.Length: > 0 } written)
             {
@@ -88,7 +89,8 @@ internal sealed class LlmFailureExplainer(IFailureExplainer rules, SecretRedacto
 }
 
 /// <summary>The local rules first; a phrase they do not recognize goes to the <c>default</c> model. The result is checked like any cron.</summary>
-internal sealed class LlmScheduleParser(RuleBasedScheduleParser rules, IChatClient client, LlmModelOptions model, bool recordContent, TimeProvider time) : IScheduleParser
+internal sealed class LlmScheduleParser(
+    RuleBasedScheduleParser rules, IChatClient client, LlmModelOptions model, bool recordContent, TimeProvider time, SecretRedactor redactor) : IScheduleParser
 {
     private const string Instructions =
         "Convert the schedule to a cron expression (5 fields: minute hour day-of-month month day-of-week) and an IANA time zone " +
@@ -109,6 +111,7 @@ internal sealed class LlmScheduleParser(RuleBasedScheduleParser rules, IChatClie
                 new ChatOptions { ResponseFormat = ChatResponseFormat.ForJsonSchema<WrittenSchedule>(JsonSerializerOptions.Web) },
                 recordContent,
                 null,
+                redactor,
                 cancellationToken);
             if (Build(response.Text) is not { } result)
             {

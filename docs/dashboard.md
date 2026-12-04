@@ -35,6 +35,8 @@ The dashboard uses your application's authentication, and the permissions of [Se
 
 The dashboard authenticates with your app's default scheme. An app without a sign-in of its own can use the [OpenID Connect preset](security.md#openid-connect-sign-in-for-the-dashboard): `s.AddOidc("Entra", o => ...)`.
 
+An open dashboard revalidates its user: once the sign-in cookie expires, or a check of your own says the user was revoked (every minute by default), it refuses the user's actions and reloads the page. See [Open dashboards](security.md#open-dashboards).
+
 Every action a user may not do (retry, cancel, delete, trigger, pause, resume, change schedule, approve, reject) is hidden **and** refused by the server, so calling it directly does not work either; the refusal is recorded in the audit log. [Rules for single jobs](security.md#rules-for-single-jobs) apply too: a job a rule hides from a user is not listed, and its page shows "not found".
 
 ## Live activity
@@ -62,7 +64,7 @@ The audit page, at `<dashboard path>/audit`, lists the audit log newest first: e
 
 It has the same kind of filter as the executions list, also carried by the query string: actor, source, action, target and a time range, for example `/cronlyn/audit?actor=alice@example.com&source=dashboard`. Actor, source, action and target match exactly.
 
-It needs `audit:read`. [Rules for single jobs](security.md#rules-for-single-jobs) apply: an entry about a job the rules hide from the user is left out. Secrets in the arguments and results (passwords, keys and tokens in connection strings, headers or JSON) are replaced by `[REDACTED]` with the same redactor as failure explanations before the page is rendered.
+It needs `audit:read`. [Rules for single jobs](security.md#rules-for-single-jobs) apply: an entry about a job the rules hide from the user is left out. The jobs a page's entries name are read in one storage call. Secrets in the arguments and results (passwords, keys and tokens in connection strings, headers or JSON) are replaced by `[REDACTED]` with the same redactor as failure explanations before the page is rendered.
 
 ## Logs and progress
 

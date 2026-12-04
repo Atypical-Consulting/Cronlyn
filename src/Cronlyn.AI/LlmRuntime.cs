@@ -18,7 +18,7 @@ namespace Cronlyn.AI;
 /// HTTP 429, tokens per minute, token budget, structured-output retries, usage and cost accounting.
 /// State that must survive a retry or another node lives in the storage: per execution in scope <c>job:{id}</c>, shared in counters.
 /// </summary>
-internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry registry, TimeProvider time, ILogger<LlmRuntime> logger)
+internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry registry, TimeProvider time, ILogger<LlmRuntime> logger, SecretRedactor redactor)
 {
     internal const string SharedScope = "cronlyn.ai";
     internal const string InvalidOutputPrefix = "Your previous answer does not match the JSON schema:";
@@ -91,18 +91,29 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
             ChatResponse? response = call == 0 && batches is not null
                 ? await FromBatchAsync(batches, storage, scope, context, job, messages, options, cancellationToken)
                 : null;
+
+            // A direct call reserves its estimated cost first, atomically, and settles it with the real cost after (batch results come
+            // already paid for: they are charged when they arrive).
+            var reserved = response is null ? await ReserveAsync(storage, model, context.Queue, now, messages, options, cancellationToken) : 0;
             try
             {
-                response ??= await LlmCalls.GetResponseAsync(client, model, messages, options, ai.RecordContent, context.JobId, cancellationToken);
+                response ??= await LlmCalls.GetResponseAsync(client, model, messages, options, ai.RecordContent, context.JobId, redactor, cancellationToken);
             }
             catch (Exception exception) when (IsRateLimited(exception, now, out var retryAfter))
             {
+                await ReleaseAsync(storage, context.Queue, now, reserved);
                 throw await OnRateLimitedAsync(storage, scope, model, retryAfter, context, job, exception, cancellationToken);
             }
             catch (Exception) when (!cancellationToken.IsCancellationRequested)
             {
                 // The provider is unavailable (timeout, HTTP 5xx...): counts toward the model fallback, then the retry policy decides.
+                await ReleaseAsync(storage, context.Queue, now, reserved);
                 await storage.SetValueAsync(scope, UnavailableKey, (unavailable + 1).ToString(CultureInfo.InvariantCulture), null, cancellationToken);
+                throw;
+            }
+            catch (Exception)
+            {
+                await ReleaseAsync(storage, context.Queue, now, reserved);
                 throw;
             }
 
@@ -118,7 +129,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
             outputTokens += output;
             used += input + output;
             await storage.SetValueAsync(scope, TokensKey, used.ToString(CultureInfo.InvariantCulture), null, cancellationToken);
-            await AccountAsync(storage, model, rateLimitKey, context.Queue, now, input, output, cancellationToken);
+            await AccountAsync(storage, model, rateLimitKey, context.Queue, now, input, output, reserved, cancellationToken);
 
             AttemptMetadata.Set(context, "llm.alias", alias);
             AttemptMetadata.Set(context, "llm.model", response.ModelId ?? alias);
@@ -199,21 +210,9 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
 
             try
             {
-                var count = await storage.IncrementCounterAsync($"{batch}:count", 0, expires, cancellationToken);
-                var requests = new List<ChatBatchRequest>();
-                for (var i = 1; i <= count; i++)
-                {
-                    if (await storage.GetValueAsync(batch, $"request:{i}", cancellationToken) is { } json
-                        && JsonSerializer.Deserialize<BatchEntry>(json, AIJsonUtilities.DefaultOptions) is { } entry)
-                    {
-                        var requestOptions = options.Clone();
-                        requestOptions.MaxOutputTokens = entry.MaxOutputTokens;
-                        requests.Add(new ChatBatchRequest(entry.Id, entry.Messages, requestOptions));
-                    }
-                }
-
-                batchId = await batches.SubmitBatchAsync(requests, cancellationToken);
-                await storage.SetValueAsync(batch, "id", batchId, expires, cancellationToken);
+                // Checked again under the lock: a job that read no id just before another one submitted the batch and released the lock
+                // would otherwise submit a second batch.
+                batchId = await storage.GetValueAsync(batch, "id", cancellationToken) ?? await SubmitBatchAsync();
             }
             finally
             {
@@ -224,6 +223,26 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
         return await batches.GetBatchResultsAsync(batchId, cancellationToken) is { } results
             ? results.GetValueOrDefault(context.JobId.ToString())
             : throw new JobThrottledException(now + window, $"The batch of '{job.Name}' has not finished; checking again at {now + window:O}.");
+
+        async Task<string> SubmitBatchAsync()
+        {
+            var count = await storage.IncrementCounterAsync($"{batch}:count", 0, expires, cancellationToken);
+            var requests = new List<ChatBatchRequest>();
+            for (var i = 1; i <= count; i++)
+            {
+                if (await storage.GetValueAsync(batch, $"request:{i}", cancellationToken) is { } json
+                    && JsonSerializer.Deserialize<BatchEntry>(json, AIJsonUtilities.DefaultOptions) is { } entry)
+                {
+                    var requestOptions = options.Clone();
+                    requestOptions.MaxOutputTokens = entry.MaxOutputTokens;
+                    requests.Add(new ChatBatchRequest(entry.Id, entry.Messages, requestOptions));
+                }
+            }
+
+            var id = await batches.SubmitBatchAsync(requests, cancellationToken);
+            await storage.SetValueAsync(batch, "id", id, expires, cancellationToken);
+            return id;
+        }
     }
 
     private sealed record BatchEntry(string Id, List<ChatMessage> Messages, int? MaxOutputTokens);
@@ -333,7 +352,8 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
     }
 
     private async Task AccountAsync(
-        IJobStorage storage, LlmModelOptions model, string rateLimitKey, string queue, DateTimeOffset now, long input, long output, CancellationToken cancellationToken)
+        IJobStorage storage, LlmModelOptions model, string rateLimitKey, string queue, DateTimeOffset now, long input, long output, long reserved,
+        CancellationToken cancellationToken)
     {
         if (model.TokensPerMinute is not null && input + output > 0)
         {
@@ -347,24 +367,84 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
         }
 
         var amount = Cost(price, input, output);
-        if (amount <= 0)
+        if (amount > 0)
         {
-            return;
+            await LlmSpend.AddAsync(storage, price.Currency, now, amount, cancellationToken);
         }
 
-        await LlmSpend.AddAsync(storage, price.Currency, now, amount, cancellationToken);
         if (ai.CostLimits.FirstOrDefault(l => l.Queue == queue) is not { } limit)
         {
             return;
         }
 
+        // Settles the reservation: the queue's counter now holds the real cost of this call (a call that cost nothing gives it all back).
         var cost = ToMicros(amount);
-        var day = UtcDay(now);
-        var spent = await storage.IncrementCounterAsync(CostKey(queue, day), cost, day.AddDays(2), cancellationToken);
-        var max = ToMicros(limit.PerUtcDay);
-        if (spent >= max && spent - cost < max)
+        if (cost == reserved)
         {
-            LogCostLimitReached(logger, queue, limit.PerUtcDay, limit.Currency, day.AddDays(1));
+            return;
+        }
+
+        var day = UtcDay(now);
+        var spent = await storage.IncrementCounterAsync(CostKey(queue, day), cost - reserved, day.AddDays(2), cancellationToken);
+        if (spent >= ToMicros(limit.PerUtcDay))
+        {
+            await CostLimitReachedAsync(storage, logger, limit, day);
+        }
+    }
+
+    /// <summary>
+    /// Reserves the estimated cost of the next call in the queue's daily counter, in one atomic increment: the call may go only if the
+    /// counter (real costs plus the reservations of the calls in flight) was below the limit before it. Otherwise the reservation is taken
+    /// back and the job waits until the next UTC day. Returns the reservation, in micro units; 0 without a price or a limit.
+    /// </summary>
+    private async Task<long> ReserveAsync(
+        IJobStorage storage, LlmModelOptions model, string queue, DateTimeOffset now, IReadOnlyList<ChatMessage> messages, ChatOptions options, CancellationToken cancellationToken)
+    {
+        if (model.Price is not { } price || ai.CostLimits.FirstOrDefault(l => l.Queue == queue) is not { } limit)
+        {
+            return 0;
+        }
+
+        var (input, output) = EstimateTokens(messages, options);
+        var estimate = ToMicros(Cost(price, input, output));
+        var day = UtcDay(now);
+        var spent = await storage.IncrementCounterAsync(CostKey(queue, day), estimate, day.AddDays(2), cancellationToken);
+        if (spent - estimate < ToMicros(limit.PerUtcDay))
+        {
+            return estimate;
+        }
+
+        await storage.IncrementCounterAsync(CostKey(queue, day), -estimate, day.AddDays(2), CancellationToken.None);
+        await CostLimitReachedAsync(storage, logger, limit, day);
+        throw new JobThrottledException(day.AddDays(1), $"Queue '{queue}' reached its daily cost limit of {limit.PerUtcDay} {limit.Currency}.");
+    }
+
+    /// <summary>Gives a reservation back when its call failed before the provider reported any usage.</summary>
+    private static async Task ReleaseAsync(IJobStorage storage, string queue, DateTimeOffset now, long reserved)
+    {
+        if (reserved > 0)
+        {
+            var day = UtcDay(now);
+            await storage.IncrementCounterAsync(CostKey(queue, day), -reserved, day.AddDays(2), CancellationToken.None);
+        }
+    }
+
+    /// <summary>
+    /// The tokens a call is reserved for: the prompt's characters / 4 (rounded up) as input, and the call's <c>MaxOutputTokens</c> (what is
+    /// left of the job's token budget) as output, or as many output tokens as input tokens without a budget.
+    /// </summary>
+    internal static (long Input, long Output) EstimateTokens(IEnumerable<ChatMessage> messages, ChatOptions options)
+    {
+        var input = (messages.Sum(m => (long)m.Text.Length) + 3) / 4;
+        return (input, options.MaxOutputTokens ?? input);
+    }
+
+    /// <summary>Logs <c>CostLimitReached</c> once per queue and UTC day, across nodes.</summary>
+    internal static async Task CostLimitReachedAsync(IJobStorage storage, ILogger logger, QueueCostLimit limit, DateTimeOffset day)
+    {
+        if (await storage.IncrementCounterAsync(CostKey(limit.Queue, day) + ":reached", 1, day.AddDays(2), CancellationToken.None) == 1)
+        {
+            LogCostLimitReached(logger, limit.Queue, limit.PerUtcDay, limit.Currency, day.AddDays(1));
         }
     }
 
@@ -384,14 +464,15 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
 
     [LoggerMessage(EventId = 1, EventName = "CostLimitReached", Level = LogLevel.Warning,
         Message = "Queue '{Queue}' reached its daily cost limit of {Limit} {Currency}; its jobs that have not started wait until {Until:O}.")]
-    private static partial void LogCostLimitReached(ILogger logger, string queue, decimal limit, string currency, DateTimeOffset until);
+    internal static partial void LogCostLimitReached(ILogger logger, string queue, decimal limit, string currency, DateTimeOffset until);
 }
 
 /// <summary>Every provider call goes through here, so it produces a span that follows the OpenTelemetry GenAI conventions.</summary>
 internal static class LlmCalls
 {
     public static async Task<ChatResponse> GetResponseAsync(
-        IChatClient client, LlmModelOptions model, IList<ChatMessage> messages, ChatOptions options, bool recordContent, JobId? jobId, CancellationToken cancellationToken)
+        IChatClient client, LlmModelOptions model, IList<ChatMessage> messages, ChatOptions options, bool recordContent, JobId? jobId, SecretRedactor redactor,
+        CancellationToken cancellationToken)
     {
         var requestModel = options.ModelId ?? client.GetService<ChatClientMetadata>()?.DefaultModelId ?? model.Alias;
         using var activity = CronlynTelemetry.ActivitySource.StartActivity($"chat {requestModel}", ActivityKind.Client);
@@ -423,7 +504,7 @@ internal static class LlmCalls
         catch (Exception exception)
         {
             activity?.SetTag("error.type", exception.GetType().FullName);
-            activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
+            activity?.SetStatus(ActivityStatusCode.Error, redactor.Redact(exception.Message));
             throw;
         }
     }

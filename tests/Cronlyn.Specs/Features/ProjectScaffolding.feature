@@ -15,6 +15,7 @@ Feature: Project scaffolding
     Then the project contains a sample job, SQLite storage, the dashboard and the MCP server
     And the project references the Cronlyn packages at the version of the "Cronlyn.Templates" package
     And after "dotnet run" the dashboard answers local requests at "/cronlyn"
+    And the dashboard at "/cronlyn" is interactive: its Blazor script loads and a circuit can connect
     And "/cronlyn/mcp" asks MCP clients to authenticate
 
   Scenario Outline: Choose a storage that needs a database server

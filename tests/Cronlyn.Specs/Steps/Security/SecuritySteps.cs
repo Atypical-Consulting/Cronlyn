@@ -291,6 +291,44 @@ public sealed class SecuritySteps(CronlynTestContext context, DashboardDriver da
         list.ShouldNotContain(_jobs[hidden].ToString());
     }
 
+    // ---------------------------------------------------------------- the audit page (Dashboard.feature)
+
+    [Given(@"^both jobs were retried from code$")]
+    public async Task GivenBothJobsWereRetriedFromCode()
+    {
+        foreach (var (name, _) in _deadLettered)
+        {
+            var id = await JobAsync(name);
+            await context.Scheduler.RetryAsync(id);
+        }
+
+        await context.RunPendingAsync(); // they fail again
+    }
+
+    [When(@"^a user in the role ""([^""]+)"" opens the audit page$")]
+    public async Task WhenAUserOpensTheAuditPage(string role)
+    {
+        await dashboard.BunitAsync();
+        dashboard.Authorization!.SetAuthorized("auditor@example.com").SetRoles(role);
+        await dashboard.RenderAsync<Cronlyn.Dashboard.Components.Pages.AuditPage>();
+    }
+
+    [Then(@"^the page lists the retry of ""([^""]+)"" but not the retry of ""([^""]+)""$")]
+    public void ThenThePageListsTheRetryOfOnly(string visible, string hidden)
+    {
+        var markup = dashboard.Page!.Markup;
+        markup.ShouldContain(_jobs[visible].ToString());
+        markup.ShouldNotContain(_jobs[hidden].ToString());
+    }
+
+    [Then(@"^""Retry all"" on the dead-lettered jobs counts ""([^""]+)"" only$")]
+    public async Task ThenRetryAllCountsOnly(string name)
+    {
+        var actions = (await dashboard.BunitAsync()).Services.GetRequiredService<DashboardActions>();
+        (await actions.CountRetryableAsync(new RetryFilter())).ShouldBe(1);
+        (await context.Scheduler.GetJobAsync(_jobs[name]))!.State.ShouldBe(JobState.DeadLettered);
+    }
+
     // ---------------------------------------------------------------- approvals in code
 
     [When(@"^a user in the role ""([^""]+)"" approves it with ApprovalService$")]
@@ -298,7 +336,7 @@ public sealed class SecuritySteps(CronlynTestContext context, DashboardDriver da
         => _refusal = await Should.ThrowAsync<CronlynException>(async () => await (await ApprovalsAsync()).ApproveAsync(_approval!.Id, User("carol", role)));
 
     [Then(@"^the approval is refused with code ""([^""]+)""$")]
-    public void ThenTheApprovalIsRefusedWithCode(string code) => ((CronlynException)_refusal!).Code.ShouldBe(code);
+    public void ThenTheApprovalIsRefusedWithCode(string code) => ((CronlynException)(_refusal ?? context.LastException)!).Code.ShouldBe(code);
 
     [Then(@"^the request is still pending and the refusal is recorded in the audit log$")]
     public async Task ThenTheRequestIsStillPending()

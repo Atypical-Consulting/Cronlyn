@@ -159,6 +159,21 @@ public sealed class ProjectScaffoldingSteps : IDisposable
         response.IsSuccessStatusCode.ShouldBeTrue($"GET {path} answered {response.StatusCode}.\n{Dotnet.Text(_output)}");
     }
 
+    /// <summary>The page references the Blazor script, the script is served, and the circuit's hub accepts a connection.</summary>
+    [Then(@"^the dashboard at ""([^""]+)"" is interactive: its Blazor script loads and a circuit can connect$")]
+    public async Task ThenTheDashboardIsInteractive(string path)
+    {
+        var http = await RunningAsync();
+        var page = await http.GetStringAsync(path);
+        page.ShouldContain("_framework/blazor.web.js");
+        page.ShouldContain($"<base href=\"{path}/\"");
+        using var script = await http.GetAsync($"{path}/_framework/blazor.web.js");
+        script.StatusCode.ShouldBe(HttpStatusCode.OK, Dotnet.Text(_output));
+        using var negotiate = await http.PostAsync($"{path}/_blazor/negotiate?negotiateVersion=1", null);
+        negotiate.StatusCode.ShouldBe(HttpStatusCode.OK, Dotnet.Text(_output));
+        (await negotiate.Content.ReadAsStringAsync()).ShouldContain("connectionToken");
+    }
+
     [Then(@"^(?:after ""dotnet run"" )?""([^""]+)"" asks MCP clients to authenticate$")]
     public async Task ThenAsksMcpClientsToAuthenticate(string path)
     {

@@ -264,6 +264,36 @@ public sealed class SecretRedactor(IEnumerable<Regex> extraPatterns)
 
     internal IReadOnlyList<Regex> ExtraPatterns { get; } = [.. extraPatterns];
 
+    /// <summary>
+    /// Marks <paramref name="activity"/> as failed with <paramref name="exception"/>: the status description and the <c>exception</c> event's
+    /// <c>exception.message</c> and <c>exception.stacktrace</c> are redacted, so a secret in the job's exception never reaches the traces.
+    /// </summary>
+    internal void RecordException(Activity? activity, Exception exception)
+    {
+        if (activity is null)
+        {
+            return;
+        }
+
+        activity.SetStatus(ActivityStatusCode.Error, Redact(exception.Message));
+        activity.AddException(exception, new TagList
+        {
+            { "exception.message", Redact(exception.Message) },
+            { "exception.stacktrace", Redact(exception.ToString()) },
+        });
+    }
+
+    /// <summary>
+    /// <paramref name="exception"/> for Cronlyn's own log lines: the same text, secrets redacted (logging providers write <c>ToString()</c>).
+    /// Its <c>ToString()</c> starts with the original exception type.
+    /// </summary>
+    internal Exception ForLogs(Exception exception) => new RedactedException(Redact(exception.Message), Redact(exception.ToString()));
+
+    private sealed class RedactedException(string message, string text) : Exception(message)
+    {
+        public override string ToString() => text;
+    }
+
     /// <summary>Returns <paramref name="text"/> with every secret it recognizes replaced with <see cref="Replacement"/>.</summary>
     public string Redact(string text)
     {
