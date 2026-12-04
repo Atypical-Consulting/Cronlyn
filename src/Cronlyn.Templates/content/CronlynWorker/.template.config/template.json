@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Atypical Consulting",
+  "classifications": [ "Web", "Worker", "Cronlyn" ],
+  "identity": "Cronlyn.Templates.Worker.CSharp",
+  "groupIdentity": "Cronlyn.Templates.Worker",
+  "name": "Cronlyn worker",
+  "description": "A worker with a sample recurring job, SQLite storage, the Cronlyn dashboard and the MCP server.",
+  "shortName": "cronlyn-worker",
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "sourceName": "CronlynWorker",
+  "preferNameDirectory": true,
+  "symbols": {
+    "CronlynVersion": {
+      "type": "parameter",
+      "datatype": "string",
+      "defaultValue": "1.0.0",
+      "replaces": "CRONLYN_VERSION",
+      "description": "The version of the Cronlyn packages to reference."
+    }
+  }
+}

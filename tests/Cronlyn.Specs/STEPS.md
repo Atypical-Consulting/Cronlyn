@@ -24,7 +24,7 @@ A step text is bound **exactly once** in this project. Before adding a binding, 
 | `MCPServer.feature` | MCP | `Steps/Mcp/` |
 | `Dashboard.feature` | DASH | `Steps/Dashboard/` |
 | `DurableWorkflows.feature` (v2) | V2 | `Steps/V2/` |
-| `ProjectScaffolding.feature` (v2) | V2 | `Steps/V2/` |
+| `ProjectScaffolding.feature` (v2) | DOCS | `Steps/V2/ProjectScaffoldingSteps.cs` |
 | `AIReadableDocumentation.feature` | DOCS | `Steps/Docs/` |
 
 Each work package owns its `Steps/<Package>/` folder (add files freely) and may add a partial
@@ -87,5 +87,10 @@ Per-node roles and names: `context.NodeConfiguration.Add((i, c) => c.Node.Roles 
 
 **Results.** When steps that return something set `context.LastResult` (or `LastException` when failure is the expected outcome);
 `context.ResultAs<T>()` rethrows an unexpected exception. Steps that create the job the scenario talks about set `context.LastJobId`.
+
+**Doc samples.** "Keep code samples compilable" compiles every ```` ```csharp ```` block of `docs/*.md` on its own, with the generator and analyzers
+(`Steps/Docs/DocSamples.cs`). Statements run inside a method whose fields stand for `builder`, `cronlyn`, `jobs`, `payload`...; the types the
+pages assume are stubs in `Steps/Docs/DocSampleHarness.cs.txt` (a block that declares a type of the same name replaces the stub). A block that
+cannot compile by nature opts out with `<!-- snippet: skip <reason> -->` on the line before its fence; never use it to hide an API mismatch.
 
 **Run.** `dotnet test --project tests/Cronlyn.Specs -- --filter-class "*SchedulingFeature*"`; tags become `Category` traits (`v1`, `v2`, `ai`, `infra`).

@@ -18,9 +18,12 @@ With every provider except in-memory, a job enqueued before a restart is still p
 ## EF Core migrations
 
 ```csharp
-protected override void OnModelCreating(ModelBuilder modelBuilder)
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
-    modelBuilder.ApplyCronlynConfiguration();
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.ApplyCronlynConfiguration();
+    }
 }
 ```
 
