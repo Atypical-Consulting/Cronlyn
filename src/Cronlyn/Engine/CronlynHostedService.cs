@@ -24,7 +24,8 @@ internal sealed class CronlynHostedService(
     CronlynBuilder options,
     TimeProvider timeProvider,
     ILogger<CronlynHostedService> logger,
-    IServiceProvider services) : IHostedService
+    IServiceProvider services,
+    SecretRedactor redactor) : IHostedService
 {
     internal static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
 
@@ -88,7 +89,7 @@ internal sealed class CronlynHostedService(
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            logger.LogWarning(exception, "Cronlyn could not seed recurring jobs at startup; it retries on every cycle.");
+            logger.LogWarning(redactor.ForLogs(exception), "Cronlyn could not seed recurring jobs at startup; it retries on every cycle.");
         }
 
         _started = true;
@@ -170,7 +171,7 @@ internal sealed class CronlynHostedService(
             }
             catch (Exception exception)
             {
-                logger.LogError(exception, "Cronlyn cycle failed on node {NodeId}.", NodeId);
+                logger.LogError(redactor.ForLogs(exception), "Cronlyn cycle failed on node {NodeId}.", NodeId);
             }
 
             using var delay = CancellationTokenSource.CreateLinkedTokenSource(_stopLoop.Token);
@@ -365,7 +366,7 @@ internal sealed class CronlynHostedService(
             }
             catch (ArgumentException exception)
             {
-                logger.LogError(exception, "Recurring job {Name} has an invalid schedule.", recurring.Name);
+                logger.LogError(redactor.ForLogs(exception), "Recurring job {Name} has an invalid schedule.", recurring.Name);
                 continue;
             }
 
@@ -519,11 +520,10 @@ internal sealed class CronlynHostedService(
         catch (Exception exception)
         {
             completion = await OnFailureAsync(running, definition, payload, exception, timeout);
-            activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
-            activity?.AddException(exception);
+            redactor.RecordException(activity, exception);
             if (completion.Outcome is AttemptOutcome.Failed or AttemptOutcome.TimedOut)
             {
-                logger.LogWarning(exception, "Job {JobName} attempt {Attempt} failed; job is now {State}.", job.JobName, lease.Attempt, completion.NewState);
+                logger.LogWarning(redactor.ForLogs(exception), "Job {JobName} attempt {Attempt} failed; job is now {State}.", job.JobName, lease.Attempt, completion.NewState);
             }
         }
 
@@ -552,7 +552,7 @@ internal sealed class CronlynHostedService(
             catch (Exception exception)
             {
                 var delay = TimeSpan.FromSeconds(Math.Min(1 << Math.Min(retry, 5), 30));
-                logger.LogError(exception, "Could not record the outcome of job {JobId}; retrying in {Delay}.", job.Id, delay);
+                logger.LogError(redactor.ForLogs(exception), "Could not record the outcome of job {JobId}; retrying in {Delay}.", job.Id, delay);
                 await Task.Delay(delay, timeProvider);
             }
         }
@@ -753,7 +753,7 @@ internal sealed class CronlynHostedService(
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Could not mark node {NodeId} as stopped.", NodeId);
+            logger.LogWarning(redactor.ForLogs(exception), "Could not mark node {NodeId} as stopped.", NodeId);
         }
 
         CronlynTelemetry.Nodes.TryRemove(this, out _);

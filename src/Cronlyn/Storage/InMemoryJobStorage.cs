@@ -19,6 +19,7 @@ public sealed class InMemoryJobStorage : IJobStorage
     private readonly List<AuditEntry> _audit = [];
     private readonly Dictionary<(string Scope, string Key), (string Value, DateTimeOffset? ExpiresAt)> _values = [];
     private readonly Dictionary<string, (long Value, DateTimeOffset ExpiresAt)> _counters = [];
+    private readonly SortedDictionary<long, ApprovalRequest> _approvals = [];
     private long _sequence;
 
     private static readonly JobState[] FinalStates = [JobState.Succeeded, JobState.Skipped, JobState.Expired, JobState.Cancelled, JobState.DeadLettered];
@@ -43,6 +44,15 @@ public sealed class InMemoryJobStorage : IJobStorage
         lock (_lock)
         {
             return Task.FromResult(_jobs.GetValueOrDefault(jobId)?.Job);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<JobExecution>> GetJobsAsync(IReadOnlyCollection<JobId> jobIds, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult<IReadOnlyList<JobExecution>>([.. jobIds.Distinct().Select(id => _jobs.GetValueOrDefault(id)?.Job).OfType<JobExecution>()]);
         }
     }
 
@@ -525,6 +535,40 @@ public sealed class InMemoryJobStorage : IJobStorage
                && (query.Action is null || entry.Action == query.Action)
                && (query.AtOrAfter is null || entry.Timestamp >= query.AtOrAfter)
                && (query.Before is null || entry.Timestamp < query.Before);
+    }
+
+    // ---------------------------------------------------------------- approvals
+
+    /// <inheritdoc />
+    public Task SaveApprovalAsync(ApprovalRequest approval, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            _approvals[approval.Id] = approval;
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<ApprovalRequest?> GetApprovalAsync(long id, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult(_approvals.GetValueOrDefault(id));
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<Page<ApprovalRequest>> QueryApprovalsAsync(ApprovalQuery query, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            var before = query.Cursor is { } cursor ? long.Parse(cursor, CultureInfo.InvariantCulture) : long.MaxValue;
+            var limit = Math.Max(1, query.Limit);
+            var page = _approvals.Values.Reverse().Where(a => a.Id < before && (query.State is null || a.State == query.State)).Take(limit + 1).ToList();
+            var next = page.Count > limit ? page[limit - 1].Id.ToString(CultureInfo.InvariantCulture) : null;
+            return Task.FromResult(new Page<ApprovalRequest>([.. page.Take(limit)], next));
+        }
     }
 
     // ---------------------------------------------------------------- key-value and counters

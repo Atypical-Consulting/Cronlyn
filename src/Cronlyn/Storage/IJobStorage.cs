@@ -37,6 +37,9 @@ public interface IJobStorage
     /// <summary>The job with this id, or null when it does not exist (never created, or deleted).</summary>
     Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken = default);
 
+    /// <summary>The jobs with these ids that exist, in any order: one round trip for a page that needs many jobs (the audit page's rules).</summary>
+    Task<IReadOnlyList<JobExecution>> GetJobsAsync(IReadOnlyCollection<JobId> jobIds, CancellationToken cancellationToken = default);
+
     /// <summary>The attempts of a job, in order.</summary>
     Task<IReadOnlyList<JobAttempt>> GetAttemptsAsync(JobId jobId, CancellationToken cancellationToken = default);
 
@@ -164,6 +167,20 @@ public interface IJobStorage
 
     /// <summary>Audit entries, newest first.</summary>
     Task<Page<AuditEntry>> QueryAuditAsync(AuditQuery query, CancellationToken cancellationToken = default);
+
+    // ---------------------------------------------------------------- approvals
+
+    /// <summary>Inserts or replaces the approval request with <see cref="ApprovalRequest.Id"/> (ids come from a counter, see <see cref="IncrementCounterAsync"/>).</summary>
+    Task SaveApprovalAsync(ApprovalRequest approval, CancellationToken cancellationToken = default);
+
+    /// <summary>The approval request with this id, or null.</summary>
+    Task<ApprovalRequest?> GetApprovalAsync(long id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// A page of approval requests, newest first (by <see cref="ApprovalRequest.Id"/> descending), in <see cref="ApprovalQuery.State"/> when set.
+    /// The state filter runs in the storage, so a page of pending requests never reads the decided ones. The cursor is stable under inserts.
+    /// </summary>
+    Task<Page<ApprovalRequest>> QueryApprovalsAsync(ApprovalQuery query, CancellationToken cancellationToken = default);
 
     // ---------------------------------------------------------------- key-value and counters
 

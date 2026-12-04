@@ -299,25 +299,24 @@ internal sealed class JobScheduler(
     {
         ArgumentNullException.ThrowIfNull(filter);
         var query = ToQuery(filter);
-        var ids = new List<JobId>();
+        var replayed = 0;
         string? cursor = null;
         do
         {
+            // One page at a time: the cursor is keyset (creation time, id), so replaying the jobs of a page never shifts the next one.
             var page = await storage.QueryJobsAsync(query with { Cursor = cursor, Limit = 500 }, cancellationToken);
-            ids.AddRange(page.Items.Select(j => j.Id));
+            foreach (var job in page.Items)
+            {
+                if (await storage.ReplayAsync(job.Id, timeProvider.GetUtcNow(), cancellationToken))
+                {
+                    replayed++;
+                    await AuditAsync("retry", job.Id.ToString(), null, cancellationToken, "replayed");
+                }
+            }
+
             cursor = page.NextCursor;
         }
         while (cursor is not null);
-
-        var replayed = 0;
-        foreach (var id in ids)
-        {
-            if (await storage.ReplayAsync(id, timeProvider.GetUtcNow(), cancellationToken))
-            {
-                replayed++;
-                await AuditAsync("retry", id.ToString(), null, cancellationToken, "replayed");
-            }
-        }
 
         if (replayed > 0)
         {

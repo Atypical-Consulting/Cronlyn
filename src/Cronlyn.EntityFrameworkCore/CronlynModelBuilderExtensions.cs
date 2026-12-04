@@ -98,6 +98,11 @@ public static class CronlynModelBuilderExtensions
         values.Property(v => v.Scope).HasMaxLength(200);
         values.Property(v => v.Key).HasMaxLength(200);
 
+        var approvals = Table<ApprovalRow>("approvals");
+        approvals.HasKey(a => a.Id);
+        approvals.Property(a => a.Id).ValueGeneratedNever();
+        approvals.HasIndex(a => new { a.State, a.Id });
+
         var counters = Table<CounterRow>("counters");
         counters.HasKey(c => c.Key);
         counters.Property(c => c.Key).HasMaxLength(400);

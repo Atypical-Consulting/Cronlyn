@@ -140,6 +140,13 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         return row is null ? null : ToModel(row);
     }
 
+    public async Task<IReadOnlyList<JobExecution>> GetJobsAsync(IReadOnlyCollection<JobId> jobIds, CancellationToken cancellationToken)
+    {
+        var ids = jobIds.Select(Key).Distinct().ToList();
+        var rows = ids.Count == 0 ? [] : await Jobs.Where(j => ids.Contains(j.Id)).ToListAsync(cancellationToken);
+        return [.. rows.Select(ToModel)];
+    }
+
     public async Task<IReadOnlyList<JobAttempt>> GetAttemptsAsync(JobId jobId, CancellationToken cancellationToken)
     {
         var id = Key(jobId);
@@ -760,6 +767,44 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             Id = Guid.ParseExact(a.Id, "N"), Timestamp = Time(a.Timestamp), Actor = a.Actor, Source = a.Source, Action = a.Action,
             Target = a.Target, Arguments = a.Arguments, Result = a.Result, Succeeded = a.Succeeded,
         })], next);
+    }
+
+    // ---------------------------------------------------------------- approvals
+
+    public Task SaveApprovalAsync(ApprovalRequest approval, CancellationToken cancellationToken) => InTransactionAsync(async () =>
+    {
+        var (id, state, json) = (approval.Id, (int)approval.State, JsonSerializer.Serialize(approval));
+        Task<int> UpdateAsync() => Db.Set<ApprovalRow>().Where(a => a.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.State, state).SetProperty(a => a.Json, json), cancellationToken);
+        return await UpdateAsync() == 1
+               || await TryInsertAsync(new ApprovalRow { Id = id, State = state, Json = json }, cancellationToken)
+               || await UpdateAsync() == 1;
+    }, cancellationToken);
+
+    public async Task<ApprovalRequest?> GetApprovalAsync(long id, CancellationToken cancellationToken)
+        => await Db.Set<ApprovalRow>().AsNoTracking().Where(a => a.Id == id).Select(a => a.Json).FirstOrDefaultAsync(cancellationToken) is { } json
+            ? JsonSerializer.Deserialize<ApprovalRequest>(json)
+            : null;
+
+    public async Task<Page<ApprovalRequest>> QueryApprovalsAsync(ApprovalQuery query, CancellationToken cancellationToken)
+    {
+        var q = Db.Set<ApprovalRow>().AsNoTracking();
+        if (query.State is { } state)
+        {
+            var s = (int)state;
+            q = q.Where(a => a.State == s);
+        }
+
+        if (query.Cursor is { } cursor)
+        {
+            var before = long.Parse(cursor, CultureInfo.InvariantCulture);
+            q = q.Where(a => a.Id < before);
+        }
+
+        var limit = Math.Max(1, query.Limit);
+        var rows = await q.OrderByDescending(a => a.Id).Take(limit + 1).ToListAsync(cancellationToken);
+        var next = rows.Count > limit ? rows[limit - 1].Id.ToString(CultureInfo.InvariantCulture) : null;
+        return new Page<ApprovalRequest>([.. rows.Take(limit).Select(a => JsonSerializer.Deserialize<ApprovalRequest>(a.Json)!)], next);
     }
 
     // ---------------------------------------------------------------- key-value and counters

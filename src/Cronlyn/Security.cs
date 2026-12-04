@@ -120,6 +120,29 @@ public sealed class CronlynSecurityBuilder
         return this;
     }
 
+    /// <summary>
+    /// How often an open dashboard runs the checks of <see cref="RevalidateDashboardUser"/> on its user. 1 minute by default. An expired
+    /// sign-in cookie is noticed at once, whatever the interval.
+    /// </summary>
+    public TimeSpan DashboardRevalidationInterval
+    {
+        get => Authorization.DashboardRevalidationInterval;
+        set => Authorization.DashboardRevalidationInterval = value > TimeSpan.Zero ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "The interval must be positive.");
+    }
+
+    /// <summary>
+    /// Adds a check that an open dashboard runs on its user every <see cref="DashboardRevalidationInterval"/>, with the services of the
+    /// dashboard's circuit: return false for a user who is no longer valid (disabled, role revoked, security stamp changed). The dashboard then
+    /// refuses every action of that user and reloads the page, so the next request signs them in again. A dashboard keeps the user it was
+    /// opened with otherwise, since a Blazor circuit never sees the cookie again.
+    /// </summary>
+    public CronlynSecurityBuilder RevalidateDashboardUser(Func<ClaimsPrincipal, IServiceProvider, CancellationToken, Task<bool>> isValid)
+    {
+        ArgumentNullException.ThrowIfNull(isValid);
+        Authorization.DashboardRevalidations.Add(isValid);
+        return this;
+    }
+
     /// <summary>Adds a source of permissions (the API keys of <c>Cronlyn.Mcp</c> use it).</summary>
     internal CronlynSecurityBuilder Grant(Func<ClaimsPrincipal, CronlynPermissions> grant)
     {
@@ -150,6 +173,12 @@ public sealed class CronlynAuthorization
 
     /// <summary>The schemes the dashboard authenticates with (the OIDC preset's cookie); empty: the app's default scheme.</summary>
     internal List<string> DashboardSchemes { get; } = [];
+
+    /// <summary>See <see cref="CronlynSecurityBuilder.DashboardRevalidationInterval"/>.</summary>
+    internal TimeSpan DashboardRevalidationInterval { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>See <see cref="CronlynSecurityBuilder.RevalidateDashboardUser"/>.</summary>
+    internal List<Func<ClaimsPrincipal, IServiceProvider, CancellationToken, Task<bool>>> DashboardRevalidations { get; } = [];
 
     /// <summary>The schemes the MCP endpoint authenticates with on top of the app's default scheme (API keys).</summary>
     internal List<string> McpSchemes { get; } = [];

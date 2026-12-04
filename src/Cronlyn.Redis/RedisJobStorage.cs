@@ -74,6 +74,15 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         return hash.Length == 0 ? null : ToJob(ToDictionary(hash));
     }
 
+    public async Task<IReadOnlyList<JobExecution>> GetJobsAsync(IReadOnlyCollection<JobId> jobIds, CancellationToken cancellationToken)
+    {
+        var batch = Redis.CreateBatch();
+        var reads = jobIds.Distinct().Select(id => batch.HashGetAllAsync(P + "job:" + Key(id))).ToList();
+        batch.Execute();
+        var hashes = await Task.WhenAll(reads);
+        return [.. hashes.Where(h => h.Length > 0).Select(h => ToJob(ToDictionary(h)))];
+    }
+
     public async Task<IReadOnlyList<JobAttempt>> GetAttemptsAsync(JobId jobId, CancellationToken cancellationToken)
     {
         var id = Key(jobId);
@@ -452,6 +461,43 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         var next = matches.Count > limit ? Cursor(page[^1].Score, page[^1].Id) : null;
         return new Page<AuditEntry>([.. page.Select(m => m.Entry)], next);
     }
+
+    // ---------------------------------------------------------------- approvals
+
+    /// <summary>The request as JSON in <c>approval:{id}</c>, indexed by id in <c>approvals</c> and in the set of its state, <c>approvals:s:{state}</c>.</summary>
+    public async Task SaveApprovalAsync(ApprovalRequest approval, CancellationToken cancellationToken)
+    {
+        var transaction = Redis.CreateTransaction();
+        _ = transaction.StringSetAsync(P + "approval:" + approval.Id.ToString(CultureInfo.InvariantCulture), JsonSerializer.Serialize(approval));
+        _ = transaction.SortedSetAddAsync(P + "approvals", approval.Id, approval.Id);
+        foreach (var state in Enum.GetValues<ApprovalState>())
+        {
+            _ = state == approval.State
+                ? transaction.SortedSetAddAsync(ApprovalStateKey(state), approval.Id, approval.Id)
+                : transaction.SortedSetRemoveAsync(ApprovalStateKey(state), approval.Id);
+        }
+
+        await transaction.ExecuteAsync();
+    }
+
+    public async Task<ApprovalRequest?> GetApprovalAsync(long id, CancellationToken cancellationToken)
+        => await Redis.StringGetAsync(P + "approval:" + id.ToString(CultureInfo.InvariantCulture)) is { HasValue: true } json
+            ? JsonSerializer.Deserialize<ApprovalRequest>((string)json!)
+            : null;
+
+    public async Task<Page<ApprovalRequest>> QueryApprovalsAsync(ApprovalQuery query, CancellationToken cancellationToken)
+    {
+        var limit = Math.Max(1, query.Limit);
+        var before = query.Cursor is { } cursor ? long.Parse(cursor, CultureInfo.InvariantCulture) : double.PositiveInfinity;
+        var key = query.State is { } state ? ApprovalStateKey(state) : (RedisKey)(P + "approvals");
+        var ids = await Redis.SortedSetRangeByScoreAsync(key, before, double.NegativeInfinity, Exclude.Start, Order.Descending, 0, limit + 1);
+        var values = ids.Length == 0 ? [] : await Redis.StringGetAsync([.. ids.Select(id => (RedisKey)(P + "approval:" + (string)id!))]);
+        var page = values.Where(v => v.HasValue).Select(v => JsonSerializer.Deserialize<ApprovalRequest>((string)v!)!).ToList();
+        var next = ids.Length > limit && page.Count >= limit ? page[limit - 1].Id.ToString(CultureInfo.InvariantCulture) : null;
+        return new Page<ApprovalRequest>([.. page.Take(limit)], next);
+    }
+
+    private static RedisKey ApprovalStateKey(ApprovalState state) => P + "approvals:s:" + ((int)state).ToString(CultureInfo.InvariantCulture);
 
     // ---------------------------------------------------------------- key-value and counters
 

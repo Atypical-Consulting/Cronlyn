@@ -89,3 +89,35 @@ static Cronlyn.JobTarget.operator ==(Cronlyn.JobTarget? left, Cronlyn.JobTarget?
 *REMOVED*Cronlyn.ApprovalService.ApprovalService(Cronlyn.Storage.IJobStorage! storage, Cronlyn.IJobScheduler! jobs, System.TimeProvider! clock, Cronlyn.CronlynActor! actor) -> void
 *REMOVED*Cronlyn.NewApprovalRequest.ApproverRole.get -> string?
 *REMOVED*Cronlyn.NewApprovalRequest.ApproverRole.init -> void
+Cronlyn.ApprovalRequest.Arguments.get -> string?
+Cronlyn.ApprovalRequest.Arguments.init -> void
+Cronlyn.ApprovalService.QueryAsync(Cronlyn.Storage.ApprovalQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Storage.Page<Cronlyn.ApprovalRequest!>!>!
+Cronlyn.NewApprovalRequest.Arguments.get -> string?
+Cronlyn.NewApprovalRequest.Arguments.init -> void
+Cronlyn.Storage.ApprovalQuery
+Cronlyn.Storage.ApprovalQuery.<Clone>$() -> Cronlyn.Storage.ApprovalQuery!
+Cronlyn.Storage.ApprovalQuery.ApprovalQuery() -> void
+Cronlyn.Storage.ApprovalQuery.Cursor.get -> string?
+Cronlyn.Storage.ApprovalQuery.Cursor.init -> void
+Cronlyn.Storage.ApprovalQuery.Equals(Cronlyn.Storage.ApprovalQuery? other) -> bool
+Cronlyn.Storage.ApprovalQuery.Limit.get -> int
+Cronlyn.Storage.ApprovalQuery.Limit.init -> void
+Cronlyn.Storage.ApprovalQuery.State.get -> Cronlyn.ApprovalState?
+Cronlyn.Storage.ApprovalQuery.State.init -> void
+Cronlyn.Storage.IJobStorage.GetApprovalAsync(long id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.ApprovalRequest?>!
+Cronlyn.Storage.IJobStorage.GetJobsAsync(System.Collections.Generic.IReadOnlyCollection<Cronlyn.JobId>! jobIds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.JobExecution!>!>!
+Cronlyn.Storage.IJobStorage.QueryApprovalsAsync(Cronlyn.Storage.ApprovalQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Storage.Page<Cronlyn.ApprovalRequest!>!>!
+Cronlyn.Storage.IJobStorage.SaveApprovalAsync(Cronlyn.ApprovalRequest! approval, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Cronlyn.Storage.InMemoryJobStorage.GetApprovalAsync(long id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.ApprovalRequest?>!
+Cronlyn.Storage.InMemoryJobStorage.GetJobsAsync(System.Collections.Generic.IReadOnlyCollection<Cronlyn.JobId>! jobIds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.JobExecution!>!>!
+Cronlyn.Storage.InMemoryJobStorage.QueryApprovalsAsync(Cronlyn.Storage.ApprovalQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Storage.Page<Cronlyn.ApprovalRequest!>!>!
+Cronlyn.Storage.InMemoryJobStorage.SaveApprovalAsync(Cronlyn.ApprovalRequest! approval, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+override Cronlyn.Storage.ApprovalQuery.Equals(object? obj) -> bool
+override Cronlyn.Storage.ApprovalQuery.GetHashCode() -> int
+override Cronlyn.Storage.ApprovalQuery.ToString() -> string!
+static Cronlyn.Storage.ApprovalQuery.operator !=(Cronlyn.Storage.ApprovalQuery? left, Cronlyn.Storage.ApprovalQuery? right) -> bool
+static Cronlyn.Storage.ApprovalQuery.operator ==(Cronlyn.Storage.ApprovalQuery? left, Cronlyn.Storage.ApprovalQuery? right) -> bool
+const Cronlyn.CronlynErrorCodes.McpApprovalInvalid = "CRN-MCP-APPROVAL-INVALID" -> string!
+Cronlyn.CronlynSecurityBuilder.DashboardRevalidationInterval.get -> System.TimeSpan
+Cronlyn.CronlynSecurityBuilder.DashboardRevalidationInterval.set -> void
+Cronlyn.CronlynSecurityBuilder.RevalidateDashboardUser(System.Func<System.Security.Claims.ClaimsPrincipal!, System.IServiceProvider!, System.Threading.CancellationToken, System.Threading.Tasks.Task<bool>!>! isValid) -> Cronlyn.CronlynSecurityBuilder!

@@ -121,6 +121,14 @@ internal sealed class ValueRow
     public long? ExpiresAt { get; set; }
 }
 
+/// <summary>An approval request: the request as JSON, and its state in a column for the state filter.</summary>
+internal sealed class ApprovalRow
+{
+    public long Id { get; set; }
+    public int State { get; set; }
+    public string Json { get; set; } = "";
+}
+
 internal sealed class CounterRow
 {
     public string Key { get; set; } = "";
