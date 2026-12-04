@@ -22,13 +22,26 @@
       "icon": "start",
       "label": "Cronlyn.Templates",
       "sublabel": "dotnet new cronlyn-worker",
-      "row": 1,
-      "col": 0,
+      "row": 0,
+      "col": 1,
       "explanation": "Project and item templates (cronlyn-worker, cronlyn-job, cronlyn-llm-job). Build-time only: they scaffold your app, nothing runs at runtime.",
       "size": [
         180,
         64
       ]
+    },
+    {
+      "id": "idp",
+      "type": "security",
+      "label": "Identity provider",
+      "sublabel": "OpenID Connect, optional",
+      "row": 1,
+      "col": 0,
+      "size": [
+        180,
+        64
+      ],
+      "explanation": "Optional: s.AddOidc(...) signs operators in to the dashboard (code flow with PKCE, HTTP-only cookie). Any ASP.NET Core scheme of your app works too: cookies, JWT bearer, OIDC."
     },
     {
       "id": "operators",
@@ -75,11 +88,12 @@
       "sublabel": "Blazor, /cronlyn",
       "row": 2,
       "col": 1,
-      "explanation": "Real-time dashboard: search and filters, retry and bulk replay, pause, trigger, audit log, approvals (v2). Local requests only until an authorization policy is set.",
+      "explanation": "Real-time dashboard: search and filters, retry and bulk replay, pause, trigger, audit log, approvals (v2). Permissions come from cronlyn.Security, checked on the server for every action; local requests only until Security is configured. Secrets are redacted server-side for every user, and refusals are audited.",
       "size": [
         180,
         64
-      ]
+      ],
+      "tag": "permissions"
     },
     {
       "id": "mcp",
@@ -88,11 +102,12 @@
       "sublabel": "/cronlyn/mcp",
       "row": 3,
       "col": 1,
-      "explanation": "MCP server for agents: read tools by default, write and delete only with explicit permissions, dry runs, every call audited, secrets redacted.",
+      "explanation": "MCP server for agents: read-only without cronlyn.Security; with it, each tool needs its permission (from roles, scopes, claims or an API key). API keys are stored as SHA-256, compared in constant time and audited as api-key:<name>. Dry runs, every call audited, secrets redacted.",
       "size": [
         180,
         64
-      ]
+      ],
+      "tag": "permissions"
     },
     {
       "id": "storage",
@@ -228,17 +243,24 @@
       "variant": "dashed"
     },
     {
+      "id": "sign-in",
+      "from": "operators",
+      "to": "idp",
+      "label": "sign in",
+      "variant": "dashed"
+    },
+    {
       "id": "operate",
       "from": "operators",
       "to": "dashboard",
-      "label": "auth policy",
+      "label": "app auth or OIDC",
       "variant": "security"
     },
     {
       "id": "agent-call",
       "from": "agents",
       "to": "mcp",
-      "label": "authenticated",
+      "label": "JWT or API key",
       "variant": "security"
     },
     {
@@ -323,9 +345,10 @@
       "dot": "rose",
       "title": "Trust boundaries",
       "items": [
-        "Dashboard: local requests only until a policy is set",
-        "MCP: authenticated, read-only by default, every call audited",
-        "Secrets redacted before logs reach an LLM or an agent"
+        "Dashboard, MCP and approvals share one permission model (cronlyn.Security)",
+        "Without it: dashboard local requests only, MCP read-only",
+        "API keys hashed, compared in constant time, never logged",
+        "Secrets redacted before reaching an LLM, an agent or the dashboard"
       ]
     },
     {
