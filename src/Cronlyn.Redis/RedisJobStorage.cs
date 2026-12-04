@@ -46,7 +46,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         return new EnqueueResult(Parse((string)result[0]!), (int)result[1] == 1);
     }
 
-    private static Dictionary<string, object?> JobArgs(NewJob job) => new()
+    private static Dictionary<string, object?> JobArgs(NewJob job) => new(StringComparer.Ordinal)
     {
         ["id"] = Key(job.Id),
         ["name"] = job.JobName,
@@ -256,7 +256,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
 
     public async Task<bool> CompleteAttemptAsync(JobLease lease, AttemptCompletion completion, CancellationToken cancellationToken)
     {
-        var args = new Dictionary<string, object?>
+        var args = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["id"] = Key(lease.Job.Id),
             ["node"] = lease.NodeId,
@@ -313,7 +313,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
 
     public async Task<RecurringJob> SeedRecurringJobAsync(RecurringJobSeed seed, CancellationToken cancellationToken)
     {
-        var args = new Dictionary<string, object?> { ["name"] = seed.Name, ["cron"] = seed.Cron, ["tz"] = seed.TimeZone, ["payload"] = seed.Payload, ["now"] = Ticks(seed.Now) };
+        var args = new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = seed.Name, ["cron"] = seed.Cron, ["tz"] = seed.TimeZone, ["payload"] = seed.Payload, ["now"] = Ticks(seed.Now) };
         return ToRecurring(ToDictionary((RedisResult[])(await Redis.ScriptEvaluateAsync(RedisScripts.Seed, values: [Json(args)]))!));
     }
 
@@ -332,7 +332,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
 
     public async Task<bool> UpdateRecurringJobAsync(RecurringJobUpdate update, CancellationToken cancellationToken)
     {
-        var args = new Dictionary<string, object?>
+        var args = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["name"] = update.Name,
             ["cron"] = update.Cron,
@@ -350,7 +350,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
 
     public async Task<IReadOnlyList<string>> RemoveRecurringJobsExceptAsync(IReadOnlyCollection<string> keep, CancellationToken cancellationToken)
     {
-        var removed = (await Redis.SetMembersAsync(P + "recs")).Select(v => (string)v!).Where(n => !keep.Contains(n)).ToList();
+        var removed = (await Redis.SetMembersAsync(P + "recs")).Select(v => (string)v!).Where(n => !keep.Contains(n, StringComparer.Ordinal)).ToList();
         foreach (var name in removed)
         {
             var transaction = Redis.CreateTransaction();
@@ -548,7 +548,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
 
     private static (double Score, string Id) ParseCursor(string cursor)
     {
-        var sep = cursor.LastIndexOf('_');
+        var sep = cursor.LastIndexOf('_', StringComparison.Ordinal);
         return sep > 0 && double.TryParse(cursor.AsSpan(0, sep), NumberStyles.Float, CultureInfo.InvariantCulture, out var score)
             ? (score, cursor[(sep + 1)..])
             : throw new ArgumentException($"Invalid cursor '{cursor}'.", nameof(cursor));
@@ -556,11 +556,11 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
 
     private static IReadOnlyList<JobId> Ids(RedisResult result) => [.. ((RedisResult[])result!).Select(r => Parse((string)r!))];
 
-    private static Dictionary<string, string> ToDictionary(HashEntry[] hash) => hash.ToDictionary(e => (string)e.Name!, e => (string)e.Value!);
+    private static Dictionary<string, string> ToDictionary(HashEntry[] hash) => hash.ToDictionary(e => (string)e.Name!, e => (string)e.Value!, StringComparer.Ordinal);
 
     private static Dictionary<string, string> ToDictionary(RedisResult[] flat)
     {
-        var hash = new Dictionary<string, string>();
+        var hash = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var i = 0; i + 1 < flat.Length; i += 2)
         {
             hash[(string)flat[i]!] = (string)flat[i + 1]!;
@@ -612,7 +612,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         ExceptionMessage = h.GetValueOrDefault("exmsg"),
         ExceptionDetails = h.GetValueOrDefault("exdet"),
         ErrorCode = h.GetValueOrDefault("err"),
-        Metadata = h.TryGetValue("meta", out var meta) && meta != "{}" ? JsonSerializer.Deserialize<Dictionary<string, string>>(meta)! : [],
+        Metadata = h.TryGetValue("meta", out var meta) && meta != "{}" ? JsonSerializer.Deserialize<Dictionary<string, string>>(meta)! : [with(StringComparer.Ordinal)],
     };
 
     private static RecurringJob ToRecurring(Dictionary<string, string> h) => new()
@@ -642,13 +642,13 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
 
     public async Task<IReadOnlyList<JobLease>> AcquireBatchAsync(AcquireRequest request, int maxJobs, CancellationToken cancellationToken)
     {
-        var args = new Dictionary<string, object?>
+        var args = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["node"] = request.NodeId,
             ["roles"] = request.Roles,
             ["queues"] = request.Queues,
             ["names"] = request.JobNames,
-            ["limits"] = request.Limits.ToDictionary(l => l.Key, l => new { max = l.Value.MaxConcurrency, perKey = l.Value.MaxPerKey }),
+            ["limits"] = request.Limits.ToDictionary(l => l.Key, l => new { max = l.Value.MaxConcurrency, perKey = l.Value.MaxPerKey }, StringComparer.Ordinal),
             ["now"] = Ticks(request.Now),
             ["max"] = maxJobs,
         };
