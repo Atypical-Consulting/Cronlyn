@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json.schemastore.org/ide.host",
+  "icon": "icon.png",
+  "symbolInfo": [
+    {
+      "id": "Storage",
+      "name": { "text": "Storage" },
+      "description": { "text": "Where Cronlyn stores its jobs: SQLite (default), PostgreSQL, SQL Server, MySQL, Redis or in memory." },
+      "isVisible": true
+    },
+    {
+      "id": "NoDashboard",
+      "name": { "text": "Leave out the dashboard" },
+      "description": { "text": "Do not add the Cronlyn dashboard (/cronlyn)." },
+      "isVisible": true
+    },
+    {
+      "id": "NoMcp",
+      "name": { "text": "Leave out the MCP server" },
+      "description": { "text": "Do not add the MCP server for AI agents (/cronlyn/mcp)." },
+      "isVisible": true
+    },
+    {
+      "id": "Ai",
+      "name": { "text": "Add an LLM job" },
+      "description": { "text": "Add Cronlyn.AI and a sample LLM job, wired to an OpenAI-compatible endpoint from configuration (LM Studio, Ollama, OpenAI...)." },
+      "isVisible": true
+    },
+    {
+      "id": "SkipRestore",
+      "isVisible": false
+    },
+    {
+      "id": "CronlynVersion",
+      "name": { "text": "Cronlyn version" },
+      "description": { "text": "The version of the Cronlyn packages to reference. Defaults to the version of the template package." },
+      "isVisible": true
+    }
+  ]
+}

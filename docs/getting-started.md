@@ -2,6 +2,17 @@
 
 This page takes an ASP.NET Core app on .NET 11 from nothing to a running job, a recurring job and the dashboard, with PostgreSQL storage.
 
+Prefer a ready-made project? The template creates a worker with a sample recurring job, SQLite storage, the dashboard and the MCP server:
+
+```bash
+dotnet new install Cronlyn.Templates
+dotnet new cronlyn-worker -n Acme.Jobs --storage postgres
+cd Acme.Jobs
+dotnet run
+```
+
+`--storage` also takes `sqlite` (the default), `sqlserver`, `mysql`, `redis` and `inmemory`; `--ai` adds an LLM job. Add jobs with `dotnet new cronlyn-job -n SendWelcomeEmail` and `dotnet new cronlyn-llm-job -n SummarizeTicket`. Every option is in [Reference](reference.md#project-and-item-templates).
+
 ## 1. Install
 
 ```bash

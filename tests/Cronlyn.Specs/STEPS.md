@@ -24,7 +24,7 @@ A step text is bound **exactly once** in this project. Before adding a binding, 
 | `MCPServer.feature` | MCP | `Steps/Mcp/` |
 | `Dashboard.feature` | DASH | `Steps/Dashboard/` |
 | `DurableWorkflows.feature` (v2) | V2 | `Steps/V2/` |
-| `ProjectScaffolding.feature` (v2) | DOCS | `Steps/V2/ProjectScaffoldingSteps.cs` |
+| `ProjectScaffolding.feature` | TEMPLATES | `Steps/Templates/ProjectScaffoldingSteps.cs` |
 | `AIReadableDocumentation.feature` | DOCS | `Steps/Docs/` |
 
 Each work package owns its `Steps/<Package>/` folder (add files freely) and may add a partial

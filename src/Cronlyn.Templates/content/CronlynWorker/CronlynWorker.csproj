@@ -4,16 +4,40 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+<!--#if (Dashboard) -->
     <!-- The dashboard needs Blazor's script (_framework/blazor.web.js); a project without .razor files of its own must ask for it. -->
     <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>
+<!--#endif -->
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Cronlyn" Version="CRONLYN_VERSION" />
+<!--#if (UseEfCore) -->
     <PackageReference Include="Cronlyn.EntityFrameworkCore" Version="CRONLYN_VERSION" />
+<!--#endif -->
+<!--#if (UseRedis) -->
+    <PackageReference Include="Cronlyn.Redis" Version="CRONLYN_VERSION" />
+<!--#endif -->
+<!--#if (Dashboard) -->
     <PackageReference Include="Cronlyn.Dashboard" Version="CRONLYN_VERSION" />
+<!--#endif -->
+<!--#if (Mcp) -->
     <PackageReference Include="Cronlyn.Mcp" Version="CRONLYN_VERSION" />
+<!--#endif -->
+<!--#if (Ai) -->
+    <PackageReference Include="Cronlyn.AI" Version="CRONLYN_VERSION" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="11.0.1" />
+<!--#endif -->
+<!--#if (UseSqlite) -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
+<!--#elif (UsePostgres) -->
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
+<!--#elif (UseSqlServer) -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.0" />
+<!--#elif (UseMySql) -->
+    <!-- Oracle's provider: Pomelo has no EF Core 11 release yet. -->
+    <PackageReference Include="MySql.EntityFrameworkCore" Version="11.0.0-preview" />
+<!--#endif -->
   </ItemGroup>
 
 </Project>

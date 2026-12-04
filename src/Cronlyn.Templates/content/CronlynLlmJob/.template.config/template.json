@@ -1,0 +1,34 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Atypical Consulting",
+  "classifications": [ "Code", "Scheduler", "Jobs", "AI", "Cronlyn" ],
+  "identity": "Cronlyn.Templates.LlmJob.CSharp",
+  "groupIdentity": "Cronlyn.Templates.LlmJob",
+  "name": "Cronlyn LLM job",
+  "description": "A Cronlyn LLM job (Cronlyn.AI): an LlmJob<TPayload, TOutput> with typed structured output and a token budget. Registered with cronlyn.Add<Name>Job().",
+  "shortName": "cronlyn-llm-job",
+  "tags": {
+    "language": "C#",
+    "type": "item"
+  },
+  "sourceName": "LlmJobName",
+  "defaultName": "MyLlmJob",
+  "preferDefaultName": true,
+  "symbols": {
+    "RootNamespace": {
+      "type": "bind",
+      "binding": "msbuild:RootNamespace",
+      "replaces": "CronlynApp",
+      "defaultValue": "CronlynApp"
+    },
+    "JobKebabName": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "kebabCase",
+      "replaces": "llm-job-name"
+    }
+  },
+  "forms": {
+    "kebabCase": { "identifier": "kebabCase" }
+  }
+}

@@ -14,18 +14,20 @@ You will build `Acme.Jobs`, a small ASP.NET Core app on .NET 11 with:
 
 About 30 minutes. Every Cronlyn call below comes from the [documentation](docs/index.md); follow the links for the details.
 
-<div class="callout callout--warn"><p><strong>Preview.</strong> Cronlyn 0.1.0-preview.1 is not on nuget.org yet, and the docs mark the <code>cronlyn-worker</code> template (<code>Cronlyn.Templates</code>) as v2. Until the packages are published, build them from the repository and add the output folder as a local NuGet source. A finished version of this app will live in <a href="https://github.com/Atypical-Consulting/Cronlyn/tree/main/samples/Cronlyn.Demo"><code>samples/Cronlyn.Demo</code></a> (coming soon).</p></div>
+<div class="callout callout--warn"><p><strong>Preview.</strong> Cronlyn 0.1.0-preview.1 is not on nuget.org yet. Until the packages are published, build them from the repository and add the output folder as a local NuGet source. A finished version of this app will live in <a href="https://github.com/Atypical-Consulting/Cronlyn/tree/main/samples/Cronlyn.Demo"><code>samples/Cronlyn.Demo</code></a> (coming soon).</p></div>
 
 ## 1. Create the project
 
 ```bash
 dotnet new install Cronlyn.Templates
-dotnet new cronlyn-worker -n Acme.Jobs --CronlynVersion 0.1.0-preview.1
+dotnet new cronlyn-worker -n Acme.Jobs
 cd Acme.Jobs
 dotnet run
 ```
 
-The template gives you SQLite storage, a sample recurring job, the dashboard and the MCP server. Open `http://localhost:5000/cronlyn`: the `heartbeat` job runs every minute. Until you set a policy, the dashboard only answers requests from the local machine.
+The template gives you SQLite storage, a sample recurring job, the dashboard and the MCP server, with the Cronlyn packages at the version of the template package. Open `http://localhost:5000/cronlyn`: the `heartbeat` job runs every minute. Until you set a policy, the dashboard only answers requests from the local machine.
+
+Options change the setup: `--storage postgres` (or `sqlserver`, `mysql`, `redis`, `inmemory`), `--no-dashboard`, `--no-mcp`, `--ai` for an LLM job ([all options](docs/reference.md#project-and-item-templates)). This tutorial keeps the defaults.
 
 The job is a class with the `[CronlynJob]` attribute ([Jobs](docs/jobs.md)):
 

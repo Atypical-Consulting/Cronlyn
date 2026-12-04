@@ -25,4 +25,4 @@
 
 ## Reference
 
-- [Reference](reference.md): error codes, analyzers, telemetry names and defaults
+- [Reference](reference.md): error codes, analyzers, telemetry names, defaults, and the project and item templates

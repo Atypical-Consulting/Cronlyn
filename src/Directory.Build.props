@@ -6,6 +6,9 @@
     <!-- ponytail: XML docs required only where written (SPI, public entry points); enforce CS1591 once the API settles. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <IsPackable>true</IsPackable>
+    <!-- Every src package ships with the same version. The cronlyn-worker template references the Cronlyn packages at this version. -->
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionSuffix>preview.1</VersionSuffix>
   </PropertyGroup>
 
   <!-- Public API baseline of every package (RS0016/RS0017): a public API change is a build error until PublicAPI.*.txt records it. -->

@@ -92,6 +92,53 @@ Cronlyn gives coding assistants what they need to use it correctly the first tim
 - **`AGENTS.md` at the root of the `Cronlyn` NuGet package**: the main patterns and anti-patterns, available offline wherever the package is installed.
 - **Compiled samples**: the specs compile every C# code block in this documentation, the repository README and the package READMEs shown on nuget.org against the current source.
 
-## Project template (v2)
+## Project and item templates
 
-`dotnet new cronlyn-worker` creates a worker project with a sample job, SQLite storage, the dashboard and the MCP server. After `dotnet run`, the dashboard answers local requests at `/cronlyn`. Its launch profile runs the app in the `Development` environment, where ASP.NET Core serves the static web assets the dashboard needs (its stylesheet and Blazor's script) from the build output; in other environments they are served from the published output (`dotnet publish`).
+```bash
+dotnet new install Cronlyn.Templates
+dotnet new cronlyn-worker -n Acme.Jobs
+```
+
+`Cronlyn.Templates` holds three templates. Each one references the Cronlyn packages at the version of the template package you installed.
+
+### `cronlyn-worker`
+
+Creates an ASP.NET Core worker with a sample recurring job (`heartbeat`, every minute), SQLite storage, the dashboard and the MCP server, then restores its packages. After `dotnet run`, the dashboard answers local requests at `/cronlyn`, and the MCP endpoint at `/cronlyn/mcp` answers 401 until your app issues tokens to its callers ([MCP server](mcp.md#authentication)). The launch profile runs the app in the `Development` environment, where ASP.NET Core serves the static web assets the dashboard needs (its stylesheet and Blazor's script) from the build output; in other environments they are served from the published output (`dotnet publish`).
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `--storage sqlite\|postgres\|sqlserver\|mysql\|redis\|inmemory` | `sqlite` | The [storage provider](storage-and-clustering.md#storage-providers). The EF Core choices add an `AppDbContext` and create the Cronlyn tables at startup with `EnsureCreated`; `inmemory` loses its jobs on restart |
+| `--no-dashboard` | off | Leaves out `Cronlyn.Dashboard`: nothing is mapped at `/cronlyn` |
+| `--no-mcp` | off | Leaves out `Cronlyn.Mcp` and the bearer-token scheme: nothing is mapped at `/cronlyn/mcp` |
+| `--ai` | off | Adds `Cronlyn.AI` and a sample [LLM job](llm-jobs.md), `summarize-text`, with a token budget of 2000, on an OpenAI-compatible endpoint read from the `Llm` section of `appsettings.json` |
+| `--no-restore` | off | Does not restore the packages after creating the project |
+| `--CronlynVersion <version>` | the template package's version | The version of the Cronlyn packages to reference |
+
+The connection string `cronlyn` in `appsettings.json` points at a server on `localhost` with development credentials; replace them with yours:
+
+| Storage | Connection string |
+| --- | --- |
+| `sqlite` | `Data Source=cronlyn.db` |
+| `postgres` | `Host=localhost;Port=5432;Database=cronlyn;Username=postgres;Password=postgres` |
+| `sqlserver` | `Server=localhost,1433;Database=cronlyn;User Id=sa;Password=Your_password123;TrustServerCertificate=True` |
+| `mysql` | `Server=localhost;Port=3306;Database=cronlyn;User=root;Password=root` |
+| `redis` | `localhost:6379` |
+| `inmemory` | none |
+
+With `--ai`, the `Llm` section sets `Endpoint` (`http://localhost:1234/v1`, LM Studio; Ollama is `http://localhost:11434/v1`) and `Model`. The template commits no key: local servers ignore it, and for a hosted provider you set `Llm:ApiKey` in an environment variable (`Llm__ApiKey`) or with `dotnet user-secrets`. The sample job is enqueued, never scheduled, so the app starts without an LLM.
+
+### `cronlyn-job`
+
+```bash
+dotnet new cronlyn-job -n SendReport
+```
+
+Creates `SendReport.cs` in the current folder: a `SendReportPayload` record and a `SendReport` class with `[CronlynJob("send-report")]` that implements `IJob<SendReportPayload>` and passes its `CancellationToken` on. The namespace is the project's root namespace. Register the job with `cronlyn.AddSendReportJob()`.
+
+### `cronlyn-llm-job`
+
+```bash
+dotnet new cronlyn-llm-job -n ClassifyReview
+```
+
+Creates `ClassifyReview.cs`: an input record, an output record for the structured output, and a `ClassifyReview` class with `[CronlynJob("classify-review")]` that derives from `LlmJob<ClassifyReviewInput, ClassifyReviewOutput>`, with a `TokenBudget` constant of 2000. The project needs `Cronlyn.AI` (`cronlyn-worker --ai`). Register the job with `cronlyn.AddClassifyReviewJob(job => job.TokenBudget = ClassifyReview.TokenBudget)`.
