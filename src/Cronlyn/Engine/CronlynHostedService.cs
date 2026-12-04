@@ -87,7 +87,13 @@ internal sealed partial class CronlynHostedService(
         try
         {
             await using var scope = scopes.CreateAsyncScope();
-            await SeedAsync(scope.ServiceProvider.GetRequiredService<IJobStorage>(), cancellationToken);
+            var storage = scope.ServiceProvider.GetRequiredService<IJobStorage>();
+            await SeedAsync(storage, cancellationToken);
+
+            // Registers the node before StartAsync returns, so a started node is listed (and not diagnosed as "no live node") before its loop's
+            // first cycle. The loop's own heartbeat keeps its schedule; this one writes the same values.
+            await storage.HeartbeatAsync(
+                new NodeInfo { NodeId = NodeId, Roles = options.Node.Roles, StartedAt = _startedAt, LastHeartbeatAt = _startedAt }, _startedAt, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
