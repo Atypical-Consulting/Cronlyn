@@ -7,7 +7,7 @@ TestResults/
 .idea/
 *.feature.cs
 _site/
-site/node_modules/
+node_modules/
 *.browser-check.json
 docs/architecture/*.delivery.json
 docs/architecture/*.finalize.json
