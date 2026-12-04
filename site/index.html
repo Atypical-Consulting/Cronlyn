@@ -217,13 +217,10 @@ app.MapPost("/users/{id:int}/welcome",
     s.MapRole("ops-viewer", CronlynPermissions.JobsRead);
 });</code></pre>
         </div>
-        <!-- SCREENSHOT PLACEHOLDER: assets/dashboard-jobs.webp is the pre-redesign dashboard
-             (captured 2026-12-04 from a local host built on src/). Replace it after the dashboard redesign,
-             keeping the 1600x900 size (plus the 800px copy dashboard-jobs-800.webp), and update the caption. -->
         <figure class="shot" data-sc-reveal="up" data-sc-reveal-at="0.12 0.5">
           <img src="assets/dashboard-jobs.webp" srcset="assets/dashboard-jobs-800.webp 800w, assets/dashboard-jobs.webp 1600w" sizes="(max-width: 860px) 100vw, min(72rem, 100vw - 18rem)" width="1600" height="900" loading="lazy" decoding="async"
-               alt="The Cronlyn dashboard Jobs page: two recurring jobs, heartbeat and nightly-report, and recent executions where sync-invoices is DeadLettered after 3 attempts and six send-welcome-email jobs Succeeded.">
-          <figcaption>The Jobs page today, from a local build. A redesign is in progress; this screenshot will be replaced.</figcaption>
+               alt="The Cronlyn dashboard Jobs page in the light theme: state filters with counts (Succeeded 1,927, Dead-lettered 93), the live list of executions with their state, queue, attempt and age, the estimated LLM spend for today and the six previous days, and the recurring jobs with their next run.">
+          <figcaption>The Jobs page of the demo app (<code>samples/Cronlyn.Demo</code>), from a local build.</figcaption>
         </figure>
       </div>
     </section>
