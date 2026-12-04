@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using Cronlyn.Mcp;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -32,6 +33,9 @@ namespace Cronlyn.Mcp
         /// <summary>The value to configure for <paramref name="key"/>: its SHA-256, as 64 lowercase hex digits.</summary>
         public static string Hash(string key) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
     }
+
+    /// <summary>Marks the endpoints of <c>MapCronlynMcp</c>: the only ones where an API key authenticates.</summary>
+    internal sealed class McpEndpointMetadata;
 
     internal sealed record ApiKey(string Name, byte[] Hash, CronlynPermissions Permissions);
 
@@ -108,6 +112,13 @@ namespace Cronlyn.Mcp
 
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
+            // Only the MCP endpoint accepts keys. When this scheme is the app's only one, ASP.NET Core makes it the default scheme:
+            // the dashboard and the app's own endpoints must still not take a key for a signed-in user.
+            if (Context.GetEndpoint()?.Metadata.GetMetadata<McpEndpointMetadata>() is null)
+            {
+                return Task.FromResult(AuthenticateResult.NoResult());
+            }
+
             var header = Request.Headers[CronlynApiKeys.Header].ToString();
             var bearer = header.Length == 0 && Request.Headers.Authorization.ToString() is var authorization
                 && authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? authorization[7..].Trim() : null;
