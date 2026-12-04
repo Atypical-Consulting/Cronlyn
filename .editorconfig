@@ -318,3 +318,7 @@ dotnet_diagnostic.CA2213.severity = none
 [src/Cronlyn.EntityFrameworkCore/**.cs]
 # CA1309: these comparisons are LINQ that EF Core translates to SQL (the column collation decides); string.CompareOrdinal does not translate.
 dotnet_diagnostic.CA1309.severity = none
+
+[tests/Cronlyn.Tests/Payloads.cs]
+# IDE0005: PayloadJsonTests also compiles this file on its own (embedded resource), without the project's implicit usings.
+dotnet_diagnostic.IDE0005.severity = none
