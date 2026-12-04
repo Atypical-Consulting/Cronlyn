@@ -60,7 +60,7 @@ public sealed class SummarizeTicket(TicketStore tickets) : LlmJob<TicketPayload,
 ```
 
 - The model is asked for JSON matching the `TicketSummary` schema, and its output is parsed into a `TicketSummary`.
-- The job result stores the input tokens, the output tokens and the model name.
+- The job result stores the input tokens, the output tokens and the model name, in the attempt's metadata (`JobAttempt.Metadata`): `llm.input_tokens`, `llm.output_tokens`, `llm.model` (the model the provider reports) and `llm.alias`.
 - An `LlmJob` is an `IJob<TPayload, TOutput>`, so it can feed a later job in a [chain](workflows.md#continuations).
 
 ## Invalid structured output
@@ -110,7 +110,7 @@ Cronlyn estimates the cost of each call from the token counts the provider repor
 
 ## Model fallback
 
-With `model.FallbackTo = "backup"`, when the primary provider is unavailable for 3 consecutive attempts (the call throws, for example a timeout or an HTTP 5xx), the job's next attempts run on the `backup` model. These attempts go through the [retry policy](execution.md#retries) as usual; HTTP 429 and invalid output do not count. The fallback is recorded on the execution. Change the count with `model.FallbackAfter`.
+With `model.FallbackTo = "backup"`, when the primary provider is unavailable for 3 consecutive attempts (the call throws, for example a timeout or an HTTP 5xx), the job's next attempts run on the `backup` model. These attempts go through the [retry policy](execution.md#retries) as usual; HTTP 429 and invalid output do not count. The fallback is recorded on the execution: the attempts that run on the fallback model carry `llm.fallback` (for example `default -> backup`) in their metadata. Change the count with `model.FallbackAfter`.
 
 ## No double billing
 
@@ -118,7 +118,7 @@ The model's valid output is stored as soon as it arrives, before `HandleOutputAs
 
 ## Tracing
 
-LLM calls produce spans that follow the OpenTelemetry GenAI conventions: model name (`gen_ai.request.model`), input tokens (`gen_ai.usage.input_tokens`), output tokens (`gen_ai.usage.output_tokens`). Prompt and response content are not recorded unless you set `ai.RecordContent = true`.
+LLM calls produce spans that follow the OpenTelemetry GenAI conventions: model name (`gen_ai.request.model`), input tokens (`gen_ai.usage.input_tokens`), output tokens (`gen_ai.usage.output_tokens`). The span also carries the model the provider reports (`gen_ai.response.model`). Prompt and response content (`gen_ai.input.messages`, `gen_ai.output.messages`) are not recorded unless you set `ai.RecordContent = true`.
 
 ## Jobs as tools for an LLM
 
@@ -133,7 +133,7 @@ AIFunction tool = jobs.AsAIFunction<GenerateReport>(); // jobs is the IJobSchedu
 ChatResponse response = await chatClient.GetResponseAsync(messages, new ChatOptions { Tools = [tool] });
 ```
 
-The function's JSON schema matches the job's payload. When the model calls it (the chat client needs function invocation, `UseFunctionInvocation()`), the job is enqueued and the function returns the job id. A job not allowed as a tool cannot be turned into one.
+The function's JSON schema matches the job's payload. When the model calls it (the chat client needs function invocation, `UseFunctionInvocation()`), the job is enqueued and the function returns the job id. A job not allowed as a tool cannot be turned into one: `AsAIFunction` throws a `CronlynException` with code `CRN-LLM-TOOL-NOT-ALLOWED`.
 
 ## Batch processing (v2)
 

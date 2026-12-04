@@ -1,4 +1,5 @@
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cronlyn.AI;
 
@@ -14,6 +15,12 @@ public abstract class LlmJob<TPayload, TOutput> : IJob<TPayload, TOutput>
     /// <summary>Runs after the valid output has been stored, so a retry after a failure here reuses it without calling the provider again.</summary>
     protected virtual Task HandleOutputAsync(TPayload payload, TOutput output, CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public Task<TOutput> ExecuteAsync(TPayload payload, JobContext context, CancellationToken cancellationToken)
-        => throw new NotImplementedException();
+    public async Task<TOutput> ExecuteAsync(TPayload payload, JobContext context, CancellationToken cancellationToken)
+    {
+        var runtime = context.Services.GetService<LlmRuntime>()
+            ?? throw new InvalidOperationException("LLM jobs need Cronlyn.AI: call cronlyn.AddAI(...) in AddCronlyn.");
+        var output = await runtime.RunAsync<TPayload, TOutput>(payload, () => BuildPrompt(payload), context, cancellationToken);
+        await HandleOutputAsync(payload, output, cancellationToken);
+        return output;
+    }
 }

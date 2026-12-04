@@ -6,6 +6,8 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.AI" />
+    <!-- ClientResultException: how the OpenAI and Azure SDKs report HTTP 429. -->
+    <PackageReference Include="System.ClientModel" />
   </ItemGroup>
 
   <ItemGroup>

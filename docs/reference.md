@@ -19,6 +19,7 @@ Every Cronlyn error is a `CronlynException` with:
 | `CRN-LLM-INVALID-OUTPUT` | Every structured-output attempt was invalid; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#invalid-structured-output) |
 | `CRN-LLM-BUDGET-EXCEEDED` | An execution used its whole token budget; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#token-budget-per-execution) |
 | `CRN-LLM-RATE-LIMITED` | A job was throttled by the provider for more than 1 hour in total; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#provider-rate-limits-http-429) |
+| `CRN-LLM-TOOL-NOT-ALLOWED` | `AsAIFunction` was called on a job type not allowed as a tool (`job.AllowAsTool`) | [LLM jobs](llm-jobs.md#jobs-as-tools-for-an-llm) |
 | `CRN-MCP-FORBIDDEN` | An agent called a tool without the permission; the error names it | [MCP server](mcp.md#permissions) |
 | `CRN-MCP-JOB-NOT-EXPOSED` | An agent tried to schedule a job type not exposed to MCP | [MCP server](mcp.md#exposed-job-types) |
 
@@ -44,6 +45,9 @@ The analyzers ship inside the `Cronlyn` package.
 | Metric tags | `cronlyn.job.name`, `cronlyn.queue.name` |
 | Log scope properties | `JobId`, `JobName`, `Attempt` |
 | Health check | `cronlyn-storage` |
+| LLM span attributes | `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`; with `RecordContent`, `gen_ai.input.messages` and `gen_ai.output.messages` |
+| LLM attempt metadata | `llm.alias`, `llm.model`, `llm.input_tokens`, `llm.output_tokens`, `llm.fallback` |
+| Log events | `CostLimitReached` (warning) |
 
 ## Defaults
 
