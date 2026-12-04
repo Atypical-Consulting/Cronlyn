@@ -64,6 +64,9 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - `tests/Cronlyn.Chaos.Http` (traits `slow` and `devproxy`): HTTP chaos on the LLM provider path. LLM jobs call fake OpenAI-compatible hosts (`*.llm.test`) with the real OpenAI SDK through [Dev Proxy](https://aka.ms/devproxy), which mocks the chat completions and injects 429 + `Retry-After`, 5xx, latency and malformed bodies (`tests/Cronlyn.Chaos.Http/devproxy/`). No provider, no key, no Docker; under a minute. Plain HTTP on loopback only: Dev Proxy is never the system proxy and never installs or trusts its certificate. Every test skips unless `devproxy` is on PATH (macOS: `brew tap dotnet/dev-proxy && brew install dev-proxy`). Run it alone with `dotnet test --project tests/Cronlyn.Chaos.Http`; leave it out with `--filter-not-trait "Category=devproxy"` (or the `slow` filter).
 - Gherkin tags become xUnit `Category` traits (`v1`, `v2`, `ai`, `infra`, and `slow` for the chaos suite). A scenario tag overrides its feature's tag.
 - A scenario with no step definitions fails, by design: red until implemented.
+- `dotnet test --project tests/Cronlyn.Tests`: fast unit tests, no Docker, a few seconds. They back the mutation score; add one here when a mutant survives or a property finds a counterexample, not a scenario step.
+- `dotnet run --project tests/Cronlyn.Properties`: the property-based tests (CsCheck), on demand only; `dotnet test` and CI skip them. Add `-class Cronlyn.Properties.StorageModelProperties` for one class, `CsCheck_Seed=<seed>` to replay a failure.
+- Mutation testing (Stryker.NET) is local only, never in CI: from `src/Cronlyn`, `dotnet stryker -f ../../tests/stryker/cronlyn-fast.json --mutate "Engine/**/*.cs" -c 3`. Always scope a core run to a folder or file; configs, costs and safe mode are in `tests/stryker/README.md`.
 
 ## Site and marketing
 

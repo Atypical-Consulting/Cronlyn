@@ -20,5 +20,7 @@
     <Project Path="tests/Cronlyn.Chaos/Cronlyn.Chaos.csproj" />
     <Project Path="tests/Cronlyn.Chaos.Http/Cronlyn.Chaos.Http.csproj" />
     <Project Path="tests/Cronlyn.Chaos.Worker/Cronlyn.Chaos.Worker.csproj" />
+    <Project Path="tests/Cronlyn.Properties/Cronlyn.Properties.csproj" />
+    <Project Path="tests/Cronlyn.Tests/Cronlyn.Tests.csproj" />
   </Folder>
 </Solution>

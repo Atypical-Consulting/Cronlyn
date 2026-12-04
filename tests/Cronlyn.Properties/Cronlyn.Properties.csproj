@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Property-based tests (CsCheck): edge cases for Stryker and for people, on demand only.
+    Not a test project, so `dotnet test` and CI skip it: run it with `dotnet run` in tests/Cronlyn.Properties.
+    A counterexample becomes an ordinary regression test in tests/Cronlyn.Tests.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+    <!-- dotnet test (MTP mode) runs every Testing Platform application, whatever IsTestProject says: use xUnit's own console runner instead. -->
+    <UseMicrosoftTestingPlatformRunner>false</UseMicrosoftTestingPlatformRunner>
+    <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
+    <!-- In-memory storage and a fake clock: passing TestContext's token everywhere would only add noise. -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="CsCheck" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Cronlyn\Cronlyn.csproj" />
+    <ProjectReference Include="..\..\src\Cronlyn.AI\Cronlyn.AI.csproj" />
+    <ProjectReference Include="..\..\src\Cronlyn.EntityFrameworkCore\Cronlyn.EntityFrameworkCore.csproj" />
+    <!-- Generates CronlynJsonMetadata for Payloads.cs at build time, and is loaded in-process to compile Payloads.cs again. -->
+    <ProjectReference Include="..\..\src\Cronlyn.Generators\Cronlyn.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Cronlyn.Tests\Payloads.cs" Link="Payloads.cs" />
+    <Compile Include="..\Cronlyn.Tests\TestHost.cs" Link="TestHost.cs" />
+    <Compile Include="..\Cronlyn.Tests\TestJobs.cs" Link="TestJobs.cs" />
+    <Compile Include="..\Cronlyn.Tests\InProcessGenerator.cs" Link="InProcessGenerator.cs" />
+    <EmbeddedResource Include="..\Cronlyn.Tests\Payloads.cs" LogicalName="Payloads.cs" />
+  </ItemGroup>
+
+</Project>

@@ -167,7 +167,6 @@ public sealed class InMemoryJobStorage : IJobStorage
                 StartedAt = now,
                 FinishedAt = null,
                 Attempt = attempt,
-                CancelRequested = false,
                 Progress = null,
             };
             _jobs[claimed.Id].Job = claimed;
@@ -191,13 +190,14 @@ public sealed class InMemoryJobStorage : IJobStorage
 
             FinishAttempt(lease.Job.Id, lease.Attempt, completion);
             var final = FinalStates.Contains(completion.NewState);
+
+            // A cancellation request outlives a release or a retry (as in the EF Core and Redis providers): the next attempt is cancelled.
             stored.Job = stored.Job with
             {
                 State = completion.NewState,
                 DueAt = completion.NextDueAt ?? stored.Job.DueAt,
                 FinishedAt = final ? completion.FinishedAt : null,
                 NodeId = final ? stored.Job.NodeId : null,
-                CancelRequested = false,
                 Result = completion.Result ?? stored.Job.Result,
                 ErrorCode = completion.ErrorCode,
             };
@@ -252,6 +252,7 @@ public sealed class InMemoryJobStorage : IJobStorage
                 FinishedAt = null,
                 RetryBudgetStart = stored.Job.Attempt,
                 ErrorCode = null,
+                CancelRequested = false,
             };
             return Task.FromResult(true);
         }
@@ -297,7 +298,7 @@ public sealed class InMemoryJobStorage : IJobStorage
                         FinishedAt = now,
                         CountsTowardRetries = false,
                     });
-                    stored.Job = stored.Job with { State = JobState.Enqueued, DueAt = now, NodeId = null, CancelRequested = false };
+                    stored.Job = stored.Job with { State = JobState.Enqueued, DueAt = now, NodeId = null };
                     released.Add(stored.Job.Id);
                 }
             }

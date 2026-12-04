@@ -115,6 +115,8 @@ ScheduleParseResult result = await parser.ParseAsync("every weekday at 9am Bruss
   | every day at 7am in America/New_York | `0 7 * * *` | America/New_York |
   | every weekday at 17:45 New York time | `45 17 * * 1-5` | America/New_York |
   | every Monday at noon UTC | `0 12 * * 1` | UTC |
+
+  An interval must divide its minute, hour or day evenly ("every 20 minutes", "every 6 hours"): cron cannot run "every 45 minutes" (`*/45` runs at :00 and :45), so the rules do not recognize it.
 - If `Cronlyn.AI` is installed and an `IChatClient` is configured, unknown phrases fall back to the LLM. The result is the same: a cron expression, a time zone and the next occurrences. The parser never changes a schedule; applying the result is up to the caller.
 - An ambiguous phrase such as "twice a month" fails with code `CRN-SCHED-AMBIGUOUS`, and the error proposes at least two precise alternatives.
 - Without an LLM, a phrase the rules do not recognize fails with code `CRN-SCHED-UNRECOGNIZED`.

@@ -18,6 +18,8 @@
 
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="Cronlyn.Tests" />
+    <InternalsVisibleTo Include="Cronlyn.Properties" />
   </ItemGroup>
 
 </Project>

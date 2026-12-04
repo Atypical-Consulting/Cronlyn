@@ -1,0 +1,19 @@
+{
+  "stryker-config": {
+    "project": "Cronlyn.AI.csproj",
+    "test-projects": [
+      "../../tests/Cronlyn.Specs/Cronlyn.Specs.csproj",
+      "../../tests/Cronlyn.Tests/Cronlyn.Tests.csproj"
+    ],
+    "test-runner": "mtp",
+    "coverage-analysis": "perTest",
+    "mutate": [
+      "**/LlmRuntime.cs{321..349}",
+      "**/LlmServices.cs{97..151}"
+    ],
+    "ignore-mutations": ["statement", "block", "logical"],
+    "reporters": ["progress", "html", "json"],
+    "concurrency": 6,
+    "additional-timeout": 10000
+  }
+}

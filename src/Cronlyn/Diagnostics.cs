@@ -247,8 +247,9 @@ public sealed class SecretRedactor(IEnumerable<Regex> extraPatterns)
 
     // Secrets in key=value, key: value and JSON ("key": "value") form, in connection strings, query strings and headers. The key may be
     // part of a longer snake_case name (aws_secret_access_key, client_secret).
+    // A quoted value is redacted up to its closing quote (or the end of the line), so "Password='a b;c'" leaks nothing.
     private static readonly Regex KeyValueSecret = new(
-        @"(?<key>(?<![A-Za-z0-9])(?:password|pwd|passwd|secret|client[_-]?secret|api[_-]?key|apikey|access[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|token|auth[_-]?token|account[_-]?key|shared[_-]?access[_-]?key|private[_-]?key|sig)(?![A-Za-z0-9])[""']?\s*[=:]\s*)(?<quote>[""']?)[^;\s""'&,]+",
+        @"(?<key>(?<![A-Za-z0-9])(?:password|pwd|passwd|secret|client[_-]?secret|api[_-]?key|apikey|access[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|token|auth[_-]?token|account[_-]?key|shared[_-]?access[_-]?key|private[_-]?key|sig)(?![A-Za-z0-9])[""']?\s*[=:]\s*)(?:(?<quote>[""'])(?:(?!\k<quote>)[^\r\n])*|[^;\s""'&,]+)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex Bearer = new(@"(?<key>\bBearer\s+|\bAuthorization\s*[=:]\s*Basic\s+)[A-Za-z0-9\-._~+/]+=*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);

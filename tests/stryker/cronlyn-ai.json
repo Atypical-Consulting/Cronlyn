@@ -1,0 +1,16 @@
+{
+  "stryker-config": {
+    "project": "Cronlyn.AI.csproj",
+    "test-projects": [
+      "../../tests/Cronlyn.Specs/Cronlyn.Specs.csproj",
+      "../../tests/Cronlyn.Tests/Cronlyn.Tests.csproj"
+    ],
+    "test-runner": "mtp",
+    "coverage-analysis": "perTest",
+    "mutate": ["**/*.cs", "!**/obj/**"],
+    "ignore-methods": ["Log*", "*.Log*", "*.ThrowIfNull", "*.ThrowIfNullOrWhiteSpace", "*.ThrowIfNullOrEmpty", "*.SetTag"],
+    "reporters": ["progress", "html", "json", "markdown"],
+    "concurrency": 6,
+    "additional-timeout": 10000
+  }
+}
