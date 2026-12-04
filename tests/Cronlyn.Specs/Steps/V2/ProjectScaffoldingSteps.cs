@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using Cronlyn.Specs.Steps.Docs;
 
@@ -69,37 +68,9 @@ public sealed class ProjectScaffoldingSteps : IDisposable
     [Then(@"^after ""dotnet run"" the dashboard answers local requests at ""([^""]+)""$")]
     public async Task ThenAfterDotnetRunTheDashboardAnswers(string path)
     {
-        var packages = Temporary("cronlyn-packages");
-        var userPackages = Environment.GetEnvironmentVariable("NUGET_PACKAGES")
-            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
-        await File.WriteAllTextAsync(Path.Combine(_project, "nuget.config"), $"""
-            <?xml version="1.0" encoding="utf-8"?>
-            <configuration>
-              <config>
-                <add key="globalPackagesFolder" value="{packages}" />
-              </config>
-              <fallbackPackageFolders>
-                <clear />
-                <add key="user" value="{userPackages}" />
-              </fallbackPackageFolders>
-              <packageSources>
-                <clear />
-                <add key="local" value="{_feed}" />
-                <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
-              </packageSources>
-              <packageSourceMapping>
-                <packageSource key="local">
-                  <package pattern="Cronlyn" />
-                  <package pattern="Cronlyn.*" />
-                </packageSource>
-                <packageSource key="nuget.org">
-                  <package pattern="*" />
-                </packageSource>
-              </packageSourceMapping>
-            </configuration>
-            """);
+        await Dotnet.WriteLocalFeedNuGetConfigAsync(_project, _feed, Temporary("cronlyn-packages"));
 
-        var url = $"http://127.0.0.1:{FreePort()}";
+        var url = $"http://127.0.0.1:{Dotnet.FreePort()}";
         var output = new StringBuilder();
         _app = Dotnet.Start(_project, ["run"], output, new Dictionary<string, string> { ["ASPNETCORE_URLS"] = url });
 
@@ -156,12 +127,5 @@ public sealed class ProjectScaffoldingSteps : IDisposable
         var dir = Dotnet.NewTempDirectory(prefix);
         _temporary.Add(dir);
         return dir;
-    }
-
-    private static int FreePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 }

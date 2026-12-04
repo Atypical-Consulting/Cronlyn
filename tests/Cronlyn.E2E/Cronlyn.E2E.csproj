@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    End-to-end tests against a real app: generated with `dotnet new cronlyn-worker` from the packed src projects, run with `dotnet run`,
+    driven by a real browser (Playwright on the installed Google Chrome) and the official MCP C# client. Traits: Category=slow, and
+    Category=live for the smoke tests against a real LLM (they skip unless CRONLYN_LIVE_LLM_* is set).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The live LLM smoke tests run in-process. -->
+    <ProjectReference Include="..\..\src\Cronlyn\Cronlyn.csproj" />
+    <ProjectReference Include="..\..\src\Cronlyn.AI\Cronlyn.AI.csproj" />
+    <ProjectReference Include="..\..\src\Cronlyn.Generators\Cronlyn.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Cronlyn.Specs\Steps\Docs\Dotnet.cs" Link="Dotnet.cs" />
+    <!-- Copied into the generated app (test users and test jobs), not compiled here. -->
+    <Compile Remove="App\**" />
+    <None Include="App\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

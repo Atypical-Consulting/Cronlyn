@@ -1,6 +1,8 @@
 <Project>
   <!-- Imported by projects that reference the Cronlyn.Dashboard package. The dashboard is a Blazor Server app: the host must serve
-       Blazor's script (_framework/blazor.web.js) even when it has no .razor file of its own, or the dashboard never becomes interactive. -->
+       Blazor's script (_framework/blazor.web.js) even when it has no .razor file of its own, or the dashboard never becomes interactive.
+       Not enough on its own: NuGet restore ignores package props (ExcludeRestorePackageImports), so the pack that holds the script is only
+       restored when the host project itself sets RequiresAspNetWebAssets (the cronlyn-worker template does; see docs/dashboard.md). -->
   <PropertyGroup>
     <RequiresAspNetWebAssets Condition="'$(RequiresAspNetWebAssets)' == ''">true</RequiresAspNetWebAssets>
   </PropertyGroup>

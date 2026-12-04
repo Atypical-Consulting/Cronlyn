@@ -102,12 +102,75 @@ public static class Dotnet
         await PackLock.WaitAsync();
         try
         {
+            // The Specs and the E2E tests run in parallel processes and pack the same projects: a lock file serializes them too.
+            using var crossProcess = await LockFileAsync(Path.Combine(Path.GetTempPath(), "cronlyn-pack.lock"));
             await RunAsync(RepositoryRoot, "pack", Path.Combine("src", project), "--output", outputDirectory, "--disable-build-servers", "-nodeReuse:false");
         }
         finally
         {
             PackLock.Release();
         }
+    }
+
+    private static async Task<FileStream> LockFileAsync(string path)
+    {
+        var deadline = DateTime.UtcNow.AddMinutes(10);
+        while (true)
+        {
+            try
+            {
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(250);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Writes a <c>nuget.config</c> into <paramref name="projectDirectory"/> that restores the Cronlyn packages from <paramref name="feed"/>
+    /// into <paramref name="packagesDirectory"/>, so a stale Cronlyn in the user's NuGet cache never hides the current source. The user's
+    /// global packages folder is only a fallback for the other packages.
+    /// </summary>
+    public static Task WriteLocalFeedNuGetConfigAsync(string projectDirectory, string feed, string packagesDirectory)
+    {
+        var userPackages = Environment.GetEnvironmentVariable("NUGET_PACKAGES")
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
+        return File.WriteAllTextAsync(Path.Combine(projectDirectory, "nuget.config"), $"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <configuration>
+              <config>
+                <add key="globalPackagesFolder" value="{packagesDirectory}" />
+              </config>
+              <fallbackPackageFolders>
+                <clear />
+                <add key="user" value="{userPackages}" />
+              </fallbackPackageFolders>
+              <packageSources>
+                <clear />
+                <add key="local" value="{feed}" />
+                <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+              </packageSources>
+              <packageSourceMapping>
+                <packageSource key="local">
+                  <package pattern="Cronlyn" />
+                  <package pattern="Cronlyn.*" />
+                </packageSource>
+                <packageSource key="nuget.org">
+                  <package pattern="*" />
+                </packageSource>
+              </packageSourceMapping>
+            </configuration>
+            """);
+    }
+
+    /// <summary>A TCP port nothing listens on right now.</summary>
+    public static int FreePort()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        return ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     public static string Text(StringBuilder output)

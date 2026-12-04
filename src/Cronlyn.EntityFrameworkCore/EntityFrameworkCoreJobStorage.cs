@@ -761,7 +761,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         var total = 0;
         while (true)
         {
-            var ids = await Jobs.Where(j => list.Contains(j.State) && j.FinishedAt < t).Select(j => j.Id).Take(500).ToListAsync(cancellationToken);
+            var ids = await Jobs.Where(j => list.Contains(j.State) && j.FinishedAt < t).OrderBy(j => j.FinishedAt).Select(j => j.Id).Take(500).ToListAsync(cancellationToken);
             if (ids.Count == 0)
             {
                 break;

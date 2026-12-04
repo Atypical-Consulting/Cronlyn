@@ -1,0 +1,408 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using Microsoft.Playwright;
+using static Cronlyn.E2E.E2E;
+using static Microsoft.Playwright.Assertions;
+
+namespace Cronlyn.E2E;
+
+/// <summary>The dashboard of the generated app, in the installed Google Chrome.</summary>
+[Collection(WorkerAppCollection.Name)]
+[Trait("Category", "slow")]
+public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture<Chrome>, IAsyncLifetime
+{
+    private readonly List<IBrowserContext> _contexts = [];
+    private readonly List<string> _consoleErrors = [];
+
+    public ValueTask InitializeAsync()
+    {
+        Assert.SkipWhen(chrome.Browser is null, $"Google Chrome could not be started: {chrome.Unavailable}");
+        return ValueTask.CompletedTask;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var context in _contexts)
+        {
+            await context.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task The_dashboard_loads_with_its_stylesheet_and_a_Blazor_circuit()
+    {
+        var page = await PageAsync("ada");
+        var stylesheet = page.WaitForResponseAsync(r => r.Url.EndsWith("/cronlyn.css", StringComparison.Ordinal));
+
+        await GotoAsync(page, "/cronlyn");
+
+        var css = await stylesheet;
+        css.Status.ShouldBe(200);
+        css.Headers["content-type"].ShouldContain("text/css");
+        (await css.BodyAsync()).Length.ShouldBeGreaterThan(10_000, "cronlyn.css is (nearly) empty");
+
+        // daisyUI's light theme gives the body a background colour: the stylesheet is applied, not only downloaded.
+        (await page.EvaluateAsync<string>("getComputedStyle(document.body).backgroundColor")).ShouldNotBe("rgba(0, 0, 0, 0)");
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Recurring jobs" })).ToBeVisibleAsync();
+        foreach (var job in new[] { "heartbeat", "slow-progress", "always-fails" })
+        {
+            await Expect(page.GetByRole(AriaRole.Link, new() { Name = job, Exact = true }).First).ToBeVisibleAsync();
+        }
+
+        AssertNoConsoleErrors();
+    }
+
+    [Fact]
+    public async Task A_job_state_change_appears_without_a_reload()
+    {
+        var page = await PageAsync("ada");
+        await GotoAsync(page, "/cronlyn");
+        await page.EvaluateAsync("window.__notReloaded = true");
+
+        var id = await app.EnqueueAsync("heartbeat");
+
+        await Expect(page.Locator($"tr[data-job-id='{id}'] [data-state='Succeeded']")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        (await page.EvaluateAsync<bool>("window.__notReloaded === true")).ShouldBeTrue("The page was reloaded.");
+        AssertNoConsoleErrors();
+    }
+
+    [Fact]
+    public async Task The_logs_and_progress_of_a_running_job_update_live()
+    {
+        var page = await PageAsync("ada");
+        await GotoAsync(page, "/cronlyn/jobs/slow-progress");
+        var before = await page.Locator("tr[data-job-id]").CountAsync();
+
+        await ClickUntilAsync(page, "Trigger", async () => await page.Locator("tr[data-job-id]").CountAsync() > before);
+        var id = await page.Locator("tr[data-job-id]").First.GetAttributeAsync("data-job-id");
+        await page.Locator($"a[href='executions/{id}']").ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Logs" })).ToBeVisibleAsync();
+        await page.EvaluateAsync("window.__notReloaded = true");
+
+        // Sample the page while the job runs (about 8 seconds): progress and log lines must move without a reload.
+        var progress = new HashSet<string>();
+        var logCounts = new HashSet<int>();
+        var state = page.Locator("[data-state]").First;
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (await state.GetAttributeAsync("data-state") is var s && s != "Succeeded")
+        {
+            DateTime.UtcNow.ShouldBeLessThan(deadline, $"The job is still {s}.");
+            if (s == "Running")
+            {
+                if (await page.Locator("[data-progress]").CountAsync() > 0)
+                {
+                    progress.Add((await page.Locator("[data-progress]").GetAttributeAsync("data-progress"))!);
+                }
+
+                logCounts.Add(await page.Locator("[data-logs] span").CountAsync());
+            }
+
+            await Task.Delay(250, Cancellation);
+        }
+
+        progress.Count.ShouldBeGreaterThanOrEqualTo(3, $"Progress seen while running: {string.Join(", ", progress)}");
+        logCounts.Count.ShouldBeGreaterThanOrEqualTo(3, $"Log line counts seen while running: {string.Join(", ", logCounts)}");
+        await Expect(page.Locator("[data-progress]")).ToHaveAttributeAsync("data-progress", "100");
+        await Expect(page.Locator("[data-logs]")).ToContainTextAsync("Step 8 of 8");
+        (await page.EvaluateAsync<bool>("window.__notReloaded === true")).ShouldBeTrue("The page was reloaded.");
+        AssertNoConsoleErrors();
+    }
+
+    [Fact]
+    public async Task Retry_trigger_pause_resume_and_change_schedule_work_and_are_audited_with_the_user()
+    {
+        var id = await app.DeadLetteredJobAsync();
+        var page = await PageAsync("ada");
+
+        // Retry: the replay is attempt 2, which fails again.
+        await GotoAsync(page, $"/cronlyn/executions/{id}");
+        await Expect(page.Locator("[data-state]").First).ToHaveAttributeAsync("data-state", "DeadLettered");
+        await ClickUntilAsync(page, "Retry", async () => await page.GetByText("Attempt 2").CountAsync() > 0);
+        await Expect(page.Locator("[data-state]").First).ToHaveAttributeAsync("data-state", "DeadLettered", new() { Timeout = 30_000 });
+
+        // Trigger, pause, resume and change the schedule of the recurring job.
+        await GotoAsync(page, "/cronlyn/jobs/always-fails");
+        var schedule = page.Locator("p:has(code)").First;
+        var before = await page.Locator("tr[data-job-id]").CountAsync();
+        await ClickUntilAsync(page, "Trigger", async () => await page.Locator("tr[data-job-id]").CountAsync() > before);
+        await ClickUntilAsync(page, "Pause", async () => (await schedule.TextContentAsync())!.Contains("(paused)", StringComparison.Ordinal));
+        await ClickUntilAsync(page, "Resume", async () => !(await schedule.TextContentAsync())!.Contains("(paused)", StringComparison.Ordinal));
+        await page.GetByLabel("Cron").FillAsync("30 4 1 1 *");
+        await page.GetByLabel("Time zone").FillAsync("Europe/Brussels");
+        await ClickUntilAsync(page, "Change schedule", async () => await schedule.Locator("code").TextContentAsync() == "30 4 1 1 *");
+        await Expect(schedule).ToContainTextAsync("Europe/Brussels");
+        await Expect(page.GetByRole(AriaRole.Alert)).ToHaveCountAsync(0);
+
+        var audit = await app.AuditAsync();
+        audit.ShouldContain(("ada", "dashboard", "retry", (string?)id));
+        foreach (var action in new[] { "trigger", "pause", "resume", "update-schedule" })
+        {
+            audit.ShouldContain(("ada", "dashboard", action, (string?)"always-fails"));
+        }
+
+        AssertNoConsoleErrors();
+    }
+
+    [Fact]
+    public async Task A_viewer_sees_no_action_buttons_but_can_explain_a_failure()
+    {
+        var id = await app.DeadLetteredJobAsync();
+        var page = await PageAsync("vic");
+
+        await GotoAsync(page, "/cronlyn/jobs/always-fails");
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "History" })).ToBeVisibleAsync();
+        foreach (var action in new[] { "Trigger", "Pause", "Resume", "Change schedule", "Retry", "Cancel", "Delete" })
+        {
+            await Expect(page.GetByRole(AriaRole.Button, new() { Name = action, Exact = true })).ToHaveCountAsync(0);
+        }
+
+        await Expect(page.GetByLabel("Cron")).ToHaveCountAsync(0);
+
+        await GotoAsync(page, $"/cronlyn/executions/{id}");
+        await Expect(page.Locator("[data-state]").First).ToHaveAttributeAsync("data-state", "DeadLettered");
+        foreach (var action in new[] { "Retry", "Cancel", "Delete" })
+        {
+            await Expect(page.GetByRole(AriaRole.Button, new() { Name = action, Exact = true })).ToHaveCountAsync(0);
+        }
+
+        await ClickUntilAsync(page, "Explain", async () => await page.Locator("[data-explanation]").CountAsync() > 0);
+        await Expect(page.Locator("[data-explanation-summary]")).Not.ToBeEmptyAsync();
+        AssertNoConsoleErrors();
+    }
+
+    [Fact]
+    public async Task Explain_shows_why_a_job_failed_without_its_secrets()
+    {
+        var id = await app.DeadLetteredJobAsync();
+        var page = await PageAsync("ada");
+        await GotoAsync(page, $"/cronlyn/executions/{id}");
+
+        await ClickUntilAsync(page, "Explain", async () => await page.Locator("[data-explanation]").CountAsync() > 0);
+
+        var explanation = page.Locator("[data-explanation]");
+        await Expect(page.Locator("[data-explanation-summary]")).Not.ToBeEmptyAsync();
+        await Expect(page.Locator("[data-explanation-cause]")).Not.ToBeEmptyAsync();
+        await Expect(page.Locator("[data-explanation-fixes] li").First).ToBeVisibleAsync();
+        await Expect(explanation).ToContainTextAsync("TimeoutException");
+        await Expect(explanation).Not.ToContainTextAsync("hunter2");
+        AssertNoConsoleErrors();
+    }
+
+    [Fact]
+    public async Task The_approver_approves_an_agent_request_on_the_approvals_page()
+    {
+        var id = await app.DeadLetteredJobAsync();
+        await using var agent = await app.McpAsync("otto");
+        var request = await agent.CallAsync("delete_job", new() { ["jobId"] = id });
+        request.IsError.ShouldNotBe(true, request.Text());
+        var approvalId = request.Structured().GetProperty("approvalRequestId").GetInt64();
+
+        // A viewer sees the request but cannot decide.
+        var viewer = await PageAsync("vic");
+        await GotoAsync(viewer, $"/cronlyn/approvals/{approvalId}");
+        await Expect(viewer.GetByText("Only a user in the role")).ToBeVisibleAsync();
+        await Expect(viewer.GetByRole(AriaRole.Button, new() { Name = "Approve" })).ToHaveCountAsync(0);
+
+        var page = await PageAsync("ada");
+        await GotoAsync(page, "/cronlyn/approvals");
+        var row = page.Locator($"tr[data-approval-id='{approvalId}']");
+        await Expect(row).ToContainTextAsync("delete_job");
+        await Expect(row).ToContainTextAsync("otto");
+        await row.GetByRole(AriaRole.Link).ClickAsync();
+
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = $"Approval request {approvalId}" })).ToBeVisibleAsync();
+        await page.GetByLabel("Comment").FillAsync("Checked with the invoice team");
+        var state = page.Locator("[data-approval-state]");
+        await ClickUntilAsync(page, "Approve", async () => await state.GetAttributeAsync("data-approval-state") == "Approved");
+        await Expect(page.GetByText("Decided by ada")).ToContainTextAsync("Checked with the invoice team");
+
+        // The agent repeats the call with the approved request: the job is deleted.
+        var delete = await agent.CallAsync("delete_job", new() { ["jobId"] = id, ["approvalRequestId"] = approvalId });
+        delete.IsError.ShouldNotBe(true, delete.Text());
+        (await agent.CallAsync("get_job", new() { ["jobId"] = id })).IsError.ShouldBe(true);
+        AssertNoConsoleErrors();
+    }
+
+    [Fact]
+    public async Task Anonymous_access_is_refused()
+    {
+        var context = await chrome.Browser!.NewContextAsync(new() { BaseURL = app.Url });
+        _contexts.Add(context);
+        var page = await context.NewPageAsync();
+
+        // Chrome turns an empty 401 page into a navigation error (net::ERR_HTTP_RESPONSE_CODE_FAILURE): the page shows nothing.
+        var navigation = await Should.ThrowAsync<PlaywrightException>(() => page.GotoAsync("/cronlyn"));
+        navigation.Message.ShouldContain("ERR_HTTP_RESPONSE_CODE_FAILURE");
+        (await context.APIRequest.GetAsync(app.Url + "/cronlyn")).Status.ShouldBe(401);
+        (await context.APIRequest.GetAsync(app.Url + "/cronlyn/approvals")).Status.ShouldBe(401);
+        (await context.APIRequest.PostAsync(app.Url + "/cronlyn/_blazor/negotiate?negotiateVersion=1")).Status.ShouldBe(401);
+
+        // An authenticated user who meets no dashboard policy is forbidden.
+        var outsider = await context.APIRequest.GetAsync(
+            app.Url + "/cronlyn",
+            new() { Headers = new Dictionary<string, string> { ["Authorization"] = "Bearer " + await app.TokenAsync("rita") } });
+        outsider.Status.ShouldBe(403);
+    }
+
+    [Fact]
+    public async Task Without_a_policy_remote_requests_are_refused_and_local_ones_served()
+    {
+        // The second instance runs with the template defaults, on every interface.
+        var remote = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Select(a => a.Address)
+            .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a));
+        Assert.SkipWhen(remote is null, "This machine has no non-loopback IPv4 address to connect from.");
+
+        using var http = new HttpClient();
+        (await http.GetAsync(app.DefaultsUrl + "/cronlyn", Cancellation)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await http.GetAsync($"http://{remote}:{app.DefaultsPort}/cronlyn", Cancellation)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        // Locally the page works in the browser too, with no credentials at all.
+        var context = await chrome.Browser!.NewContextAsync(new() { BaseURL = app.DefaultsUrl });
+        _contexts.Add(context);
+        var page = await context.NewPageAsync();
+        Watch(page);
+        await GotoAsync(page, "/cronlyn");
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Recurring jobs" })).ToBeVisibleAsync();
+        AssertNoConsoleErrors();
+    }
+
+    /// <summary>A page signed in as <paramref name="user"/> (its bearer token on every request, the circuit's included).</summary>
+    private async Task<IPage> PageAsync(string user)
+    {
+        var context = await chrome.Browser!.NewContextAsync(new()
+        {
+            BaseURL = app.Url,
+            ExtraHTTPHeaders = new Dictionary<string, string> { ["Authorization"] = "Bearer " + await app.TokenAsync(user) },
+        });
+        _contexts.Add(context);
+        var page = await context.NewPageAsync();
+        Watch(page);
+        return page;
+    }
+
+    private void Watch(IPage page)
+    {
+        page.Console += (_, message) =>
+        {
+            if (message.Type == "error")
+            {
+                lock (_consoleErrors)
+                {
+                    _consoleErrors.Add($"{page.Url}: {message.Text}");
+                }
+            }
+        };
+        page.Response += (_, response) =>
+        {
+            if (response.Status >= 400)
+            {
+                lock (_consoleErrors)
+                {
+                    _consoleErrors.Add($"{page.Url}: HTTP {response.Status} for {response.Url}");
+                }
+            }
+        };
+        page.PageError += (_, error) =>
+        {
+            lock (_consoleErrors)
+            {
+                _consoleErrors.Add($"{page.Url}: {error}");
+            }
+        };
+    }
+
+    /// <summary>Opens <paramref name="path"/> and waits for the Blazor circuit's WebSocket to carry the first render.</summary>
+    private async Task GotoAsync(IPage page, string path)
+    {
+        var rendered = new TaskCompletionSource();
+        var seen = new List<string>();
+        void OnSocket(object? sender, IWebSocket socket)
+        {
+            lock (seen)
+            {
+                seen.Add("socket " + socket.Url);
+            }
+
+            socket.SocketError += (_, e) => { lock (seen) { seen.Add("error " + e); } };
+            socket.Close += (_, _) => { lock (seen) { seen.Add("closed"); } };
+            socket.FrameReceived += (_, frame) =>
+            {
+                lock (seen)
+                {
+                    seen.Add($"frame text={frame.Text?.Length} binary={frame.Binary?.Length}");
+                }
+
+                if (socket.Url.Contains("/_blazor", StringComparison.Ordinal) && frame.Binary is { Length: > 0 })
+                {
+                    rendered.TrySetResult();
+                }
+            };
+        }
+
+        page.WebSocket += OnSocket;
+        try
+        {
+            (await page.GotoAsync(path))!.Status.ShouldBe(200);
+            try
+            {
+                await rendered.Task.WaitAsync(TimeSpan.FromSeconds(30), Cancellation);
+            }
+            catch (TimeoutException)
+            {
+                lock (seen)
+                {
+                    throw new ShouldAssertException(
+                        $"The Blazor circuit of {path} never rendered.\nWebSockets: {string.Join("\n", seen)}\nConsole: {string.Join("\n", _consoleErrors)}\nApp:\n{app.Output[^Math.Min(app.Output.Length, 4000)..]}");
+                }
+            }
+        }
+        finally
+        {
+            page.WebSocket -= OnSocket;
+        }
+    }
+
+    /// <summary>
+    /// Clicks a button until <paramref name="done"/> holds. A click that lands between the prerender and the circuit's start is lost,
+    /// so the click is repeated (every 2 seconds) until it has an effect.
+    /// </summary>
+    private static async Task ClickUntilAsync(IPage page, string button, Func<Task<bool>> done)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (true)
+        {
+            await page.GetByRole(AriaRole.Button, new() { Name = button, Exact = true }).First.ClickAsync();
+            var wait = DateTime.UtcNow.AddSeconds(2);
+            while (DateTime.UtcNow < wait)
+            {
+                if (await done())
+                {
+                    return;
+                }
+
+                await Task.Delay(100, Cancellation);
+            }
+
+            DateTime.UtcNow.ShouldBeLessThan(deadline, $"Clicking '{button}' had no effect.");
+        }
+    }
+
+    private void AssertNoConsoleErrors()
+    {
+        lock (_consoleErrors)
+        {
+            // ponytail: the SDK's Hot Reload browser tools (Debug builds in Development only, never published) fetch a fixed root URL that
+            // only `dotnet watch` serves; under `dotnet run` it answers 404. Not the dashboard's request, so it is left out, with its console line.
+            var hotReload = _consoleErrors.Any(e => e.Contains("/_framework/dotnet-browser-tools/", StringComparison.Ordinal));
+            var errors = _consoleErrors
+                .Where(e => !e.Contains("/_framework/dotnet-browser-tools/", StringComparison.Ordinal))
+                .Where(e => !(hotReload && e.EndsWith("Failed to load resource: the server responded with a status of 404 (Not Found)", StringComparison.Ordinal)))
+                .ToList();
+            errors.ShouldBeEmpty("Browser console errors:\n" + string.Join("\n", errors));
+        }
+    }
+}
