@@ -62,6 +62,8 @@ await jobs.EnqueueAsync<ChargeOrder>(payload, new EnqueueOptions { IdempotencyKe
 
 Enqueuing the same job again with the same key within 24 hours of the first enqueue creates nothing new: the call returns the id of the existing job, whatever its state. A key only deduplicates jobs with the same job name. Change the window with `cronlyn.IdempotencyWindow`.
 
+A key belongs to the last job created with it. Once that job is older than the window, the next enqueue creates a new job, which takes the key over; deleting the job frees the key. So when the window changes between deployments, the answer is still the last job created with the key, never an older one, on every storage provider.
+
 ## Timeouts
 
 ```csharp
