@@ -25,4 +25,104 @@ public class MisfireTests
             jobs.Select(j => j.OccurrenceKey).Order().ShouldBe(["hourly@2026-12-04T11:00:00.0000000Z", "hourly@2026-12-04T12:00:00.0000000Z", "hourly@2026-12-04T13:00:00.0000000Z"]);
         }
     }
+
+    /// <summary>
+    /// The node's own loop claims the 11:00 catch-up run; it finishes while the cycle of <see cref="IJobScheduler.WaitUntilIdleAsync"/> is
+    /// looking for work, after that cycle counted it as pending. The wait must not return before the 12:00 and 13:00 runs it makes due.
+    /// </summary>
+    [Fact]
+    public async Task Waiting_until_idle_covers_the_catch_up_runs_that_a_run_finishing_during_the_wait_makes_due()
+    {
+        var gate = new FirstRunGate();
+        var hook = (AcquireHook)(object)System.Reflection.DispatchProxy.Create<IJobStorage, AcquireHook>();
+        var start = new DateTimeOffset(2026, 12, 4, 10, 5, 0, TimeSpan.Zero);
+        await using var host = await TestHost.StartAsync(
+            cronlyn => cronlyn.AddHourlyJob(job => job.RunOn("0 * * * *").Misfire(MisfirePolicy.RunAll)),
+            services =>
+            {
+                services.AddSingleton<IJobMiddleware>(gate);
+                services.AddSingleton<IJobStorage>(sp => (IJobStorage)(object)hook.Wrap(ActivatorUtilities.CreateInstance<InMemoryJobStorage>(sp)));
+            },
+            now: start,
+            start: false);
+        var engine = host.Host.Services.GetRequiredService<Cronlyn.Engine.CronlynHostedService>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        // Registered at 10:05, node down until 13:05: the loop's first cycle claims the 11:00 run, which waits on the gate, then the loop idles.
+        await host.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "hourly", Cron = "0 * * * *", Now = start }, timeout.Token);
+        host.Clock.SetUtcNow(start.AddHours(3));
+        await host.StartNodeAsync();
+        await gate.Started.Task.WaitAsync(timeout.Token);
+        SpinWait.SpinUntil(() => engine.IsWaitingForPoll, TimeSpan.FromSeconds(10)).ShouldBeTrue();
+
+        // Once the wait's cycle has found nothing to claim, the 11:00 run finishes, and its end wakes the loop (after leaving the node's running set).
+        hook.AfterEmptyAcquire = () =>
+        {
+            gate.Release.SetResult();
+            SpinWait.SpinUntil(() => !engine.IsWaitingForPoll, TimeSpan.FromSeconds(10)).ShouldBeTrue();
+        };
+        await host.Jobs.WaitUntilIdleAsync(timeout.Token);
+
+        hook.AfterEmptyAcquire.ShouldBeNull();
+        var jobs = (await host.Storage.QueryJobsAsync(new JobQuery { JobName = "hourly", Limit = 100 }, timeout.Token)).Items;
+        jobs.Select(j => (j.OccurrenceKey, j.State)).OrderBy(j => j.OccurrenceKey).ShouldBe(
+        [
+            ("hourly@2026-12-04T11:00:00.0000000Z", JobState.Succeeded),
+            ("hourly@2026-12-04T12:00:00.0000000Z", JobState.Succeeded),
+            ("hourly@2026-12-04T13:00:00.0000000Z", JobState.Succeeded),
+        ]);
+    }
+
+    /// <summary>Holds the first execution until the test releases it.</summary>
+    private sealed class FirstRunGate : IJobMiddleware
+    {
+        private int _runs;
+
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task InvokeAsync(JobContext context, JobDelegate next)
+        {
+            if (Interlocked.Increment(ref _runs) == 1)
+            {
+                Started.SetResult();
+                await Release.Task;
+            }
+
+            await next(context);
+        }
+    }
+
+    /// <summary>Forwards every call to a storage; runs <see cref="AfterEmptyAcquire"/> once, after the first claim that finds nothing.</summary>
+    public class AcquireHook : System.Reflection.DispatchProxy
+    {
+        private IJobStorage _inner = null!;
+
+        public Action? AfterEmptyAcquire { get; set; }
+
+        public AcquireHook Wrap(IJobStorage inner)
+        {
+            _inner = inner;
+            return this;
+        }
+
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+        {
+            var result = targetMethod!.Invoke(_inner, args);
+            return targetMethod.Name == nameof(IJobStorage.AcquireBatchAsync) ? ThenAsync((Task<IReadOnlyList<JobLease>>)result!) : result;
+        }
+
+        private async Task<IReadOnlyList<JobLease>> ThenAsync(Task<IReadOnlyList<JobLease>> acquire)
+        {
+            var leases = await acquire;
+            if (leases.Count == 0 && AfterEmptyAcquire is { } hook)
+            {
+                AfterEmptyAcquire = null;
+                hook();
+            }
+
+            return leases;
+        }
+    }
 }

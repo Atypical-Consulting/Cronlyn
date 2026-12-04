@@ -27,7 +27,11 @@ internal sealed class TestHost : IAsyncDisposable
 
     private CronlynHostedService Engine => Host.Services.GetRequiredService<CronlynHostedService>();
 
-    public static async Task<TestHost> StartAsync(Action<CronlynBuilder> configure, Action<IServiceCollection>? services = null, DateTimeOffset? now = null)
+    /// <param name="configure">Registers the jobs.</param>
+    /// <param name="services">Adds or replaces services after Cronlyn's.</param>
+    /// <param name="now">The fake clock's start, <see cref="Start"/> by default.</param>
+    /// <param name="start">False to start the node later with <see cref="StartNodeAsync"/>: until then nothing claims what the test stores.</param>
+    public static async Task<TestHost> StartAsync(Action<CronlynBuilder> configure, Action<IServiceCollection>? services = null, DateTimeOffset? now = null, bool start = true)
     {
         var clock = new FakeTimeProvider(now ?? Start);
         var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
@@ -39,10 +43,17 @@ internal sealed class TestHost : IAsyncDisposable
             configure(cronlyn);
         });
         services?.Invoke(builder.Services);
-        var host = builder.Build();
-        await host.StartAsync(TestContext.Current.CancellationToken);
-        return new TestHost(host, clock);
+        var testHost = new TestHost(builder.Build(), clock);
+        if (start)
+        {
+            await testHost.StartNodeAsync();
+        }
+
+        return testHost;
     }
+
+    /// <summary>Starts the host, and with it the node's background loop.</summary>
+    public Task StartNodeAsync() => Host.StartAsync(TestContext.Current.CancellationToken);
 
     /// <summary>Runs every job that is due, then moves the clock to the next due job and repeats, until nothing is left to run.</summary>
     public async Task RunUntilDoneAsync(int maxClockMoves = 50)

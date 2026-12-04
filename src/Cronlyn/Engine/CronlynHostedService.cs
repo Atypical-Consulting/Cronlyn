@@ -37,6 +37,7 @@ internal sealed class CronlynHostedService(
     private static readonly JobState[] PurgedStates = [JobState.Succeeded, JobState.Skipped, JobState.Expired, JobState.Cancelled];
 
     private readonly ConcurrentDictionary<JobId, RunningJob> _running = new();
+    private int _finishedJobs; // counted before a job leaves _running, so WaitUntilIdleAsync sees every job that finished during its cycle
     private readonly SemaphoreSlim _cycleLock = new(1, 1);
     private readonly CancellationTokenSource _stopLoop = new();
     private TaskCompletionSource _wake = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -130,9 +131,12 @@ internal sealed class CronlynHostedService(
         var didWork = false;
         while (_started && !_stopping)
         {
+            // A job that finishes during the cycle can make work due after the cycle looked for it (the next catch-up occurrence of a
+            // recurring job, counted as pending a moment before): the node is idle only after a cycle during which no job finished.
+            var finished = Volatile.Read(ref _finishedJobs);
             var claimed = await RunCycleAsync(cancellationToken);
             var pending = _running.Values.Where(r => isBlocked is null || !isBlocked(r.Lease.Job.Id)).Select(r => r.Task!).ToArray();
-            if (!claimed && pending.Length == 0)
+            if (!claimed && pending.Length == 0 && Volatile.Read(ref _finishedJobs) == finished)
             {
                 break;
             }
@@ -439,6 +443,7 @@ internal sealed class CronlynHostedService(
                 }
                 finally
                 {
+                    Interlocked.Increment(ref _finishedJobs);
                     _running.TryRemove(lease.Job.Id, out _);
                     running.Dispose();
                     Wake();

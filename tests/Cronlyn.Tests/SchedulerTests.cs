@@ -39,7 +39,8 @@ public class SchedulerTests
     [InlineData(-5, null, JobState.Enqueued)]
     public async Task A_scheduled_job_waits_for_its_time_and_a_time_to_live_counts_from_it(int delayMinutes, int? ttlMinutes, JobState state)
     {
-        await using var host = await TestHost.StartAsync(cronlyn => cronlyn.AddPingJob());
+        // The node starts after the stored job is read: a running node claims a due job as soon as it is enqueued.
+        await using var host = await TestHost.StartAsync(cronlyn => cronlyn.AddPingJob(), start: false);
         var now = host.Clock.GetUtcNow();
         var options = new EnqueueOptions { TimeToLive = ttlMinutes is { } t ? TimeSpan.FromMinutes(t) : null };
         var id = await host.Jobs.ScheduleAsync<Ping>(new Ticket("T"), now.AddMinutes(delayMinutes), options);
@@ -48,6 +49,7 @@ public class SchedulerTests
         var job = (await host.Storage.GetJobAsync(id))!;
         (job.State, job.DueAt, job.ExpiresAt).ShouldBe((state, due, ttlMinutes is { } ttl ? due.AddMinutes(ttl) : (DateTimeOffset?)null));
 
+        await host.StartNodeAsync();
         await host.RunUntilDoneAsync(maxClockMoves: 0);
         (await host.Storage.GetJobAsync(id))!.State.ShouldBe(state == JobState.Scheduled ? JobState.Scheduled : JobState.Succeeded);
         await host.RunUntilDoneAsync();
