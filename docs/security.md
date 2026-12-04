@@ -175,6 +175,14 @@ A check returns false for a user who is no longer valid: disabled, role revoked,
 
 Secrets in logs, exception messages and audit entries are replaced by `[REDACTED]` before they leave Cronlyn, for every user, admins included: in the dashboard's pages, the MCP tools, the facts sent to an LLM, and the exceptions Cronlyn records on spans and in its own logs (see [Observability](observability.md#traces)). See [Secret redaction](mcp.md#secret-redaction).
 
+## Payloads
+
+A job's payload often holds personal data: an email address, an order, a customer id. Only users with `jobs:write` see it, on an execution's dashboard page and in the MCP tool `get_job`, with its secrets redacted as above. Users without it, read-only viewers and agents with `jobs:read`, see `[REDACTED]` in place of the whole payload. Without `cronlyn.Security`, MCP callers have `jobs:read` only, so agents never see payloads, while local dashboard requests do.
+
+```csharp
+cronlyn.Security(s => s.PayloadPermission = CronlynPermissions.JobsRead); // every reader sees payloads
+```
+
 ## Migrating from earlier previews
 
 Earlier previews configured the dashboard, the MCP server and approvals separately. Those settings are gone:

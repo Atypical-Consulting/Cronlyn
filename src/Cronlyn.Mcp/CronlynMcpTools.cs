@@ -61,7 +61,8 @@ internal sealed class CronlynMcpTools(
         var attempts = await storage.GetAttemptsAsync(job.Id, cancellationToken);
         var recurring = job.RecurringJobName is { } name ? await storage.GetRecurringJobAsync(name, cancellationToken) : null;
         return new JobDetails(
-            job.Id.ToString(), job.JobName, job.State, job.Queue, Redact(job.Payload), job.CreatedAt, job.DueAt, job.StartedAt, job.FinishedAt,
+            job.Id.ToString(), job.JobName, job.State, job.Queue,
+            authorization.ShowPayload(authorization.GetPermissions(actor.User ?? new()), job.Payload, redactor), job.CreatedAt, job.DueAt, job.StartedAt, job.FinishedAt,
             job.Attempt, job.ErrorCode, Redact(job.Result), job.RecurringJobName, recurring?.Cron, recurring?.TimeZone, recurring?.IsPaused,
             [.. attempts.Select(a => new AttemptSummary(a.Number, a.StartedAt, a.FinishedAt, a.Outcome, a.ExceptionType, Redact(a.ExceptionMessage), a.ErrorCode))]);
     }

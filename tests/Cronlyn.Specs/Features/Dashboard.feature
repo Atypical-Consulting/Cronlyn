@@ -105,6 +105,16 @@ Feature: Dashboard
       | jobs:read                                                        |
       | jobs:read, jobs:write, jobs:delete, approvals:decide, audit:read |
 
+  Scenario Outline: Show payloads only to users who can change jobs
+    Given "charge-order" was enqueued with the payload {"customer":"jane@example.com"}
+    When a user with "<permissions>" opens the execution of "charge-order"
+    Then the payload reads <payload>
+
+    Examples:
+      | permissions           | payload                         |
+      | jobs:read             | [REDACTED]                      |
+      | jobs:read, jobs:write | {"customer":"jane@example.com"} |
+
   Scenario: Redact secrets in the audit log
     Given an audit entry whose arguments contain a connection string with a password
     When an operator opens the audit page

@@ -121,7 +121,7 @@ Without an LLM, the explanation is built from rules: error grouping, first and l
 
 ## Secret redaction
 
-Secrets are removed whenever logs leave Cronlyn for an LLM, an agent or a person: in `get_execution_logs` results, in `get_job`'s payload, result and attempt errors, in `explain_failure`'s attempts and log lines and the facts sent to the model for a diagnosis, and in the dashboard's logs, attempt errors and audit page. A password in a connection string, for example, is replaced by `[REDACTED]`.
+Secrets are removed whenever logs leave Cronlyn for an LLM, an agent or a person: in `get_execution_logs` results, in `get_job`'s payload (hidden entirely from callers without `jobs:write`, see [Payloads](security.md#payloads)), result and attempt errors, in `explain_failure`'s attempts and log lines and the facts sent to the model for a diagnosis, and in the dashboard's logs, attempt errors and audit page. A password in a connection string, for example, is replaced by `[REDACTED]`.
 
 Cronlyn knows the common patterns: passwords, secrets, keys and tokens as `key=value`, `key: value` or JSON (`"password": "..."`, `AccountKey=`, `aws_secret_access_key`, `sig=`), bearer tokens and `Authorization: Basic`, passwords in URLs (`postgres://user:...@host`), JWTs, Cronlyn API keys (`crn_...`) and provider key formats (`sk-...`, AWS, GitHub, Slack, Google). Add your own:
 

@@ -269,7 +269,9 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
     /// <summary>The most recent job of this name in storage, if any.</summary>
     public async Task<JobExecution?> FindLatestJobAsync(string name)
     {
-        var page = await JobStorage.QueryJobsAsync(new JobQuery { JobName = name, Limit = 1 });
+        // Before the nodes start, the jobs a step stored are in the storage the nodes will share.
+        var storage = IsStarted ? JobStorage : SharedInMemoryStorage;
+        var page = await storage.QueryJobsAsync(new JobQuery { JobName = name, Limit = 1 });
         return page.Items is [var first, ..] ? first : null;
     }
 

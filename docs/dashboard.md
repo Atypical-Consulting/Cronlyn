@@ -48,6 +48,7 @@ When a job starts, succeeds or fails, the dashboard shows the new state without 
 - Each of the 8 states has its colour, its icon and a plain name: Scheduled, Enqueued, Running, Succeeded, Skipped, Expired, Cancelled, Dead-lettered. Running is the only one that moves, and it stops moving when the system asks for reduced motion.
 - Times are relative ("2 min ago", "in 4 h 32 min"); hover one to see the exact UTC time. Log lines keep their UTC clock time. Every execution shows how long it ran, or has been running.
 - Every page below the jobs list has a breadcrumb (**Jobs › job › Execution**, **Approvals › Request #3**), and the browser tab names the page.
+- An execution's payload is folded under **Payload**, shown only to users with `jobs:write` (others see `[REDACTED]`); see [Payloads](security.md#payloads).
 - A stack trace is folded under **Stack trace**, with redacted secrets and file paths cut to their last folder (`…/Billing/Invoices.cs:line 42`). **Show full file paths** reveals the paths as the exception recorded them.
 - The dashboard follows the system's light or dark setting. The button at the right of the top bar switches theme; the choice is kept in the browser (`localStorage`).
 - The pages work on a phone: tables become one card per row, and buttons and fields are large enough to tap.

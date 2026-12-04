@@ -155,6 +155,24 @@ Feature: MCP server
     When the agent calls "get_job" for "sync-invoices"
     Then the response has the state "DeadLettered" and 2 attempts, each with its exception
 
+  Scenario Outline: Show payloads only to agents that can change jobs
+    Given "charge-order" was enqueued with the payload {"customer":"jane@example.com"}
+    And the agent has the permission "<permission>"
+    When the agent calls "get_job" for "charge-order"
+    Then the payload reads <payload>
+
+    Examples:
+      | permission | payload                         |
+      | jobs:read  | [REDACTED]                      |
+      | jobs:write | {"customer":"jane@example.com"} |
+
+  Scenario: Show payloads to every reader
+    Given payloads are visible with "jobs:read"
+    And "charge-order" was enqueued with the payload {"customer":"jane@example.com"}
+    And the agent has the permission "jobs:read"
+    When the agent calls "get_job" for "charge-order"
+    Then the payload reads {"customer":"jane@example.com"}
+
   Scenario: Page through long execution logs
     Given the execution of "import-catalog" wrote 120 log lines
     When the agent calls "get_execution_logs" for "import-catalog"

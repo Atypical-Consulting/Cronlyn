@@ -80,6 +80,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Dashboard refresh | Every second: an open page reads the storage again |
 | MCP endpoint | `/cronlyn/mcp`, authentication required, read-only (`jobs:read`) until `cronlyn.Security` is configured |
 | Permissions with `cronlyn.Security` | Only those of the rules a user matches; none implied |
+| Payloads in the dashboard and `get_job` (`s.PayloadPermission`) | Shown to users with `jobs:write`, secrets redacted; `[REDACTED]` for everyone else |
 | Secrets in the dashboard | Redacted for every user (logs, attempt errors, audit page) |
 | Secrets in exceptions on spans and in Cronlyn's logs | Redacted (`exception.message`, `exception.stacktrace`, the span status, the logged exception) |
 | MCP changes per caller (`mcp.MaxChangesPerMinute`) | No cap; with one, per authenticated caller and UTC minute, dry runs not counted |

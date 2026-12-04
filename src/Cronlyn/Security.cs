@@ -131,6 +131,17 @@ public sealed class CronlynSecurityBuilder
     }
 
     /// <summary>
+    /// The permission a user needs to see job payloads, on the dashboard and through MCP: <see cref="CronlynPermissions.JobsWrite"/> by default,
+    /// since a payload often holds personal data. Users without it see <c>[REDACTED]</c> in place of the whole payload; users with it see the
+    /// payload with its secrets redacted. <see cref="CronlynPermissions.JobsRead"/> shows payloads to every reader.
+    /// </summary>
+    public CronlynPermissions PayloadPermission
+    {
+        get => Authorization.PayloadPermission;
+        set => Authorization.PayloadPermission = value;
+    }
+
+    /// <summary>
     /// Adds a check that an open dashboard runs on its user every <see cref="DashboardRevalidationInterval"/>, with the services of the
     /// dashboard's circuit: return false for a user who is no longer valid (disabled, role revoked, security stamp changed). The dashboard then
     /// refuses every action of that user and reloads the page, so the next request signs them in again. A dashboard keeps the user it was
@@ -176,6 +187,13 @@ public sealed class CronlynAuthorization
 
     /// <summary>See <see cref="CronlynSecurityBuilder.DashboardRevalidationInterval"/>.</summary>
     internal TimeSpan DashboardRevalidationInterval { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>See <see cref="CronlynSecurityBuilder.PayloadPermission"/>.</summary>
+    internal CronlynPermissions PayloadPermission { get; set; } = CronlynPermissions.JobsWrite;
+
+    /// <summary>A payload as a user with <paramref name="permissions"/> may see it: secrets redacted, or all of it replaced without <see cref="PayloadPermission"/>.</summary>
+    internal string? ShowPayload(CronlynPermissions permissions, string? payload, SecretRedactor redactor)
+        => payload is null ? null : permissions.HasFlag(PayloadPermission) ? redactor.Redact(payload) : SecretRedactor.Replacement;
 
     /// <summary>See <see cref="CronlynSecurityBuilder.RevalidateDashboardUser"/>.</summary>
     internal List<Func<ClaimsPrincipal, IServiceProvider, CancellationToken, Task<bool>>> DashboardRevalidations { get; } = [];
