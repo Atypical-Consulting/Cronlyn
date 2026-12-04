@@ -92,4 +92,4 @@ Cronlyn gives coding assistants what they need to use it correctly the first tim
 
 ## Project template (v2)
 
-`dotnet new cronlyn-worker` creates a worker project with a sample job, SQLite storage, the dashboard and the MCP server. After `dotnet run`, the dashboard answers local requests at `/cronlyn`.
+`dotnet new cronlyn-worker` creates a worker project with a sample job, SQLite storage, the dashboard and the MCP server. After `dotnet run`, the dashboard answers local requests at `/cronlyn`. Its launch profile runs the app in the `Development` environment, where ASP.NET Core serves the static web assets the dashboard needs (its stylesheet and Blazor's script) from the build output; in other environments they are served from the published output (`dotnet publish`).

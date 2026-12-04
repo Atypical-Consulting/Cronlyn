@@ -28,7 +28,7 @@ public static class CronlynServiceCollectionExtensions
         services.TryAddScoped<CronlynActor>();
         services.TryAddScoped<IJobScheduler, JobScheduler>();
         services.TryAddSingleton<IScheduleParser, RuleBasedScheduleParser>();
-        services.TryAddSingleton<IFailureExplainer, RuleBasedFailureExplainer>();
+        services.TryAddScoped<IFailureExplainer, RuleBasedFailureExplainer>(); // Scoped: it reads IJobStorage, which is scoped with EF Core.
         services.TryAddSingleton(new SecretRedactor(builder.Redaction));
         services.TryAddSingleton<IJobStorage, InMemoryJobStorage>();
         services.TryAddSingleton<CronlynHostedService>();

@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Cronlyn.Mcp;
 using Cronlyn.Storage;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -190,6 +191,19 @@ namespace Microsoft.AspNetCore.Builder
     {
         /// <summary>Maps the MCP endpoint (Streamable HTTP), which always requires an authenticated caller.</summary>
         public static IEndpointConventionBuilder MapCronlynMcp(this IEndpointRouteBuilder endpoints, string pattern = "/cronlyn/mcp")
-            => endpoints.MapMcp(pattern).RequireAuthorization(policy => policy.RequireAuthenticatedUser());
+        {
+            var group = endpoints.MapGroup(pattern);
+            group.MapMcp();
+
+            // The server is stateless, so the SDK maps no GET (no server-initiated stream) and no DELETE (no session). The spec wants
+            // 405 for them; without these endpoints another route on the path answers instead, such as the dashboard's pages under /cronlyn.
+            group.MapMethods("", [HttpMethods.Get, HttpMethods.Delete], (HttpContext context) =>
+            {
+                context.Response.Headers.Allow = HttpMethods.Post;
+                return Results.StatusCode(StatusCodes.Status405MethodNotAllowed);
+            });
+
+            return group.RequireAuthorization(policy => policy.RequireAuthenticatedUser());
+        }
     }
 }

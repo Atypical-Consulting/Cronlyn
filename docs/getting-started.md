@@ -12,6 +12,8 @@ dotnet add package Npgsql.EntityFrameworkCore.PostgreSQL
 dotnet add package Microsoft.EntityFrameworkCore.Design
 ```
 
+The dashboard needs Blazor's script. If your app has no `.razor` file of its own, add `<RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>` to the `PropertyGroup` of its project file; see [Dashboard](dashboard.md#hosting).
+
 ## 2. Add the Cronlyn tables to your DbContext
 
 ```csharp

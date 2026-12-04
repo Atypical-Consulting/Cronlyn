@@ -46,5 +46,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - `dotnet test -- --filter-not-trait "Category=v2"`: the v1 scope (the MVP).
 - `dotnet test -- --filter-not-trait "Category=v2" --filter-not-trait "Category=infra"`: v1 without the scenarios that need Docker (real PostgreSQL, SQL Server, MySQL, Redis).
 - `dotnet test`: everything, v2 included, plus `tests/Cronlyn.Storage.Tests` (the `IJobStorage` contract suite run against every provider; its Docker tests carry the `infra` trait too).
+- `tests/Cronlyn.E2E` (trait `slow`) packs the src projects, creates an app with `dotnet new cronlyn-worker`, runs it with `dotnet run` and drives it with Playwright on the installed Google Chrome and the official MCP C# client (plus the MCP Inspector CLI through `npx`, skipped without it). It needs network access (NuGet, npm) and takes a few minutes. Add `--filter-not-trait "Category=slow"` to leave it out.
+- Trait `live`: smoke tests against a real LLM through any OpenAI-compatible endpoint; they skip unless `CRONLYN_LIVE_LLM_ENDPOINT` and `CRONLYN_LIVE_LLM_MODEL` are set (`CRONLYN_LIVE_LLM_KEY` if the provider needs one). With Ollama: `CRONLYN_LIVE_LLM_ENDPOINT=http://localhost:11434/v1 CRONLYN_LIVE_LLM_MODEL=qwen2.5:1.5b dotnet test --project tests/Cronlyn.E2E -- --filter-trait "Category=live"`. Their prompts are synthetic.
 - Gherkin tags become xUnit `Category` traits (`v1`, `v2`, `ai`, `infra`). A scenario tag overrides its feature's tag.
 - A scenario with no step definitions fails, by design: red until implemented.
