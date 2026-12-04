@@ -1,0 +1,24 @@
+# The demo on PostgreSQL instead of SQLite, built from this repository:
+#   docker compose -f samples/Cronlyn.Demo/compose.yaml up --build     then open http://localhost:8080/
+# Local use only (see the Dockerfile): the ports are published on 127.0.0.1, never on every interface.
+services:
+  demo:
+    build:
+      context: ../..
+      dockerfile: samples/Cronlyn.Demo/Dockerfile
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      ConnectionStrings__postgres: "Host=postgres;Username=postgres;Password=demo;Database=cronlyn_demo"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: demo # a throwaway local database, not a secret
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 15
