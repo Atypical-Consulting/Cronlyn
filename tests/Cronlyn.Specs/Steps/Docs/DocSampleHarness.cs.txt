@@ -1,0 +1,255 @@
+// Harness for the C# blocks of docs/*.md (AIReadableDocumentation.feature, "Keep code samples compilable").
+// Not part of the Specs build: DocSamples.cs compiles it in memory next to each block, with the Cronlyn generator running.
+//
+// - The global usings are those of an ASP.NET Core project plus every Cronlyn namespace, as a reader's project would have.
+// - Snippet's fields are the variables the pages use without declaring them. A block's statements run in Snippet.RunAsync.
+// - Every other top-level type is a stub for a type the pages assume. A block that declares a type of the same name replaces it.
+// - Opt-out: put <!-- snippet: skip <reason> --> on the line before a block's ```csharp fence, only for content that cannot
+//   compile by nature (pseudo-code, an example of a build error). Never to hide an API mismatch.
+
+global using System.ComponentModel.DataAnnotations;
+global using System.Net.Http;
+global using System.Text.Json.Nodes;
+global using System.Text.RegularExpressions;
+global using Cronlyn.AI;
+global using Cronlyn.Dashboard;
+global using Cronlyn.EntityFrameworkCore;
+global using Cronlyn.Mcp;
+global using Microsoft.AspNetCore.Builder;
+global using Microsoft.AspNetCore.Http;
+global using Microsoft.AspNetCore.Routing;
+global using Microsoft.EntityFrameworkCore;
+global using Microsoft.Extensions.AI;
+global using Microsoft.Extensions.Configuration;
+global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.Hosting;
+global using Microsoft.Extensions.Logging;
+global using Microsoft.Extensions.Time.Testing;
+global using OpenTelemetry.Metrics;
+global using OpenTelemetry.Trace;
+global using Xunit;
+
+public sealed partial class Snippet
+{
+    private readonly string[] args = [];
+    private readonly WebApplicationBuilder builder = WebApplication.CreateBuilder();
+    private readonly CronlynBuilder cronlyn = null!;
+    private readonly IJobScheduler jobs = null!;
+    private readonly IScheduleParser parser = null!;
+    private readonly object payload = null!;
+    private readonly AppDbContext db = null!;
+    private readonly Order order = new(981);
+    private readonly IChatClient chatClient = null!;
+    private readonly IChatClient primaryChatClient = null!;
+    private readonly IChatClient ollamaChatClient = null!;
+    private readonly List<ChatMessage> messages = [];
+    private readonly CancellationToken cancellationToken = default;
+}
+
+// Application types
+
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+{
+    public DbSet<Order> Orders => Set<Order>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyCronlynConfiguration();
+}
+
+public sealed record Order(int Id);
+
+public interface IEmailSender
+{
+    Task SendWelcomeAsync(int userId, CancellationToken cancellationToken);
+}
+
+public sealed class SmtpEmailSender : IEmailSender
+{
+    public Task SendWelcomeAsync(int userId, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+public sealed class ReportService
+{
+    public Task BuildAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+public sealed class TicketStore
+{
+    public Task SaveSummaryAsync(int ticketId, TicketSummary summary, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+public interface ITenantAccessor
+{
+    bool IsActive(JobContext context);
+
+    IDisposable BeginScope(JobContext context);
+}
+
+public sealed class TenantMiddleware(ITenantAccessor tenants) : IJobMiddleware
+{
+    public Task InvokeAsync(JobContext context, JobDelegate next) => tenants.IsActive(context) ? next(context) : Task.CompletedTask;
+}
+
+// Payloads
+
+public sealed record WelcomeEmailPayload(int UserId);
+public sealed record ChargeOrderPayload(int OrderId);
+public sealed record SyncCustomerPayload(int CustomerId);
+public sealed record OtpPayload(string PhoneNumber, string Code);
+public sealed record ReminderPayload(int UserId);
+public sealed record ReportRequest(string Region);
+public sealed record OrderConfirmationPayload(int OrderId);
+public sealed record ImportCatalogPayload(string Region);
+public sealed record CatalogImported(string Region, int Products);
+public sealed record TicketPayload(string TenantId, int TicketId, string Text);
+public sealed record TicketSummary(string Title, string Category, string[] ActionItems);
+
+// Jobs
+
+[CronlynJob("send-welcome-email")]
+public sealed class SendWelcomeEmail(IEmailSender email) : IJob<WelcomeEmailPayload>
+{
+    public Task ExecuteAsync(WelcomeEmailPayload payload, JobContext context, CancellationToken cancellationToken)
+        => email.SendWelcomeAsync(payload.UserId, cancellationToken);
+}
+
+[CronlynJob("nightly-report")]
+public sealed class NightlyReport(ReportService reports) : IJob
+{
+    public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken) => reports.BuildAsync(cancellationToken);
+}
+
+[CronlynJob("heartbeat")]
+public sealed class Heartbeat : IJob
+{
+    public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+[CronlynJob("hourly-sync")]
+public sealed class HourlySync : IJob
+{
+    public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+[CronlynJob("sync-invoices")]
+public sealed class SyncInvoices : IJob
+{
+    public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+[CronlynJob("generate-pdf")]
+public sealed class GeneratePdf : IJob
+{
+    public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+[CronlynJob("sync-customer")]
+public sealed class SyncCustomer : IJob<SyncCustomerPayload>
+{
+    public Task ExecuteAsync(SyncCustomerPayload payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+[CronlynJob("charge-order")]
+public sealed class ChargeOrder : IJob<ChargeOrderPayload>
+{
+    public Task ExecuteAsync(ChargeOrderPayload payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+[CronlynJob("send-otp")]
+public sealed class SendOtp : IJob<OtpPayload>
+{
+    public Task ExecuteAsync(OtpPayload payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+[CronlynJob("send-reminder")]
+public sealed class SendReminder : IJob<ReminderPayload>
+{
+    public Task ExecuteAsync(ReminderPayload payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+[CronlynJob("generate-report")]
+public sealed class GenerateReport : IJob<ReportRequest>
+{
+    public Task ExecuteAsync(ReportRequest payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+[CronlynJob("send-order-confirmation")]
+public sealed class SendOrderConfirmation : IJob<OrderConfirmationPayload>
+{
+    public Task ExecuteAsync(OrderConfirmationPayload payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+[CronlynJob("import-catalog")]
+public sealed class ImportCatalog : IJob<ImportCatalogPayload, CatalogImported>
+{
+    public Task<CatalogImported> ExecuteAsync(ImportCatalogPayload payload, JobContext context, CancellationToken cancellationToken)
+        => Task.FromResult(new CatalogImported(payload.Region, 0));
+}
+
+[CronlynJob("rebuild-search-index")]
+public sealed class RebuildSearchIndex : IJob<CatalogImported>
+{
+    public Task ExecuteAsync(CatalogImported payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+[CronlynJob("reserve-stock")]
+public sealed class ReserveStock : IJob<Order, Order>
+{
+    public Task<Order> ExecuteAsync(Order payload, JobContext context, CancellationToken cancellationToken) => Task.FromResult(payload);
+}
+
+[CronlynJob("charge-card")]
+public sealed class ChargeCard : IJob<Order, Order>
+{
+    public Task<Order> ExecuteAsync(Order payload, JobContext context, CancellationToken cancellationToken) => Task.FromResult(payload);
+}
+
+[CronlynJob("release-stock")]
+public sealed class ReleaseStock : IJob<Order>
+{
+    public Task ExecuteAsync(Order payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+[CronlynJob("summarize-ticket")]
+public sealed class SummarizeTicket(TicketStore tickets) : LlmJob<TicketPayload, TicketSummary>
+{
+    protected override IEnumerable<ChatMessage> BuildPrompt(TicketPayload payload) => [new(ChatRole.User, payload.Text)];
+
+    protected override Task HandleOutputAsync(TicketPayload payload, TicketSummary output, CancellationToken cancellationToken)
+        => tickets.SaveSummaryAsync(payload.TicketId, output, cancellationToken);
+}
+
+// Third-party APIs the Specs do not reference: the minimum of the OpenTelemetry .NET SDK that docs/observability.md calls.
+
+namespace OpenTelemetry
+{
+    public sealed class OpenTelemetryBuilder
+    {
+        public OpenTelemetryBuilder WithTracing(Action<OpenTelemetry.Trace.TracerProviderBuilder> configure) => this;
+
+        public OpenTelemetryBuilder WithMetrics(Action<OpenTelemetry.Metrics.MeterProviderBuilder> configure) => this;
+    }
+}
+
+namespace OpenTelemetry.Trace
+{
+    public sealed class TracerProviderBuilder
+    {
+        public TracerProviderBuilder AddSource(params string[] names) => this;
+    }
+}
+
+namespace OpenTelemetry.Metrics
+{
+    public sealed class MeterProviderBuilder
+    {
+        public MeterProviderBuilder AddMeter(params string[] names) => this;
+    }
+}
+
+namespace Microsoft.Extensions.DependencyInjection
+{
+    public static class OpenTelemetryServiceCollectionExtensions
+    {
+        public static OpenTelemetry.OpenTelemetryBuilder AddOpenTelemetry(this IServiceCollection services) => new();
+    }
+}
