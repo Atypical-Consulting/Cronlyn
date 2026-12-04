@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Metrics;
 using System.Text.RegularExpressions;
 using Cronlyn.Storage;
@@ -63,6 +64,7 @@ public static class CronlynTelemetry
 /// <summary>The <c>cronlyn-storage</c> health check: <c>Unhealthy</c> when the storage provider is unreachable.</summary>
 internal sealed class CronlynStorageHealthCheck(IJobStorage storage) : IHealthCheck
 {
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Any failure to reach the storage is the unhealthy result this check exists to report.")]
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
         try
@@ -92,7 +94,7 @@ internal sealed class CronlynJobHealthCheck(IJobStorage storage, TimeProvider cl
         var since = lastSuccess?.FinishedAt
             ?? recurring?.CreatedAt
             ?? (await FirstAsync(new JobQuery { JobName = jobName, OldestFirst = true, Limit = 1 }, cancellationToken))?.CreatedAt;
-        var data = new Dictionary<string, object> { ["window"] = window };
+        var data = new Dictionary<string, object>(StringComparer.Ordinal) { ["window"] = window };
         if (lastSuccess?.FinishedAt is { } succeededAt)
         {
             data["lastSuccess"] = succeededAt;
@@ -127,7 +129,7 @@ internal sealed class CronlynJobHealthCheck(IJobStorage storage, TimeProvider cl
     }
 
     private async Task<JobExecution?> FirstAsync(JobQuery query, CancellationToken cancellationToken)
-        => (await storage.QueryJobsAsync(query, cancellationToken)).Items.FirstOrDefault();
+        => (await storage.QueryJobsAsync(query, cancellationToken)).Items is [var first, ..] ? first : null;
 }
 
 /// <summary>Explains why a job failed. Rule-based in <c>Cronlyn</c>; <c>Cronlyn.AI</c> replaces it with an LLM that writes from the same facts.</summary>
@@ -186,7 +188,7 @@ internal sealed class RuleBasedFailureExplainer(IJobStorage storage, SecretRedac
         var logs = await Storage.GetLogsAsync(jobId, null, cancellationToken);
         var failed = attempts.Where(a => a.Outcome is AttemptOutcome.Failed or AttemptOutcome.TimedOut).ToList();
         var groups = failed
-            .GroupBy(a => a.Outcome == AttemptOutcome.TimedOut ? "TimedOut" : a.ExceptionType ?? "Unknown")
+            .GroupBy(a => a.Outcome == AttemptOutcome.TimedOut ? "TimedOut" : a.ExceptionType ?? "Unknown", StringComparer.Ordinal)
             .Select(g => new ErrorGroup(g.Key, g.Count(), g.Last().ExceptionMessage is { } message ? Redactor.Redact(message) : null))
             .OrderByDescending(g => g.Count)
             .ToList();
@@ -215,7 +217,7 @@ internal sealed class RuleBasedFailureExplainer(IJobStorage storage, SecretRedac
 
     private string? RedactOrNull(string? text) => text is null ? null : Redactor.Redact(text);
 
-    private static IReadOnlyList<string> SuggestFixes(JobExecution job, ErrorGroup? main)
+    private static List<string> SuggestFixes(JobExecution job, ErrorGroup? main)
     {
         var text = $"{job.ErrorCode} {main?.ExceptionType} {main?.SampleMessage}";
         var fixes = new List<string>();
@@ -248,16 +250,20 @@ public sealed class SecretRedactor(IEnumerable<Regex> extraPatterns)
     // Secrets in key=value, key: value and JSON ("key": "value") form, in connection strings, query strings and headers. The key may be
     // part of a longer snake_case name (aws_secret_access_key, client_secret).
     // A quoted value is redacted up to its closing quote (or the end of the line), so "Password='a b;c'" leaks nothing.
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "Linear patterns (no nested quantifiers); a match timeout would throw inside the redactor and lose or leak the text.")]
     private static readonly Regex KeyValueSecret = new(
         @"(?<key>(?<![A-Za-z0-9])(?:password|pwd|passwd|secret|client[_-]?secret|api[_-]?key|apikey|access[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|token|auth[_-]?token|account[_-]?key|shared[_-]?access[_-]?key|private[_-]?key|sig)(?![A-Za-z0-9])[""']?\s*[=:]\s*)(?:(?<quote>[""'])(?:(?!\k<quote>)[^\r\n])*|[^;\s""'&,]+)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "Linear patterns (no nested quantifiers); a match timeout would throw inside the redactor and lose or leak the text.")]
     private static readonly Regex Bearer = new(@"(?<key>\bBearer\s+|\bAuthorization\s*[=:]\s*Basic\s+)[A-Za-z0-9\-._~+/]+=*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     // The password of a URL's user info: postgres://user:[REDACTED]@host.
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "Linear patterns (no nested quantifiers); a match timeout would throw inside the redactor and lose or leak the text.")]
     private static readonly Regex UrlPassword = new(@"(?<key>\b[a-z][a-z0-9+.\-]*://[^/\s:@]*:)[^@\s/]+(?=@)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     // Provider key formats (OpenAI/Anthropic-style sk-, AWS, GitHub, Slack, Google), Cronlyn API keys and JWTs, wherever they appear.
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "Linear patterns (no nested quantifiers); a match timeout would throw inside the redactor and lose or leak the text.")]
     private static readonly Regex ProviderKey = new(
         @"\b(?:sk|pk|rk)-[A-Za-z0-9_\-]{16,}\b|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{36,}\b|\bgithub_pat_[A-Za-z0-9_]{22,}|\bxox[abprs]-[A-Za-z0-9\-]{10,}|\bAIza[0-9A-Za-z_\-]{35}|\bcrn_[A-Za-z0-9_\-]{32,}|\beyJ[A-Za-z0-9_\-]{5,}\.eyJ[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]*",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);

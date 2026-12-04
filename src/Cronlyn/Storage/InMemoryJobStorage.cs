@@ -14,11 +14,11 @@ public sealed class InMemoryJobStorage : IJobStorage
     private readonly Dictionary<JobId, StoredJob> _jobs = [];
     private readonly Dictionary<JobId, List<JobAttempt>> _attempts = [];
     private readonly Dictionary<JobId, List<ExecutionLogEntry>> _logs = [];
-    private readonly Dictionary<string, NodeInfo> _nodes = [];
-    private readonly Dictionary<string, RecurringJob> _recurring = [];
+    private readonly Dictionary<string, NodeInfo> _nodes = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, RecurringJob> _recurring = [with(StringComparer.Ordinal)];
     private readonly List<AuditEntry> _audit = [];
     private readonly Dictionary<(string Scope, string Key), (string Value, DateTimeOffset? ExpiresAt)> _values = [];
-    private readonly Dictionary<string, (long Value, DateTimeOffset ExpiresAt)> _counters = [];
+    private readonly Dictionary<string, (long Value, DateTimeOffset ExpiresAt)> _counters = [with(StringComparer.Ordinal)];
     private readonly SortedDictionary<long, ApprovalRequest> _approvals = [];
     private long _sequence;
 
@@ -157,7 +157,7 @@ public sealed class InMemoryJobStorage : IJobStorage
                 .Select(s => s.Job)
                 .Where(j => j.State == JobState.Enqueued || (j.State == JobState.Scheduled && j.DueAt <= now))
                 .Where(j => !(j.ExpiresAt <= now))
-                .Where(j => request.JobNames.Contains(j.JobName) && j.RequiredRoles.All(request.Roles.Contains))
+                .Where(j => request.JobNames.Contains(j.JobName, StringComparer.Ordinal) && j.RequiredRoles.All(request.Roles.Contains))
                 .Select(j => (Job: j, Priority: IndexOf(request.Queues, j.Queue)))
                 .Where(c => c.Priority >= 0)
                 .OrderBy(c => c.Priority).ThenBy(c => c.Job.DueAt).ThenBy(c => _jobs[c.Job.Id].Sequence)
@@ -446,7 +446,7 @@ public sealed class InMemoryJobStorage : IJobStorage
     {
         lock (_lock)
         {
-            var removed = _recurring.Keys.Where(name => !keep.Contains(name)).ToList();
+            var removed = _recurring.Keys.Where(name => !keep.Contains(name, StringComparer.Ordinal)).ToList();
             removed.ForEach(name => _recurring.Remove(name));
             return Task.FromResult<IReadOnlyList<string>>(removed);
         }
@@ -723,8 +723,8 @@ public sealed class InMemoryJobStorage : IJobStorage
         }
 
         var attempt = list[index];
-        var metadata = new Dictionary<string, string>(attempt.Metadata);
-        foreach (var (key, value) in completion.AttemptMetadata ?? new Dictionary<string, string>())
+        var metadata = new Dictionary<string, string>(attempt.Metadata, StringComparer.Ordinal);
+        foreach (var (key, value) in completion.AttemptMetadata ?? new Dictionary<string, string>(StringComparer.Ordinal))
         {
             metadata[key] = value;
         }

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -63,12 +64,14 @@ public sealed class JobContext(
 }
 
 /// <summary>The next step of the middleware pipeline (ultimately the job itself).</summary>
+[SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "Mirrors ASP.NET Core's RequestDelegate; shipped public API.")]
 public delegate Task JobDelegate(JobContext context);
 
 /// <summary>Runs around every execution, inside its DI scope. Not calling <c>next</c> records the execution as <see cref="JobState.Skipped"/>.</summary>
 public interface IJobMiddleware
 {
     /// <summary>Runs around one execution; call <paramref name="next"/> to continue the pipeline.</summary>
+    [SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "`next` is the middleware convention of ASP.NET Core; shipped public API.")]
     Task InvokeAsync(JobContext context, JobDelegate next);
 }
 
@@ -100,7 +103,7 @@ public readonly record struct JobId(Guid Value) : IParsable<JobId>
 internal sealed class JobIdJsonConverter : JsonConverter<JobId>
 {
     public override JobId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        => JobId.Parse(reader.GetString()!);
+        => JobId.Parse(reader.GetString()!, CultureInfo.InvariantCulture);
 
     public override void Write(Utf8JsonWriter writer, JobId value, JsonSerializerOptions options)
         => writer.WriteStringValue(value.ToString());

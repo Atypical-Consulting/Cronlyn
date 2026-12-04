@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using Cronlyn.Storage;
 using Microsoft.Extensions.Logging;
 
@@ -22,6 +23,7 @@ internal sealed class JobLogScope(JobId jobId, string jobName, int attempt) : IR
 }
 
 /// <summary>Collects the <c>ILogger</c> lines of one execution; the engine flushes them to storage every cycle and at the end, so the dashboard shows them live.</summary>
+[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "A SemaphoreSlim that is only awaited never allocates a wait handle; nothing to release.")]
 internal sealed class ExecutionLogSink(JobId jobId, int attempt, TimeProvider timeProvider)
 {
     private static readonly AsyncLocal<ExecutionLogSink?> CurrentSink = new();

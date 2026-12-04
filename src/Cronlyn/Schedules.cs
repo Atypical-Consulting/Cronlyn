@@ -153,17 +153,17 @@ public sealed partial class RuleBasedScheduleParser(TimeProvider timeProvider) :
     {
         if (EverySeconds().Match(phrase) is { Success: true } seconds)
         {
-            return seconds.Groups[1].Success ? Interval(seconds.Groups[1].Value, 60, "*/{0} * * * * *") : "* * * * * *";
+            return seconds.Groups["count"].Success ? Interval(seconds.Groups["count"].Value, 60, "*/{0} * * * * *") : "* * * * * *";
         }
 
         if (EveryMinutes().Match(phrase) is { Success: true } minutes)
         {
-            return minutes.Groups[1].Success ? Interval(minutes.Groups[1].Value, 60, "*/{0} * * * *") : "* * * * *";
+            return minutes.Groups["count"].Success ? Interval(minutes.Groups["count"].Value, 60, "*/{0} * * * *") : "* * * * *";
         }
 
         if (EveryHours().Match(phrase) is { Success: true } hours)
         {
-            return hours.Groups[1].Success ? Interval(hours.Groups[1].Value, 24, "0 */{0} * * *") : "0 * * * *";
+            return hours.Groups["count"].Success ? Interval(hours.Groups["count"].Value, 24, "0 */{0} * * *") : "0 * * * *";
         }
 
         if (Days().Match(phrase) is { Success: true } days && Time(days.Groups["time"].Value) is var (hour, minute))
@@ -174,7 +174,7 @@ public sealed partial class RuleBasedScheduleParser(TimeProvider timeProvider) :
                 "weekday" => "1-5",
                 "weekend" or "weekend day" => "0,6",
                 var names => string.Join(",", DayList().Matches(names)
-                    .Select(m => Array.FindIndex(DayNames, n => n.StartsWith(m.Groups[1].Value, StringComparison.OrdinalIgnoreCase)))),
+                    .Select(m => Array.FindIndex(DayNames, n => n.StartsWith(m.Groups["day"].Value, StringComparison.OrdinalIgnoreCase)))),
             };
             return $"{minute} {hour} * * {weekday}";
         }
@@ -207,9 +207,9 @@ public sealed partial class RuleBasedScheduleParser(TimeProvider timeProvider) :
             return null;
         }
 
-        var hour = Number(match.Groups[1].Value);
-        var minute = match.Groups[2].Success ? Number(match.Groups[2].Value) : 0;
-        var suffix = match.Groups[3].Value;
+        var hour = Number(match.Groups["hour"].Value);
+        var minute = match.Groups["minute"].Success ? Number(match.Groups["minute"].Value) : 0;
+        var suffix = match.Groups["suffix"].Value;
         if (suffix.Length > 0)
         {
             if (hour is < 1 or > 12)
@@ -273,28 +273,28 @@ public sealed partial class RuleBasedScheduleParser(TimeProvider timeProvider) :
 
     private static int Number(string field) => int.Parse(field, CultureInfo.InvariantCulture);
 
-    [GeneratedRegex(@"\s+")]
+    [GeneratedRegex(@"\s+", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Whitespace();
 
-    [GeneratedRegex(@"^every (?:(\d+) )?seconds?$")]
+    [GeneratedRegex(@"^every (?:(?<count>\d+) )?seconds?$", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
     private static partial Regex EverySeconds();
 
-    [GeneratedRegex(@"^every (?:(\d+) )?minutes?$")]
+    [GeneratedRegex(@"^every (?:(?<count>\d+) )?minutes?$", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
     private static partial Regex EveryMinutes();
 
-    [GeneratedRegex(@"^(?:every (?:(\d+) )?hours?|hourly)$")]
+    [GeneratedRegex(@"^(?:every (?:(?<count>\d+) )?hours?|hourly)$", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
     private static partial Regex EveryHours();
 
-    [GeneratedRegex(@"^(?:(?:every|each|on) (?<days>day|weekday|weekend day|weekend|(?:(?:sun|mon|tues|wednes|thurs|fri|satur)days?(?:,? (?:and )?|$| ))+?)|(?<days>daily))(?: ?at (?<time>.+))?$")]
+    [GeneratedRegex(@"^(?:(?:every|each|on) (?<days>day|weekday|weekend day|weekend|(?:(?:sun|mon|tues|wednes|thurs|fri|satur)days?(?:,? (?:and )?|$| ))+?)|(?<days>daily))(?: ?at (?<time>.+))?$", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Days();
 
-    [GeneratedRegex(@"(sun|mon|tues|wednes|thurs|fri|satur)day")]
+    [GeneratedRegex(@"(?<day>sun|mon|tues|wednes|thurs|fri|satur)day", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
     private static partial Regex DayList();
 
-    [GeneratedRegex(@"^(?:every month(?: on the (?<day>\d{1,2})(?:st|nd|rd|th)?)?|on the (?<day>\d{1,2})(?:st|nd|rd|th)? of every month|monthly)(?: at (?<time>.+))?$")]
+    [GeneratedRegex(@"^(?:every month(?: on the (?<day>\d{1,2})(?:st|nd|rd|th)?)?|on the (?<day>\d{1,2})(?:st|nd|rd|th)? of every month|monthly)(?: at (?<time>.+))?$", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Monthly();
 
-    [GeneratedRegex(@"^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$")]
+    [GeneratedRegex(@"^(?<hour>\d{1,2})(?::(?<minute>\d{2}))?\s*(?<suffix>am|pm)?$", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
     private static partial Regex TimeOfDay();
 
     /// <summary>
