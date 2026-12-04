@@ -1,8 +1,185 @@
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Cronlyn.Storage;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+
 namespace Cronlyn.Specs.Support;
 
 // Owned by the MCP work package.
 public sealed partial class CronlynTestContext
 {
+    public const string McpAgentName = "test-agent";
+    public const string McpAgentToken = "test-agent-token";
+
+    private WebApplication? _mcpHost;
+    private McpClient? _mcpClient;
+
     /// <summary>The permissions granted to the test agent ("jobs:write", "jobs:delete"); every authenticated agent has "jobs:read".</summary>
     public HashSet<string> AgentPermissions { get; } = [];
+
+    /// <summary>The arguments of the last <see cref="CallMcpToolAsync"/>, as JSON.</summary>
+    public JsonObject? LastMcpArguments { get; private set; }
+
+    /// <summary>The path <c>MapCronlynMcp</c> maps.</summary>
+    public string McpPattern { get; set; } = "/cronlyn/mcp";
+
+    /// <summary>The job types given to <c>ExposeJobs</c>. Null: every job the scenario registered, as a sample app would.</summary>
+    public List<string>? McpExposedJobs { get; set; }
+
+    /// <summary>
+    /// The web app that hosts the MCP endpoint (in-process <see cref="TestServer"/>), started on first use. It runs Cronlyn in client mode
+    /// (it stores jobs, the nodes run them) over the scenario's storage and clock, with a test authentication scheme: a request with the bearer
+    /// token <see cref="McpAgentToken"/> is <see cref="McpAgentName"/>, with a <c>permission</c> claim per <see cref="AgentPermissions"/>;
+    /// <c>GrantWrite</c>/<c>GrantDelete</c> use policies that require those claims.
+    /// </summary>
+    public async Task<WebApplication> EnsureMcpHostAsync()
+    {
+        if (_mcpHost is not null)
+        {
+            return _mcpHost;
+        }
+
+        var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
+        builder.WebHost.UseTestServer();
+        builder.Services.AddRouting();
+        builder.Services.AddLogging();
+        builder.Services.AddSingleton<TimeProvider>(Clock);
+        builder.Services.AddSingleton(Runs);
+        builder.Services.AddSingleton(new TestNodeInfo("mcp"));
+        builder.Services.AddSingleton(this);
+        builder.Services.AddAuthentication(TestAgentAuthenticationHandler.SchemeName)
+            .AddScheme<AuthenticationSchemeOptions, TestAgentAuthenticationHandler>(TestAgentAuthenticationHandler.SchemeName, null);
+        builder.Services.AddAuthorizationBuilder()
+            .AddPolicy("CronlynOperator", p => p.RequireClaim("permission", Cronlyn.Mcp.McpPermissions.Write))
+            .AddPolicy("CronlynAdmin", p => p.RequireClaim("permission", Cronlyn.Mcp.McpPermissions.Delete));
+
+        var exposed = McpExposedJobs ?? [.. RegisteredJobNames];
+        builder.Services.AddCronlynClient(cronlyn =>
+        {
+            if (Storage is null)
+            {
+                cronlyn.UseInMemory();
+            }
+            else
+            {
+                Storage(cronlyn);
+            }
+
+            foreach (var name in RegisteredJobNames)
+            {
+                cronlyn.AddJob<TestJob, JsonObject?>(name);
+            }
+
+            cronlyn.AddMcp(mcp =>
+            {
+                mcp.ExposeJobs([.. exposed]);
+                mcp.GrantWrite(policy: "CronlynOperator");
+                mcp.GrantDelete(policy: "CronlynAdmin");
+            });
+        });
+
+        if (Storage is null)
+        {
+            builder.Services.RemoveAll<IJobStorage>();
+            builder.Services.AddSingleton<IJobStorage>(SharedInMemoryStorage);
+        }
+
+        var app = builder.Build();
+        app.UseRouting();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapCronlynMcp(McpPattern);
+        await app.StartAsync();
+        return _mcpHost = app;
+    }
+
+    /// <summary>An HTTP client for the MCP host; authenticated as the test agent unless <paramref name="token"/> says otherwise (null: no credentials).</summary>
+    public async Task<HttpClient> CreateMcpHttpClientAsync(string? token = McpAgentToken)
+    {
+        var http = (await EnsureMcpHostAsync()).GetTestServer().CreateClient();
+        if (token is not null)
+        {
+            http.DefaultRequestHeaders.Authorization = new("Bearer", token);
+        }
+
+        return http;
+    }
+
+    /// <summary>The official MCP client, connected over Streamable HTTP as the test agent.</summary>
+    public async Task<McpClient> GetMcpClientAsync()
+    {
+        if (_mcpClient is not null)
+        {
+            return _mcpClient;
+        }
+
+        var http = await CreateMcpHttpClientAsync();
+        var transport = new HttpClientTransport(
+            new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, McpPattern), TransportMode = HttpTransportMode.StreamableHttp },
+            http,
+            ownsHttpClient: true);
+        return _mcpClient = await McpClient.CreateAsync(transport);
+    }
+
+    /// <summary>Calls an MCP tool as the test agent. A refused call is a result with <c>IsError</c>, not an exception.</summary>
+    public async Task<CallToolResult> CallMcpToolAsync(string tool, IReadOnlyDictionary<string, object?>? arguments = null)
+    {
+        var client = await GetMcpClientAsync();
+        LastMcpArguments = JsonSerializer.SerializeToNode(arguments ?? new Dictionary<string, object?>())!.AsObject();
+        return await client.CallToolAsync(tool, arguments);
+    }
+
+    /// <summary>Disposes the MCP client and host. Called after each scenario by the MCP hooks.</summary>
+    public async Task DisposeMcpAsync()
+    {
+        if (_mcpClient is not null)
+        {
+            await _mcpClient.DisposeAsync();
+            _mcpClient = null;
+        }
+
+        if (_mcpHost is not null)
+        {
+            await _mcpHost.StopAsync();
+            await _mcpHost.DisposeAsync();
+            _mcpHost = null;
+        }
+    }
+}
+
+/// <summary>Authenticates the bearer token <see cref="CronlynTestContext.McpAgentToken"/> as the test agent with its permission claims.</summary>
+public sealed class TestAgentAuthenticationHandler(
+    IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, CronlynTestContext context)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    public const string SchemeName = "TestAgent";
+
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        var header = Request.Headers.Authorization.ToString();
+        if (header.Length == 0)
+        {
+            return Task.FromResult(AuthenticateResult.NoResult());
+        }
+
+        if (header != $"Bearer {CronlynTestContext.McpAgentToken}")
+        {
+            return Task.FromResult(AuthenticateResult.Fail("Invalid token."));
+        }
+
+        Claim[] claims = [new(ClaimTypes.Name, CronlynTestContext.McpAgentName), .. context.AgentPermissions.Select(p => new Claim("permission", p))];
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName));
+        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName)));
+    }
 }
