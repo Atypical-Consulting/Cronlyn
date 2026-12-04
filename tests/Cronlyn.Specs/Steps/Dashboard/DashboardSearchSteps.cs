@@ -54,10 +54,10 @@ public sealed partial class DashboardSearchSteps(CronlynTestContext context, Das
     public async Task WhenAnOperatorFiltersTheExecutions(string text)
     {
         var page = await dashboard.RenderAsync<Home>();
-        var name = Part(text, @"name ""([^""]+)""");
+        var name = Part(text, QuotedName());
         Fill(page.Find, "input[name=name]", name);
-        Fill(page.Find, "select[name=state]", Part(text, @"state ""([^""]+)"""));
-        Fill(page.Find, "input[name=queue]", Part(text, @"queue ""([^""]+)"""));
+        Fill(page.Find, "select[name=state]", Part(text, QuotedState()));
+        Fill(page.Find, "input[name=queue]", Part(text, QuotedQueue()));
         if (BetweenPattern().Match(text) is { Success: true } between)
         {
             var (from, to) = (BulkRetryState.Today(context, between.Groups[1].Value), BulkRetryState.Today(context, between.Groups[2].Value));
@@ -250,7 +250,16 @@ public sealed partial class DashboardSearchSteps(CronlynTestContext context, Das
         }
     }
 
-    private static string? Part(string text, string pattern) => Regex.Match(text, pattern) is { Success: true } m ? m.Groups[1].Value : null;
+    private static string? Part(string text, Regex pattern) => pattern.Match(text) is { Success: true } m ? m.Groups[1].Value : null;
+
+    [GeneratedRegex(@"name ""([^""]+)""")]
+    private static partial Regex QuotedName();
+
+    [GeneratedRegex(@"state ""([^""]+)""")]
+    private static partial Regex QuotedState();
+
+    [GeneratedRegex(@"queue ""([^""]+)""")]
+    private static partial Regex QuotedQueue();
 
     [GeneratedRegex(@"created between (\d\d:\d\d) and (\d\d:\d\d)")]
     private static partial Regex BetweenPattern();

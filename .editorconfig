@@ -227,6 +227,10 @@ dotnet_naming_symbols.members.applicable_kinds = namespace, class, struct, enum,
 dotnet_naming_style.pascal.capitalization = pascal_case
 
 #### Analyzers (AnalysisMode=All, Meziantou.Analyzer, Microsoft.VisualStudio.Threading.Analyzers) ####
+
+# Regular expressions with a constant pattern use the source generator ([GeneratedRegex]): checked at build time, compiled ahead of time
+# (RegexOptions.Compiled is ignored under NativeAOT), no startup cost.
+dotnet_diagnostic.SYSLIB1045.severity = error
 # Every rule is on as a warning (an error in the build). The rules below are off or scoped, each for the reason above it.
 
 # CA2007, MA0004 (ConfigureAwait): the packages run in the generic host and ASP.NET Core, which have no SynchronizationContext,
