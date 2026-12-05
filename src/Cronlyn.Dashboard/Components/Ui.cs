@@ -86,10 +86,6 @@ internal static partial class Ui
     public static string Zone(string? timeZone)
         => timeZone is null ? "UTC" : timeZone.Split('/')[^1].Replace('_', ' ');
 
-    /// <summary>An estimated LLM amount as a tile shows it: 2 decimals, or up to 4 below 0.01 with trailing zeros cut ("0.31", "0.0042").</summary>
-    public static string Amount(decimal amount)
-        => amount.ToString(amount is > 0 and < 0.01m ? "0.00##" : "0.00", CultureInfo.InvariantCulture);
-
     /// <summary>An estimated LLM amount as the LLM usage page shows it: 4 decimals under 1 ("0.0090"), 2 from 1 up ("41.20"), "0" for zero, halves away from zero.</summary>
     public static string Money(decimal amount) => amount == 0
         ? "0"

@@ -85,7 +85,7 @@ The dashboard's root answers "is the scheduler fine, and if not, what do I do" o
 | Running | Executions running now | "on 2 workers · 4 waiting" | Attempts running per minute, last 60 min | `runs?state=Running` |
 | Succeeded | Succeeded executions in storage | "97.5 % success rate" (succeeded over succeeded and dead-lettered) | Succeeded per minute, last 60 min | `runs?state=Succeeded` |
 | Dead-lettered | Dead-lettered executions, in the Dead-lettered colour above zero | "across 2 jobs", or "Nothing to retry" with no sparkline | Dead-lettered per minute, last 60 min | `dead-letters` |
-| LLM spend today | Today's estimated amount per currency ("0.31 EUR"), the exact amount on hover | "estimated · yesterday 0.12 EUR", or "No priced LLM call yet" | One point per UTC day, last 7 days | `llm` |
+| LLM spend today | Today's estimated amount per currency, written as on [LLM usage](#llm-usage) ("0.3066 EUR"), the exact amount on hover | "estimated · yesterday 0.1200 EUR", or "No priced LLM call yet" | One point per UTC day, last 7 days | `llm` |
 
 Every count from 1 000 up is written in metric form with one decimal (`490.2k`), the exact value on hover (`490 163`).
 

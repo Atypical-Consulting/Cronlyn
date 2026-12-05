@@ -75,9 +75,9 @@
         {
             <span class="v num" title="@Join(_days[0].Amounts, Cronlyn.Engine.LlmSpend.Format)">@for (var i = 0; i < _currencies.Count; i++)
                 {
-                    @(i > 0 ? " + " : null)@Ui.Amount(AmountOf(_days[0].Amounts, _currencies[i])) <small>@_currencies[i]</small>
+                    @(i > 0 ? " + " : null)@Ui.Money(AmountOf(_days[0].Amounts, _currencies[i])) <small>@_currencies[i]</small>
                 }</span>
-            <span class="c">estimated · yesterday @Join(_days[1].Amounts, Ui.Amount)</span>
+            <span class="c">estimated · yesterday @Join(_days[1].Amounts, Ui.Money)</span>
             <Sparkline Class="kpi-spark-LlmSpend" Data="@(_days.AsEnumerable().Reverse().Select(d => (double)AmountOf(d.Amounts, _currencies[0])).ToArray())" Color="var(--cr-color-primary)" Width="84px" Height="28px" Title="LLM spend per day, last 7 days" />
             <span class="spl">last 7 days</span>
         }
