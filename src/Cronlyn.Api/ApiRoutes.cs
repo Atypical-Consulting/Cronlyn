@@ -157,7 +157,7 @@ internal static class ApiRoutes
         new("GET", "/jobs/{id}", OperationIds.GetJob, "One job in full; ?wait= (seconds, at most 60) answers once it is finished or when the wait is over.", "jobId",
             [("wait", I)],
             async (c, ct) => new(await c.Operations.GetJobAsync(c.Required("jobId"), c.Integer("wait") ?? 0, ct), Json.JobDetails)),
-        new("PATCH", "/jobs/{id}", OperationIds.UpdateJob, "Moves a job that has not started (runAt) and/or replaces its payload.", "jobId",
+        new("PATCH", "/jobs/{id}", OperationIds.UpdateJob, "Moves a job that has not started (runAt) and/or replaces its payload, for an exposed job type only (CRN-JOB-NOT-EXPOSED); runAt alone works for every type.", "jobId",
             [("runAt", D), ("payload", J), .. Change],
             async (c, ct) => new(await c.Operations.UpdateJobAsync(c.Required("jobId"), c.DateTime("runAt"), c.Json("payload"), c.Boolean("dryRun"), ct), Json.UpdateJobResult)),
         new("DELETE", "/jobs/{id}", OperationIds.DeleteJob, "Deletes a job with its attempts and logs.", "jobId",
