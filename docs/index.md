@@ -22,24 +22,53 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 
 ## Documentation
 
+### Start
+
 | Page | Covers |
 | --- | --- |
 | [Getting started](getting-started.md) | Install, first job, first recurring job, dashboard |
+| [Guides by task](guides.md) | From what you want to do to the section that shows how |
+| [Coming from Hangfire](from-hangfire.md) | Hangfire's concepts in Cronlyn, code side by side, behaviour differences, switching over |
+| [Coming from Quartz.NET](from-quartz.md) | Quartz.NET's jobs, triggers and calendars in Cronlyn, code side by side, switching over |
+| [Coming from TickerQ](from-tickerq.md) | TickerQ's functions, time and cron tickers in Cronlyn, code side by side, switching over |
+
+### Build jobs
+
+| Page | Covers |
+| --- | --- |
 | [Jobs](jobs.md) | Defining jobs, delegate jobs, payloads, results, DI, tags, run reports, payload versioning, NativeAOT |
 | [Scheduling](scheduling.md) | Enqueue, delay, cron and intervals, several recurring jobs per job, time zones and DST, misfires, overlaps, calendars, backfill, runtime changes, configuration, natural language |
 | [Execution and reliability](execution.md) | Job states, retries, dead letter, idempotency and debounce, timeouts, cancellation, concurrency and rate limits, queues, why a job did not run, middleware, enqueue filters, job events |
 | [Chaining and workflows](workflows.md) | Continuations, compensation, fan-out/fan-in, durable workflows |
+| [Testing](testing.md) | Fake clock, in-memory storage |
+
+### Run in production
+
+| Page | Covers |
+| --- | --- |
 | [Storage and clustering](storage-and-clustering.md) | Providers, migrations, transactions, retention, multi-node, roles, client mode |
+| [Dashboard](dashboard.md) | Mapping, authorization, live activity, logs and progress |
+| [Security](security.md) | One permission model for the dashboard, the MCP server and the HTTP API: roles, scopes, claims, API keys, OIDC sign-in, rules per job, exposed job types, approvals |
 | [Observability](observability.md) | Traces, metrics, scheduling lag, storage spans, logs, health checks |
 | [Alerts](alerts.md) | Slack, Teams and webhook messages when a job fails, misses its deadline or runs too long, and when it recovers |
 | [Integrations](integrations.md) | Sending a job's result to another system's HTTP endpoint: named `HttpClient`, idempotency key, retries and `Retry-After`, Standard Webhooks signatures, replay |
 | [Aspire](aspire.md) | Dashboard link in the AppHost, Cronlyn telemetry in the Aspire dashboard |
-| [Dashboard](dashboard.md) | Mapping, authorization, live activity, logs and progress |
-| [Security](security.md) | One permission model for the dashboard, the MCP server and the HTTP API: roles, scopes, claims, API keys, OIDC sign-in, rules per job, exposed job types, approvals |
+| [Production checklist](production.md) | The storage, node, job, security and monitoring settings to review before going live |
+| [Troubleshooting](troubleshooting.md) | A job that does not run, runs twice or stays running, build and startup errors, refused calls, missing alerts |
+
+### AI and APIs
+
+| Page | Covers |
+| --- | --- |
 | [LLM jobs](llm-jobs.md) | `LlmJob`, budgets, rate limits, costs, fallback, jobs as LLM tools |
 | [MCP server](mcp.md) | Tools, permissions, dry runs, approvals, health, failure diagnosis, secret redaction |
 | [HTTP API](api.md) | REST routes, OpenAPI, ProblemDetails errors, the remote client for client-mode apps |
-| [Testing](testing.md) | Fake clock, in-memory storage |
+
+### Reference
+
+| Page | Covers |
+| --- | --- |
+| [Upgrading](upgrading.md) | What to change from one version to the next, starting with 0.1 to 0.2 |
 | [Reference](reference.md) | Error codes, analyzers, metrics, defaults, docs for coding assistants, project and item templates |
 
 ## Packages

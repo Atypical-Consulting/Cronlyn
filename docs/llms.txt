@@ -6,23 +6,32 @@
 
 - [Overview](index.md): what Cronlyn is, its packages, roadmap and scope
 - [Getting started](getting-started.md): from an empty ASP.NET Core app to a running job, a recurring job and the dashboard
+- [Guides by task](guides.md): an index from what you want to do (a nightly job in a time zone, no double enqueue, one run per cluster...) to the section that shows how
+- [Coming from Hangfire](from-hangfire.md): Hangfire concepts mapped to Cronlyn, code side by side, behaviour differences and a plan to switch over
+- [Coming from Quartz.NET](from-quartz.md): Quartz.NET jobs, triggers and calendars mapped to Cronlyn, code side by side, behaviour differences and a plan to switch over
+- [Coming from TickerQ](from-tickerq.md): TickerQ functions and tickers mapped to Cronlyn, code side by side, behaviour differences and a plan to switch over
 
-## Guides
+## Build jobs
 
 - [Jobs](jobs.md): defining jobs, delegate jobs, payloads, registration, dependency injection, tags and run reports
 - [Scheduling](scheduling.md): running jobs now, later, on cron or interval schedules (several recurring jobs per job, managed at runtime or from configuration) or from a natural-language schedule; overlaps, misfires, calendars and backfills
 - [Execution and reliability](execution.md): job states, retries, dead letter, idempotency and debounce, timeouts, concurrency and rate limits, queue pauses, why a job did not run, middleware, enqueue filters and job events
 - [Chaining and workflows](workflows.md): continuations, compensation and durable workflows
+- [Testing](testing.md): testing jobs and schedules with a fake clock
+
+## Run in production
+
 - [Storage and clustering](storage-and-clustering.md): storage providers, migrations, transactions, retention and multi-node coordination
+- [Dashboard](dashboard.md): the real-time web dashboard and its authorization
+- [Security](security.md): permissions shared by the dashboard, the MCP server and the HTTP API, API keys, OpenID Connect sign-in, rules per job, exposed job types and approvals
 - [Observability](observability.md): traces, metrics, scheduling lag, storage spans, logs and health checks
 - [Alerts](alerts.md): Slack, Teams and webhook messages when a job keeps failing, misses its daily deadline or runs too long, and when it recovers
 - [Integrations](integrations.md): sending a job's result to another system's HTTP endpoint through a named HttpClient, as a delivery job with retries, Retry-After, an idempotency key, Standard Webhooks signatures, replay and alerts
 - [Aspire](aspire.md): linking the Cronlyn dashboard from an Aspire AppHost and sending Cronlyn telemetry to the Aspire dashboard
-- [Dashboard](dashboard.md): the real-time web dashboard and its authorization
-- [Security](security.md): permissions shared by the dashboard, the MCP server and the HTTP API, API keys, OpenID Connect sign-in, rules per job, exposed job types and approvals
-- [Testing](testing.md): testing jobs and schedules with a fake clock
+- [Production checklist](production.md): the storage, node, job, security and monitoring settings to review before going live
+- [Troubleshooting](troubleshooting.md): symptoms (a job that does not run, runs twice, stays running, is dead-lettered; build and startup errors; refused calls; missing alerts) with their checks and fixes
 
-## AI
+## AI and APIs
 
 - [LLM jobs](llm-jobs.md): LLM calls as background jobs, with budgets, rate limits and costs
 - [MCP server](mcp.md): operating the scheduler from an AI agent, with permissions, dry runs, approvals and health
@@ -30,4 +39,5 @@
 
 ## Reference
 
+- [Upgrading](upgrading.md): what to change from one version to the next, starting with 0.1 to 0.2
 - [Reference](reference.md): error codes, analyzers, telemetry names, defaults, and the project and item templates

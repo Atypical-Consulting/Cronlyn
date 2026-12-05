@@ -17,6 +17,8 @@ Cronlyn's delivery guarantee is **at least once**: a job can run more than once,
 
 Each attempt is recorded with its outcome and exception. `TimedOut` is the outcome of an attempt, not a job state.
 
+[![A new job is Scheduled when due later, Enqueued when due now, or Skipped when its occurrence is refused. Scheduled becomes Enqueued at its due time. A node claims an Enqueued job, which becomes Running. Running ends Succeeded, goes back to Scheduled when the attempt fails with retries left, becomes DeadLettered when none are left, returns to Enqueued when its node dies, or ends Cancelled or Skipped. A waiting job can be Cancelled or Expired. A replay sends a DeadLettered job back to Enqueued.](images/job-states.svg)](images/job-states.svg)
+
 If the storage is down when an attempt ends, the node keeps the outcome and tries again to record it, after 1, 2, 4, 8 and 16 seconds and then every 30 seconds, until the storage answers; the job stays `Running` meanwhile. The outcome is recorded once the storage is back, unless the node was declared dead in the meantime and the job released, in which case it is discarded (the job runs again elsewhere).
 
 ## Retries

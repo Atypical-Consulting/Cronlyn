@@ -79,6 +79,7 @@ img, svg, iframe { display: block; max-width: 100%; }
 .side a[aria-current="page"] svg, .mnav a[aria-current="page"] svg { opacity: 1; color: var(--cr-color-primary); }
 .side a:hover, .mnav a:hover { color: var(--cr-color-text); background: var(--cr-color-surface-sunken); }
 .side a[aria-current="page"], .mnav a[aria-current="page"] { color: var(--cr-color-text); background: var(--cr-color-primary-subtle); font-weight: 500; }
+.side > .side__k:first-child, .mnav nav > .side__k:first-child { margin-top: 0; }
 .side__k, .toc__k { font: 500 var(--cr-text-xs)/1 var(--cr-font-mono); text-transform: uppercase; letter-spacing: var(--cr-tracking-wide); color: var(--cr-color-text-muted); margin: var(--cr-space-6) var(--cr-space-3) var(--cr-space-2); }
 .toc { position: sticky; top: calc(var(--top-h) + var(--cr-space-6)); align-self: start; max-height: calc(100vh - var(--top-h) - var(--cr-space-12)); overflow-y: auto; font-size: var(--cr-text-sm); scrollbar-width: thin; }
 .toc .toc__k { margin-left: 0; margin-top: 0; }

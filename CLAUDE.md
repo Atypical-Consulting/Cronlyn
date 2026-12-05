@@ -27,6 +27,15 @@ Before calling a change done:
 2. Every link between docs pages resolves, and `docs/llms.txt` lists every `docs/*.md` page.
 3. Archify `finalize` passes, if the architecture changed.
 
+## Issues
+
+BDD first starts at the issue. A feature issue, whether filed by hand or by `create-issue` (or `--seed`), carries in its **Scenario** section the complete feature file it will be built from, never a summary of it. See #26 and #35.
+
+- The whole `tests/Cronlyn.Specs/Features/<Name>.feature` file, verbatim, in a `gherkin` fence. It has its tag (`@v1`, `@v2`, `@ai`, …), the `As a / I want / So that` header, and a comment saying what the scenarios run against (fakes, `FakeTimeProvider`, real processes or folders).
+- At least one scenario per acceptance criterion, with startup refusals, error codes and security rules (secrets never stored, inputs that are refused) as scenarios of their own. Each step states the exact values a test will assert.
+- Each child of a decomposed issue carries its own feature file, with one file per child, so the children can land in any order.
+- The implementation plan copies that file into the repository and runs it red in a task of its own, before any task that writes code.
+
 ## Commits
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org): `type(scope): summary`, imperative, lower case, no final period. release-please reads them to choose the next version and write `CHANGELOG.md`.
