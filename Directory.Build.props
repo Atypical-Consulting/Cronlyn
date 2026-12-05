@@ -1,6 +1,11 @@
 <Project>
   <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
+    <!--
+      Tests, samples and benchmarks build for .NET 11; the packages build for .NET 10 and .NET 11 (src/Directory.Build.props).
+      -p:CronlynTargetFramework=net10.0 builds and runs a test project on .NET 10 instead, against the net10.0 build of the packages.
+    -->
+    <CronlynTargetFramework Condition="'$(CronlynTargetFramework)' == ''">net11.0</CronlynTargetFramework>
+    <TargetFramework>$(CronlynTargetFramework)</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

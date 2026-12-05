@@ -26,6 +26,20 @@
       "groupName": ".NET 11 platform"
     },
     {
+      "description": "The net10.0 versions of the platform packages (Directory.Packages.props, '.NET 10 platform') stay on .NET 10.",
+      "matchManagers": ["nuget"],
+      "matchPackageNames": [
+        "Microsoft.Extensions.**",
+        "Microsoft.AspNetCore.**",
+        "Microsoft.EntityFrameworkCore**",
+        "Npgsql.EntityFrameworkCore.PostgreSQL",
+        "MySql.EntityFrameworkCore"
+      ],
+      "matchCurrentVersion": "/^10\\./",
+      "allowedVersions": "/^10\\./",
+      "groupName": ".NET 10 platform"
+    },
+    {
       "description": "Roslyn packages move together.",
       "matchManagers": ["nuget"],
       "matchPackageNames": ["Microsoft.CodeAnalysis.**"],

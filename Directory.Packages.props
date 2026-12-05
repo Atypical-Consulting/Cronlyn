@@ -2,16 +2,30 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
-  <ItemGroup Label=".NET 11 platform">
+  <!--
+    The platform packages follow the target framework: the src packages build for net10.0 and net11.0 (src/Directory.Build.props),
+    and a .NET 10 app gets EF Core 10, ASP.NET Core 10 and Microsoft.Extensions 10 from them, never a mix. Each package below has a
+    net10.0 version here and a net11.0 version in the group after it; Renovate keeps the net10.0 ones on 10.x (renovate.json).
+    The cronlyn-worker template repeats the EF Core provider versions of both groups (its template.json, EfCoreVersion and the next two).
+  -->
+  <ItemGroup Label=".NET 10 platform" Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" />
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    <PackageVersion Include="MySql.EntityFrameworkCore" Version="10.0.12" />
+  </ItemGroup>
+  <ItemGroup Label=".NET 11 platform" Condition="'$(TargetFramework)' != 'net10.0'">
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="11.0.0" />
-  </ItemGroup>
-  <ItemGroup Label="Scheduling">
-    <PackageVersion Include="Cronos" Version="0.13.0" />
-  </ItemGroup>
-  <ItemGroup Label="Storage">
+    <!-- The OIDC sign-in preset of the dashboard (AddOidc). Not in the ASP.NET Core shared framework. -->
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.0" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="11.0.0" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.0" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
@@ -19,6 +33,14 @@
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
     <!-- Pomelo stops at EF Core 9. Oracle's provider is the only one with an EF Core 11 build (preview, built against 11.0.0-preview.7). -->
     <PackageVersion Include="MySql.EntityFrameworkCore" Version="11.0.0-preview" />
+  </ItemGroup>
+  <ItemGroup Label="Platform-independent">
+    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
+  </ItemGroup>
+  <ItemGroup Label="Scheduling">
+    <PackageVersion Include="Cronos" Version="0.13.0" />
+  </ItemGroup>
+  <ItemGroup Label="Storage">
     <PackageVersion Include="StackExchange.Redis" Version="3.5.0" />
   </ItemGroup>
   <ItemGroup Label="AI and MCP">
@@ -27,10 +49,6 @@
     <PackageVersion Include="System.ClientModel" Version="1.17.0" />
     <PackageVersion Include="ModelContextProtocol" Version="2.4.1" />
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
-  </ItemGroup>
-  <ItemGroup Label="Dashboard">
-    <!-- The OIDC sign-in preset (AddOidc). Not in the ASP.NET Core shared framework. -->
-    <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.0" />
   </ItemGroup>
   <ItemGroup Label="Aspire">
     <!-- Cronlyn.Aspire.Hosting, referenced by an AppHost only (never by the apps that run Cronlyn). -->
