@@ -15,7 +15,7 @@
           "cronlyn": { "mark": "yes", "text": "MIT. Every feature free, the dashboard included", "docs": [["../docs/index.html", "overview"]] },
           "hangfire": { "mark": "partial", "text": "LGPL v3 core; paid Pro and Ace packages", "src": ["hangfire-licence", "hangfire-pricing"] },
           "quartz": { "mark": "yes", "text": "Apache 2.0, free", "src": ["quartz-repo"] },
-          "tickerq": { "mark": "partial", "text": "Source-available since 2026-10-13; commercial subscription for 5.x and later", "src": ["tickerq-licence"] }
+          "tickerq": { "mark": "partial", "text": "Source-available since 2026-10-13; commercial subscription for 5.x and later (NuGet 9.5, 10.5, 11.5 and later; 10.4.0 was the last MIT release)", "src": ["tickerq-licence"] }
         }
       ]
     },
@@ -161,7 +161,7 @@
     { "id": "hangfire-licence", "title": "Hangfire licence", "url": "https://github.com/HangfireIO/Hangfire/blob/main/LICENSE.md", "checked": "2026-12-04" },
     { "id": "hangfire-pricing", "title": "Hangfire: pricing", "url": "https://www.hangfire.io/pricing/", "checked": "2026-12-04" },
     { "id": "quartz-repo", "title": "Quartz.NET repository, licence Apache-2.0", "url": "https://github.com/quartznet/quartznet", "checked": "2026-12-04" },
-    { "id": "tickerq-licence", "title": "TickerQ licence (effective 2026-10-13)", "url": "https://github.com/Arcenox-co/TickerQ/blob/main/LICENSE.md", "checked": "2026-12-04", "also": [["https://github.com/Arcenox-co/TickerQ/releases", "releases"]] },
+    { "id": "tickerq-licence", "title": "TickerQ licence (effective 2026-10-13)", "url": "https://github.com/Arcenox-co/TickerQ/blob/main/LICENSE.md", "checked": "2026-12-04", "also": [["https://github.com/Arcenox-co/TickerQ/releases", "releases"], ["https://www.nuget.org/packages/TickerQ#versions-body-tab", "NuGet versions (checked 2026-12-05)"]] },
     { "id": "tickerq-docs", "title": "TickerQ 5.x documentation: promises, business calendars, storage, dashboard", "url": "https://tickerq.net/docs/5.x", "checked": "2026-12-04" },
     { "id": "quartz-mcp", "title": "Quartz.NET 4.x: Quartz.Mcp", "url": "https://www.quartz-scheduler.net/documentation/quartz-4.x/packages/mcp.html", "checked": "2026-12-02" },
     { "id": "hangfire-dashboard", "title": "Hangfire: using the dashboard", "url": "https://docs.hangfire.io/en/latest/configuration/using-dashboard.html", "checked": "2026-12-04" },
