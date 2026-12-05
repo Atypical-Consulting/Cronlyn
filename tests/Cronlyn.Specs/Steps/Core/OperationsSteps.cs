@@ -224,6 +224,15 @@ public sealed class OperationsSteps(CronlynTestContext context, CoreState state)
         (result.Occurrences.Count, result.Created).ShouldBe((occurrences, created));
     }
 
+    [Then(@"^the backfill lists the occurrences (.+)$")]
+    public void ThenTheBackfillListsTheOccurrences(string list)
+    {
+        var expected = RecurringJobSteps.ParseList(list);
+        var occurrences = context.ResultAs<BackfillResult>().Occurrences;
+        occurrences.ShouldBe(expected);
+        occurrences.Select(o => o.Offset).ShouldBe(expected.Select(e => e.Offset)); // in the schedule's local time
+    }
+
     [Then(@"^the backfill is refused with code ""([^""]+)""$")]
     public void ThenTheBackfillIsRefused(string code) => context.ResultAs<CronlynException>().Code.ShouldBe(code);
 

@@ -799,7 +799,12 @@ internal sealed partial class CronlynHostedService(
                 // The retry is armed before the log: whoever reads the log knows the node now waits on the clock.
                 var delay = TimeSpan.FromSeconds(Math.Min(1 << Math.Min(retry, 5), 30));
                 var wait = Task.Delay(delay, timeProvider);
+
+                // For the host's logs only: the run's own log, which the next try flushes, is what the job wrote, not the node's retries.
+                var sink = ExecutionLogSink.Current;
+                ExecutionLogSink.Current = null;
                 Log.OutcomeNotRecorded(logger, redactor.ForLogs(exception), jobId, delay);
+                ExecutionLogSink.Current = sink;
                 await wait;
             }
         }
@@ -914,7 +919,7 @@ internal sealed partial class CronlynHostedService(
         await scope.ServiceProvider.GetRequiredService<IJobStorage>().SetProgressAsync(jobId, percent);
     }
 
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Marking the node stopped is best effort during shutdown: other nodes detect it as dead anyway.")]
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Releasing the node's jobs and marking it stopped is best effort during shutdown: other nodes release the jobs of a node that went silent.")]
     [SuppressMessage("Performance", "CA1849:Call async methods when in an async method", Justification = "Cancel only stops the grace-period delay that has just lost the race.")]
     [SuppressMessage("Usage", "VSTHRD103:Call async methods when in an async method", Justification = "Cancel only stops the grace-period delay that has just lost the race.")]
     private async Task StopCoreAsync(CancellationToken cancellationToken)
@@ -933,27 +938,16 @@ internal sealed partial class CronlynHostedService(
             graceDelay.Cancel();
         }
 
-        if (!all.IsCompleted)
+        var forced = !all.IsCompleted;
+        if (forced)
         {
             foreach (var running in _running.Values)
             {
                 RunningJob.TryCancel(running.Shutdown);
             }
 
-            // They end as Released; a job that ignores its token is released by force once the host stops waiting.
+            // They end as Released; a job that ignores its token is released by force below, once the host stops waiting.
             await Task.WhenAny(all, Task.Delay(Timeout.Infinite, cancellationToken));
-            foreach (var running in _running.Values)
-            {
-                await using var scope = scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<IJobStorage>().CompleteAttemptAsync(running.Lease, new AttemptCompletion
-                {
-                    Outcome = AttemptOutcome.Released,
-                    NewState = JobState.Enqueued,
-                    NextDueAt = timeProvider.GetUtcNow(),
-                    FinishedAt = timeProvider.GetUtcNow(),
-                    CountsTowardRetries = false,
-                }, CancellationToken.None);
-            }
         }
 
         await _stopLoop.CancelAsync();
@@ -975,6 +969,17 @@ internal sealed partial class CronlynHostedService(
         {
             await using var scope = scopes.CreateAsyncScope();
             var storage = scope.ServiceProvider.GetRequiredService<IJobStorage>();
+            foreach (var running in _running.Values.Where(_ => forced))
+            {
+                await storage.CompleteAttemptAsync(running.Lease, new AttemptCompletion
+                {
+                    Outcome = AttemptOutcome.Released,
+                    NewState = JobState.Enqueued,
+                    NextDueAt = timeProvider.GetUtcNow(),
+                    FinishedAt = timeProvider.GetUtcNow(),
+                    CountsTowardRetries = false,
+                }, CancellationToken.None);
+            }
 
             // A claim this node never received, or a run whose outcome could not be saved, is still Running under its name: once the node is
             // Stopped no other node releases it (they only release Active nodes that went silent), so it is released here.
@@ -983,6 +988,7 @@ internal sealed partial class CronlynHostedService(
         }
         catch (Exception exception)
         {
+            // The host's stop never throws: a node left Active goes silent, and the other nodes release what it still holds.
             Log.NodeStopNotRecorded(logger, redactor.ForLogs(exception), NodeId);
         }
 
@@ -1083,7 +1089,7 @@ internal sealed partial class CronlynHostedService(
         [LoggerMessage(Level = LogLevel.Warning, Message = "Cronlyn could not check the alerts of {JobName} after its outcome.")]
         public static partial void AlertCheckFailed(ILogger logger, Exception exception, string jobName);
 
-        [LoggerMessage(Level = LogLevel.Warning, Message = "Could not mark node {NodeId} as stopped.")]
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Could not release the jobs of node {NodeId} or mark it as stopped; the other nodes release them once it goes silent.")]
         public static partial void NodeStopNotRecorded(ILogger logger, Exception exception, string nodeId);
     }
 }

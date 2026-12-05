@@ -188,8 +188,10 @@ internal static partial class ScheduleMath
         else
         {
             var interval = schedule.Interval!.Value;
-            next = schedule.StartAt is { } anchor && (after < anchor || !schedule.AfterCompletion)
-                ? NextSlot(anchor, interval, zone, after)
+            next = schedule.StartAt is { } anchor && after < anchor
+                ? TimeZoneInfo.ConvertTime(anchor, zone)
+                : schedule.StartAt is { } start && !schedule.AfterCompletion
+                ? NextSlot(start, interval, zone, after)
                 : previous is { } earlier && !schedule.AfterCompletion && Step(earlier, interval, zone, 1) == after
                     ? Step(earlier, interval, zone, 2)
                     : Step(after, interval, zone, 1);
@@ -198,16 +200,14 @@ internal static partial class ScheduleMath
         return next is { } value && !(value > schedule.EndAt) ? value : null;
     }
 
-    /// <summary>The first <c>anchor + k × interval</c> (k ≥ 0) strictly after <paramref name="after"/>; whole days step the local date.</summary>
+    /// <summary>
+    /// The first <c>anchor + k × interval</c> strictly after <paramref name="after"/>, k of either sign (before or after the anchor); whole days
+    /// step the local date from the anchor's local time.
+    /// </summary>
     public static DateTimeOffset NextSlot(DateTimeOffset anchor, TimeSpan interval, TimeZoneInfo zone, DateTimeOffset after)
     {
-        if (after < anchor)
-        {
-            return TimeZoneInfo.ConvertTime(anchor, zone);
-        }
-
-        var k = Math.Max(0, (long)((after - anchor).Ticks / interval.Ticks));
-        while (k > 0 && Step(anchor, interval, zone, k) > after)
+        var k = (after - anchor).Ticks / interval.Ticks;
+        while (Step(anchor, interval, zone, k) > after)
         {
             k--;
         }

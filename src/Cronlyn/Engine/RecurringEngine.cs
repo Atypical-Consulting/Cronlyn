@@ -185,9 +185,10 @@ internal sealed partial class RecurringEngine(
     /// <summary>
     /// The next <paramref name="count"/> occurrences from <paramref name="first"/> (inclusive), calendars applied (skipped ones left out,
     /// postponed ones at their new time), stopping at the end date and at the maximum (counting from <paramref name="counted"/>).
+    /// <paramref name="previous"/> is the occurrence before <paramref name="first"/>, when known (see <see cref="ScheduleMath.Next"/>).
     /// </summary>
     public async Task<IReadOnlyList<DateTimeOffset>> PreviewAsync(
-        string name, JobDefinition? job, RecurringSchedule schedule, DateTimeOffset? first, int counted, int count, CancellationToken cancellationToken)
+        string name, JobDefinition? job, RecurringSchedule schedule, DateTimeOffset? first, int counted, int count, CancellationToken cancellationToken, DateTimeOffset? previous = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         if (schedule.AfterCompletion)
@@ -208,7 +209,6 @@ internal sealed partial class RecurringEngine(
         var cache = NewHolidayCache();
         var result = new List<DateTimeOffset>(count);
         var steps = 0;
-        DateTimeOffset? previous = null;
         for (var at = first; at is { } occurrence && result.Count < count && !(counted >= schedule.MaxOccurrences) && steps++ < MaxPreviewSteps;
              (previous, at) = (occurrence, ScheduleMath.Next(name, schedule, occurrence, previous)))
         {
