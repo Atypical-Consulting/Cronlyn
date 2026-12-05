@@ -57,6 +57,20 @@ The biggest change is round-robin between tenants. It costs 2.6 to 4.6 times les
 
 0.2.0 is slower in memory. Every in-memory operation went up: `ClaimBatch` by 26%, `ClaimBatchTenants` by 22%, `Claim` by 12%, and `Enqueue` (1.0 to 1.4 µs) and `Complete` (0.59 to 0.80 µs) too. The spreads do not overlap, except for `Claim` (wide on both versions) and `Complete`. `Claim` on Redis is 5% slower (spreads do not overlap). `ClaimBatch` on SQL Server (759 to 934 µs) and on MySQL (392 to 414 µs) has a higher median, but the spreads overlap. The other operations of the reports (`Enqueue`, `Complete`, `ClaimAndComplete`) are in the reports themselves. Before each run, the 1-minute load average was under 8 (between 3.6 and 7.1). During the runs it went from 3.1 to 11.5, raised mostly by the run itself: four database containers and the benchmark process. `benchmarks/results/rounds-2026-12-05.log` gives the load at the start and the range sampled during every run.
 
+After these measurements, two causes of the in-memory slowdown were found:
+
+- **A closure allocated per candidate.** The 0.2.0 overlap check in the in-memory claim allocated a closure for every candidate on each claim (about 25 KB per claim). This was fixed in `perf(core): stop allocating a closure per candidate in the in-memory claim`.
+- **The `InstrumentedJobStorage` wrapper.** `AddCronlyn` now wraps every storage in it, and the benchmark resolves its storage from the container. 0.1.0 had no wrapper, so the benchmark measures about 0.3 µs more per call. This accounts for `Enqueue`: 1,005 ns with the wrapper bypassed, against 948 ns for 0.1.0. It also accounts for most of the `Complete` gap.
+
+Measured in memory after the fix: 6 interleaved rounds per version, each started below a 1-minute load of 7; median of the run medians, lowest to highest run.
+
+| Benchmark | 0.1.0 | 0.2.0 before the fix | 0.2.0 after the fix |
+| --- | --- | --- | --- |
+| `ClaimBatch` | 141 µs (132-146) | 180 µs (175-183) | 157 µs (152-160) |
+| `ClaimBatchTenants` | 228 µs (220-237) | 269 µs (265-276) | 242 µs (235-248) |
+
+The remaining gap, about 11% on `ClaimBatch` and 6% on `ClaimBatchTenants`, is the cost of the overlap check itself: one lookup of the stored job per candidate. Removing the check, as an experiment, brings `ClaimBatch` back to the cost measured on 0.1.0. The table above (`StorageBenchmarks`) shows 0.2.0 before this fix.
+
 The 0.1.0 report published before (one run, the night before, from commit `33caa6f`) gave `ClaimBatchTenants` on PostgreSQL 8.5 times a plain batch. These runs measured 8.6 times for 0.1.0.
 
 ## Load harness
