@@ -74,6 +74,7 @@ public sealed class DemoTests(DemoApp demo) : IClassFixture<DemoApp>
                 TransportMode = HttpTransportMode.StreamableHttp,
                 AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = "Bearer cronlyn-demo-token" },
             }),
+            new McpClientOptions { DiscoverProbeTimeout = Timeout.InfiniteTimeSpan }, // a cold app can answer its first request after the 5 s probe
             cancellationToken: Cancellation);
         var tools = await client.ListToolsAsync(cancellationToken: Cancellation);
         tools.Select(t => t.Name).ShouldContain("explain_failure");

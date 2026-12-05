@@ -204,7 +204,8 @@ public sealed class WorkerApp : IAsyncLifetime
             TransportMode = HttpTransportMode.StreamableHttp,
             AdditionalHeaders = new Dictionary<string, string> { [header] = value },
         });
-        return await McpClient.CreateAsync(transport, cancellationToken: TestContext.Current.CancellationToken);
+        // A cold app can answer its first request after the SDK's 5 s discover probe, which then fails the connection instead of falling back.
+        return await McpClient.CreateAsync(transport, new McpClientOptions { DiscoverProbeTimeout = Timeout.InfiniteTimeSpan }, cancellationToken: TestContext.Current.CancellationToken);
     }
 
     /// <summary>The audit log, read from the app's SQLite database (the dashboard has no audit page).</summary>
