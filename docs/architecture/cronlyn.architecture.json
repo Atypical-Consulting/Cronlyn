@@ -315,10 +315,10 @@
       "id": "script-jobs",
       "type": "backend",
       "label": "Cronlyn.Scripts",
-      "sublabel": "Python jobs",
+      "sublabel": "Python and Node.js jobs",
       "row": 4,
       "col": 3,
-      "explanation": "AddPythonJob: one supervised process per execution. Payload JSON on standard input, stdout and stderr lines in the execution logs, exit code as the outcome (CRN-SCRIPT-EXIT), run report file, SIGTERM then a kill of the process tree on timeout, cancellation or shutdown. The script path is fixed in code, never chosen through MCP or the API.",
+      "explanation": "AddPythonJob and AddNodeJob: one supervised process per execution, through one runtime-neutral runner. Payload JSON on standard input, stdout and stderr lines in the execution logs, exit code as the outcome (CRN-SCRIPT-EXIT), run report file, SIGTERM then a kill of the process tree on timeout, cancellation or shutdown. The script path is fixed in code, never chosen through MCP or the API.",
       "size": [
         180,
         64
@@ -332,6 +332,19 @@
       "row": 4,
       "col": 4,
       "explanation": "A child process of the worker node, one per execution: uv resolves the script's inline (PEP 723) dependencies, or a configured interpreter runs it. It inherits the host's environment plus CRONLYN_JOB_ID, CRONLYN_JOB_NAME, CRONLYN_ATTEMPT and CRONLYN_REPORT.",
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
+      "id": "node",
+      "type": "external",
+      "label": "Node.js process",
+      "sublabel": "node <script>",
+      "row": 5,
+      "col": 4,
+      "explanation": "A child process of the worker node, one per execution: node runs the script with no other argument or flag, and the script resolves its packages from the node_modules installed at deploy time (npm ci). It inherits the host's environment plus CRONLYN_JOB_ID, CRONLYN_JOB_NAME, CRONLYN_ATTEMPT and CRONLYN_REPORT.",
       "size": [
         180,
         64
@@ -358,7 +371,8 @@
         "ai",
         "workflows",
         "script-jobs",
-        "python"
+        "python",
+        "node"
       ]
     }
   ],
@@ -508,12 +522,18 @@
       "id": "python-jobs",
       "from": "worker",
       "to": "script-jobs",
-      "label": "Python jobs"
+      "label": "script jobs"
     },
     {
       "id": "spawn",
       "from": "script-jobs",
       "to": "python",
+      "label": "stdin JSON, SIGTERM"
+    },
+    {
+      "id": "spawn-node",
+      "from": "script-jobs",
+      "to": "node",
       "label": "stdin JSON, SIGTERM"
     }
   ],

@@ -20,7 +20,7 @@ State on **2026-12-05**. Every competitor verdict links to a dated source; Cronl
 - **Alerts in the box**: Slack, Microsoft Teams and signed webhooks, when a job fails, runs too long, misses its deadline or has not succeeded lately, with one message when it starts and one when it recovers. TickerQ has alerts too, in its `TickerQ.Integrations` package; Hangfire and Quartz.NET have none built in.
 - **Calendars that postpone**: an occurrence, a one-off job or a retry that falls on a holiday or outside business hours can wait for the next allowed time instead of being skipped. Quartz.NET skips; TickerQ moves one-time jobs but skips cron occurrences; Hangfire has no calendars.
 - **Redis as a full job store**, which Hangfire (Cluster, Sentinel and TLS in a paid package) and TickerQ also offer; Quartz.NET's official Redis package is a lock only.
-- **Python scripts as jobs**, one process per execution with `uv run --script`, so a pandas report gets retries, timeouts, calendars and alerts like any job. TickerQ has a Python worker SDK instead; Hangfire and Quartz.NET run .NET code (Hangfire has a community extension for PowerShell scripts).
+- **Python and Node.js scripts as jobs**, one process per execution with `uv run --script` or `node`, so a pandas report or a script that calls an npm SDK gets retries, timeouts, calendars and alerts like any job. TickerQ has Python and Node.js worker SDKs instead; Hangfire and Quartz.NET run .NET code (Hangfire has a community extension for PowerShell scripts).
 - **MIT, everything free**, including the per-key concurrency limits that Hangfire sells in a paid package. TickerQ's dashboard is free only under its Community licence.
 
 </section>

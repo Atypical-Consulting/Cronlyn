@@ -372,7 +372,7 @@ app.MapCronlynMcp(); // /cronlyn/mcp</code></pre>
               <tr><td><code>Cronlyn.AI</code></td><td>LLM jobs, LLM fallback for natural-language schedules and failure diagnosis</td></tr>
               <tr><td><code>Cronlyn.Mcp</code></td><td>MCP server for agents</td></tr>
               <tr><td><code>Cronlyn.Workflows</code></td><td>Durable workflows, human approval, external events</td></tr>
-              <tr><td><code>Cronlyn.Scripts</code></td><td>Python scripts as jobs, one supervised process per execution</td></tr>
+              <tr><td><code>Cronlyn.Scripts</code></td><td>Python and Node.js scripts as jobs, one supervised process per execution</td></tr>
               <tr><td><code>Cronlyn.Aspire.Hosting</code></td><td>Aspire AppHost integration: a link to the Cronlyn dashboard</td></tr>
               <tr><td><code>Cronlyn.Templates</code></td><td><code>dotnet new cronlyn-worker</code>, <code>cronlyn-job</code>, <code>cronlyn-llm-job</code></td></tr>
             </tbody>
@@ -383,7 +383,7 @@ app.MapCronlynMcp(); // /cronlyn/mcp</code></pre>
           <ul>
             <li>Delivery is at least once. Idempotency keys stop duplicate enqueues, not duplicate runs.</li>
             <li>The dashboard runs on Blazor Server, which is not NativeAOT-compatible. Host it in a separate app for AOT services.</li>
-            <li>No managed hosting, no containers or non-.NET jobs, no scripts sent by an agent.</li>
+            <li>No managed hosting, no containers, no jobs outside .NET, Python and Node.js, no scripts sent by an agent.</li>
           </ul>
         </div>
       </div>

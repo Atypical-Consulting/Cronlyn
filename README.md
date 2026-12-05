@@ -137,7 +137,7 @@ dotnet new cronlyn-job -n SendReport
 | [`Cronlyn.Mcp`](src/Cronlyn.Mcp) | MCP server for agents |
 | [`Cronlyn.Api`](src/Cronlyn.Api) | HTTP API with OpenAPI and ProblemDetails, API keys, and the remote client's server side |
 | [`Cronlyn.Workflows`](src/Cronlyn.Workflows) | Durable workflows, human approval, external events |
-| [`Cronlyn.Scripts`](src/Cronlyn.Scripts) | Python scripts as jobs, one supervised process per execution, with `uv run --script` by default |
+| [`Cronlyn.Scripts`](src/Cronlyn.Scripts) | Python and Node.js scripts as jobs, one supervised process per execution, with `uv run --script` or `node` |
 | [`Cronlyn.Aspire.Hosting`](src/Cronlyn.Aspire.Hosting) | Aspire AppHost integration: a link to the Cronlyn dashboard |
 | [`Cronlyn.Templates`](src/Cronlyn.Templates) | `dotnet new cronlyn-worker`, `cronlyn-job` and `cronlyn-llm-job` templates |
 
@@ -152,6 +152,7 @@ dotnet new cronlyn-job -n SendReport
 | Integrations | Trigger a job from a signed webhook (Standard Webhooks, HMAC, API key or your own rule), once per delivery; poll a system that cannot call you, with a durable cursor and one job per new item; send a job's result to another system's HTTP endpoint through a durable delivery job: retries, replay, alerts, `Idempotency-Key`, Standard Webhooks signatures | [Integrations](https://atypical-consulting.github.io/Cronlyn/docs/integrations.html) |
 | Storage | EF Core (PostgreSQL, SQL Server, SQLite, MySQL) inside your transaction, Redis (Cluster, Sentinel, TLS), in-memory; multi-node with no extra server | [Storage and clustering](https://atypical-consulting.github.io/Cronlyn/docs/storage-and-clustering.html) |
 | Python jobs | A Python script as a job, one process per execution: `uv run --script` with inline dependencies, payload on standard input, output in the logs, exit code as the outcome, SIGTERM then kill on timeout or cancel | [Python jobs](https://atypical-consulting.github.io/Cronlyn/docs/python-jobs.html) |
+| Node.js jobs | A JavaScript or TypeScript script as a job, through the same runner: `node <script>` with no flag, packages from the `node_modules` installed at deploy | [Node.js jobs](https://atypical-consulting.github.io/Cronlyn/docs/node-jobs.html) |
 | LLM jobs | `LlmJob<TPayload, TOutput>`, token budget per execution, tokens per minute, HTTP 429, daily cost limit, model fallback | [LLM jobs](https://atypical-consulting.github.io/Cronlyn/docs/llm-jobs.html) |
 | MCP server | List, schedule, retry and diagnose jobs from an agent, with permissions, dry runs, audit log and secret redaction | [MCP server](https://atypical-consulting.github.io/Cronlyn/docs/mcp.html) |
 | Dashboard | Live activity, logs and progress, retry and cancel, one permission model shared with the MCP server | [Dashboard](https://atypical-consulting.github.io/Cronlyn/docs/dashboard.html) |
@@ -195,7 +196,7 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org) (`fea
 
 - The API can change between 0.x releases without a deprecation period. A breaking change is called out in the changelog (`!` in the commit type).
 - Known limits: delivery is at least once, so make jobs idempotent; the dashboard (Blazor Server) is not NativeAOT-compatible, the `Cronlyn` core package is.
-- Out of scope: jobs written outside .NET, running scripts sent by an agent, managed hosting, migration tools from other schedulers.
+- Out of scope: jobs written outside .NET, Python and JavaScript, running scripts sent by an agent, managed hosting, migration tools from other schedulers.
 
 ## License
 

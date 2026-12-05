@@ -23,6 +23,6 @@ We aim to acknowledge a report within 5 working days and to keep you updated unt
 
 ## Scope
 
-In scope: the packages built from `src/` (`Cronlyn`, `Cronlyn.EntityFrameworkCore`, `Cronlyn.Redis`, `Cronlyn.Dashboard`, `Cronlyn.AI`, `Cronlyn.Mcp`, `Cronlyn.Workflows`, `Cronlyn.Scripts`, `Cronlyn.Templates`). The areas that face untrusted callers are the dashboard, the MCP server (authentication, permissions, secret redaction), payload deserialization, and the payload a Python job hands to its script on standard input (never as an argument or a path).
+In scope: the packages built from `src/` (`Cronlyn`, `Cronlyn.EntityFrameworkCore`, `Cronlyn.Redis`, `Cronlyn.Dashboard`, `Cronlyn.AI`, `Cronlyn.Mcp`, `Cronlyn.Workflows`, `Cronlyn.Scripts`, `Cronlyn.Templates`). The areas that face untrusted callers are the dashboard, the MCP server (authentication, permissions, secret redaction), payload deserialization, and the payload a Python or Node.js job hands to its script on standard input (never as an argument or a path).
 
 Out of scope: vulnerabilities in your own application's authentication or authorization policies, in third-party dependencies (report those upstream; tell us if Cronlyn needs to update), and the demo and website.

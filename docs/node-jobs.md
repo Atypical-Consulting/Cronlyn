@@ -26,7 +26,7 @@ builder.Services.AddCronlyn(cronlyn =>
 
 At startup, every registered script must exist: a missing one stops the host with `CRN-SCRIPT-NOT-FOUND`, naming the script's full path.
 
-`AddNode` sets how scripts run, for every Node.js job of the app:
+`AddNode` sets how scripts run, for every Node.js job of the app, through `NodeJsOptions`:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
