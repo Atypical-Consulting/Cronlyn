@@ -1,0 +1,179 @@
+  gate: load 9.28 >= 8, waiting
+  gate: load 9.57 >= 8, waiting
+  gate: load 8.31 >= 8, waiting
+2026-12-05 09:57:59 START micro r1 v0.1.0 load1=7.07
+2026-12-05 10:03:14 END   micro r1 v0.1.0 rc=0 load1=6.96 during=4.78-11.53
+2026-12-05 10:03:14 START micro r1 v0.2.0 load1=6.96
+2026-12-05 10:08:01 END   micro r1 v0.2.0 rc=0 load1=6.99 during=3.87-7.37
+2026-12-05 10:08:01 START micro r2 v0.2.0 load1=6.99
+2026-12-05 10:12:56 END   micro r2 v0.2.0 rc=0 load1=4.77 during=4.65-9.77
+2026-12-05 10:12:56 START micro r2 v0.1.0 load1=4.77
+2026-12-05 10:18:17 END   micro r2 v0.1.0 rc=0 load1=3.63 during=3.13-7.21
+2026-12-05 10:18:17 START micro r3 v0.1.0 load1=3.63
+2026-12-05 10:23:36 END   micro r3 v0.1.0 rc=0 load1=3.91 during=3.20-5.03
+2026-12-05 10:23:36 START micro r3 v0.2.0 load1=3.91
+2026-12-05 10:28:35 END   micro r3 v0.2.0 rc=0 load1=2.89 during=3.06-4.53
+DONE micro
+2026-12-05 10:28:38 START load r1 PostgreSQL 0.1.0 load1=2.89
+2026-12-05 10:28:46 END   load r1 PostgreSQL 0.1.0 rc=0 load1=2.89 during=2.89-3.06
+2026-12-05 10:28:46 START load r1 PostgreSQL 0.2.0 load1=2.89
+2026-12-05 10:28:54 END   load r1 PostgreSQL 0.2.0 rc=0 load1=3.54 during=2.89-3.06
+2026-12-05 10:28:54 START load r1 Redis 0.1.0 load1=3.54
+2026-12-05 10:29:00 END   load r1 Redis 0.1.0 rc=0 load1=3.57 during=3.54-3.57
+2026-12-05 10:29:00 START load r1 Redis 0.2.0 load1=3.57
+2026-12-05 10:29:06 END   load r1 Redis 0.2.0 rc=0 load1=3.77 during=3.57-3.77
+2026-12-05 10:29:06 START load r1 SQL Server 0.1.0 load1=3.77
+2026-12-05 10:29:24 END   load r1 SQL Server 0.1.0 rc=0 load1=4.42 during=3.77-4.42
+2026-12-05 10:29:24 START load r1 SQL Server 0.2.0 load1=4.42
+2026-12-05 10:29:40 END   load r1 SQL Server 0.2.0 rc=0 load1=5.11 during=4.42-5.26
+2026-12-05 10:29:40 START load r1 MySQL 0.1.0 load1=5.11
+2026-12-05 10:29:55 END   load r1 MySQL 0.1.0 rc=0 load1=5.61 during=4.70-5.11
+2026-12-05 10:29:55 START load r1 MySQL 0.2.0 load1=5.61
+2026-12-05 10:30:13 END   load r1 MySQL 0.2.0 rc=0 load1=5.22 during=5.22-5.61
+2026-12-05 10:30:13 START load r2 PostgreSQL 0.2.0 load1=5.22
+2026-12-05 10:30:20 END   load r2 PostgreSQL 0.2.0 rc=0 load1=5.88 during=5.22-5.61
+2026-12-05 10:30:20 START load r2 PostgreSQL 0.1.0 load1=5.88
+2026-12-05 10:30:28 END   load r2 PostgreSQL 0.1.0 rc=0 load1=5.57 during=5.57-5.88
+2026-12-05 10:30:28 START load r2 Redis 0.2.0 load1=5.57
+2026-12-05 10:30:34 END   load r2 Redis 0.2.0 rc=0 load1=6.76 during=5.57-6.48
+2026-12-05 10:30:34 START load r2 Redis 0.1.0 load1=6.76
+2026-12-05 10:30:40 END   load r2 Redis 0.1.0 rc=0 load1=9.83 during=6.76-9.83
+  gate: load 9.83 >= 8, waiting
+  gate: load 8.54 >= 8, waiting
+  gate: load 8.43 >= 8, waiting
+2026-12-05 10:31:40 START load r2 SQL Server 0.2.0 load1=6.69
+2026-12-05 10:31:58 END   load r2 SQL Server 0.2.0 rc=0 load1=6.72 during=6.35-6.72
+2026-12-05 10:31:58 START load r2 SQL Server 0.1.0 load1=6.72
+2026-12-05 10:32:15 END   load r2 SQL Server 0.1.0 rc=0 load1=7.25 during=6.05-6.72
+2026-12-05 10:32:15 START load r2 MySQL 0.2.0 load1=7.25
+2026-12-05 10:32:29 END   load r2 MySQL 0.2.0 rc=0 load1=6.36 during=6.36-7.25
+2026-12-05 10:32:29 START load r2 MySQL 0.1.0 load1=6.36
+2026-12-05 10:32:48 END   load r2 MySQL 0.1.0 rc=0 load1=9.91 during=5.69-9.56
+  gate: load 9.91 >= 8, waiting
+  gate: load 8.34 >= 8, waiting
+2026-12-05 10:33:28 START load r3 PostgreSQL 0.1.0 load1=6.63
+2026-12-05 10:33:35 END   load r3 PostgreSQL 0.1.0 rc=0 load1=6.24 during=6.26-6.63
+2026-12-05 10:33:35 START load r3 PostgreSQL 0.2.0 load1=6.24
+2026-12-05 10:33:43 END   load r3 PostgreSQL 0.2.0 rc=0 load1=5.90 during=5.90-6.24
+2026-12-05 10:33:43 START load r3 Redis 0.1.0 load1=5.90
+2026-12-05 10:33:49 END   load r3 Redis 0.1.0 rc=0 load1=5.70 during=5.59-5.90
+2026-12-05 10:33:49 START load r3 Redis 0.2.0 load1=5.70
+2026-12-05 10:33:55 END   load r3 Redis 0.2.0 rc=0 load1=5.73 during=5.70-5.73
+2026-12-05 10:33:55 START load r3 SQL Server 0.1.0 load1=5.73
+2026-12-05 10:34:14 END   load r3 SQL Server 0.1.0 rc=0 load1=8.39 during=5.73-8.51
+  gate: load 8.39 >= 8, waiting
+2026-12-05 10:34:34 START load r3 SQL Server 0.2.0 load1=6.91
+2026-12-05 10:34:50 END   load r3 SQL Server 0.2.0 rc=0 load1=6.01 during=5.67-6.91
+2026-12-05 10:34:50 START load r3 MySQL 0.1.0 load1=6.01
+2026-12-05 10:35:05 END   load r3 MySQL 0.1.0 rc=0 load1=6.53 during=5.62-6.01
+2026-12-05 10:35:05 START load r3 MySQL 0.2.0 load1=6.53
+2026-12-05 10:35:23 END   load r3 MySQL 0.2.0 rc=0 load1=5.68 during=5.68-6.53
+DONE load
+2026-12-05 10:35:23 START compare r1 enqueue Cronlyn-0.2.0 load1=5.68
+2026-12-05 10:35:29 END   compare r1 enqueue Cronlyn-0.2.0 rc=0 load1=6.21 during=5.62-5.68
+2026-12-05 10:35:29 START compare r1 enqueue Cronlyn-0.1.0 load1=6.21
+2026-12-05 10:35:37 END   compare r1 enqueue Cronlyn-0.1.0 rc=0 load1=7.00 during=6.21-7.00
+2026-12-05 10:35:37 START compare r1 enqueue Hangfire load1=7.00
+2026-12-05 10:35:48 END   compare r1 enqueue Hangfire rc=0 load1=7.58 during=6.68-7.00
+2026-12-05 10:35:48 START compare r1 enqueue Quartz.NET load1=7.58
+2026-12-05 10:36:20 END   compare r1 enqueue Quartz.NET rc=0 load1=5.96 during=6.14-7.58
+2026-12-05 10:36:20 START compare r1 enqueue TickerQ load1=5.96
+2026-12-05 10:36:26 END   compare r1 enqueue TickerQ rc=0 load1=6.21 during=5.96-6.21
+2026-12-05 10:36:26 START compare r1 latency Cronlyn-0.2.0 load1=6.21
+2026-12-05 10:36:44 END   compare r1 latency Cronlyn-0.2.0 rc=0 load1=5.54 during=5.50-6.21
+2026-12-05 10:36:44 START compare r1 latency Cronlyn-0.1.0 load1=5.54
+2026-12-05 10:37:03 END   compare r1 latency Cronlyn-0.1.0 rc=0 load1=5.05 during=5.05-5.54
+2026-12-05 10:37:03 START compare r1 latency Hangfire load1=5.05
+2026-12-05 10:37:22 END   compare r1 latency Hangfire rc=0 load1=4.23 during=4.23-5.05
+2026-12-05 10:37:22 START compare r1 latency Quartz.NET load1=4.23
+2026-12-05 10:37:40 END   compare r1 latency Quartz.NET rc=0 load1=3.38 during=3.38-4.23
+2026-12-05 10:37:40 START compare r1 latency TickerQ load1=3.38
+2026-12-05 10:37:59 END   compare r1 latency TickerQ rc=0 load1=3.22 during=3.22-3.38
+2026-12-05 10:37:59 START compare r2 enqueue Cronlyn-0.1.0 load1=3.22
+2026-12-05 10:38:06 END   compare r2 enqueue Cronlyn-0.1.0 rc=0 load1=3.67 during=3.12-3.67
+2026-12-05 10:38:06 START compare r2 enqueue Hangfire load1=3.67
+2026-12-05 10:38:15 END   compare r2 enqueue Hangfire rc=0 load1=4.29 during=3.61-3.67
+2026-12-05 10:38:15 START compare r2 enqueue Quartz.NET load1=4.29
+2026-12-05 10:38:48 END   compare r2 enqueue Quartz.NET rc=0 load1=3.50 during=3.50-4.29
+2026-12-05 10:38:48 START compare r2 enqueue TickerQ load1=3.50
+2026-12-05 10:38:55 END   compare r2 enqueue TickerQ rc=0 load1=4.57 during=3.22-3.50
+2026-12-05 10:38:55 START compare r2 enqueue Cronlyn-0.2.0 load1=4.57
+2026-12-05 10:39:01 END   compare r2 enqueue Cronlyn-0.2.0 rc=0 load1=4.44 during=4.44-4.57
+2026-12-05 10:39:01 START compare r2 latency Cronlyn-0.1.0 load1=4.44
+2026-12-05 10:39:19 END   compare r2 latency Cronlyn-0.1.0 rc=0 load1=5.24 during=4.25-4.82
+2026-12-05 10:39:19 START compare r2 latency Hangfire load1=5.24
+2026-12-05 10:39:38 END   compare r2 latency Hangfire rc=0 load1=4.96 during=4.87-5.30
+2026-12-05 10:39:38 START compare r2 latency Quartz.NET load1=4.96
+2026-12-05 10:39:56 END   compare r2 latency Quartz.NET rc=0 load1=4.26 during=4.26-4.96
+2026-12-05 10:39:56 START compare r2 latency TickerQ load1=4.26
+2026-12-05 10:40:15 END   compare r2 latency TickerQ rc=0 load1=5.04 during=4.26-5.22
+2026-12-05 10:40:15 START compare r2 latency Cronlyn-0.2.0 load1=5.04
+2026-12-05 10:40:33 END   compare r2 latency Cronlyn-0.2.0 rc=0 load1=4.59 during=4.59-5.04
+2026-12-05 10:40:33 START compare r3 enqueue Hangfire load1=4.59
+2026-12-05 10:40:42 END   compare r3 enqueue Hangfire rc=0 load1=5.99 during=4.59-4.95
+2026-12-05 10:40:42 START compare r3 enqueue Quartz.NET load1=5.99
+2026-12-05 10:41:18 END   compare r3 enqueue Quartz.NET rc=0 load1=8.50 during=5.72-8.98
+  gate: load 8.50 >= 8, waiting
+2026-12-05 10:41:38 START compare r3 enqueue TickerQ load1=7.37
+2026-12-05 10:41:44 END   compare r3 enqueue TickerQ rc=0 load1=7.02 during=7.02-7.37
+2026-12-05 10:41:44 START compare r3 enqueue Cronlyn-0.2.0 load1=7.02
+2026-12-05 10:41:50 END   compare r3 enqueue Cronlyn-0.2.0 rc=0 load1=10.43 during=7.02-9.42
+  gate: load 10.43 >= 8, waiting
+  gate: load 10.48 >= 8, waiting
+  gate: load 9.37 >= 8, waiting
+  gate: load 8.37 >= 8, waiting
+2026-12-05 10:43:10 START compare r3 enqueue Cronlyn-0.1.0 load1=7.78
+2026-12-05 10:43:17 END   compare r3 enqueue Cronlyn-0.1.0 rc=0 load1=7.47 during=7.47-7.78
+2026-12-05 10:43:17 START compare r3 latency Hangfire load1=7.47
+2026-12-05 10:43:35 END   compare r3 latency Hangfire rc=0 load1=6.32 during=6.69-7.47
+2026-12-05 10:43:35 START compare r3 latency Quartz.NET load1=6.32
+2026-12-05 10:43:54 END   compare r3 latency Quartz.NET rc=0 load1=5.43 during=5.43-6.32
+2026-12-05 10:43:54 START compare r3 latency TickerQ load1=5.43
+2026-12-05 10:44:12 END   compare r3 latency TickerQ rc=0 load1=5.91 during=5.43-5.91
+2026-12-05 10:44:12 START compare r3 latency Cronlyn-0.2.0 load1=5.91
+2026-12-05 10:44:30 END   compare r3 latency Cronlyn-0.2.0 rc=0 load1=6.15 during=5.68-6.15
+2026-12-05 10:44:30 START compare r3 latency Cronlyn-0.1.0 load1=6.15
+2026-12-05 10:44:49 END   compare r3 latency Cronlyn-0.1.0 rc=0 load1=5.35 during=5.35-6.15
+2026-12-05 10:44:49 START compare r4 enqueue Quartz.NET load1=5.35
+2026-12-05 10:45:24 END   compare r4 enqueue Quartz.NET rc=0 load1=7.61 during=5.00-9.08
+2026-12-05 10:45:24 START compare r4 enqueue TickerQ load1=7.61
+2026-12-05 10:45:30 END   compare r4 enqueue TickerQ rc=0 load1=7.94 during=7.24-7.61
+2026-12-05 10:45:30 START compare r4 enqueue Cronlyn-0.2.0 load1=7.94
+2026-12-05 10:45:36 END   compare r4 enqueue Cronlyn-0.2.0 rc=0 load1=7.71 during=7.71-7.94
+2026-12-05 10:45:36 START compare r4 enqueue Cronlyn-0.1.0 load1=7.71
+2026-12-05 10:45:44 END   compare r4 enqueue Cronlyn-0.1.0 rc=0 load1=7.17 during=7.17-7.71
+2026-12-05 10:45:44 START compare r4 enqueue Hangfire load1=7.17
+2026-12-05 10:45:53 END   compare r4 enqueue Hangfire rc=0 load1=7.00 during=7.00-7.17
+2026-12-05 10:45:53 START compare r4 latency Quartz.NET load1=7.00
+2026-12-05 10:46:12 END   compare r4 latency Quartz.NET rc=0 load1=5.52 during=5.52-7.00
+2026-12-05 10:46:12 START compare r4 latency TickerQ load1=5.52
+2026-12-05 10:46:31 END   compare r4 latency TickerQ rc=0 load1=4.86 during=5.02-5.52
+2026-12-05 10:46:31 START compare r4 latency Cronlyn-0.2.0 load1=4.86
+2026-12-05 10:46:49 END   compare r4 latency Cronlyn-0.2.0 rc=0 load1=4.27 during=4.27-4.87
+2026-12-05 10:46:49 START compare r4 latency Cronlyn-0.1.0 load1=4.27
+2026-12-05 10:47:08 END   compare r4 latency Cronlyn-0.1.0 rc=0 load1=3.94 during=3.94-4.28
+2026-12-05 10:47:08 START compare r4 latency Hangfire load1=3.94
+2026-12-05 10:47:26 END   compare r4 latency Hangfire rc=0 load1=4.15 during=3.94-4.26
+2026-12-05 10:47:26 START compare r5 enqueue TickerQ load1=4.15
+2026-12-05 10:47:33 END   compare r5 enqueue TickerQ rc=0 load1=4.30 during=4.15-4.30
+2026-12-05 10:47:33 START compare r5 enqueue Cronlyn-0.2.0 load1=4.30
+2026-12-05 10:47:38 END   compare r5 enqueue Cronlyn-0.2.0 rc=0 load1=5.32 during=4.30-5.32
+2026-12-05 10:47:39 START compare r5 enqueue Cronlyn-0.1.0 load1=5.32
+2026-12-05 10:47:46 END   compare r5 enqueue Cronlyn-0.1.0 rc=0 load1=7.19 during=5.32-6.25
+2026-12-05 10:47:46 START compare r5 enqueue Hangfire load1=7.19
+2026-12-05 10:47:55 END   compare r5 enqueue Hangfire rc=0 load1=7.28 during=6.78-7.19
+2026-12-05 10:47:55 START compare r5 enqueue Quartz.NET load1=7.28
+2026-12-05 10:48:28 END   compare r5 enqueue Quartz.NET rc=0 load1=5.62 during=5.62-7.28
+2026-12-05 10:48:28 START compare r5 latency TickerQ load1=5.62
+2026-12-05 10:48:47 END   compare r5 latency TickerQ rc=0 load1=5.51 during=5.25-5.64
+2026-12-05 10:48:47 START compare r5 latency Cronlyn-0.2.0 load1=5.51
+2026-12-05 10:49:05 END   compare r5 latency Cronlyn-0.2.0 rc=0 load1=4.85 during=4.66-5.51
+2026-12-05 10:49:05 START compare r5 latency Cronlyn-0.1.0 load1=4.85
+2026-12-05 10:49:24 END   compare r5 latency Cronlyn-0.1.0 rc=0 load1=5.07 during=4.54-5.07
+2026-12-05 10:49:24 START compare r5 latency Hangfire load1=5.07
+2026-12-05 10:49:43 END   compare r5 latency Hangfire rc=0 load1=8.24 during=4.90-8.69
+  gate: load 8.24 >= 8, waiting
+  gate: load 8.04 >= 8, waiting
+2026-12-05 10:50:23 START compare r5 latency Quartz.NET load1=7.78
+2026-12-05 10:50:41 END   compare r5 latency Quartz.NET rc=0 load1=6.60 during=6.60-7.78
+DONE compare
