@@ -68,7 +68,7 @@ Cronlyn's guarantee is **at least once**: a job can run more than once. Each cas
 
 - **The node stopped.** After 60 seconds without a heartbeat the node is marked `Dead` and its jobs are released to another node.
 - **The storage was down when the attempt ended.** The node keeps the outcome and retries recording it, after 1, 2, 4, 8 and 16 seconds and then every 30 seconds; the job stays `Running` meanwhile. See [Retries](execution.md#retries).
-- **The storage refuses the outcome.** If it answers reads but refuses the outcome three times, the outcome is recorded without its follow-up jobs, and `FollowUpJobsDropped` is logged with the storage's exception.
+- **The storage refuses the outcome.** If it answers reads but refuses the run's log lines three times, the outcome is recorded without the lines not stored yet (`ExecutionLogsDropped`); if it refuses the outcome itself three times, without its follow-up jobs (`FollowUpJobsDropped`). Both are logged with the storage's exception.
 - **The job itself is stuck.** Set a [timeout](execution.md#timeouts), and pass the `CancellationToken` to every async call (analyzer `CRN020` points at the calls that do not). [Cancel](execution.md#cancellation) it from the dashboard or with `CancelAsync`.
 
 ## A job is dead-lettered

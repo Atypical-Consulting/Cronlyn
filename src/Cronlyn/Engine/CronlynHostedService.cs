@@ -651,10 +651,17 @@ internal sealed partial class CronlynHostedService(
 
         // Once the storage answers, the fencing check tells whether the outcome still applies (it does not if the node was declared dead
         // meanwhile and the job released).
-        var refusals = 0;
+        var (logRefusals, outcomeRefusals, withLogs, flushing) = (0, 0, true, false);
         await UntilStoredAsync(job.Id, async storage =>
         {
-            await running.Sink.FlushAsync(storage, CancellationToken.None);
+            flushing = withLogs;
+            if (withLogs)
+            {
+                await running.Sink.FlushAsync(storage, CancellationToken.None);
+            }
+
+            flushing = false;
+
             if (!await storage.CompleteAttemptAsync(lease, completion, CancellationToken.None))
             {
                 Log.OutcomeDiscarded(logger, job.Id, NodeId, completion.Outcome);
@@ -671,9 +678,19 @@ internal sealed partial class CronlynHostedService(
             return true;
         }, async exception =>
         {
-            // A storage that answers reads but keeps refusing this outcome refuses what it adds (a child it cannot store): the outcome is
-            // saved without its follow-up jobs rather than left Running forever. An outage refuses the read too, and drops nothing.
-            if (completion.FollowUpJobs.Count > 0 && await StorageAnswersAsync(job.Id) && ++refusals == MaxRefusals)
+            // A storage that answers reads but keeps refusing a write refuses what the write holds (log lines, a child it cannot store):
+            // the outcome is saved without them rather than left Running forever. An outage refuses the read too, and drops nothing.
+            if (!await StorageAnswersAsync(job.Id))
+            {
+                return;
+            }
+
+            if (flushing && ++logRefusals == MaxRefusals)
+            {
+                Log.ExecutionLogsDropped(logger, redactor.ForLogs(exception), job.Id, MaxRefusals);
+                withLogs = false;
+            }
+            else if (!flushing && completion.FollowUpJobs.Count > 0 && ++outcomeRefusals == MaxRefusals)
             {
                 Log.FollowUpJobsDropped(logger, redactor.ForLogs(exception), job.Id, MaxRefusals, completion.FollowUpJobs.Count);
                 completion = completion with { FollowUpJobs = [] };
@@ -1056,6 +1073,9 @@ internal sealed partial class CronlynHostedService(
 
         [LoggerMessage(Level = LogLevel.Error, Message = "The storage refused the outcome of job {JobId} {Refusals} times while it answered reads: the outcome is saved without its {Count} follow-up jobs (chain step, compensation, result delivery, fan-in).")]
         public static partial void FollowUpJobsDropped(ILogger logger, Exception exception, JobId jobId, int refusals, int count);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "The storage refused the log lines of job {JobId} {Refusals} times while it answered reads: its outcome is saved without the lines not stored yet.")]
+        public static partial void ExecutionLogsDropped(ILogger logger, Exception exception, JobId jobId, int refusals);
 
         [LoggerMessage(Level = LogLevel.Error, Message = "Chain step {Job} after {Parent} is not registered on this node.")]
         public static partial void ChainStepNotRegistered(ILogger logger, string? job, string parent);
