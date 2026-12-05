@@ -33,6 +33,14 @@ export default [
     },
   },
   {
+    // The fixture scripts of NodeJobs.feature and the E2E tests, run as jobs by Node.
+    files: ['tests/**/Fixtures/**/*.mjs'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: { ...globals.node },
+    },
+  },
+  {
     files: ['**/*.{js,mjs}'],
     linterOptions: { reportUnusedDisableDirectives: 'error' },
     rules: {
