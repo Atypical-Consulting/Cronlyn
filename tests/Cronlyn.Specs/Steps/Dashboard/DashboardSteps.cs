@@ -78,7 +78,7 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
 
     private void AssertState(string jobName, JobState state)
     {
-        var row = dashboard.Page!.FindAll("tr[data-job-id]").SingleOrDefault(r => r.QuerySelector("td")?.TextContent.Trim() == jobName);
+        var row = dashboard.Page!.FindAll("tr[data-job-id]").SingleOrDefault(r => r.QuerySelector("td[data-label=Job] > a")?.TextContent.Trim() == jobName);
         row.ShouldNotBeNull($"'{jobName}' is not listed.");
         (row.QuerySelector("[data-state]")?.GetAttribute("data-state")).ShouldBe(state.ToString());
     }

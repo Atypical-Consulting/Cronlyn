@@ -1,173 +1,280 @@
 @inherits LivePage
 @inject IJobStorage Storage
+@inject IJobScheduler Scheduler
+@inject JobRegistry Registry
+@inject DaisyBlazor.ISnackbar Snackbar
 
-@if (DeadLetters)
-{
-    <PageHeader Title="Dead letters" Subtitle="Executions that used every attempt. Retry puts them back in their queue." />
-}
-else
-{
-    <PageHeader Title="Runs" Subtitle="Every execution in storage, newest first." />
-}
+<div class="runs-head">
+    @if (_byError)
+    {
+        <PageHeader Title="Dead letters" Subtitle="The same dead letters, grouped by error code or exception type across every job. Retry a group to replay all of its executions." />
+    }
+    else if (DeadLetters)
+    {
+        <PageHeader Title="Dead letters" Subtitle="Executions that used every attempt. Retry puts them back in their queue." />
+    }
+    else
+    {
+        <PageHeader Title="Runs" Subtitle="Every execution in storage, newest first." />
+    }
+    @if (DeadLetters)
+    {
+        <nav class="seg" aria-label="Group dead letters">
+            <a href="@ViewLink(errors: false)" aria-current="@(_byError ? null : "page")">By execution</a>
+            <a href="@ViewLink(errors: true)" aria-current="@(_byError ? "page" : null)">By error</a>
+        </nav>
+    }
+</div>
 
 @if (Error is not null)
 {
     <Alert>@Error</Alert>
 }
 
-@if (!DeadLetters)
+@if (_byError)
+{
+    <section class="panel" aria-label="Dead letters by error">
+        @if (_groups.Count == 0)
+        {
+            <div class="empty"><p>No dead letter@(_filtered ? " matches the filter" : ""). <a href="@ViewLink(errors: false)">See them by execution</a>.</p></div>
+        }
+        else
+        {
+            var counted = _groups[0].Count is not null;
+            <div class="table-wrap">
+                <table class="table">
+                    <thead><tr><th scope="col">Error</th>@if (counted) { <th scope="col" class="n">Executions</th> }<th scope="col">Jobs</th><th scope="col" class="n">Since</th><th scope="col" class="n"><span class="sr-only">Actions</span></th></tr></thead>
+                    <tbody>
+                        @foreach (var group in _groups)
+                        {
+                            <tr @key="group.Error" data-error="@group.Error">
+                                <td data-label="Error" class="wrap"><code class="code-error" title="@group.ExceptionType">@group.Error</code>@if (group.Why is { } why) { <span class="why">@why</span> }</td>
+                                @if (group.Count is { } count)
+                                {
+                                    <td data-label="Executions" class="n" title="@Ui.Exact(count)">@Ui.Metric(count)</td>
+                                }
+                                <td data-label="Jobs"><span class="jobs">@foreach (var name in group.Jobs) { <a class="mono" href="jobs/@Uri.EscapeDataString(name)">@name</a> }</span></td>
+                                <td data-label="Since" class="n">@Ui.When(group.Since, Now)</td>
+                                <td class="n">
+                                    @if (CanChange)
+                                    {
+                                        <button type="button" class="btn btn-sm" disabled="@(_run is not null)" @onclick="() => RetryGroupAsync(group)">@Ui.Icon("rotate-ccw")Retry@(group.Count is { } n ? " " + Ui.Metric(n) : "")</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="foot"><span>@_groups.Count @(_groups.Count == 1 ? "error" : "errors")@(counted ? $" · {Ui.Metric(_groups.Sum(g => g.Count ?? 0))} dead-lettered" : "")</span></div>
+        }
+    </section>
+}
+else
 {
     <nav class="states" aria-label="Executions by state">
-        <a href="@StateLink(null)" class="state-all" aria-current="@(_stateFilter is null ? "true" : null)">All</a>
+        <a href="@Link("runs")" class="state-all" aria-current="@(_stateFilter is null ? "page" : null)"><span>All</span>@CountOf(_counts.Count > 0 ? _counts.Values.Sum() : null)</a>
         @foreach (var state in Enum.GetValues<JobState>())
         {
-            <a href="@StateLink(state)" class="state-link @Ui.Css(state)" aria-current="@(_stateFilter == state ? "true" : null)">
-                @Ui.Icon(Ui.Glyph(state))<span>@Ui.Label(state)</span>@if (_counts.TryGetValue(state, out var count)) { <span class="num" title="@Ui.Exact(count)">@Ui.Metric(count)</span> }
+            <a href="@StateLink(state)" class="state-link @Ui.Css(state)" aria-current="@(_stateFilter == state ? "page" : null)">
+                @Ui.Icon(Ui.Glyph(state))<span>@Ui.Label(state)</span>@CountOf(_counts.TryGetValue(state, out var count) ? count : null)
             </a>
         }
     </nav>
-}
 
-<section class="panel" aria-labelledby="executions">
-    <div class="panel-head">
-        <h2 id="executions">Executions</h2>
-    </div>
-
-    @* The filter is the page's query string (name, state, queue, tag, from, to), so a filtered list is a link that can be shared. *@
-    <form role="search" aria-label="Filter executions" class="filters" @onsubmit="ApplyFilter">
-        <label class="field">Name <input name="name" class="input mono" autocomplete="off" spellcheck="false" @bind="_name" /></label>
-        @if (!DeadLetters)
-        {
-            <label class="field">
-                State
-                <select name="state" class="input" @bind="_state">
-                    <option value="">Any</option>
-                    @foreach (var state in Enum.GetValues<JobState>())
+    <section class="panel" aria-label="Executions">
+        @* The filter is the page's query string (name, state, queue, tag, from, to), so a filtered list is a link that can be shared. *@
+        <form role="search" aria-label="Filter executions" class="fbar" @onsubmit="ApplyFilter">
+            <label class="q"><span class="sr-only">Job name</span>@Ui.Icon("search")<input name="name" class="input" placeholder="Filter by job name  ( / )" autocomplete="off" spellcheck="false" @bind="_name" /></label>
+            <label>
+                <span class="sr-only">Queue</span>
+                <select name="queue" class="input" @onchange="PickQueue">
+                    <option value="" selected="@(_queue is null)">All queues</option>
+                    @foreach (var queue in QueueOptions)
                     {
-                        <option value="@state">@Ui.Label(state)</option>
+                        <option value="@queue" selected="@(queue == _queue)">@queue</option>
                     }
                 </select>
             </label>
-        }
-        <label class="field">Queue <input name="queue" class="input mono" autocomplete="off" spellcheck="false" @bind="_queue" /></label>
-        <label class="field">Tags <input name="tag" class="input mono" autocomplete="off" spellcheck="false" placeholder="order:981, customer:42" @bind="_tags" /></label>
-        <label class="field">Created from (UTC) <input name="from" type="datetime-local" class="input" value="@_from" @onchange="@(e => _from = e.Value as string)" /></label>
-        <label class="field">to <input name="to" type="datetime-local" class="input" value="@_to" @onchange="@(e => _to = e.Value as string)" /></label>
-        <div class="filter-actions">
-            <button type="submit" class="btn">@Ui.Icon("search")Filter</button>
-            @if (_filtered)
+            <label><span class="sr-only">Tags</span><input name="tag" class="input" autocomplete="off" spellcheck="false" placeholder="Tags: order:981" @bind="_tags" /></label>
+            <label><span class="sr-only">Created from (UTC)</span><input name="from" type="datetime-local" class="input" title="Created from (UTC)" value="@_from" @onchange="PickFrom" /></label>
+            <label><span class="sr-only">Created before (UTC)</span><input name="to" type="datetime-local" class="input" title="Created before (UTC)" value="@_to" @onchange="PickTo" /></label>
+            <button type="submit" class="sr-only" tabindex="-1">Filter</button>
+            @if (_barFiltered)
             {
-                <a class="btn btn-ghost" href="@Self">Clear</a>
+                <a class="btn btn-ghost btn-sm" href="@(_stateFilter is { } state && !DeadLetters ? $"runs?state={state}" : Self)">Clear</a>
             }
-        </div>
-    </form>
+        </form>
 
-    @if (CanChange && _deadLetteredOnly)
-    {
-        <div class="bulk">
-            <button type="button" class="btn btn-primary" disabled="@(_matching == 0)" @onclick="RetryAllAsync">@Ui.Icon("rotate-ccw")Retry all</button>
-            <span class="strong">@_matching dead-lettered @(_matching == 1 ? "job matches" : "jobs match") the filter.</span>
-            <span class="hint">On every page; each gets a fresh retry budget.</span>
-            <span role="status" class="bulk-status">@(_replayed is { } replayed ? $"Replayed {replayed}." : null)</span>
-        </div>
-    }
-
-    @if (_executions.Count == 0)
-    {
-        <div class="empty">
-            @if (_filtered)
-            {
-                <p>No execution matches the filter. <a href="@Self">Clear it</a> to see every execution.</p>
-            }
-            else if (DeadLetters)
-            {
-                <p>No dead letter: every execution that failed has attempts left, or none failed.</p>
-            }
-            else
-            {
-                <p>No execution yet. Enqueue a job from your code, for example <code>await scheduler.EnqueueAsync&lt;SendWelcomeEmail&gt;(payload)</code>: it shows up here within a second.</p>
-            }
-        </div>
-    }
-    else
-    {
-        <div class="table-wrap">
-            <table class="table">
-                <thead><tr><th scope="col">Job</th><th scope="col">Execution</th><th scope="col">State</th><th scope="col">Queue</th><th scope="col" class="n">Attempt</th><th scope="col">Created</th><th scope="col" class="n">Duration</th></tr></thead>
-                <tbody>
-                    @foreach (var job in _executions)
+        @if (CanChange && _deadLetteredOnly && (Actions.HasRules || _total > 0))
+        {
+            <div class="retryall">
+                @Ui.Icon("octagon-x")
+                <span class="msg">
+                    @if (_total is { } matching)
                     {
-                        <tr @key="job.Id" data-job-id="@job.Id">
-                            <td data-label="Job">
-                                <a class="mono strong" href="jobs/@Uri.EscapeDataString(job.JobName)">@job.JobName</a>
-                                @if (job.Tags.Count > 0)
+                        <b>@Ui.Metric(matching) dead-lettered</b><text> match this filter, not only this page.</text>
+                    }
+                    else
+                    {
+                        <text>Retry all replays every dead-lettered execution that matches this filter, not only this page.</text>
+                    }
+                </span>
+                <button type="button" class="btn btn-primary" disabled="@(_run is not null)" @onclick="RetryAllAsync">@Ui.Icon("rotate-ccw")Retry all@(_total is { } all ? " " + Ui.Metric(all) : "")</button>
+            </div>
+        }
+
+        @if (CanChange && (_selected.Count > 0 || _allMatching))
+        {
+            <div class="selbar" role="region" aria-label="Selection">
+                <b>@SelectionText</b>
+                @if (!_allMatching && AllShownSelected)
+                {
+                    <button type="button" class="link" @onclick="() => _allMatching = true">Select all @(_total is { } total ? Ui.Metric(total) + " " : "")that match this filter</button>
+                }
+                <span class="sp">
+                    <button type="button" class="btn btn-sm" disabled="@(_run is not null)" @onclick="() => ChangeSelectionAsync(BulkKind.Retry)">@Ui.Icon("rotate-ccw")Retry</button>
+                    <button type="button" class="btn btn-sm" disabled="@(_run is not null)" @onclick="() => ChangeSelectionAsync(BulkKind.Cancel)">@Ui.Icon("ban")Cancel</button>
+                    <button type="button" class="btn btn-sm btn-ghost" @onclick="ClearSelection">Clear</button>
+                </span>
+            </div>
+        }
+
+        @if (_executions.Count == 0)
+        {
+            <div class="empty">
+                @if (_filtered)
+                {
+                    <p>No execution matches the filter. <a href="@Self">Clear it</a> to see every execution.</p>
+                }
+                else if (DeadLetters)
+                {
+                    <p>No dead letter: every execution that failed has attempts left, or none failed.</p>
+                }
+                else
+                {
+                    <p>No execution yet. Enqueue a job from your code, for example <code>await scheduler.EnqueueAsync&lt;SendWelcomeEmail&gt;(payload)</code>: it shows up here within a second.</p>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="table runs">
+                    <thead>
+                        <tr>
+                            @if (CanChange)
+                            {
+                                <th scope="col" class="cb"><input type="checkbox" aria-label="Select every execution shown" checked="@AllShownSelected" @onchange="SelectShown" /></th>
+                            }
+                            <th scope="col">Job</th><th scope="col">State</th><th scope="col">Queue</th><th scope="col" class="n">Attempt</th><th scope="col" class="n">Created</th><th scope="col" class="n">Duration</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var job in _executions)
+                        {
+                            <tr @key="job.Id" data-job-id="@job.Id">
+                                @if (CanChange)
                                 {
+                                    <td class="cb"><input type="checkbox" aria-label="@($"Select {job.JobName} {Short(job.Id)}")" checked="@_selected.Contains(job.Id)" @onchange="e => Select(job.Id, e)" /></td>
+                                }
+                                <td data-label="Job">
+                                    <a class="mono strong" href="jobs/@Uri.EscapeDataString(job.JobName)">@job.JobName</a>
                                     <span class="tags">
+                                        <a class="id" href="executions/@job.Id" title="@job.Id">@Short(job.Id)</a>
                                         @foreach (var (key, value) in job.Tags.OrderBy(t => t.Key, StringComparer.Ordinal))
                                         {
                                             <a class="tag" data-tag="@($"{key}:{value}")" href="@WithTag(key, value)" title="Filter by this tag">@key: @value</a>
                                         }
                                     </span>
-                                }
-                            </td>
-                            <td data-label="Execution"><a class="id" href="executions/@job.Id">@job.Id</a></td>
-                            <td data-label="State"><StateBadge State="job.State" />@if (job.ErrorCode is { } errorCode) { <code class="code-error">@errorCode</code> }</td>
-                            <td data-label="Queue" class="mono">@job.Queue</td>
-                            <td data-label="Attempt" class="n">@job.Attempt</td>
-                            <td data-label="Created">@Ui.When(job.CreatedAt, Now)</td>
-                            <td data-label="Duration" class="n">@Ui.Duration(job, Now)</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
+                                </td>
+                                <td data-label="State"><StateBadge State="job.State" />@if (job.ErrorCode is { } errorCode) { <code class="code-error">@errorCode</code> }</td>
+                                <td data-label="Queue" class="mono">@job.Queue</td>
+                                <td data-label="Attempt" class="n">@job.Attempt</td>
+                                <td data-label="Created" class="n">@Ui.When(job.CreatedAt, Now)</td>
+                                <td data-label="Duration" class="n">@Ui.Duration(job, Now)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
 
-    @if (_cursor is not null || _next is not null)
-    {
-        <nav aria-label="Pages" class="pager">
-            @if (_cursor is not null)
-            {
-                <a class="btn" href="@UriWithQuery("cursor", null)">Newest</a>
-            }
-            @if (_next is not null)
-            {
-                <a class="btn" rel="next" href="@UriWithQuery("cursor", _next)"><span>Older</span>@Ui.Icon("arrow-right")</a>
-            }
-        </nav>
-    }
-</section>
+            <div class="foot">
+                <span>Showing @_executions.Count@(_total is { } of ? " of " + Ui.Metric(of) : "")</span>
+                @if (_cursor is not null || _next is not null)
+                {
+                    <nav aria-label="Pages" class="pager">
+                        @if (_cursor is not null)
+                        {
+                            <a class="btn btn-sm btn-ghost" href="@UriWithQuery("cursor", null)">Newest</a>
+                        }
+                        @if (_next is not null)
+                        {
+                            <a class="btn btn-sm" rel="next" href="@UriWithQuery("cursor", _next)"><span>Older</span>@Ui.Icon("chevron-right")</a>
+                        }
+                    </nav>
+                }
+            </div>
+        }
+    </section>
+}
+
+@if (_run is { } run)
+{
+    <div class="toast bulk-toast" role="status">
+        <div class="cr-toast">
+            <span>@Verb(run.Kind, "ing") @Ui.Metric(run.Total) · @Ui.Metric(run.Done) done</span>
+            <progress max="@run.Total" value="@run.Done"></progress>
+            <button type="button" class="btn" @onclick="() => run.Stop = true">Stop</button>
+        </div>
+    </div>
+}
 
 @code {
-    /// <summary>Lists the dead-lettered executions only (the Dead letters page): the state is pinned and its filter hidden.</summary>
+    /// <summary>Lists the dead-lettered executions only (the Dead letters page): the state is pinned, and the view by error is one click away.</summary>
     [Parameter] public bool DeadLetters { get; set; }
 
     private IReadOnlyList<JobExecution> _executions = [];
+    private IReadOnlyList<DeadLetterGroup> _groups = [];
+    private IReadOnlyList<string> _queues = [];
     private Dictionary<JobState, long> _counts = [];
     private JobQuery _filter = new();
     private JobState? _stateFilter;
+    private bool _byError;
     private bool _deadLetteredOnly;
     private bool _filtered;
+    private bool _barFiltered; // a criterion of the filter bar, not the state tab
+    private long? _total;
     private string? _cursor;
     private string? _next;
-    private long _matching;
-    private int? _replayed;
     private string? _formFor;
-    private string? _name, _state, _queue, _tags, _from, _to;
+    private string? _name, _queue, _tags, _from, _to;
+    private readonly HashSet<JobId> _selected = [];
+    private bool _allMatching;
+    private BulkRun? _run;
 
     private string Self => DeadLetters ? "dead-letters" : "runs";
+
+    private IReadOnlyList<string> QueueOptions => _queue is { } queue && !_queues.Contains(queue) ? [.. _queues, queue] : _queues;
+
+    private bool AllShownSelected => _executions.Count > 0 && _executions.All(j => _selected.Contains(j.Id));
+
+    private string SelectionText => !_allMatching ? $"{_selected.Count} selected"
+        : _total is { } total ? $"All {Ui.Metric(total)} matching executions selected" : "All matching executions selected";
 
     protected override async Task LoadAsync()
     {
         var uri = Navigator.Uri;
         if (_formFor != uri)
         {
-            // Fill the form from the address once per address, so a refresh does not overwrite what the operator is typing.
-            (_formFor, _name, _state, _queue, _from, _to) = (uri, Query("name"), Query("state"), Query("queue"), Query("from"), Query("to"));
+            // Once per address: fill the form, so a refresh does not overwrite what the operator is typing, and drop the selection.
+            (_formFor, _name, _queue, _from, _to) = (uri, Query("name"), Query("queue"), Query("from"), Query("to"));
             _tags = QueryValues("tag") is { Length: > 0 } tags ? string.Join(", ", tags) : null;
-            _replayed = null;
+            ClearSelection();
+            _queues = [.. (await Scheduler.GetQueuesAsync()).Select(q => q.Name).Where(q => Can(CronlynAction.Read, DashboardActions.QueueTarget(q)))];
         }
 
+        _byError = DeadLetters && Query("view") == "errors";
         _stateFilter = DeadLetters ? JobState.DeadLettered : Enum.TryParse<JobState>(Query("state"), out var state) ? state : null;
         _filter = new JobQuery
         {
@@ -178,27 +285,70 @@ else
             CreatedAtOrAfter = QueryTime("from"),
             CreatedBefore = QueryTime("to"),
         };
-        _filtered = _filter is { JobName: not null } or { Queue: not null } or { Tags: not null } or { CreatedAtOrAfter: not null } or { CreatedBefore: not null }
-            || (!DeadLetters && _filter.States is not null);
+        _barFiltered = _filter is { JobName: not null } or { Queue: not null } or { Tags: not null } or { CreatedAtOrAfter: not null } or { CreatedBefore: not null };
+        _filtered = _barFiltered || (!DeadLetters && _filter.States is not null);
         _deadLetteredOnly = _stateFilter == JobState.DeadLettered;
         _cursor = Query("cursor");
 
-        // ponytail: jobs an Authorize rule hides are dropped after paging, so a page can list fewer than 50; filter in storage if that matters.
-        var page = await Storage.QueryJobsAsync(_filter with { Cursor = _cursor, Limit = 50 });
-        (_executions, _next) = ([.. page.Items.Where(CanSee)], page.NextCursor);
-        _matching = _deadLetteredOnly ? await Actions.CountRetryableAsync(CurrentRetryFilter()) : 0;
+        if (_byError)
+        {
+            _groups = await DeadLetterGroups.ReadAsync(Storage, Registry, ErrorRedactor, _filter, CanSee, withCounts: !Actions.HasRules);
+            return;
+        }
 
         // The count of each state, within the other criteria of the filter. Left out when Authorize rules may hide jobs: a count would reveal them.
         // ponytail: 8 counts per refresh; one grouped count in storage if that load matters.
         _counts = [];
-        if (!Actions.HasRules && !DeadLetters)
+        if (!Actions.HasRules)
         {
             foreach (var each in Enum.GetValues<JobState>())
             {
                 _counts[each] = await Storage.CountJobsAsync(_filter with { States = [each] });
             }
         }
+
+        _total = Actions.HasRules ? null : _stateFilter is { } current ? _counts[current] : _counts.Values.Sum();
+
+        // ponytail: jobs an Authorize rule hides are dropped after paging, so a page can list fewer than 50; filter in storage if that matters.
+        var page = await Storage.QueryJobsAsync(_filter with { Cursor = _cursor, Limit = DashboardActions.BulkPageSize });
+        (_executions, _next) = ([.. page.Items.Where(CanSee)], page.NextCursor);
+        if (!_allMatching)
+        {
+            _selected.IntersectWith(_executions.Select(j => j.Id));
+        }
     }
+
+    private RenderFragment CountOf(long? count) => builder =>
+    {
+        if (count is { } value)
+        {
+            builder.OpenElement(0, "span");
+            builder.AddAttribute(1, "class", "num");
+            builder.AddAttribute(2, "title", Ui.Exact(value));
+            builder.AddContent(3, Ui.Metric(value));
+            builder.CloseElement();
+        }
+    };
+
+    /// <summary><c>01a2465b…9b8a</c>: the first 8 and last 4 characters of an execution id; the full id is in the link's tooltip.</summary>
+    private static string Short(JobId id) => id.ToString() is var text && text.Length > 12 ? $"{text[..8]}…{text[^4..]}" : text;
+
+    /// <summary>
+    /// <paramref name="path"/> with <paramref name="key"/>=<paramref name="value"/> first, then the rest of this page's filter in the order of the
+    /// address (its state, view and page dropped): a tab or the view switch keeps the filter.
+    /// </summary>
+    private string Link(string path, string? key = null, string? value = null)
+    {
+        var rest = new Uri(Navigator.Uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Where(pair => pair.Split('=', 2)[0] is not ("state" or "view" or "cursor"));
+        var query = string.Join('&', value is null ? rest : rest.Prepend($"{key}={Uri.EscapeDataString(value)}"));
+        return query.Length == 0 ? path : $"{path}?{query}";
+    }
+
+    /// <summary>The list filtered on <paramref name="state"/>: Dead-lettered is the Dead letters page, the others the Runs page.</summary>
+    private string StateLink(JobState state) => state == JobState.DeadLettered ? Link("dead-letters") : Link("runs", "state", state.ToString());
+
+    private string ViewLink(bool errors) => errors ? Link("dead-letters", "view", "errors") : Link("dead-letters");
 
     /// <summary>
     /// The <c>tag</c> values of the address (<c>key:value</c>, repeatable), which a job must all carry; null for none. A value without
@@ -235,14 +385,28 @@ else
         });
     }
 
-    /// <summary>This list filtered on <paramref name="state"/> (null: any), keeping the other criteria, from the first page.</summary>
-    private string StateLink(JobState? state)
-        => Navigator.GetUriWithQueryParameters(new Dictionary<string, object?> { ["state"] = state?.ToString(), ["cursor"] = null });
+    private void PickQueue(ChangeEventArgs e)
+    {
+        _queue = e.Value as string;
+        ApplyFilter();
+    }
 
+    private void PickFrom(ChangeEventArgs e)
+    {
+        _from = e.Value as string;
+        ApplyFilter();
+    }
+
+    private void PickTo(ChangeEventArgs e)
+    {
+        _to = e.Value as string;
+        ApplyFilter();
+    }
+
+    /// <summary>Goes to the address of the form's filter; the state and the view stay as they are (the tabs carry the state).</summary>
     private void ApplyFilter() => NavigateToQuery(new Dictionary<string, object?>
     {
         ["name"] = _name?.Trim(),
-        ["state"] = DeadLetters ? null : _state,
         ["queue"] = _queue?.Trim(),
         // ponytail: tags are typed comma-separated, so a value holding a comma is filtered through the address (or a click on the tag) only.
         ["tag"] = _tags?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } tags ? tags : null,
@@ -251,21 +415,226 @@ else
         ["cursor"] = null,
     });
 
-    private async Task RetryAllAsync()
+    // ---------------------------------------------------------------- selection and bulk changes
+
+    private void Select(JobId id, ChangeEventArgs e)
     {
-        var filter = CurrentRetryFilter();
-        var replayed = 0;
-        await RunAsync(async actions => replayed = await actions.RetryManyAsync(filter));
-        _replayed = replayed;
+        _allMatching = false;
+        if (e.Value is true)
+        {
+            _selected.Add(id);
+        }
+        else
+        {
+            _selected.Remove(id);
+        }
     }
 
-    private JobFilter CurrentRetryFilter() => new()
+    private void SelectShown(ChangeEventArgs e)
     {
-        State = JobState.DeadLettered,
-        JobName = _filter.JobName,
-        Queue = _filter.Queue,
-        Tags = _filter.Tags,
-        CreatedAtOrAfter = _filter.CreatedAtOrAfter,
-        CreatedBefore = _filter.CreatedBefore,
+        _allMatching = false;
+        _selected.Clear();
+        if (e.Value is true)
+        {
+            _selected.UnionWith(_executions.Select(j => j.Id));
+        }
+    }
+
+    private void ClearSelection()
+    {
+        _selected.Clear();
+        _allMatching = false;
+    }
+
+    private Task RetryAllAsync() => RunBulkAsync(BulkKind.Retry, [_filter], error: null);
+
+    private Task RetryGroupAsync(DeadLetterGroup group)
+        => RunBulkAsync(BulkKind.Retry, [.. group.Jobs.Select(name => _filter with { JobName = name, States = [JobState.DeadLettered] })], group.Error);
+
+    /// <summary>The ticked rows (at most a page), or every match of the filter once "Select all" was clicked.</summary>
+    private async Task ChangeSelectionAsync(BulkKind kind)
+    {
+        if (_allMatching)
+        {
+            await RunBulkAsync(kind, [_filter], error: null);
+            return;
+        }
+
+        var ids = _executions.Select(j => j.Id).Where(_selected.Contains).ToList();
+        IReadOnlyList<JobExecution> changed = [];
+        await RunAsync(async actions => changed = await actions.ChangeAsync(kind, ids));
+        if (Error is not null)
+        {
+            return;
+        }
+
+        ClearSelection();
+        var skipped = ids.Count - changed.Count;
+        Toast(kind, changed.Count == 0
+            ? $"None of the selected executions can be {Verb(kind, "ed")}."
+            : $"{Verb(kind, "Ed")} {Executions(changed.Count)}{(skipped > 0 ? $"; {skipped} could not be {Verb(kind, "ed")}" : "")}.", changed);
+    }
+
+    /// <summary>
+    /// Changes every job of <paramref name="filters"/> that <paramref name="kind"/> applies to, a page of 50 at a time, oldest first, among the
+    /// jobs created before the run started. After each page the toast shows the progress; Stop (or leaving the page) is checked between pages,
+    /// so every later page stays as it was. <paramref name="error"/> names the group of a group retry.
+    /// </summary>
+    private async Task RunBulkAsync(BulkKind kind, IReadOnlyList<JobQuery> filters, string? error)
+    {
+        if (_run is not null)
+        {
+            return;
+        }
+
+        var run = _run = new BulkRun(kind);
+        var changed = new List<JobExecution>();
+        var pages = 0;
+        try
+        {
+            await RunAsync(async actions =>
+            {
+                var createdBefore = Time.GetUtcNow().AddTicks(1); // one tick past the start: jobs created at that instant are included
+                foreach (var filter in filters)
+                {
+                    run.Total += await actions.CountChangeableAsync(kind, filter);
+                }
+
+                if (run.Total > 0)
+                {
+                    await ShowProgressAsync();
+                }
+
+                foreach (var filter in filters)
+                {
+                    string? cursor = null;
+                    while (run.Total > 0 && !run.Stopped)
+                    {
+                        var page = await actions.PageAsync(kind, filter, createdBefore, cursor);
+                        if (run.Stop || Disposed)
+                        {
+                            run.Stopped = true;
+                            break;
+                        }
+
+                        if (page.Ids.Count > 0)
+                        {
+                            var done = await actions.ChangeAsync(kind, page.Ids);
+                            changed.AddRange(done);
+                            run.Done += done.Count;
+                            pages++;
+                            await ShowProgressAsync();
+                        }
+
+                        if ((cursor = page.NextCursor) is null)
+                        {
+                            break;
+                        }
+                    }
+                }
+            });
+        }
+        finally
+        {
+            _run = null;
+        }
+
+        if (Error is not null)
+        {
+            return;
+        }
+
+        ClearSelection();
+        Toast(kind, run switch
+        {
+            { Total: 0 } => $"No matching execution can be {Verb(kind, "ed")}.",
+            { Stopped: true } => $"Stopped after {Ui.Metric(run.Done)} of {Ui.Metric(run.Total)}. The other {Ui.Metric(run.Total - run.Done)} are unchanged.",
+            _ when error is not null => $"{Verb(kind, "Ed")} {Ui.Metric(run.Done)} dead-lettered with {error}.",
+            _ => $"{Verb(kind, "Ed")} {Executions(run.Done)} in {pages} {(pages == 1 ? "page" : "pages")} of {DashboardActions.BulkPageSize}.",
+        }, changed);
+    }
+
+    /// <summary>Renders the progress, and lets a click on Stop in before the next page, even when storage answers synchronously.</summary>
+    private async Task ShowProgressAsync()
+    {
+        StateHasChanged();
+        await Task.Yield();
+    }
+
+    /// <summary>Says what a bulk change did and offers its real inverse on exactly the jobs it changed (never an undo).</summary>
+    private void Toast(BulkKind kind, string message, IReadOnlyList<JobExecution> changed)
+    {
+        if (changed.Count == 0)
+        {
+            Snackbar.Add(message, DaisyBlazor.Severity.Normal, Quiet);
+            return;
+        }
+
+        var inverse = kind == BulkKind.Retry ? BulkKind.Cancel : BulkKind.Retry;
+        Snackbar.Add(message, DaisyBlazor.Severity.Normal, o =>
+        {
+            o.Action = inverse == BulkKind.Cancel ? "Cancel them" : "Retry them";
+            o.OnAction = () => InverseAsync(inverse, kind, changed);
+            Quiet(o);
+        });
+    }
+
+    /// <summary>
+    /// <paramref name="inverse"/> on the jobs a run changed, a page of 50 at a time: only those still in a state it applies to (and that the rules
+    /// still allow) change.
+    /// </summary>
+    private async Task InverseAsync(BulkKind inverse, BulkKind done, IReadOnlyList<JobExecution> jobs)
+    {
+        var changed = new List<JobExecution>();
+        await RunAsync(async actions =>
+        {
+            foreach (var page in jobs.Chunk(DashboardActions.BulkPageSize))
+            {
+                changed.AddRange(await actions.ChangeAsync(inverse, [.. page.Select(j => j.Id)]));
+            }
+        });
+        if (Error is null)
+        {
+            Snackbar.Add(changed.Count == 0
+                ? $"None of the {Verb(done, "ed")} executions can be {Verb(inverse, "ed")} now."
+                : $"{Verb(inverse, "Ed")} the {Ui.Metric(changed.Count)} {Verb(done, "ed")}: {string.Join(", ", changed.Select(j => j.JobName).Distinct(StringComparer.Ordinal))}.",
+                DaisyBlazor.Severity.Normal, Quiet);
+        }
+
+        StateHasChanged();
+    }
+
+    private static void Quiet(DaisyBlazor.SnackbarOptions o)
+    {
+        o.VisibleStateDuration = 6000;
+        o.HideIcon = true;
+        o.ShowCloseIcon = false;
+    }
+
+    /// <summary>"Retried" (<c>Ed</c>), "retried" (<c>ed</c>) or "Retrying" (<c>ing</c>), and the same for Cancel.</summary>
+    private static string Verb(BulkKind kind, string form) => (kind, form) switch
+    {
+        (BulkKind.Retry, "Ed") => "Retried",
+        (BulkKind.Retry, "ed") => "retried",
+        (BulkKind.Retry, _) => "Retrying",
+        (_, "Ed") => "Cancelled",
+        (_, "ed") => "cancelled",
+        _ => "Cancelling",
     };
+
+    private static string Executions(long count) => $"{Ui.Metric(count)} {(count == 1 ? "execution" : "executions")}";
+
+    /// <summary>A bulk change in progress: what the toast shows, and whether Stop was clicked.</summary>
+    private sealed class BulkRun(BulkKind kind)
+    {
+        public BulkKind Kind { get; } = kind;
+
+        public long Total { get; set; }
+
+        public long Done { get; set; }
+
+        public bool Stop { get; set; }
+
+        public bool Stopped { get; set; }
+    }
 }

@@ -31,40 +31,43 @@ public sealed partial class DashboardSearchSteps(CronlynTestContext context, Das
 
     /// <summary>
     /// Written through the storage SPI: no node registers these job names, so they stay as written. Optional columns: <c>queue</c>
-    /// (<c>default</c>), <c>created at</c> (one second apart from now) and <c>tags</c> (<c>key=value, key=value</c>).
+    /// (<c>default</c>), <c>created at</c> (one second apart from now; a time alone is today's), <c>tags</c> (<c>key=value, key=value</c>), and
+    /// for an execution that ran, <c>attempt</c>, <c>started at</c>, <c>finished at</c> and the last attempt's <c>error code</c>.
     /// </summary>
     [Given(@"^these executions:$")]
     public async Task GivenTheseExecutions(DataTable table)
     {
         foreach (var (row, i) in table.Rows.Select((r, i) => (r, i)))
         {
-            var createdAt = row.TryGetValue("created at", out var created) ? CronlynTestContext.ParseTime(created) : context.Clock.GetUtcNow().AddSeconds(i);
-            var tags = row.TryGetValue("tags", out var text)
+            string? Cell(string column) => row.TryGetValue(column, out var value) && value.Length > 0 ? value : null;
+            var createdAt = Cell("created at") is { } created ? ExecutionSeed.Time(context, created) : context.Clock.GetUtcNow().AddSeconds(i);
+            var tags = Cell("tags") is { } text
                 ? text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(t => t.Split('=', 2)).ToDictionary(t => t[0], t => t[1], StringComparer.Ordinal)
                 : [];
-            var id = JobId.New(context.Clock);
-            await context.SharedInMemoryStorage.EnqueueAsync(new NewJob
+            var startedAt = Cell("started at") is { } started ? ExecutionSeed.Time(context, started) : (DateTimeOffset?)null;
+            var id = await ExecutionSeed.AddAsync(context.SharedInMemoryStorage, row["job"], Enum.Parse<JobState>(row["state"]), createdAt, new ExecutionSeed.Run
             {
-                Id = id,
-                JobName = row["job"],
-                State = Enum.Parse<JobState>(row["state"]),
-                Queue = row.TryGetValue("queue", out var queue) ? queue : "default",
-                CreatedAt = createdAt,
-                DueAt = createdAt.AddYears(1),
+                Queue = Cell("queue") ?? "default",
                 Tags = tags,
+                Attempts = Cell("attempt") is { } attempt ? int.Parse(attempt, System.Globalization.CultureInfo.InvariantCulture) : startedAt is null ? 0 : 1,
+                StartedAt = startedAt,
+                FinishedAt = Cell("finished at") is { } finished ? ExecutionSeed.Time(context, finished) : null,
+                ErrorCode = Cell("error code"),
             });
             _executions[id] = (row["job"], createdAt, tags);
         }
     }
 
+    /// <summary>The state goes in the address, as a state tab puts it; the other criteria through the filter bar, then Enter.</summary>
     [When(@"^an operator filters the executions by (.+)$")]
     public async Task WhenAnOperatorFiltersTheExecutions(string text)
     {
+        var state = Part(text, QuotedState());
+        (await dashboard.BunitAsync()).Services.GetRequiredService<NavigationManager>().NavigateTo(state is null ? "runs" : $"runs?state={state}");
         var page = await dashboard.RenderAsync<RunsPage>();
         var name = Part(text, QuotedName());
         Fill(page.Find, "input[name=name]", name);
-        Fill(page.Find, "select[name=state]", Part(text, QuotedState()));
-        Fill(page.Find, "input[name=queue]", Part(text, QuotedQueue()));
+        Fill(page.Find, "select[name=queue]", Part(text, QuotedQueue()));
         Fill(page.Find, "input[name=tag]", Part(text, QuotedTag()));
         if (BetweenPattern().Match(text) is { Success: true } between)
         {
@@ -153,12 +156,20 @@ public sealed partial class DashboardSearchSteps(CronlynTestContext context, Das
         document.QuerySelectorAll("button").ShouldNotContain(b => b.TextContent.Trim() == "Retry all");
     }
 
+    /// <summary>The button that reads the label, else the one whose text starts with it ("Retry all" reads "Retry all 2").</summary>
     [When(@"^they click ""([^""]+)""$")]
     public async Task WhenTheyClick(string label)
     {
         var page = dashboard.Page!;
-        page.WaitForAssertion(() => page.FindAll("button").ShouldContain(b => b.TextContent.Trim() == label && !b.HasAttribute("disabled")));
-        await page.FindAll("button").Single(b => b.TextContent.Trim() == label).ClickAsync(new MouseEventArgs());
+        IElement? Button()
+        {
+            var buttons = page.FindAll("button").Where(b => !b.HasAttribute("disabled")).ToList();
+            return buttons.SingleOrDefault(b => b.TextContent.Trim() == label)
+                ?? buttons.SingleOrDefault(b => b.TextContent.Trim().StartsWith(label + " ", StringComparison.Ordinal));
+        }
+
+        page.WaitForAssertion(() => Button().ShouldNotBeNull());
+        await Button()!.ClickAsync(new MouseEventArgs());
         page.FindAll(".alert").ShouldBeEmpty();
     }
 

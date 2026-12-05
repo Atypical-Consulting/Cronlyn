@@ -374,29 +374,50 @@ code.args:empty { display: none; }
   background: var(--cr-color-surface-raised); box-shadow: var(--cr-shadow-md);
 }
 
-/* ---------------------------------------------------------------- jobs page */
-.states { display: flex; gap: var(--cr-space-2); overflow-x: auto; scrollbar-width: thin; padding-bottom: var(--cr-space-1); }
+/* ---------------------------------------------------------------- runs and dead letters */
+.runs-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--cr-space-3); }
+/* State tabs: underlined, each in its state's colour; the count in metric form. */
+.states { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: thin; border-bottom: 1px solid var(--cr-color-border); }
 .states a {
-  --st: var(--cr-color-primary); --st-bg: var(--cr-color-primary-subtle);
-  display: inline-flex; align-items: center; gap: var(--cr-space-2); flex: none;
-  min-height: 2.25rem; padding: 0 var(--cr-space-3);
-  border: 1px solid var(--cr-color-border); border-radius: var(--cr-radius-full);
-  background: var(--cr-color-surface-raised); color: var(--cr-color-text);
-  font-weight: var(--cr-weight-medium); text-decoration: none;
+  --st: var(--cr-color-primary);
+  display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 10px 9px; margin-bottom: -1px;
+  border-bottom: 2px solid transparent; color: var(--cr-color-text-muted); font-weight: var(--cr-weight-medium); text-decoration: none; white-space: nowrap;
 }
 .states a .i { color: var(--st); width: 1rem; height: 1rem; }
-.states a .num { color: var(--cr-color-text-muted); font-weight: var(--cr-weight-regular); }
-.states a:hover { border-color: var(--cr-color-border-strong); color: var(--cr-color-text); }
-.states a[aria-current] { border-color: var(--st); background: var(--st-bg); }
-.states a.s-skipped[aria-current] { background: var(--cr-color-surface-sunken); }
-.bulk {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--cr-space-2) var(--cr-space-4);
-  padding: var(--cr-space-3) var(--cr-space-4);
-  border: 1px solid color-mix(in srgb, var(--cr-color-error) 30%, transparent); border-radius: var(--cr-radius-md);
-  background: var(--cr-color-error-bg);
+.states a .num { color: var(--cr-color-text-subtle); font-size: var(--cr-text-xs); font-variant-numeric: tabular-nums; }
+.states a:hover { color: var(--cr-color-text); }
+.states a[aria-current] { border-bottom-color: var(--st); color: var(--cr-color-text); }
+/* Segmented control: By execution / By error. */
+.seg { display: inline-flex; border: 1px solid var(--cr-color-border-strong); border-radius: var(--cr-radius-sm); overflow: hidden; }
+.seg a { padding: 0 var(--cr-space-3); color: var(--cr-color-text-muted); font-size: 0.8125rem; line-height: 28px; text-decoration: none; }
+.seg a[aria-current] { background: var(--cr-color-surface-sunken); color: var(--cr-color-text); font-weight: var(--cr-weight-semibold); }
+/* Filter bar: one row, the name field takes the room left. */
+.fbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cr-space-2); }
+.fbar label { display: block; }
+.fbar .input { width: auto; background-color: var(--cr-color-surface-raised); }
+.fbar .q { position: relative; flex: 1 1 15rem; }
+.fbar .q .i { position: absolute; z-index: 1; left: 10px; top: 50%; translate: 0 -50%; color: var(--cr-color-text-subtle); pointer-events: none; }
+.fbar .q .input { width: 100%; padding-left: 34px; }
+.retryall { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cr-space-3); padding: var(--cr-space-3) var(--cr-space-4); border-radius: var(--cr-radius-md); background: var(--cr-color-error-bg); }
+.retryall > .i { color: var(--cr-color-error); }
+.retryall b { color: var(--cr-color-error); }
+.retryall .msg { flex: 1 1 16rem; }
+.selbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--cr-space-2); padding: var(--cr-space-2) var(--cr-space-3);
+  border: 1px solid var(--cr-color-border); border-radius: var(--cr-radius-md); background: var(--cr-color-surface-sunken); font-size: 0.8125rem;
 }
-.bulk-status:empty { display: none; }
-.bulk-status { color: var(--cr-color-success); font-weight: var(--cr-weight-medium); }
+.selbar .link { font-size: inherit; }
+.selbar .sp { display: flex; gap: var(--cr-space-2); margin-left: auto; }
+.table .cb { width: 28px; }
+.table input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--cr-color-primary); vertical-align: middle; }
+.runs .tags { align-items: center; gap: 2px var(--cr-space-2); margin-top: 2px; }
+.runs .tags .id { color: var(--cr-color-text-subtle); }
+.why { display: block; margin-top: var(--cr-space-1); color: var(--cr-color-text-muted); font-size: var(--cr-text-xs); }
+td > .code-error:first-child { margin-left: 0; }
+.jobs { display: flex; flex-wrap: wrap; gap: 2px var(--cr-space-3); }
+.jobs a { white-space: nowrap; }
+.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--cr-space-2); color: var(--cr-color-text-muted); font-size: 0.8125rem; }
+.bulk-toast progress { width: 120px; accent-color: var(--cr-color-primary); }
 .pager { display: flex; justify-content: flex-end; gap: var(--cr-space-2); }
 .rec { list-style: none; margin: 0; padding: 0; }
 .rec li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--cr-space-1) var(--cr-space-3); padding-block: var(--cr-space-3); border-top: 1px solid var(--cr-color-border); }
@@ -614,7 +635,15 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
   .live::before { width: 0.625rem; height: 0.625rem; }
   .panel { padding: var(--cr-space-4); }
   .table-wrap { margin-inline: 0; padding-inline: 0; overflow: visible; }
-  .page .btn, .input, .states a { min-height: 2.75rem; }
+  .page .btn, .input { min-height: 2.75rem; }
+  .fbar > label:not(.q) { flex: 1 1 calc(50% - var(--cr-space-2)); }
+  .fbar > label:not(.q) .input { width: 100%; }
+  /* A row with a checkbox: the box at the top right, the job cell as the card's title. */
+  .table tr:has(> td.cb) { position: relative; }
+  .table td.cb { position: absolute; top: var(--cr-space-3); right: 0; width: auto; }
+  .table td.cb + td { grid-column: 1 / -1; padding-right: 2rem; font-size: var(--cr-text-base); }
+  .table td.cb + td::before { display: none; }
+  .jobs a { white-space: normal; overflow-wrap: anywhere; }
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .filter-actions { grid-column: 1 / -1; }
   .filter-actions .btn { flex: 1; }
