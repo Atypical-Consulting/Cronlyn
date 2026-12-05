@@ -68,6 +68,7 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
         bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<JobRegistry>());
         bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<CronlynBuilder>()); // the alert channels
         bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<AlertService>()); // posts through the node's (fake) transport, audits with the scope's actor
+        bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<IScheduleParser>());
         bunit.Services.AddSingleton<TimeProvider>(context.Clock);
         bunit.Services.AddCronlynDashboardComponents();
         var authorization = Authorization = bunit.AddAuthorization();

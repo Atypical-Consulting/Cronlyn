@@ -27,6 +27,18 @@ internal static partial class Ui
         _ => "octagon-x",
     };
 
+    /// <summary>A schedule as written: its cron expression, or its interval ("every 00:45:00").</summary>
+    public static string Schedule(RecurringSchedule schedule)
+        => schedule.Cron ?? $"every {schedule.Interval?.ToString("c", CultureInfo.InvariantCulture)}{(schedule.AfterCompletion ? " after completion" : "")}";
+
+    /// <summary>Where a recurring job comes from, as people read it.</summary>
+    public static string Label(RecurringJobSource source) => source switch
+    {
+        RecurringJobSource.Code => "Declared in code",
+        RecurringJobSource.Configuration => "From configuration",
+        _ => "Added at runtime",
+    };
+
     /// <summary>A Lucide icon, decorative: the control or text next to it carries the meaning.</summary>
     public static MarkupString Icon(string name)
         => new($"""<svg class="i i-{name}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">{Icons[name]}</svg>""");

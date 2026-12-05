@@ -70,6 +70,32 @@ Feature: Dashboard
     Then the page reports "4 executions created for 4 occurrences."
     And "hourly-sync" has one execution for each occurrence: 05:00, 06:00, 07:00 and 08:00
 
+  Scenario: The page of a job lists each of its recurring jobs
+    Given the current time is 2026-12-04T10:00:00Z
+    And "sync-customer" runs with cron "0 2 * * *"
+    And the recurring job "sync-customer-42" runs "sync-customer" every 45 minutes, added at runtime
+    When an operator opens the page of "sync-customer"
+    Then the page lists the recurring jobs "sync-customer" and "sync-customer-42"
+    And "sync-customer" shows "Every day at 02:00", "Declared in code" and the next run at 2026-12-05T02:00:00Z
+    And "sync-customer-42" shows "Every 45 minutes", "Added at runtime" and the next run at 2026-12-04T10:45:00Z
+    And "sync-customer" says "Declared in code: a change made here lasts until the next deploy that changes the code."
+
+  Scenario: Change the schedule of one recurring job from the dashboard
+    Given the calendar "be-holidays" holds 2026-12-25 and 2027-01-01
+    And the recurring job "sync-customer-42" runs "sync-customer" every 45 minutes with the payload { "customerId": 42 }, skipping "be-holidays", added at runtime
+    When an operator changes the schedule of "sync-customer-42" to the cron "0 6 * * 1-5" in time zone "Europe/Brussels" on the page of "sync-customer"
+    Then the recurring job "sync-customer-42" runs with cron "0 6 * * 1-5" in time zone "Europe/Brussels", the payload { "customerId": 42 } and skips on "be-holidays"
+    And the audit log records "update-schedule" of "sync-customer-42" by the operator
+
+  Scenario: Remove a recurring job added at runtime from the dashboard only after confirming
+    Given "sync-customer" runs with cron "0 2 * * *"
+    And the recurring job "sync-customer-42" runs "sync-customer" every 45 minutes, added at runtime
+    When an operator opens the page of "sync-customer"
+    Then only "sync-customer-42" offers "Remove"
+    When they click "Remove" for "sync-customer-42", then "Remove for good"
+    Then the recurring job "sync-customer-42" no longer exists
+    And the audit log records "remove-recurring" of "sync-customer-42" by the operator
+
   Scenario: Explain a failed job from the dashboard
     Given "sync-invoices" is dead-lettered
     When an operator clicks "Explain"
