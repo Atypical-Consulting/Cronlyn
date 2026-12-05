@@ -65,7 +65,8 @@ internal interface IJobStorage
     /// <summary>
     /// The job changes recorded at or after <paramref name="since"/>, in <see cref="JobChangeCursor"/> order, at most <paramref name="limit"/>:
     /// built from what the storage already holds with <see cref="JobChanges.Of"/> (an attempt's start and end, a job finished without an
-    /// attempt). The HTTP API's event stream reads it every second. The default throws <see cref="NotSupportedException"/>.
+    /// attempt). Fewer than <paramref name="limit"/> only when no change follows: a stored record that yields no change (a released attempt)
+    /// does not shorten the page. The HTTP API's event stream reads it every second. The default throws <see cref="NotSupportedException"/>.
     /// </summary>
     Task<IReadOnlyList<JobEvent>> ReadChangesAsync(DateTimeOffset since, int limit, CancellationToken cancellationToken = default)
         => throw new NotSupportedException($"{GetType().Name} cannot read the job changes: implement IJobStorage.ReadChangesAsync.");
