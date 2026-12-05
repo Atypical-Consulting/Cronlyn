@@ -22,5 +22,8 @@ def on_sigterm(signum, frame):
 
 signal.signal(signal.SIGTERM, signal.SIG_IGN if mode == "ignore" else on_sigterm)
 print(f"pids: {os.getpid()} {child.pid}", flush=True)
+# Short sleeps: Python runs a signal handler between bytecodes, and a SIGTERM that lands after the last check but before sleep() blocks
+# is not handled until sleep() returns. The test sends it right after reading the pids line, while this loop starts: with
+# time.sleep(3600) a slow machine sometimes printed "stopping" an hour late.
 while True:
-    time.sleep(3600)
+    time.sleep(0.1)
