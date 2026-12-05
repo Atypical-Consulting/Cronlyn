@@ -543,6 +543,19 @@ public abstract class StorageContractTests
     }
 
     [Fact]
+    public async Task Promoting_and_expiring_take_every_due_job_however_many()
+    {
+        await using var h = await CreateAsync();
+        var scheduled = Enumerable.Range(0, 1100).Select(_ => Job(state: JobState.Scheduled, due: T0.AddMinutes(1))).ToList();
+        var expiring = Enumerable.Range(0, 1100).Select(_ => Job(due: T0.AddMinutes(10)) with { State = JobState.Scheduled, ExpiresAt = T0.AddMinutes(5) }).ToList();
+        await h.Storage.EnqueueBatchAsync([.. scheduled, .. expiring], Ct);
+
+        (await h.Storage.PromoteDueJobsAsync(T0.AddMinutes(2), Ct)).ShouldBe(1100);
+        (await h.Storage.ExpireJobsAsync(T0.AddMinutes(5), Ct)).Select(i => i.Value).Order().ShouldBe(expiring.Select(j => j.Id.Value).Order());
+        (await h.Storage.CountJobsAsync(new JobQuery { States = [JobState.Enqueued] }, Ct)).ShouldBe(1100);
+    }
+
+    [Fact]
     public async Task EnqueueBatch_stores_every_job_in_order()
     {
         await using var h = await CreateAsync();

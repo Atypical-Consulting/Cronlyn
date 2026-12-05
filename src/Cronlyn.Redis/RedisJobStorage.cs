@@ -281,11 +281,36 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
     public async Task<bool> DeleteJobAsync(JobId jobId, CancellationToken cancellationToken)
         => (int)await EvalAsync(RedisScripts.Delete, [Key(jobId)]) == 1;
 
+    /// <summary>The most index entries one run of <see cref="RedisScripts.Promote"/> or <see cref="RedisScripts.Expire"/> reads, so neither blocks Redis for long.</summary>
+    private const int DueBatch = 500;
+
     public async Task<int> PromoteDueJobsAsync(DateTimeOffset now, CancellationToken cancellationToken)
-        => (int)await EvalAsync(RedisScripts.Promote, [Ticks(now)]);
+    {
+        var moved = 0;
+        RedisResult[] run;
+        do
+        {
+            run = (RedisResult[])(await EvalAsync(RedisScripts.Promote, [Ticks(now), DueBatch]))!;
+            moved += (int)run[1];
+        }
+        while ((int)run[0] == DueBatch && !cancellationToken.IsCancellationRequested);
+
+        return moved;
+    }
 
     public async Task<IReadOnlyList<JobId>> ExpireJobsAsync(DateTimeOffset now, CancellationToken cancellationToken)
-        => Ids(await EvalAsync(RedisScripts.Expire, [Ticks(now)]));
+    {
+        var expired = new List<JobId>();
+        RedisResult[] run;
+        do
+        {
+            run = (RedisResult[])(await EvalAsync(RedisScripts.Expire, [Ticks(now), DueBatch]))!;
+            expired.AddRange(run.Skip(1).Select(r => Parse((string)r!)));
+        }
+        while ((int)run[0] == DueBatch && !cancellationToken.IsCancellationRequested);
+
+        return expired;
+    }
 
     // ---------------------------------------------------------------- leasing
 
