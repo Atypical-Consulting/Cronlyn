@@ -433,7 +433,7 @@ internal sealed record ExecutionLogLine(int Attempt, DateTimeOffset Timestamp, s
 internal sealed record ScheduleJobResult(bool DryRun, bool Valid, IReadOnlyList<string> Errors, string? JobId, IReadOnlyList<DateTimeOffset> NextOccurrences);
 
 /// <summary>The result of <c>retry_job</c>, <c>pause_job</c> and <c>delete_job</c>. With <see cref="DryRun"/>, nothing changed.</summary>
-/// <remarks>With <see cref="ApprovalRequestId"/>, the call needs a human approval first and nothing changed (v2).</remarks>
+/// <remarks>With <see cref="ApprovalRequestId"/>, the call needs a human approval first and nothing changed.</remarks>
 internal sealed record ActionResult(string Target, bool DryRun, bool Valid, IReadOnlyList<string> Errors, long? ApprovalRequestId = null);
 
 /// <summary>The result of <c>retry_jobs</c>: the jobs replayed by this call (with <see cref="DryRun"/>, the jobs that would be), and how many more match.</summary>

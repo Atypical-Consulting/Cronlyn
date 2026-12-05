@@ -27,7 +27,7 @@ public sealed class CronlynMcpOptions
 
     private readonly HashSet<string> _approvalRequiredTools = [with(StringComparer.Ordinal)];
 
-    /// <summary>The tools whose calls need a human approval first (v2).</summary>
+    /// <summary>The tools whose calls need a human approval first.</summary>
     internal IReadOnlyCollection<string> ApprovalRequiredTools => _approvalRequiredTools;
 
     /// <summary>
@@ -77,6 +77,6 @@ public static class McpToolNames
     public const string PauseQueue = "pause_queue";
     /// <summary>Deletes a job (<c>jobs:delete</c>).</summary>
     public const string DeleteJob = "delete_job";
-    /// <summary>Approval requests waiting for a human (<c>jobs:read</c>, v2).</summary>
+    /// <summary>Approval requests waiting for a human (<c>jobs:read</c>).</summary>
     public const string ListApprovals = "list_approvals";
 }

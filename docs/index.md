@@ -41,30 +41,19 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 
 ## Packages
 
-| Package | Contains | Version |
-| --- | --- | --- |
-| `Cronlyn` | Core scheduler, source generator, Roslyn analyzers, rule-based natural-language schedules, OpenTelemetry instrumentation, health checks | v1 |
-| `Cronlyn.EntityFrameworkCore` | Storage in your DbContext: PostgreSQL, SQL Server, SQLite, MySQL | v1 |
-| `Cronlyn.Redis` | Storage in Redis: one server, Sentinel or Cluster, TLS | v1 |
-| `Cronlyn.Dashboard` | Real-time Blazor dashboard | v1 |
-| `Cronlyn.AI` | LLM jobs, LLM fallback for natural-language schedules and failure diagnosis | v1 |
-| `Cronlyn.Mcp` | MCP server for agents | v1 |
-| `Cronlyn.Workflows` | Durable workflows, human approval, external events | v2 |
-| `Cronlyn.Aspire.Hosting` | Aspire AppHost integration: a link to the Cronlyn dashboard | v1 |
-| `Cronlyn.Templates` | `dotnet new cronlyn-worker`, `cronlyn-job` and `cronlyn-llm-job` templates | v1 |
+| Package | Contains |
+| --- | --- |
+| `Cronlyn` | Core scheduler, source generator, Roslyn analyzers, rule-based natural-language schedules, OpenTelemetry instrumentation, health checks |
+| `Cronlyn.EntityFrameworkCore` | Storage in your DbContext: PostgreSQL, SQL Server, SQLite, MySQL |
+| `Cronlyn.Redis` | Storage in Redis: one server, Sentinel or Cluster, TLS |
+| `Cronlyn.Dashboard` | Real-time Blazor dashboard |
+| `Cronlyn.AI` | LLM jobs, LLM fallback for natural-language schedules and failure diagnosis |
+| `Cronlyn.Mcp` | MCP server for agents |
+| `Cronlyn.Workflows` | Durable workflows, human approval, external events |
+| `Cronlyn.Aspire.Hosting` | Aspire AppHost integration: a link to the Cronlyn dashboard |
+| `Cronlyn.Templates` | `dotnet new cronlyn-worker`, `cronlyn-job` and `cronlyn-llm-job` templates |
 
 In-memory storage ships in `Cronlyn` for tests and single-process apps.
-
-## Roadmap
-
-v1 is the job scheduler, with LLM jobs, the MCP server and the `dotnet new` templates. v2 adds:
-
-- fan-out/fan-in (`Cronlyn`),
-- durable workflows with human approval and external events (`Cronlyn.Workflows`),
-- human approval for destructive MCP actions (`Cronlyn.Mcp`),
-- batch LLM processing through provider batch APIs (`Cronlyn.AI`).
-
-Pages describe v2 behaviour in sections marked **v2**. The APIs of fan-out/fan-in, durable workflows and MCP approvals are designed ([Chaining and workflows](workflows.md), [MCP server](mcp.md#human-approval-for-destructive-actions-v2)); the others are not designed yet.
 
 ## Out of scope
 

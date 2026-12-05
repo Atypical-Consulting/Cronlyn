@@ -24,9 +24,9 @@ Every Cronlyn error is a `CronlynException` with:
 | `CRN-MCP-FORBIDDEN` | An agent called a tool without the permission (the error names it), or on a job an `Authorize` rule refuses; audited | [MCP server](mcp.md#permissions) |
 | `CRN-MCP-RATE-LIMITED` | An agent made more changes this minute than `MaxChangesPerMinute` allows; nothing changes; audited | [MCP server](mcp.md#cap-changes-per-caller) |
 | `CRN-MCP-JOB-NOT-EXPOSED` | An agent tried to schedule a job type not exposed to MCP | [MCP server](mcp.md#exposed-job-types) |
-| `CRN-MCP-APPROVAL-INVALID` | An agent called a tool with an `approvalRequestId` that is not approved, already used, created by another caller, or for another tool or other arguments (v2); nothing changes | [MCP server](mcp.md#human-approval-for-destructive-actions-v2) |
-| `CRN-WORKFLOW-VERSION-MISSING` | A durable workflow run resumes but the version it started with is no longer registered (v2); its job is dead-lettered without retries and the run is `Failed` | [Chaining and workflows](workflows.md#change-a-workflows-code-versions) |
-| `CRN-APPROVAL-FORBIDDEN` | A user without `approvals:decide`, refused by an `Authorize` rule, or who created the request (four-eyes) tried to approve it, or one of the first two tried to reject it (v2); the request stays pending; audited | [Security](security.md#four-eyes-approvals) |
+| `CRN-MCP-APPROVAL-INVALID` | An agent called a tool with an `approvalRequestId` that is not approved, already used, created by another caller, or for another tool or other arguments; nothing changes | [MCP server](mcp.md#human-approval-for-destructive-actions) |
+| `CRN-WORKFLOW-VERSION-MISSING` | A durable workflow run resumes but the version it started with is no longer registered; its job is dead-lettered without retries and the run is `Failed` | [Chaining and workflows](workflows.md#change-a-workflows-code-versions) |
+| `CRN-APPROVAL-FORBIDDEN` | A user without `approvals:decide`, refused by an `Authorize` rule, or who created the request (four-eyes) tried to approve it, or one of the first two tried to reject it; the request stays pending; audited | [Security](security.md#four-eyes-approvals) |
 
 ## Analyzers
 
@@ -73,7 +73,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Rate limit (`job.RateLimit`) | None; fixed windows aligned on the UTC clock, one counter per rate-limit key (`*` without a key) |
 | Queue | `default` |
 | Paused queues | None; every node reads them at each poll (`PauseQueueAsync`, audit actions `pause-queue` and `resume-queue`) |
-| Tenant claims (v2) | Round-robin between the tenants of a queue once it held a job with a tenant; jobs without a tenant share one turn |
+| Tenant claims | Round-robin between the tenants of a queue once it held a job with a tenant; jobs without a tenant share one turn |
 | Cron time zone | UTC |
 | Idempotency window | 24 hours |
 | Redis keys | Prefixed `{cronlyn}:`, one hash slot of a Redis Cluster; every Lua script declares the prefix as its key |
@@ -94,16 +94,16 @@ The analyzers ship inside the `Cronlyn` package.
 | MCP page size | 50 items (`list_jobs`, `get_execution_logs`, `list_approvals`, `retry_jobs`) |
 | Dashboard page size | 50 items (executions list, audit log) |
 | Dashboard theme | Follows the system's light or dark setting; the toggle in the top bar overrides it, stored in the browser (`localStorage`) |
-| Approver role without `cronlyn.Security` (v2) | `CronlynApprover` |
+| Approver role without `cronlyn.Security` | `CronlynApprover` |
 | API key scheme | `CronlynApiKey`; keys in `Authorization: Bearer` or `X-Api-Key`; audit actor `api-key:<name>` |
 | OIDC preset cookie | `cronlyn.<scheme>`, HTTP-only, `SameSite=Lax`, 8 hours, sliding |
 | Open dashboard revalidation (`s.DashboardRevalidationInterval`) | The sign-in cookie's expiry on every action; `RevalidateDashboardUser` checks every 1 minute |
 | Approving your own approval request | Refused (four-eyes), whatever your permissions |
-| Approval timeout (v2) | None: a request without a timeout never expires |
-| Fan-in policy (v2) | `AllMustSucceed` |
-| Fan-out branches (v2) | Stored in one atomic batch (`IJobStorage.EnqueueBatchAsync`): all or none |
-| Workflow version (v2) | 1 (`AddWorkflow` without a version); a run resumes only with the version it started with |
-| Published workflow events kept (v2) | The finished-execution retention, 30 days |
+| Approval timeout | None: a request without a timeout never expires |
+| Fan-in policy | `AllMustSucceed` |
+| Fan-out branches | Stored in one atomic batch (`IJobStorage.EnqueueBatchAsync`): all or none |
+| Workflow version | 1 (`AddWorkflow` without a version); a run resumes only with the version it started with |
+| Published workflow events kept | The finished-execution retention, 30 days |
 | Structured-output retries | 2 |
 | Throttling limit for HTTP 429 | 1 hour in total |
 | Daily cost limit overshoot | At most one call's estimated cost (prompt characters / 4 in, `MaxOutputTokens` out), reserved before each call |
@@ -111,7 +111,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Model fallback | After 3 consecutive attempts with the provider unavailable (HTTP 429 and invalid output excluded) |
 | LLM prompt and response in traces | Off |
 | LLM spend per UTC day | Recorded for models with a price, kept 32 days; the dashboard shows the last 7 days |
-| LLM job mode (v2) | `Realtime`; with `Batch`, a batch window of 10 minutes |
+| LLM job mode | `Realtime`; with `Batch`, a batch window of 10 minutes |
 
 ## Configuration keys
 

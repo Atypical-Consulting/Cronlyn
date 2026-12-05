@@ -5,7 +5,6 @@ const MARKS = {
   yes: ['Yes', 'documented and available'],
   partial: ['Partial', 'limited, or in a paid package'],
   no: ['No', 'documented as missing, or not found in its documentation'],
-  v2: ['v2', 'designed, not in Cronlyn v1'],
   reported: ['Reported', 'from our review, primary source still to add'],
   unknown: ['Not verified', 'no primary source found by the date above'],
 };
@@ -14,7 +13,6 @@ const GLYPHS = {
   yes: '<circle cx="8" cy="8" r="6.25"/><path d="m5.4 8.2 1.8 1.8 3.4-3.7"/>',
   partial: '<circle cx="8" cy="8" r="6.25"/><path d="M8 1.75v12.5A6.25 6.25 0 0 0 8 1.75z" fill="currentColor" stroke="none"/>',
   no: '<circle cx="8" cy="8" r="6.25"/><path d="M5.25 8h5.5"/>',
-  v2: '<rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.75v2.5M10.5 1.75v2.5"/>',
   reported: '<circle cx="8" cy="8" r="6.25" stroke-dasharray="2.2 2.2"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/>',
   unknown: '<circle cx="8" cy="8" r="6.25" stroke-dasharray="2.2 2.2"/>',
 };

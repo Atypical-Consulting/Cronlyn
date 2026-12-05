@@ -1,6 +1,6 @@
 # Cronlyn.Workflows
 
-Durable workflows for Cronlyn. **v2**: designed and specified, outside the v1 scope; the API can change. A workflow is a series of persisted steps: after a crash it resumes without redoing finished steps, and it can wait days for a human approval or an external event. Each run executes as a Cronlyn job, with the same retry and dead letter handling.
+Durable workflows for Cronlyn. A workflow is a series of persisted steps: after a crash it resumes without redoing finished steps, and it can wait days for a human approval or an external event. Each run executes as a Cronlyn job, with the same retry and dead letter handling.
 
 ```bash
 dotnet add package Cronlyn.Workflows --prerelease

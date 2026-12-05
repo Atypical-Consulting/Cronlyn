@@ -2,7 +2,7 @@ using Microsoft.Extensions.AI;
 
 namespace Cronlyn.AI;
 
-/// <summary>How an <see cref="LlmJob{TPayload, TOutput}"/> calls the provider (v2).</summary>
+/// <summary>How an <see cref="LlmJob{TPayload, TOutput}"/> calls the provider.</summary>
 public enum LlmJobMode
 {
     /// <summary>Each execution calls the provider at once.</summary>
@@ -13,7 +13,7 @@ public enum LlmJobMode
 }
 
 /// <summary>
-/// A provider batch API (v2). <see cref="IChatClient"/> has none, so a chat client that supports batches exposes this through
+/// A provider batch API. <see cref="IChatClient"/> has none, so a chat client that supports batches exposes this through
 /// <see cref="IChatClient.GetService(Type, object?)"/>. Without it, jobs in <see cref="LlmJobMode.Batch"/> run one by one.
 /// </summary>
 public interface IChatBatchClient

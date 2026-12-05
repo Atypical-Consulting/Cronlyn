@@ -34,7 +34,7 @@ When they disagree, the `.feature` file wins. There is no generator between them
 - A behaviour changes: add or change the scenario, then the docs page that describes it.
 - A code, analyzer, default, telemetry name or package changes: also update `docs/reference.md`.
 - A docs page is added, renamed or removed: also update `docs/llms.txt` and the table in `docs/index.md`.
-- A package, component, storage, endpoint or v1/v2 status changes: update the architecture JSON and re-render it (see [CLAUDE.md](CLAUDE.md) for the command).
+- A package, component, storage or endpoint changes: update the architecture JSON and re-render it (see [CLAUDE.md](CLAUDE.md) for the command).
 
 Every C# block in `docs/*.md`, `README.md` and `src/*/README.md` is compiled against the current source by the specs, so a sample that drifts from the API fails the build.
 

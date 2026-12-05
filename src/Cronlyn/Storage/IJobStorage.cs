@@ -221,7 +221,7 @@ public interface IJobStorage
 
     // ---------------------------------------------------------------- key-value and counters
 
-    /// <summary>Reads a stored value: LLM outputs (scope <c>job:{id}</c>, so a retry reuses them), v2 workflow step results, and so on.</summary>
+    /// <summary>Reads a stored value: LLM outputs (scope <c>job:{id}</c>, so a retry reuses them), workflow step results, and so on.</summary>
     Task<string?> GetValueAsync(string scope, string key, CancellationToken cancellationToken = default);
 
     /// <summary>Upserts a value. Durable once the task completes (an LLM output is stored before <c>HandleOutputAsync</c> runs). Values of scope <c>job:{id}</c> are deleted with the job.</summary>

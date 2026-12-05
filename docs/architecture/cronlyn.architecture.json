@@ -3,7 +3,7 @@
   "diagram_type": "architecture",
   "meta": {
     "title": "Cronlyn architecture",
-    "subtitle": "Read left to right: who acts, where jobs are enqueued, the shared storage, the worker nodes that run them, and the services they call. Parts marked v2 are designed, not in v1.",
+    "subtitle": "Read left to right: who acts, where jobs are enqueued, the shared storage, the worker nodes that run them, and the services they call.",
     "output": "docs/architecture/cronlyn.html",
     "quality_profile": "showcase",
     "locale": "en"
@@ -102,7 +102,7 @@
       "sublabel": "Blazor, /cronlyn",
       "row": 2,
       "col": 1,
-      "explanation": "Real-time dashboard: search and filters, retry and bulk replay, pause, trigger, audit log, approvals (v2). Permissions come from cronlyn.Security, checked on the server for every action; local requests only until Security is configured (loopback address and Host, no forwarding headers). An open dashboard revalidates its user every minute and on every action. Secrets are redacted server-side for every user, refusals are audited, and LLM spend is shown per execution and per day.",
+      "explanation": "Real-time dashboard: search and filters, retry and bulk replay, pause, trigger, audit log, approvals. Permissions come from cronlyn.Security, checked on the server for every action; local requests only until Security is configured (loopback address and Host, no forwarding headers). An open dashboard revalidates its user every minute and on every action. Secrets are redacted server-side for every user, refusals are audited, and LLM spend is shown per execution and per day.",
       "size": [
         180,
         64
@@ -116,7 +116,7 @@
       "sublabel": "/cronlyn/mcp",
       "row": 3,
       "col": 1,
-      "explanation": "MCP server for agents: read-only without cronlyn.Security; with it, each tool needs its permission (from roles, scopes, claims or an API key). API keys are stored as SHA-256, compared in constant time and audited as api-key:<name>. Dry runs, every call audited, secrets redacted. API keys authenticate only on the MCP endpoint, even when they are the app's only scheme. An approved destructive call (v2) is single-use and tied to the agent that asked and to the exact tool and arguments; nobody approves their own request.",
+      "explanation": "MCP server for agents: read-only without cronlyn.Security; with it, each tool needs its permission (from roles, scopes, claims or an API key). API keys are stored as SHA-256, compared in constant time and audited as api-key:<name>. Dry runs, every call audited, secrets redacted. API keys authenticate only on the MCP endpoint, even when they are the app's only scheme. An approved destructive call is single-use and tied to the agent that asked and to the exact tool and arguments; nobody approves their own request.",
       "size": [
         180,
         64
@@ -193,7 +193,7 @@
     {
       "id": "workflows",
       "type": "backend",
-      "label": "Cronlyn.Workflows (v2)",
+      "label": "Cronlyn.Workflows",
       "sublabel": "durable steps, approvals",
       "row": 3,
       "col": 3,
@@ -201,7 +201,7 @@
         180,
         64
       ],
-      "explanation": "Durable workflows (v2): each step's result is persisted, approvals and external events suspend a run without holding a worker. A run records the version of the workflow it started with and resumes only with that version's code (CRN-WORKFLOW-VERSION-MISSING when it is gone)."
+      "explanation": "Durable workflows: each step's result is persisted, approvals and external events suspend a run without holding a worker. A run records the version of the workflow it started with and resumes only with that version's code (CRN-WORKFLOW-VERSION-MISSING when it is gone)."
     },
     {
       "id": "otel",
@@ -373,14 +373,6 @@
         "API keys hashed, constant-time, never logged, accepted only by the MCP endpoint",
         "Secrets redacted before reaching an LLM, an agent, the dashboard, logs or traces",
         "An open dashboard loses access within a minute of a revoked role or an expired sign-in"
-      ]
-    },
-    {
-      "dot": "amber",
-      "title": "v2 (designed)",
-      "items": [
-        "Cronlyn.Workflows: durable steps, human approval, external events",
-        "Fan-out/fan-in, batch LLM mode, MCP approvals"
       ]
     }
   ]

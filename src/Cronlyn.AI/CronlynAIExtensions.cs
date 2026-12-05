@@ -86,14 +86,14 @@ public static class CronlynAIExtensions
             set => job.Properties[Keys.StructuredOutputRetries] = value;
         }
 
-        /// <summary>v2: <see cref="LlmJobMode.Batch"/> sends the job's provider calls in provider batches. <see cref="LlmJobMode.Realtime"/> by default.</summary>
+        /// <summary><see cref="LlmJobMode.Batch"/> sends the job's provider calls in provider batches. <see cref="LlmJobMode.Realtime"/> by default.</summary>
         public LlmJobMode Mode
         {
             get => job.Properties.TryGetValue(Keys.Mode, out var value) && value is LlmJobMode mode ? mode : LlmJobMode.Realtime;
             set => job.Properties[Keys.Mode] = value;
         }
 
-        /// <summary>v2: in <see cref="LlmJobMode.Batch"/>, how long requests are collected before the batch is sent (windows aligned on the UTC clock). 10 minutes by default.</summary>
+        /// <summary>In <see cref="LlmJobMode.Batch"/>, how long requests are collected before the batch is sent (windows aligned on the UTC clock). 10 minutes by default.</summary>
         public TimeSpan BatchWindow
         {
             get => job.Properties.TryGetValue(Keys.BatchWindow, out var value) && value is TimeSpan window ? window : TimeSpan.FromMinutes(10);
@@ -120,9 +120,9 @@ public static class CronlynAIExtensions
         public const string StructuredOutputRetries = "Cronlyn.AI.StructuredOutputRetries";
         /// <summary>The key of the description given by <c>job.AllowAsTool</c>; its presence allows the job as a tool.</summary>
         public const string ToolDescription = "Cronlyn.AI.ToolDescription";
-        /// <summary>The key of <c>job.Mode</c> (v2).</summary>
+        /// <summary>The key of <c>job.Mode</c>.</summary>
         public const string Mode = "Cronlyn.AI.Mode";
-        /// <summary>The key of <c>job.BatchWindow</c> (v2).</summary>
+        /// <summary>The key of <c>job.BatchWindow</c>.</summary>
         public const string BatchWindow = "Cronlyn.AI.BatchWindow";
     }
 

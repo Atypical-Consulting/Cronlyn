@@ -262,7 +262,6 @@ pre.inline { border: 1px solid var(--cr-color-border); border-radius: var(--cr-r
 .pkgs td:first-child { white-space: nowrap; }
 .pkgs td:first-child code { background: none; border: 0; padding: 0; color: var(--cr-color-text); }
 .tag { display: inline-block; font: 500 0.7rem/1.5 var(--cr-font-mono); padding: 0 0.45rem; border-radius: var(--cr-radius-full); color: var(--cr-state-running); border: 1px solid currentColor; }
-.tag--v2 { color: var(--cr-state-scheduled); }
 .limits { display: grid; gap: var(--cr-space-3); }
 .limits ul { margin: 0; padding-left: 1.1rem; display: grid; gap: var(--cr-space-2); color: var(--cr-color-text-muted); font-size: var(--cr-text-sm); }
 

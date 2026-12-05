@@ -227,7 +227,6 @@ pre.shiki, pre.shiki span { color: var(--shiki-light); font-style: var(--shiki-l
 .mk--yes { color: var(--cr-color-success); }
 .mk--partial { color: var(--cr-color-warning); }
 .mk--no { color: var(--cr-state-cancelled); }
-.mk--v2 { color: var(--cr-state-scheduled); }
 .mk--reported, .mk--unknown { color: var(--cr-color-text-muted); font-weight: 400; }
 .fns { display: inline-flex; gap: 0.2rem; margin-left: 0.3rem; vertical-align: 0.1em; }
 .fn {

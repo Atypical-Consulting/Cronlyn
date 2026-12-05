@@ -19,7 +19,7 @@ public enum ApprovalState
     Expired,
 }
 
-/// <summary>A request for a human decision: a workflow's approval step (v2) or an agent's destructive MCP call (v2).</summary>
+/// <summary>A request for a human decision: a workflow's approval step or an agent's destructive MCP call.</summary>
 public sealed record ApprovalRequest
 {
     /// <summary>The request's id, a sequence number shared across nodes.</summary>

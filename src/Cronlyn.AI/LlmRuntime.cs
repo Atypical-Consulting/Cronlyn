@@ -170,7 +170,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
     }
 
     /// <summary>
-    /// v2 batch mode: the first run joins the batch of the current window (aligned on the UTC clock) and waits for it to close; after it closes,
+    /// Batch mode: the first run joins the batch of the current window (aligned on the UTC clock) and waits for it to close; after it closes,
     /// one job submits the batch, and every job waits (one window at a time) for the results. Null: call the provider directly.
     /// </summary>
     private async Task<ChatResponse?> FromBatchAsync(

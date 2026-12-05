@@ -112,7 +112,7 @@ The limit holds across concurrent jobs and nodes. Before each provider call, Cro
 
 - the day's total is at most the limit plus the estimate of one call, as long as no call costs more than its estimate; a call that costs more adds the difference (set a token budget to make the estimate an upper bound);
 - with a limit of 1 EUR and calls estimated and charged at 0.30 EUR each, 10 jobs started at once make 4 calls (1.20 EUR), and the 6 others wait until the next UTC day;
-- [batch](#batch-processing-v2) results are charged when they arrive, with no reservation.
+- [batch](#batch-processing) results are charged when they arrive, with no reservation.
 
 ### Cost per execution and per day
 
@@ -150,7 +150,7 @@ ChatResponse response = await chatClient.GetResponseAsync(messages, new ChatOpti
 
 The function's JSON schema matches the job's payload. When the model calls it (the chat client needs function invocation, `UseFunctionInvocation()`), the job is enqueued and the function returns the job id. A job not allowed as a tool cannot be turned into one: `AsAIFunction` throws a `CronlynException` with code `CRN-LLM-TOOL-NOT-ALLOWED`.
 
-## Batch processing (v2)
+## Batch processing
 
 Batch APIs cost less, for work that is not urgent. Give a job type the mode `Batch`:
 

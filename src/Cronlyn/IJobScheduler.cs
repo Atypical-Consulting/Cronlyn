@@ -125,7 +125,7 @@ public sealed class EnqueueOptions
     public bool Debounce { get; init; }
 
     /// <summary>
-    /// The tenant the job runs for (v2). The workers of a queue are shared round-robin between the tenants with waiting jobs, so one tenant's
+    /// The tenant the job runs for. The workers of a queue are shared round-robin between the tenants with waiting jobs, so one tenant's
     /// burst cannot hold back the others; jobs without a tenant share one turn. Null: no tenant.
     /// </summary>
     public string? Tenant { get; init; }

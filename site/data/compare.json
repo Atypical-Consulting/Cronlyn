@@ -31,7 +31,7 @@
         },
         {
           "feature": "MCP server for agents",
-          "cronlyn": { "mark": "yes", "text": "Permissions, dry runs, bulk replay, secret redaction; human approval is v2", "docs": [["../docs/mcp.html", "MCP server"]] },
+          "cronlyn": { "mark": "yes", "text": "Permissions, dry runs, bulk replay, secret redaction, human approval before destructive actions", "docs": [["../docs/mcp.html", "MCP server"]] },
           "hangfire": { "mark": "unknown" },
           "quartz": { "mark": "yes", "text": "Free, Quartz.Mcp", "src": ["quartz-mcp"] },
           "tickerq": { "mark": "unknown" }
@@ -111,7 +111,7 @@
         },
         {
           "feature": "Batches, fan-out and fan-in",
-          "cronlyn": { "mark": "v2", "text": "Atomic batches, fan-out and fan-in, cancel a whole batch", "docs": [["../docs/workflows.html#fan-out-and-fan-in-v2", "fan-out"]] },
+          "cronlyn": { "mark": "yes", "text": "Atomic batches, fan-out and fan-in, cancel a whole batch", "docs": [["../docs/workflows.html#fan-out-and-fan-in", "fan-out"]] },
           "hangfire": { "mark": "partial", "text": "Paid: Pro batches", "src": ["hangfire-batches"] },
           "quartz": { "mark": "unknown" },
           "tickerq": { "mark": "unknown" }

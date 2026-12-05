@@ -141,7 +141,7 @@ await jobs.ResumeQueueAsync("emails");  // its waiting jobs start again, in thei
 
 A paused queue still accepts jobs: they wait, and their [time-to-live](#time-to-live) keeps running. Running jobs finish. Every node reads which queues are paused at each poll, so a pause holds on all nodes within a second. `GetQueuesAsync` lists the queues the application knows (`Queues`, the queues of its jobs and `default`), in priority order, each with `IsPaused`. Each pause and resume is recorded in the audit log (`pause-queue`, `resume-queue`, the queue as target). The dashboard home page has the same **Pause** and **Resume** buttons, and agents have the MCP tool [`pause_queue`](mcp.md#tools). Pausing one recurring job instead is in [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime).
 
-### Share the workers between tenants (v2)
+### Share the workers between tenants
 
 In a multi-tenant app, one tenant that enqueues 10,000 jobs should not make every other tenant wait for them. Give each job the tenant it runs for:
 

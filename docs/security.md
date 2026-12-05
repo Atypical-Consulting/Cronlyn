@@ -28,7 +28,7 @@ builder.Services.AddCronlyn(cronlyn => cronlyn.Security(s =>
 | `JobsRead` | `jobs:read` | Open the dashboard; see jobs, executions, logs, failure explanations and diagnoses; the MCP read tools (`list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `diagnose_job`, `list_approvals`) |
 | `JobsWrite` | `jobs:write` | Schedule, retry (one or in bulk), cancel, trigger, pause and resume jobs, change schedules |
 | `JobsDelete` | `jobs:delete` | Delete jobs |
-| `ApprovalsDecide` | `approvals:decide` | Approve or reject approval requests (v2), in the dashboard or with `ApprovalService` |
+| `ApprovalsDecide` | `approvals:decide` | Approve or reject approval requests, in the dashboard or with `ApprovalService` |
 | `AuditRead` | `audit:read` | Read the dashboard's [audit page](dashboard.md#audit-log) |
 | `All` | | Every permission above |
 

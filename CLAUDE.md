@@ -17,7 +17,7 @@ There is no generator between them: every change updates all three by hand, in t
 - **A behaviour changes** (scenario added, changed or removed): update the docs page that describes it.
 - **A code, analyzer, default, telemetry name or package changes**: also update `docs/reference.md`.
 - **A docs page is added, renamed or removed**: also update `docs/llms.txt` and the table in `docs/index.md`.
-- **A package, component, endpoint, storage, external system, trust boundary or v1/v2 status changes**: update `docs/architecture/cronlyn.architecture.json`, then re-render it with Archify:
+- **A package, component, endpoint, storage, external system or trust boundary changes**: update `docs/architecture/cronlyn.architecture.json`, then re-render it with Archify:
   `node ~/.claude/skills/archify/bin/archify.mjs finalize architecture docs/architecture/cronlyn.architecture.json docs/architecture/cronlyn.html --quality showcase --json`
 - **A docs change that has no scenario yet** (new behaviour, new error code, new default): write the scenario first, or the docs are describing untested behaviour.
 

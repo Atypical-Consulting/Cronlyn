@@ -23,7 +23,7 @@ State on **2026-12-04**. Every competitor verdict links to a dated source; Cronl
 ## Where the others are at parity or ahead
 
 - **Quartz.NET 4.x** ships, free, an MCP server with a cap on agent changes per minute; Cronlyn has no such cap. Its dashboard search and per-job health (`RequireSuccessWithin`) match what Cronlyn now ships.
-- **Hangfire** has paid Redis Cluster, Sentinel and TLS support, batches, and rate limiting per time window for any job. Cronlyn's batches (fan-out/fan-in) are v2, and its rate limits cover LLM jobs only.
+- **Hangfire** has paid Redis Cluster, Sentinel and TLS support, batches, and rate limiting per time window for any job. Cronlyn has batches too (fan-out/fan-in), but its rate limits cover LLM jobs only.
 - **TickerQ** has per-job "promises", business calendars, EF Core, MongoDB and Redis storage with transactional scheduling, and a dashboard with an optional AI assistant. Cronlyn has no business calendars.
 
 </section>

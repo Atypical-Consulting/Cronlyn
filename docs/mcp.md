@@ -42,7 +42,7 @@ The MCP endpoint always requires an authenticated caller, through your applicati
 | `backfill_job` | `jobs:write` | Creates one execution per occurrence of a recurring job between `from` and `to` (both included, in the past, at most 1000); occurrences that already have one get none; `dryRun: true` lists the occurrences only; see [Backfill](scheduling.md#backfill-a-past-range) |
 | `pause_queue` | `jobs:write` | Pauses a whole queue, or resumes it with `resume: true`: none of its jobs starts while it is paused; see [Pause a queue](execution.md#pause-a-queue) |
 | `delete_job` | `jobs:delete` | Deletes a job |
-| `list_approvals` | `jobs:read` | Approval requests, pending ones by default (`state` picks another), newest first, at most 50 per page, with a cursor for the next page; each has a link to its dashboard page (v2); see [Human approval](#human-approval-for-destructive-actions-v2) |
+| `list_approvals` | `jobs:read` | Approval requests, pending ones by default (`state` picks another), newest first, at most 50 per page, with a cursor for the next page; each has a link to its dashboard page; see [Human approval](#human-approval-for-destructive-actions) |
 
 Each tool has a JSON schema for its input and its output.
 
@@ -84,7 +84,7 @@ An agent in a loop can change many jobs fast. `MaxChangesPerMinute` caps how man
 
 Every call to a tool that changes something, and every refused call, is recorded with the caller's authenticated identity, the tool, its arguments and its result. The audit log is visible in the dashboard's [audit page](dashboard.md#audit-log).
 
-## Human approval for destructive actions (v2)
+## Human approval for destructive actions
 
 When the policy requires approval for a tool such as `delete_job`, an agent's call does not delete anything. It creates an approval request, shown in the dashboard, and the tool returns the request's id.
 

@@ -293,10 +293,10 @@ write('architecture/cronlyn.html', read(path.join(DOCS, 'architecture', 'cronlyn
   .replace('</head>', '<link rel="icon" href="../brand/favicon.svg" type="image/svg+xml">\n</head>'));
 write('architecture/index.html', page({
   file: 'architecture/index.html', title: 'Architecture', active: 'architecture', wide: true,
-  description: 'The Cronlyn architecture: packages, storage, endpoints, external systems and trust boundaries, with v2 parts marked.',
+  description: 'The Cronlyn architecture: packages, storage, endpoints, external systems and trust boundaries.',
   body: `<div class="arch-head"><div>
 <h1>Architecture</h1>
-<p>Packages, storage, endpoints, external systems and trust boundaries, with v2 parts marked. It follows the documentation; rendered with Archify from <a href="${REPO}/blob/main/docs/architecture/cronlyn.architecture.json">docs/<wbr>architecture/<wbr>cronlyn.architecture.json</a>.</p>
+<p>Packages, storage, endpoints, external systems and trust boundaries. It follows the documentation; rendered with Archify from <a href="${REPO}/blob/main/docs/architecture/cronlyn.architecture.json">docs/<wbr>architecture/<wbr>cronlyn.architecture.json</a>.</p>
 </div><a class="btn-primary" href="cronlyn.html">Open full screen</a></div>
 <iframe class="arch" src="cronlyn.html" title="Cronlyn architecture diagram, interactive" loading="lazy"></iframe>`,
 }));

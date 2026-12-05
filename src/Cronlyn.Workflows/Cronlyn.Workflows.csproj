@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- v2: durable workflows, human approval, external events. Designed in docs/workflows.md; frozen in PublicAPI.Shipped.txt. -->
+  <!-- Durable workflows, human approval, external events. Designed in docs/workflows.md; frozen in PublicAPI.Shipped.txt. -->
   <PropertyGroup>
-    <Description>Cronlyn durable workflows (v2): persisted steps that resume after a crash without redoing finished steps, and can wait days for a human.</Description>
+    <Description>Cronlyn durable workflows: persisted steps that resume after a crash without redoing finished steps, and can wait days for a human.</Description>
     <PackageTags>$(PackageTags);workflows;durable-workflows</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>

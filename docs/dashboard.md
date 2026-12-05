@@ -25,7 +25,7 @@ The dashboard uses your application's authentication, and the permissions of [Se
 | A user with `jobs:read` | The dashboard: jobs, executions, logs, failure explanations, approval requests |
 | ... and `jobs:write` | Retry (one or all), cancel, trigger, pause, resume, change schedules |
 | ... and `jobs:delete` | Delete |
-| ... and `approvals:decide` | Approve and reject (v2) |
+| ... and `approvals:decide` | Approve and reject |
 | ... and `audit:read` | The audit page |
 | An authenticated user without `jobs:read` | HTTP 403 |
 | An anonymous user | A challenge: HTTP 401 or a sign-in redirect, depending on your authentication scheme |
@@ -82,7 +82,7 @@ Secrets in log lines, logged exceptions and attempt errors (passwords, keys and 
 - **Why it does not run**: a job's page lists what holds it back (paused, queue paused, missed occurrence, holiday, no node with its role, a limit, not due yet), checked every second; see [Why didn't a job run?](execution.md#why-didnt-a-job-run). Read-only.
 - **Backfill** a past range of a recurring job from its page: times in UTC, **Preview** lists how many occurrences the range holds, **Backfill** creates the missing executions; see [Backfill a past range](scheduling.md#backfill-a-past-range).
 - **Pause** or **resume** a whole queue, from the Queues panel of the home page; see [Pause a queue](execution.md#pause-a-queue). The panel lists the queues this app knows, highest priority first.
-- **Approve or reject** an approval request (v2): an agent's destructive call, see [MCP server](mcp.md#human-approval-for-destructive-actions-v2), or a workflow's approval step, see [Workflows](workflows.md#wait-for-human-approval). The approval list shows the pending requests, newest first, and each request has its page at `<dashboard path>/approvals/<id>`. Only a user with `approvals:decide` (without `cronlyn.Security`: a user in the role `CronlynApprover`) sees the **Approve** and **Reject** buttons, with an optional comment, and the server refuses anyone else with `CRN-APPROVAL-FORBIDDEN`.
+- **Approve or reject** an approval request: an agent's destructive call, see [MCP server](mcp.md#human-approval-for-destructive-actions), or a workflow's approval step, see [Workflows](workflows.md#wait-for-human-approval). The approval list shows the pending requests, newest first, and each request has its page at `<dashboard path>/approvals/<id>`. Only a user with `approvals:decide` (without `cronlyn.Security`: a user in the role `CronlynApprover`) sees the **Approve** and **Reject** buttons, with an optional comment, and the server refuses anyone else with `CRN-APPROVAL-FORBIDDEN`.
 - **Explain** a failure, from a failed or dead-lettered execution's page: its summary, probable cause and suggested fixes, written by the registered `IFailureExplainer` (an LLM with `Cronlyn.AI`, rules otherwise, secrets redacted); see [Failure diagnosis](mcp.md#failure-diagnosis). It changes nothing, so `jobs:read` is enough.
 
 Every action that changes a job is recorded in the audit log with the operator's identity; see [Audit log](#audit-log).
