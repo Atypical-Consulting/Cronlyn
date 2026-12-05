@@ -1,0 +1,125 @@
+@v1
+Feature: Result delivery
+  As a developer integrating Cronlyn with other systems
+  I want a job's result posted to another system's HTTP endpoint
+  So that the delivery is retried, replayable and alerted like any job, without code of mine
+
+  # The target is a named HttpClient whose primary handler is a fake endpoint; time is a FakeTimeProvider.
+
+  Background:
+    Given a named HTTP client "erp" with the base address "https://erp.example.test/" and a fake endpoint
+
+  Scenario: Post a job's result as JSON once the job succeeds
+    And the job "import-order" returns {"orderId": 981, "total": 42.5} and sends its result to "erp" at "api/orders"
+    When the job "import-order" runs
+    Then the job "import-order" is "Succeeded"
+    And the "erp" endpoint has received 1 POST to "/api/orders" with the body {"orderId": 981, "total": 42.5}
+    And that request has the header "Content-Type" "application/json; charset=utf-8"
+    And that request has the header "Idempotency-Key" equal to the id of the "import-order:send" job
+
+  Scenario: The delivery is a job of its own, linked to the job that produced the result
+    And the job "import-order" returns {"orderId": 981} and sends its result to "erp" at "api/orders"
+    And the job "import-order" is enqueued with the tag "order" "981" for the tenant "acme"
+    When the job "import-order" runs
+    Then a job "import-order:send" exists with the tag "cronlyn.source-job" set to the id of the "import-order" job
+    And it carries the tag "order" "981" and the tenant "acme"
+
+  Scenario: Send nothing when the job fails
+    And the job "import-order" throws on every attempt and sends its result to "erp" at "api/orders"
+    When the job "import-order" is dead-lettered
+    Then the "erp" endpoint has received no request
+    And no job "import-order:send" exists
+
+  Scenario: Retry a delivery the target refuses for a while, honouring Retry-After
+    And the job "import-order" returns {"orderId": 981} and sends its result to "erp" at "api/orders"
+    And the "erp" endpoint answers 503 with the header "Retry-After" "120", then 201
+    When the job "import-order" runs
+    Then the job "import-order:send" is "Scheduled" with its next attempt 120 seconds after the first
+    When 120 seconds pass
+    Then the job "import-order:send" is "Succeeded" after 2 attempts
+    And both requests to "erp" carried the same "Idempotency-Key"
+
+  Scenario Outline: A failure that may pass is retried with the job's retry policy
+    And the job "import-order" returns {"orderId": 981}, retries 3 times and sends its result to "erp" at "api/orders"
+    And the "erp" endpoint <fails> on every request
+    When the job "import-order" runs and every retry of "import-order:send" is due
+    Then the job "import-order:send" is "DeadLettered" after 4 attempts
+
+    Examples:
+      | fails                                   |
+      | answers 408                             |
+      | answers 429                             |
+      | answers 500                             |
+      | answers 502                             |
+      | does not answer within 30 seconds       |
+
+  Scenario Outline: A refusal that retrying cannot fix dead-letters the delivery at once
+    And the job "import-order" returns {"orderId": 981}, retries 3 times and sends its result to "erp" at "api/orders"
+    And the "erp" endpoint answers <status>
+    When the job "import-order" runs
+    Then the job "import-order:send" is "DeadLettered" after 1 attempt with the code "CRN-DELIVERY-REFUSED" naming the status <status> and the client "erp"
+
+    Examples:
+      | status |
+      | 400    |
+      | 401    |
+      | 403    |
+      | 404    |
+      | 422    |
+
+  Scenario: The delivery's run report says what the target answered
+    And the job "import-order" returns {"orderId": 981} and sends its result to "erp" at "api/orders"
+    And the "erp" endpoint answers 201 with the body {"erpId": "SO-1042"}
+    When the job "import-order" runs
+    Then the summary of the "import-order:send" job is '201 from erp: {"erpId": "SO-1042"}'
+
+  Scenario: Replaying a dead-lettered delivery sends the same body again
+    And the job "import-order" returns {"orderId": 981} and sends its result to "erp" at "api/orders"
+    And the "erp" endpoint answers 400
+    And the job "import-order" has run and "import-order:send" is dead-lettered
+    When the "erp" endpoint answers 201 and the job "import-order:send" is replayed
+    Then the job "import-order:send" is "Succeeded"
+    And the last request to "erp" has the body {"orderId": 981} and the same "Idempotency-Key" as the first
+
+  Scenario: A failing delivery alerts like any job
+    And a Slack channel "ops" with a fake webhook
+    And the alert default channels are "ops"
+    And the job "import-order" returns {"orderId": 981} and sends its result to "erp" at "api/orders"
+    And the "erp" endpoint answers 400
+    When the job "import-order" runs
+    Then the "ops" webhook has received 1 message saying "import-order:send" is failing
+
+  Scenario: Sign the delivery with Standard Webhooks
+    And the job "import-order" returns {"orderId": 981} and sends its result to "erp" at "api/orders" signed with the secret "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
+    When the job "import-order" runs
+    Then that request has the headers "webhook-id", "webhook-timestamp" and "webhook-signature"
+    And "webhook-id" equals the "Idempotency-Key"
+    And "webhook-signature" verifies over the body with that secret under the Standard Webhooks scheme
+
+  Scenario: The signing secret is never stored or logged
+    And the job "import-order" returns {"orderId": 981} and sends its result to "erp" at "api/orders" signed with the secret "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
+    When the job "import-order" runs
+    Then no stored job, attempt, log line or audit entry contains "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
+
+  Scenario: Refuse a client without an absolute base address at startup
+    And a named HTTP client "billing" with no base address
+    And the job "import-order" sends its result to "billing" at "api/orders"
+    When the application starts
+    Then startup fails with "CRN-INVALID-REQUEST" naming the client "billing" and the job "import-order"
+
+  Scenario: Refuse a plain-HTTP target outside loopback at startup
+    And a named HTTP client "legacy" with the base address "http://legacy.example.test/"
+    And the job "import-order" sends its result to "legacy" at "api/orders"
+    When the application starts
+    Then startup fails with "CRN-INVALID-REQUEST" saying the client "legacy" must use HTTPS
+
+  Scenario: Allow plain HTTP on loopback for a local receiver
+    And a named HTTP client "local" with the base address "http://localhost:5080/"
+    And the job "import-order" returns {"orderId": 981} and sends its result to "local" at "api/orders"
+    When the job "import-order" runs
+    Then the "local" endpoint has received 1 POST to "/api/orders"
+
+  Scenario: Refuse a job that returns no result at startup
+    And the job "purge-temp-files" returns no result and sends its result to "erp" at "api/purges"
+    When the application starts
+    Then startup fails with "CRN-INVALID-REQUEST" saying "purge-temp-files" returns no result to send
