@@ -223,6 +223,7 @@ a.hint:hover { color: var(--cr-color-primary); }
 }
 .panel > * + * { margin-top: var(--cr-space-4); }
 .panel > .panel-head + * { margin-top: var(--cr-space-3); }
+.panel h2 { font-size: var(--cr-text-base); }
 .panel-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--cr-space-1) var(--cr-space-4); }
 .empty { color: var(--cr-color-text-muted); max-width: 70ch; padding-block: var(--cr-space-2); }
 .lead-in { font-size: var(--cr-text-base); }
@@ -649,3 +650,6 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
 
 /* ---------------------------------------------------------------- overview (Home): its panels side by side until they no longer fit */
 .overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: var(--cr-space-4); align-items: start; }
+/* A row's name that opens its side sheet: a button that reads as the row's link. */
+.rb { padding: 0; border: 0; background: none; color: var(--cr-color-primary); font: inherit; font-weight: var(--cr-weight-medium); text-align: left; cursor: pointer; }
+.rb:hover { color: var(--cr-color-primary-hover); text-decoration: underline; text-underline-offset: 0.2em; }

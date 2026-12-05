@@ -14,7 +14,7 @@
     <button type="button" class="btn btn-ghost btn-square menu-btn" aria-expanded="@(_menuOpen ? "true" : "false")" aria-controls="sidenav" @onclick="ToggleMenu">
         @Ui.Icon(_menuOpen ? "x" : "menu")<span class="sr-only">Menu</span>
     </button>
-    <nav id="sidenav" class="menu" aria-label="Dashboard">
+    <nav id="sidenav" aria-label="Dashboard">
         @foreach (var group in DashboardNav.Items.GroupBy(i => i.Group))
         {
             <span class="menu-title">@group.Key</span>
@@ -34,7 +34,7 @@
         <span>Cronlyn @Version</span>
     </div>
 </aside>
-<nav class="dock tabbar" aria-label="Main">
+<nav class="tabbar" aria-label="Main">
     @foreach (var item in DashboardNav.Items.Take(4))
     {
         <a href="@item.Href" aria-current="@Current(item.Href)" data-tab="@item.Label">
