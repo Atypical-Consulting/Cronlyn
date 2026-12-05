@@ -1,7 +1,7 @@
 namespace Cronlyn.Storage;
 
 /// <summary>A job to insert.</summary>
-public sealed record NewJob
+internal sealed record NewJob
 {
     /// <summary>The id of the execution to create; returned as is unless a deduplication check finds an existing job.</summary>
     public required JobId Id { get; init; }
@@ -71,10 +71,10 @@ public sealed record NewJob
 /// <summary>The outcome of <see cref="IJobStorage.EnqueueAsync"/>.</summary>
 /// <param name="Id">The id of the inserted job, or of the existing job that deduplicated it.</param>
 /// <param name="Created">False when an idempotency or occurrence key matched an existing job and nothing was inserted.</param>
-public sealed record EnqueueResult(JobId Id, bool Created);
+internal sealed record EnqueueResult(JobId Id, bool Created);
 
 /// <summary>What a node asks for when it claims the next job through <see cref="IJobStorage.TryAcquireAsync"/>.</summary>
-public sealed record AcquireRequest
+internal sealed record AcquireRequest
 {
     /// <summary>The claiming node, recorded on the job and its new attempt.</summary>
     public required string NodeId { get; init; }
@@ -98,13 +98,13 @@ public sealed record AcquireRequest
 /// <summary>The concurrency limits of one job name, enforced across all nodes.</summary>
 /// <param name="MaxConcurrency">At most this many running jobs of the name; null for no limit.</param>
 /// <param name="MaxPerKey">At most this many running jobs of the name with the same <see cref="JobExecution.ConcurrencyKey"/>; null for no limit.</param>
-public sealed record ConcurrencyLimit(int? MaxConcurrency, int? MaxPerKey);
+internal sealed record ConcurrencyLimit(int? MaxConcurrency, int? MaxPerKey);
 
 /// <summary>A claimed job: the job as claimed (already <see cref="JobState.Running"/>) and the attempt number to complete.</summary>
-public sealed record JobLease(JobExecution Job, string NodeId, int Attempt);
+internal sealed record JobLease(JobExecution Job, string NodeId, int Attempt);
 
 /// <summary>How a leased attempt ended, passed to <see cref="IJobStorage.CompleteAttemptAsync"/>.</summary>
-public sealed record AttemptCompletion
+internal sealed record AttemptCompletion
 {
     /// <summary>The attempt's outcome, stored on its attempt row.</summary>
     public required AttemptOutcome Outcome { get; init; }
@@ -144,7 +144,7 @@ public sealed record AttemptCompletion
 }
 
 /// <summary>A recurring job as written in code, seeded at startup through <see cref="IJobStorage.SeedRecurringJobAsync"/>.</summary>
-public sealed record RecurringJobSeed
+internal sealed record RecurringJobSeed
 {
     /// <summary>The recurring job's name, which is also the job name it enqueues.</summary>
     public required string Name { get; init; }
@@ -163,7 +163,7 @@ public sealed record RecurringJobSeed
 }
 
 /// <summary>A runtime change to a recurring job (schedule, pause, resume); null fields are left unchanged.</summary>
-public sealed record RecurringJobUpdate
+internal sealed record RecurringJobUpdate
 {
     /// <summary>The recurring job to change.</summary>
     public required string Name { get; init; }
@@ -188,7 +188,7 @@ public sealed record RecurringJobUpdate
 }
 
 /// <summary>Filters and paging for <see cref="IJobStorage.QueryJobsAsync"/> and <see cref="IJobStorage.CountJobsAsync"/>; every filter set must match.</summary>
-public sealed record JobQuery
+internal sealed record JobQuery
 {
     /// <summary>Only jobs with this exact name.</summary>
     public string? JobName { get; init; }
@@ -225,7 +225,7 @@ public sealed record JobQuery
 }
 
 /// <summary>Filters for <see cref="IJobStorage.QueryAuditAsync"/>; every filter set must match (exact, case-sensitive).</summary>
-public sealed record AuditQuery
+internal sealed record AuditQuery
 {
     /// <summary>Only entries about this job id or recurring job name.</summary>
     public string? Target { get; init; }
@@ -253,7 +253,7 @@ public sealed record AuditQuery
 }
 
 /// <summary>Filters for <see cref="IJobStorage.QueryApprovalsAsync"/>.</summary>
-public sealed record ApprovalQuery
+internal sealed record ApprovalQuery
 {
     /// <summary>Only requests in this state; null: every state.</summary>
     public ApprovalState? State { get; init; }

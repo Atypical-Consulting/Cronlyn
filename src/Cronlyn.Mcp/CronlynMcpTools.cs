@@ -278,7 +278,7 @@ internal sealed class CronlynMcpTools(
         CancellationToken cancellationToken = default)
     {
         var visible = new List<ApprovalRequest>();
-        var page = await approvals.QueryAsync(new ApprovalQuery { State = state, Cursor = cursor, Limit = PageSize }, cancellationToken);
+        var page = await approvals.QueryAsync(state, cursor, PageSize, cancellationToken);
         foreach (var approval in page.Items)
         {
             var target = await JobTargets.OfApprovalAsync(approval, storage, registry, cancellationToken);

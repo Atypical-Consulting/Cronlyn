@@ -29,6 +29,16 @@
     <InternalsVisibleTo Include="Cronlyn.Mcp" />
     <InternalsVisibleTo Include="Cronlyn.Dashboard" />
     <InternalsVisibleTo Include="Cronlyn.Benchmarks" />
+    <!-- The storage layer is internal: the providers, the feature packages and the test projects implement or read it. -->
+    <InternalsVisibleTo Include="Cronlyn.EntityFrameworkCore" />
+    <InternalsVisibleTo Include="Cronlyn.Redis" />
+    <InternalsVisibleTo Include="Cronlyn.Workflows" />
+    <InternalsVisibleTo Include="Cronlyn.Storage.Tests" />
+    <InternalsVisibleTo Include="Cronlyn.Chaos.Worker" />
+    <InternalsVisibleTo Include="Cronlyn.Chaos.Http" />
+    <InternalsVisibleTo Include="Cronlyn.E2E" />
+    <!-- The demo's status page and its "stored by version 1" payload read and write the storage directly. -->
+    <InternalsVisibleTo Include="Cronlyn.Demo" />
   </ItemGroup>
 
   <ItemGroup>

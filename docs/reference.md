@@ -109,7 +109,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Approving your own approval request | Refused (four-eyes), whatever your permissions |
 | Approval timeout | None: a request without a timeout never expires |
 | Fan-in policy | `AllMustSucceed` |
-| Fan-out branches | Stored in one atomic batch (`IJobStorage.EnqueueBatchAsync`): all or none |
+| Fan-out branches | Stored in one atomic batch: all or none |
 | Workflow version | 1 (`AddWorkflow` without a version); a run resumes only with the version it started with |
 | Published workflow events kept | The finished-execution retention, 30 days |
 | Structured-output retries | 2 |

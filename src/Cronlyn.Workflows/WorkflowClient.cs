@@ -8,21 +8,29 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Cronlyn.Workflows
 {
     /// <summary>Starts workflows, reads their state and publishes external events. Registered as a scoped service by <c>AddWorkflow</c>.</summary>
-    public sealed class WorkflowClient(
-        IJobStorage storage, IJobScheduler jobs, IEnumerable<WorkflowDefinition> workflows, TimeProvider clock, CronlynBuilder options)
+    public sealed class WorkflowClient
     {
+        private readonly IJobStorage _storage;
+        private readonly IJobScheduler _jobs;
+        private readonly IEnumerable<WorkflowDefinition> _workflows;
+        private readonly TimeProvider _clock;
+        private readonly CronlynBuilder _options;
+
+        internal WorkflowClient(IJobStorage storage, IJobScheduler jobs, IEnumerable<WorkflowDefinition> workflows, TimeProvider clock, CronlynBuilder options)
+            => (_storage, _jobs, _workflows, _clock, _options) = (storage, jobs, workflows, clock, options);
+
         /// <summary>Starts a run of <typeparamref name="TWorkflow"/> with <paramref name="input"/> and returns its id. Its first step runs as soon as a worker is free.</summary>
         public async Task<string> StartAsync<TWorkflow>(object input, CancellationToken cancellationToken = default)
             where TWorkflow : class
         {
-            var definition = workflows.FirstOrDefault(w => w.WorkflowType == typeof(TWorkflow))
+            var definition = _workflows.FirstOrDefault(w => w.WorkflowType == typeof(TWorkflow))
                 ?? throw new InvalidOperationException($"{typeof(TWorkflow).Name} is not registered. Call cronlyn.AddWorkflow<{typeof(TWorkflow).Name}, TInput>(\"name\").");
             if (!definition.InputType.IsInstanceOfType(input))
             {
                 throw new ArgumentException($"Workflow '{definition.Name}' expects an input of type {definition.InputType.Name}.", nameof(input));
             }
 
-            var now = clock.GetUtcNow();
+            var now = _clock.GetUtcNow();
             var instance = new WorkflowInstance
             {
                 Id = Guid.CreateVersion7(now).ToString("N"),
@@ -34,14 +42,14 @@ namespace Cronlyn.Workflows
                 UpdatedAt = now,
                 History = [new WorkflowEvent(now, WorkflowEventKind.Started)],
             };
-            await new WorkflowStore(storage, instance.Id).SaveInstanceAsync(instance, cancellationToken);
+            await new WorkflowStore(_storage, instance.Id).SaveInstanceAsync(instance, cancellationToken);
             await ResumeAsync(definition.Name, instance.Id, cancellationToken);
             return instance.Id;
         }
 
         /// <summary>The workflow run with this id, or <see langword="null"/> when there is none.</summary>
         public Task<WorkflowInstance?> GetAsync(string workflowId, CancellationToken cancellationToken = default)
-            => new WorkflowStore(storage, workflowId).GetInstanceAsync(cancellationToken);
+            => new WorkflowStore(_storage, workflowId).GetInstanceAsync(cancellationToken);
 
         /// <summary>
         /// Publishes an event: the workflow waiting for <paramref name="eventName"/> with <paramref name="correlationId"/> resumes with
@@ -50,8 +58,8 @@ namespace Cronlyn.Workflows
         public async Task PublishEventAsync(string eventName, string correlationId, object? payload = null, CancellationToken cancellationToken = default)
         {
             var json = JsonSerializer.Serialize(payload, payload?.GetType() ?? typeof(object), WorkflowStore.Json);
-            await WorkflowStore.SetEventAsync(storage, eventName, correlationId, json, clock.GetUtcNow() + options.Retention, cancellationToken);
-            if (await WorkflowStore.GetWaiterAsync(storage, eventName, correlationId, cancellationToken) is { } workflowId
+            await WorkflowStore.SetEventAsync(_storage, eventName, correlationId, json, _clock.GetUtcNow() + _options.Retention, cancellationToken);
+            if (await WorkflowStore.GetWaiterAsync(_storage, eventName, correlationId, cancellationToken) is { } workflowId
                 && await GetAsync(workflowId, cancellationToken) is { } instance)
             {
                 await ResumeAsync(instance.Name, workflowId, cancellationToken);
@@ -59,7 +67,7 @@ namespace Cronlyn.Workflows
         }
 
         private Task<JobId> ResumeAsync(string name, string workflowId, CancellationToken cancellationToken)
-            => jobs.EnqueueAsync(name, JsonElement.Parse(WorkflowStore.ResumePayload(workflowId)), cancellationToken: cancellationToken);
+            => _jobs.EnqueueAsync(name, JsonElement.Parse(WorkflowStore.ResumePayload(workflowId)), cancellationToken: cancellationToken);
     }
 
     /// <summary>
@@ -149,8 +157,13 @@ namespace Cronlyn
             }
 
             cronlyn.Services.TryAddScoped<TWorkflow>();
-            cronlyn.Services.TryAddScoped<WorkflowClient>();
-            cronlyn.Services.TryAddScoped<ApprovalService>();
+            cronlyn.Services.TryAddScoped(services => new WorkflowClient(
+                services.GetRequiredService<IJobStorage>(),
+                services.GetRequiredService<IJobScheduler>(),
+                services.GetServices<WorkflowDefinition>(),
+                services.GetRequiredService<TimeProvider>(),
+                services.GetRequiredService<CronlynBuilder>()));
+            cronlyn.Services.TryAddScoped(ApprovalService.Create);
             cronlyn.Services.AddSingleton(new WorkflowDefinition(name, typeof(TWorkflow), typeof(TInput))
             {
                 Version = version,

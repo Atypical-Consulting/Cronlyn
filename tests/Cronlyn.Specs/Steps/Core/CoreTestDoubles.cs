@@ -200,7 +200,7 @@ public class UnreachableStorage : DispatchProxy
 {
     private IJobStorage _inner = null!;
 
-    public static IJobStorage Wrap(IJobStorage inner)
+    internal static IJobStorage Wrap(IJobStorage inner)
     {
         var proxy = Create<IJobStorage, UnreachableStorage>();
         ((UnreachableStorage)(object)proxy)._inner = inner;

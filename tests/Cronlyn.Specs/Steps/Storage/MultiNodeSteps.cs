@@ -359,7 +359,7 @@ public class PartitionableStorage : DispatchProxy
     private string _node = "";
     private HashSet<string> _partitioned = null!;
 
-    public static IJobStorage Wrap(IJobStorage inner, string node, HashSet<string> partitioned)
+    internal static IJobStorage Wrap(IJobStorage inner, string node, HashSet<string> partitioned)
     {
         var proxy = Create<IJobStorage, PartitionableStorage>();
         var self = (PartitionableStorage)(object)proxy;

@@ -16,7 +16,7 @@ public abstract class StorageContractTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    protected static NewJob Job(string name = "job", JobState state = JobState.Enqueued, DateTimeOffset? due = null, DateTimeOffset? created = null) => new()
+    internal static NewJob Job(string name = "job", JobState state = JobState.Enqueued, DateTimeOffset? due = null, DateTimeOffset? created = null) => new()
     {
         Id = new JobId(Guid.CreateVersion7(created ?? T0)),
         JobName = name,
@@ -25,7 +25,7 @@ public abstract class StorageContractTests
         DueAt = due ?? created ?? T0,
     };
 
-    protected static AcquireRequest Acquire(string node = "node-1", DateTimeOffset? now = null, IReadOnlyList<string>? queues = null,
+    internal static AcquireRequest Acquire(string node = "node-1", DateTimeOffset? now = null, IReadOnlyList<string>? queues = null,
         IReadOnlyList<string>? roles = null, IReadOnlyDictionary<string, ConcurrencyLimit>? limits = null, IReadOnlyCollection<string>? names = null) => new()
         {
             NodeId = node,

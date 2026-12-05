@@ -14,7 +14,7 @@
     protected override async Task LoadAsync()
     {
         var count = 0;
-        foreach (var request in await Approvals.ListAsync())
+        foreach (var request in (await Approvals.QueryAsync(ApprovalState.Pending)).Items)
         {
             if (Can(CronlynAction.Read, await Actions.TargetAsync(request)))
             {

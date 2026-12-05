@@ -7,7 +7,7 @@ namespace Cronlyn.Storage;
 /// The reference implementation of <see cref="IJobStorage"/>: every method runs under one lock, which makes each of them atomic, so
 /// several in-process nodes sharing one instance get the same guarantees as nodes sharing a database. Other providers mirror its semantics.
 /// </remarks>
-public sealed class InMemoryJobStorage : IJobStorage
+internal sealed class InMemoryJobStorage : IJobStorage
 {
     // ponytail: one global lock and linear scans; fine for tests and single-process tools, not for large backlogs.
     private readonly Lock _lock = new();

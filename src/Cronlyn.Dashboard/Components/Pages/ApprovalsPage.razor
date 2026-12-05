@@ -51,7 +51,7 @@
     protected override async Task LoadAsync()
     {
         var visible = new List<(ApprovalRequest, ApprovalTarget?)>();
-        foreach (var request in await Approvals.ListAsync())
+        foreach (var request in (await Approvals.QueryAsync(ApprovalState.Pending)).Items)
         {
             if (Can(CronlynAction.Read, await Actions.TargetAsync(request)))
             {

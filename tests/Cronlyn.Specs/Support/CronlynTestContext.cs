@@ -43,10 +43,10 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
     /// <summary>The storage provider. Null: one <see cref="InMemoryJobStorage"/> shared by every node and kept across restarts.</summary>
     public Action<CronlynBuilder>? Storage { get; set; }
 
-    public InMemoryJobStorage SharedInMemoryStorage { get; } = new();
+    internal InMemoryJobStorage SharedInMemoryStorage { get; } = new();
 
     /// <summary>What the nodes use when <see cref="Storage"/> is null: <see cref="SharedInMemoryStorage"/>, pulsing <see cref="Clock"/> after every call.</summary>
-    public IJobStorage ProbedStorage => field ??= StorageProbe.Wrap(SharedInMemoryStorage, () => Clock.Pulse());
+    internal IJobStorage ProbedStorage => field ??= StorageProbe.Wrap(SharedInMemoryStorage, () => Clock.Pulse());
 
     /// <summary>How many nodes <see cref="EnsureStartedAsync"/> starts.</summary>
     public int NodeCount { get; set; } = 1;
@@ -88,7 +88,7 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
 
     public IJobScheduler Scheduler => FirstNode.Scheduler;
 
-    public IJobStorage JobStorage => FirstNode.Storage;
+    internal IJobStorage JobStorage => FirstNode.Storage;
 
     /// <summary>Sets the current time. Before the nodes start any time is allowed; afterwards the clock only moves forward (without running the engine).</summary>
     public void SetCurrentTime(DateTimeOffset time)
@@ -365,7 +365,7 @@ public sealed class TestNode(string name, IHost host) : IAsyncDisposable
     public IHost Host { get; } = host;
     public IServiceProvider Services => _scope.ServiceProvider;
     public IJobScheduler Scheduler => Services.GetRequiredService<IJobScheduler>();
-    public IJobStorage Storage => Services.GetRequiredService<IJobStorage>();
+    internal IJobStorage Storage => Services.GetRequiredService<IJobStorage>();
 
     /// <summary>The node's engine (internal): idle waits that ignore blocked test runs, shutdown state.</summary>
     internal global::Cronlyn.Engine.CronlynHostedService Engine => Host.Services.GetRequiredService<global::Cronlyn.Engine.CronlynHostedService>();

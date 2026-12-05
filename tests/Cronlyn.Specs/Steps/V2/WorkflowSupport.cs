@@ -136,7 +136,7 @@ public sealed class V2Scenario(CronlynTestContext context)
     public WorkflowClient Workflows => context.FirstNode.Services.GetRequiredService<WorkflowClient>();
 
     /// <summary>What the dashboard's approval list and the approve/reject buttons use, built over the first node's services.</summary>
-    public ApprovalService Approvals => ActivatorUtilities.CreateInstance<ApprovalService>(context.FirstNode.Services);
+    public ApprovalService Approvals => ApprovalService.Create(context.FirstNode.Services);
 
     /// <summary>Registers <see cref="TestWorkflow"/> (3 attempts, 1 second apart) before the nodes start.</summary>
     public void RegisterWorkflow(TestWorkflowPlan plan)

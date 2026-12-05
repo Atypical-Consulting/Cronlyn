@@ -15,6 +15,8 @@ Cronlyn stores jobs in the database your application already uses. Several insta
 
 With every provider except in-memory, a job enqueued before a restart is still pending afterwards and runs. In-memory storage loses everything on restart: use it for tests and single-process tools.
 
+The storage layer itself is internal: these providers are the only ones, and an application reads jobs through `IJobScheduler` (`GetJobAsync`, `QueryJobsAsync`), never through the storage.
+
 ## Redis Cluster, Sentinel and TLS
 
 `UseRedis` takes a [StackExchange.Redis configuration string](https://stackexchange.github.io/StackExchange.Redis/Configuration), so every topology it supports works:

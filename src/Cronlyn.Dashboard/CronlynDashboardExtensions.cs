@@ -40,7 +40,7 @@ namespace Microsoft.Extensions.DependencyInjection
         {
             services.TryAddSingleton<CronlynDashboardOptions>();
             services.TryAddScoped<DashboardActions>();
-            services.TryAddScoped<ApprovalService>();
+            services.TryAddScoped(ApprovalService.Create);
             return services;
         }
     }

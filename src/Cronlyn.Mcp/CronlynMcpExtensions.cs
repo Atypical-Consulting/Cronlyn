@@ -26,7 +26,7 @@ namespace Cronlyn
         {
             ArgumentNullException.ThrowIfNull(cronlyn);
             cronlyn.Services.TryAddSingleton<McpRegistration>();
-            cronlyn.Services.TryAddScoped<ApprovalService>();
+            cronlyn.Services.TryAddScoped(ApprovalService.Create);
             cronlyn.Services.AddAuthorization();
             cronlyn.Services
                 .AddMcpServer()

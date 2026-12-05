@@ -369,7 +369,7 @@ public sealed class SecuritySteps(CronlynTestContext context, DashboardDriver da
     {
         if (!context.IsStarted)
         {
-            context.ServiceConfiguration.Add(services => services.TryAddScoped<ApprovalService>());
+            context.ServiceConfiguration.Add(services => services.TryAddScoped(ApprovalService.Create));
         }
 
         return (await context.EnsureStartedAsync()).Services.GetRequiredService<ApprovalService>();

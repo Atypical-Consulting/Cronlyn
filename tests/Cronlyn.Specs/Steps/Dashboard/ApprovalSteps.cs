@@ -26,7 +26,7 @@ public sealed class ApprovalSteps(CronlynTestContext context, DashboardDriver da
     [When(@"^an approver opens it and clicks ""([^""]+)"" with the comment ""([^""]+)""$")]
     public async Task WhenAnApproverOpensItAndClicksWithTheComment(string button, string comment)
     {
-        _request ??= (await (await dashboard.BunitAsync()).Services.GetRequiredService<ApprovalService>().ListAsync()).ShouldHaveSingleItem();
+        _request ??= (await (await dashboard.BunitAsync()).Services.GetRequiredService<ApprovalService>().QueryAsync(ApprovalState.Pending)).Items.ShouldHaveSingleItem();
 
         // The approval list links to the request's page.
         var list = await dashboard.RenderAsync<ApprovalsPage>();

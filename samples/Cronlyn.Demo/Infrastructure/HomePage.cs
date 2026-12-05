@@ -90,7 +90,7 @@ public static class HomePage
         }
 
         var health = await services.GetRequiredService<HealthCheckService>().CheckHealthAsync(cancellationToken);
-        var pending = await services.GetRequiredService<ApprovalService>().ListAsync(ApprovalState.Pending, cancellationToken: cancellationToken);
+        var pending = (await services.GetRequiredService<ApprovalService>().QueryAsync(ApprovalState.Pending, cancellationToken: cancellationToken)).Items;
         return new Status(
             DemoChatClients.UsesRealModel(services.GetRequiredService<IConfiguration>()),
             health.Status.ToString(),

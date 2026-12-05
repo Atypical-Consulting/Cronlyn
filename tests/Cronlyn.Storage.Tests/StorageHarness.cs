@@ -18,9 +18,9 @@ public sealed class StorageHarness : IAsyncDisposable
         Storage = NewNode();
     }
 
-    public IJobStorage Storage { get; }
+    internal IJobStorage Storage { get; }
 
-    public IJobStorage NewNode() => _newNode();
+    internal IJobStorage NewNode() => _newNode();
 
     private T Own<T>(T disposable) where T : IAsyncDisposable
     {

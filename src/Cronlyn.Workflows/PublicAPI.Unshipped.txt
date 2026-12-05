@@ -8,3 +8,4 @@ Cronlyn.Workflows.WorkflowInstance.Version.init -> void
 Cronlyn.Workflows.WorkflowDefinition.Version.get -> int
 Cronlyn.Workflows.WorkflowDefinition.Version.init -> void
 static Cronlyn.CronlynWorkflowExtensions.AddWorkflow<TWorkflow, TInput>(this Cronlyn.CronlynBuilder! cronlyn, string! name, int version, System.Action<Cronlyn.JobBuilder!>? configure = null) -> Cronlyn.CronlynBuilder!
+*REMOVED*Cronlyn.Workflows.WorkflowClient.WorkflowClient(Cronlyn.Storage.IJobStorage! storage, Cronlyn.IJobScheduler! jobs, System.Collections.Generic.IEnumerable<Cronlyn.Workflows.WorkflowDefinition!>! workflows, System.TimeProvider! clock, Cronlyn.CronlynBuilder! options) -> void

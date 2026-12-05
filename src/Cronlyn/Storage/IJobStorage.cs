@@ -13,7 +13,7 @@ namespace Cronlyn.Storage;
 /// so a <c>FakeTimeProvider</c> drives every time-based rule.</para>
 /// <para>The provider stores facts; the engine decides policy (retry delays, misfires, overlap, throttling).</para>
 /// </remarks>
-public interface IJobStorage
+internal interface IJobStorage
 {
     /// <summary>Throws when the storage is unreachable. Used by the <c>cronlyn-storage</c> health check.</summary>
     Task PingAsync(CancellationToken cancellationToken = default);
