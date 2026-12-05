@@ -53,7 +53,7 @@ The analyzers ship inside the `Cronlyn` package.
 | `CRN010` | Error | An invalid cron expression in `RunOn` or in the `Cron` of a `RecurringSchedule`, `H` forms and `L`, `W`, `#` included, for example `Invalid cron expression, hour must be 0-23` | |
 | `CRN020` | Warning | An async call in a job that does not pass the `CancellationToken` although the method accepts one | Adds the token to the call |
 | `CRN030` | Error | A payload type that is not JSON-serializable, for example a `Stream` property | |
-| `CRN031` | Error | A payload passed to `EnqueueAsync<TJob>`, `ScheduleAsync<TJob>` or `AddOrUpdateRecurringAsync<TJob>` that does not match the job's payload type | |
+| `CRN031` | Error | A payload passed to `EnqueueAsync<TJob>`, `ScheduleAsync<TJob>`, `AddOrUpdateRecurringAsync<TJob>` or `JobRequest.Create<TJob>` that does not match the job's payload type | |
 
 ## Telemetry names
 
@@ -179,7 +179,7 @@ The analyzers ship inside the `Cronlyn` package.
 | LLM usage per job and model | Calls, input and output tokens and estimated cost per UTC day for every LLM call (cost for models with a price), kept 2 days; the dashboard's LLM usage page shows today |
 | Python jobs (`cronlyn.AddPython`) | `uv run --script <full path>` (`UvPath` `"uv"`, looked up on `PATH`); with `Interpreter`, `<Interpreter> <full path>`; working directory `ContentRootPath`; log lines cut at 4,000 characters; the last 20 lines of standard error in a `CRN-SCRIPT-EXIT` error |
 | Stopping a Python job (`StopGracePeriod`) | 10 seconds between `SIGTERM` and killing the process tree (Windows: killed at once); the children of a script that has exited are left running |
-| Node.js jobs (`cronlyn.AddNode`) | `<NodePath> <full path>` (`NodePath` `"node"`, looked up on `PATH`), no other argument or flag; working directory `ContentRootPath`; packages from the `node_modules` next to the script or above it, never installed by Cronlyn |
+| Node.js jobs (`cronlyn.AddNodeJs`) | `<NodePath> <full path>` (`NodePath` `"node"`, looked up on `PATH`), no other argument or flag; working directory `ContentRootPath`; packages from the `node_modules` next to the script or above it, never installed by Cronlyn |
 | Stopping a Node.js job (`StopGracePeriod`) | 10 seconds between `SIGTERM` and killing the process tree (Windows: killed at once); the children of a script that has exited are left running |
 | LLM job mode | `Realtime`; with `Batch`, a batch window of 10 minutes |
 

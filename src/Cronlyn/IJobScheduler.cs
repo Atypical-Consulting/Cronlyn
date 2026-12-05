@@ -145,7 +145,9 @@ public interface IJobScheduler
     /// current, partial bucket; 0 in a bucket nobody wrote. Not available over HTTP (<see cref="CronlynBuilder.UseApi"/>).
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="range"/> is not a defined <see cref="ThroughputRange"/>.</exception>
-    Task<IReadOnlyList<ThroughputBucket>> GetThroughputAsync(ThroughputRange range, CancellationToken cancellationToken = default);
+    /// <exception cref="NotSupportedException">This scheduler does not count executions.</exception>
+    Task<IReadOnlyList<ThroughputBucket>> GetThroughputAsync(ThroughputRange range, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException($"{GetType().Name} does not count executions.");
 
     /// <summary>
     /// Changes the due time, the payload (as JSON), or both, of a job that has not started (<see cref="JobState.Scheduled"/> or
@@ -269,26 +271,65 @@ public sealed class EnqueueOptions
 }
 
 /// <summary>One job of a batch given to <see cref="IJobScheduler.EnqueueManyAsync"/>: its job name, JSON payload, options and due time.</summary>
-/// <param name="JobName">The name of a registered job type.</param>
-/// <param name="Payload">The payload as JSON, checked against the job's payload type; null for none.</param>
-/// <param name="Options">The options of this job, as <see cref="IJobScheduler.EnqueueAsync(string, JsonElement?, EnqueueOptions?, CancellationToken)"/> takes them.</param>
-/// <param name="RunAt">When the job is due; null or a past time: now.</param>
-public sealed record JobRequest(string JobName, JsonElement? Payload = null, EnqueueOptions? Options = null, DateTimeOffset? RunAt = null)
+public sealed class JobRequest
 {
-    /// <summary>The job class of a request made by <see cref="Create{TJob}"/>: its registered name and payload serializer are used at enqueue.</summary>
-    internal Type? JobType { get; private init; }
+    /// <summary>A request for the job registered as <paramref name="jobName"/>, with its payload as JSON.</summary>
+    /// <param name="jobName">The name of a registered job type.</param>
+    /// <param name="payload">The payload as JSON, checked against the job's payload type; null for none.</param>
+    /// <param name="options">The options of this job, as <see cref="IJobScheduler.EnqueueAsync(string, JsonElement?, EnqueueOptions?, CancellationToken)"/> takes them.</param>
+    /// <param name="runAt">When the job is due; null or a past time: now.</param>
+    public JobRequest(string jobName, JsonElement? payload = null, EnqueueOptions? options = null, DateTimeOffset? runAt = null)
+    {
+        JobName = jobName;
+        Payload = payload;
+        Options = options;
+        RunAt = runAt;
+    }
 
-    /// <summary>The payload object of a request made by <see cref="Create{TJob}"/>, serialized at enqueue.</summary>
-    internal object? TypedPayload { get; private init; }
+    private JobRequest(Type jobType, object? payload, EnqueueOptions? options, DateTimeOffset? runAt)
+        : this(jobType.Name, null, options, runAt)
+    {
+        JobType = jobType;
+        TypedPayload = payload;
+    }
+
+    /// <summary>
+    /// The name of a registered job type. A request made by <c>Create</c> holds the class name here: the job's registered name is only
+    /// known to the host's registry, so it is looked up when the batch is enqueued.
+    /// </summary>
+    public string JobName { get; }
+
+    /// <summary>The payload as JSON; null for none, and for a request made by <c>Create</c>, whose payload is serialized at enqueue.</summary>
+    public JsonElement? Payload { get; }
+
+    /// <summary>The options of this job, as <see cref="IJobScheduler.EnqueueAsync(string, JsonElement?, EnqueueOptions?, CancellationToken)"/> takes them.</summary>
+    public EnqueueOptions? Options { get; }
+
+    /// <summary>When the job is due; null or a past time: now.</summary>
+    public DateTimeOffset? RunAt { get; }
+
+    /// <summary>The job class of a request made by <c>Create</c>: its registered name and payload serializer are used at enqueue.</summary>
+    internal Type? JobType { get; }
+
+    /// <summary>The payload object of a request made by <c>Create</c>, serialized at enqueue.</summary>
+    internal object? TypedPayload { get; }
 
     /// <summary>
     /// A request for the job class <typeparamref name="TJob"/>: its payload is serialized at enqueue with the job's generated JSON metadata,
-    /// as <see cref="IJobScheduler.EnqueueAsync{TJob}(object, EnqueueOptions?, CancellationToken)"/> does; <see cref="JobName"/> holds the
-    /// class name until then.
+    /// as <see cref="IJobScheduler.EnqueueAsync{TJob}(object, EnqueueOptions?, CancellationToken)"/> does.
     /// </summary>
+    /// <remarks>The payload is an <see cref="object"/> because C# cannot infer it from <typeparamref name="TJob"/>. Analyzer CRN031 checks it at compile time and Cronlyn checks it again at enqueue.</remarks>
     public static JobRequest Create<TJob>(object payload, EnqueueOptions? options = null, DateTimeOffset? runAt = null)
         where TJob : class
-        => new(typeof(TJob).Name, null, options, runAt) { JobType = typeof(TJob), TypedPayload = payload };
+        => new(typeof(TJob), payload, options, runAt);
+
+    /// <summary>
+    /// A request for the job class <typeparamref name="TJob"/>, which takes no payload, as
+    /// <see cref="IJobScheduler.EnqueueAsync{TJob}(EnqueueOptions?, CancellationToken)"/> enqueues it.
+    /// </summary>
+    public static JobRequest Create<TJob>(EnqueueOptions? options = null, DateTimeOffset? runAt = null)
+        where TJob : class, IJob
+        => new(typeof(TJob), null, options, runAt);
 
     /// <summary>The registered job name and the payload's JSON of this request.</summary>
     internal (string JobName, string? Payload) Resolve(JobRegistry registry)

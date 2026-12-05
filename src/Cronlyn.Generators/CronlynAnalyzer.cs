@@ -84,8 +84,11 @@ public sealed class CronlynAnalyzer : DiagnosticAnalyzer
     private static void CheckPayload(OperationAnalysisContext context, IInvocationOperation invocation, INamedTypeSymbol scheduler)
     {
         var method = invocation.TargetMethod;
-        if (method.Name is not ("EnqueueAsync" or "ScheduleAsync" or "AddOrUpdateRecurringAsync") || method.TypeArguments.Length != 1 || !Implements(method.ContainingType, scheduler)
-            || method.TypeArguments[0] is not INamedTypeSymbol job)
+        // A scheduler's EnqueueAsync<TJob>, ScheduleAsync<TJob> and AddOrUpdateRecurringAsync<TJob>, and JobRequest.Create<TJob> for a batch.
+        var applies = method.Name is "EnqueueAsync" or "ScheduleAsync" or "AddOrUpdateRecurringAsync"
+            ? Implements(method.ContainingType, scheduler)
+            : method.Name == "Create" && method.ContainingType.ToDisplayString() == "Cronlyn.JobRequest";
+        if (!applies || method.TypeArguments.Length != 1 || method.TypeArguments[0] is not INamedTypeSymbol job)
         {
             return;
         }

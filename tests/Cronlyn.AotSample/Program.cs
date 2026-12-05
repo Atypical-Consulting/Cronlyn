@@ -16,8 +16,8 @@ builder.Services.AddCronlyn(cronlyn =>
     });
     cronlyn.AddPython();
     cronlyn.AddPythonJob("python-report", Path.Combine(AppContext.BaseDirectory, "report.py"));
-    cronlyn.AddNode();
-    cronlyn.AddNodeJob("node-report", Path.Combine(AppContext.BaseDirectory, "report.mjs"));
+    cronlyn.AddNodeJs();
+    cronlyn.AddNodeJsJob("node-report", Path.Combine(AppContext.BaseDirectory, "report.mjs"));
 });
 
 using var host = builder.Build();

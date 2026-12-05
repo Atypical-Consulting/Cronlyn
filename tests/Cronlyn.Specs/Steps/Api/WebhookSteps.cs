@@ -85,11 +85,10 @@ public sealed class WebhookSteps(CronlynTestContext context) : IDisposable
     public void GivenAMappedWebhook(string job, string hook, string header)
     {
         SignAsGitHub(hook, "X-Hub-Signature-256", "sha256=", GitHubSecret);
-        AddJob<PushEvent>(job, hook, h =>
-        {
-            h.VerifyHmac("X-Hub-Signature-256", GitHubSecret, HmacEncoding.Hex, "sha256=");
-            h.Map(request => new PushEvent(request.Header(header)!, (string)request.Json!["repository"]!["full_name"]!));
-        });
+        // The verifier and the map chain.
+        AddJob<PushEvent>(job, hook, h => h
+            .VerifyHmac("X-Hub-Signature-256", GitHubSecret, HmacEncoding.Hex, "sha256=")
+            .Map(request => new PushEvent(request.Header(header)!, (string)request.Json!["repository"]!["full_name"]!)));
     }
 
     [Given(@"^the job ""([^""]+)"" runs on the webhook ""([^""]+)"" that maps a ""ping"" event to nothing$")]

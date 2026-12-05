@@ -13,8 +13,8 @@ dotnet add package Cronlyn.Scripts
 ```csharp
 builder.Services.AddCronlyn(cronlyn =>
 {
-    cronlyn.AddNode();
-    cronlyn.AddNodeJob("sync-crm", "jobs/sync-crm.mjs", job =>
+    cronlyn.AddNodeJs();
+    cronlyn.AddNodeJsJob("sync-crm", "jobs/sync-crm.mjs", job =>
     {
         job.RunOn("*/15 * * * *");
         job.Timeout = TimeSpan.FromMinutes(5);
@@ -22,11 +22,11 @@ builder.Services.AddCronlyn(cronlyn =>
 });
 ```
 
-`AddNodeJob` takes the job's name, the script's path and the same options delegate as [`AddJob`](jobs.md#registration): schedules, retries, timeout, queue, concurrency. A relative path resolves against the host's `ContentRootPath`, which is also the script's working directory. The job has no payload type: enqueue it by name with any JSON payload, or none.
+`AddNodeJsJob` takes the job's name, the script's path and the same options delegate as [`AddJob`](jobs.md#registration): schedules, retries, timeout, queue, concurrency. A relative path resolves against the host's `ContentRootPath`, which is also the script's working directory. The job has no payload type: enqueue it by name with any JSON payload, or none.
 
 At startup, every registered script must exist: a missing one stops the host with `CRN-SCRIPT-NOT-FOUND`, naming the script's full path.
 
-`AddNode` sets how scripts run, for every Node.js job of the app, through `NodeJsOptions`:
+`AddNodeJs` sets how scripts run, for every Node.js job of the app, through `NodeJsOptions`:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ At startup, every registered script must exist: a missing one stops the host wit
 | `StopGracePeriod` | 10 seconds | How long a stopped script has to exit before its process tree is killed (see [Stopping](python-jobs.md#stopping)) |
 
 ```csharp
-cronlyn.AddNode(node => node.NodePath = "/opt/node22/bin/node");
+cronlyn.AddNodeJs(node => node.NodePath = "/opt/node22/bin/node");
 ```
 
 ## The command

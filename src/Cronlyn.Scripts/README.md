@@ -16,8 +16,8 @@ builder.Services.AddCronlyn(cronlyn =>
         job.Timeout = TimeSpan.FromMinutes(20);
     });
 
-    cronlyn.AddNode();
-    cronlyn.AddNodeJob("sync-crm", "jobs/sync-crm.mjs", job => job.RunOn("*/15 * * * *"));
+    cronlyn.AddNodeJs();
+    cronlyn.AddNodeJsJob("sync-crm", "jobs/sync-crm.mjs", job => job.RunOn("*/15 * * * *"));
 });
 ```
 

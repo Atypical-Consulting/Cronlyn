@@ -30,10 +30,11 @@ IReadOnlyList<JobId> ids = await jobs.EnqueueManyAsync(
     JobRequest.Create<ChargeOrder>(new ChargeOrderPayload(981), new EnqueueOptions { IdempotencyKey = "order-981" }),
     JobRequest.Create<ChargeOrder>(new ChargeOrderPayload(982), new EnqueueOptions { IdempotencyKey = "order-982" }),
     JobRequest.Create<GenerateReport>(new ReportRequest("eu"), runAt: new DateTimeOffset(2026, 12, 7, 8, 0, 0, TimeSpan.Zero)),
+    JobRequest.Create<HourlySync>(), // a job that takes no payload
 ]);
 ```
 
-`EnqueueManyAsync` stores 1 to 1000 jobs in one transaction: every job is stored, or none is. `ids[i]` is the id of the i-th request. Each request is checked as `EnqueueAsync` checks it (registered job, payload, options, calendars) before anything is stored; one invalid request refuses the whole batch with `CRN-INVALID-REQUEST` (or the request's own code), and the message starts with its index, `jobs[2]:`. A request whose [idempotency key](execution.md#idempotency-keys) is already stored answers the existing job's id, so retrying a whole batch is safe. `new JobRequest("import-order", payload)` names a job type and takes its payload as JSON, like `EnqueueAsync(string, JsonElement?)`. Over the [HTTP API](api.md#batch-enqueue), the same call is `POST /v1/jobs/batch`, and a [remote client](api.md#remote-client) sends the batch in one request.
+`EnqueueManyAsync` stores 1 to 1000 jobs in one transaction: every job is stored, or none is. `ids[i]` is the id of the i-th request. Each request is checked as `EnqueueAsync` checks it (registered job, payload, options, calendars) before anything is stored; one invalid request refuses the whole batch with `CRN-INVALID-REQUEST` (or the request's own code), and the message starts with its index, `jobs[2]:`. A request whose [idempotency key](execution.md#idempotency-keys) is already stored answers the existing job's id, so retrying a whole batch is safe. `JobRequest.Create<TJob>` serializes the payload when the batch is enqueued and is checked by `CRN031` at compile time; until then its `JobName` holds the class name, because only the host knows the registered name. `new JobRequest("import-order", payload)` names a job type and takes its payload as JSON, like `EnqueueAsync(string, JsonElement?)`. Over the [HTTP API](api.md#batch-enqueue), the same call is `POST /v1/jobs/batch`, and a [remote client](api.md#remote-client) sends the batch in one request.
 
 ## Run on a recurring schedule
 

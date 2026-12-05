@@ -494,13 +494,13 @@ namespace Microsoft.AspNetCore.Builder
         }
 
         /// <summary>
-        /// Maps <c>POST </c><paramref name="path"/><c>/{name}</c> for the webhooks of <c>job.RunOnWebhook</c>, and returns the route group so
+        /// Maps <c>POST </c><paramref name="path"/><c>/{name}</c> for the webhooks of <c>job.RunOnWebhook</c>, and returns a builder whose
         /// endpoint conventions (<c>RequireRateLimiting</c>, <c>RequireHost</c>) apply to every webhook. Each webhook verifies its own sender.
         /// </summary>
         /// <exception cref="InvalidOperationException">
         /// Cronlyn, or its HTTP API (<c>cronlyn.AddApi()</c>), is not registered; or this application sends its jobs to another API (<c>UseApi</c>).
         /// </exception>
-        public static RouteGroupBuilder MapCronlynWebhooks(this IEndpointRouteBuilder endpoints, string path = "/cronlyn/hooks")
+        public static IEndpointConventionBuilder MapCronlynWebhooks(this IEndpointRouteBuilder endpoints, string path = "/cronlyn/hooks")
         {
             ArgumentNullException.ThrowIfNull(endpoints);
             EnsureApi(endpoints.ServiceProvider, nameof(MapCronlynWebhooks));
