@@ -1877,6 +1877,29 @@ public abstract class StorageContractTests
     }
 
     [Fact]
+    public async Task Purging_forgets_every_expired_value_and_counter_however_many()
+    {
+        await using var h = await CreateAsync();
+        for (var i = 0; i < 1100; i++)
+        {
+            await h.Storage.SetValueAsync("workflow:1", $"step:{i}", "x", T0.AddDays(-40), Ct);
+            await h.Storage.IncrementCounterAsync($"tokens:{i}", 5, T0.AddDays(-40), Ct);
+        }
+
+        await h.Storage.SetValueAsync("workflow:1", "kept", "y", T0.AddDays(1), Ct);
+
+        await h.Storage.PurgeFinishedJobsAsync(T0.AddDays(-30), [JobState.Succeeded], Ct);
+
+        for (var i = 0; i < 1100; i++)
+        {
+            (await h.Storage.GetValueAsync("workflow:1", $"step:{i}", Ct)).ShouldBeNull();
+            (await h.Storage.IncrementCounterAsync($"tokens:{i}", 1, T0.AddDays(1), Ct)).ShouldBe(1);
+        }
+
+        (await h.Storage.GetValueAsync("workflow:1", "kept", Ct)).ShouldBe("y");
+    }
+
+    [Fact]
     public async Task Jobs_are_ordered_by_creation_time_to_the_tick_then_by_id()
     {
         await using var h = await CreateAsync();
