@@ -30,6 +30,56 @@ public abstract partial class EntityFrameworkCoreStorageTests
         }
     }
 
+    [Fact]
+    public async Task A_claim_reads_the_enqueued_and_the_due_scheduled_jobs_with_one_statement()
+    {
+        var (services, statements) = await RecordingAsync();
+        await using (services)
+        {
+            await using var scope = services.CreateAsyncScope();
+            var storage = scope.ServiceProvider.GetRequiredService<IJobStorage>();
+            var enqueued = Job(due: T0, created: T0);
+            var scheduled = Job(state: JobState.Scheduled, due: T0.AddSeconds(1), created: T0.AddSeconds(-1));
+            await storage.EnqueueAsync(enqueued, Ct);
+            await storage.EnqueueAsync(scheduled, Ct);
+            statements.Clear();
+
+            var leases = await storage.AcquireBatchAsync(Acquire(now: T0.AddMinutes(1)), 20, Ct);
+
+            leases.Select(l => l.Job.Id).ShouldBe([enqueued.Id, scheduled.Id]);
+            statements.ShouldBe(["BEGIN", "SELECT", "SELECT", .. ClaimStatements(2), "COMMIT"]);
+        }
+    }
+
+    [Fact]
+    public async Task A_claim_across_ten_tenants_reads_them_with_one_statement()
+    {
+        var (services, statements) = await RecordingAsync();
+        await using (services)
+        {
+            await using var scope = services.CreateAsyncScope();
+            var storage = scope.ServiceProvider.GetRequiredService<IJobStorage>();
+            for (var i = 0; i < 30; i++)
+            {
+                await storage.EnqueueAsync(Job(due: T0.AddSeconds(i), created: T0.AddSeconds(i)) with { Tenant = $"tenant-{i % 10}" }, Ct);
+            }
+
+            statements.Clear();
+
+            var leases = await storage.AcquireBatchAsync(Acquire(now: T0.AddMinutes(1)), 20, Ct);
+
+            // Two jobs of each tenant, one round after the other, each round in tenant order (no tenant served yet: by name).
+            leases.Select(l => l.Job.Tenant).ShouldBe([.. Enumerable.Range(0, 20).Select(i => $"tenant-{i % 10}")]);
+            leases.Select(l => l.Job.DueAt).ShouldBe([.. Enumerable.Range(0, 20).Select(i => T0.AddSeconds(i))]);
+
+            // The tenants' turns, the candidates of all ten, the claim, the turns of the ten served (one statement).
+            statements.ShouldBe(["BEGIN", "SELECT", "SELECT", .. ClaimStatements(20), "UPDATE", "COMMIT"]);
+        }
+    }
+
+    /// <summary>SQLite has no row locks: it claims each job with its own conditional UPDATE. The others claim the locked rows with one.</summary>
+    private string[] ClaimStatements(int jobs) => [.. Enumerable.Repeat("UPDATE", Provider == "SQLite" ? jobs : 1), "INSERT"];
+
     private async Task<(ServiceProvider Services, ConcurrentQueue<string> Statements)> RecordingAsync()
     {
         var configure = await TestDatabases.ConfigureAsync(Provider);

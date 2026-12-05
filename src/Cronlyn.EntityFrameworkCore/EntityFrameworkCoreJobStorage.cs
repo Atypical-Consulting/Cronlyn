@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Cronlyn.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -411,23 +412,19 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             return true;
         }
 
-        // Claims up to `most` jobs of the queue (of one tenant when `tenant` is set, "" for the jobs without one); returns how many.
-        async Task<int> ClaimFromAsync(string queue, string? tenant, int most)
+        // Claims up to `most` jobs of the queue, in (DueAt, Id) order, a page of candidates at a time; returns how many.
+        async Task<int> ClaimFromAsync(string queue, int most)
         {
             var claimed = 0;
             (long Due, string Id)? after = null;
             while (claimed < most && names.Count > 0)
             {
-                // Enqueued jobs, and Scheduled ones already due (not promoted yet): two index ranges in (DueAt, Id) order, merged.
                 var take = most - claimed;
-                var enqueued = await LockCandidatesAsync(queue, names, request.Roles, JobState.Enqueued, now, after, take, tenant, cancellationToken);
-                var due = await LockCandidatesAsync(queue, names, request.Roles, JobState.Scheduled, now, after, take, tenant, cancellationToken);
-                var merged = enqueued.Concat(due).OrderBy(j => j.DueAt).ThenBy(j => j.Id, StringComparer.Ordinal).ToList();
-                var page = merged.Take(take).ToList();
+                var (page, exhausted) = Page(await LockCandidatesAsync(queue, names, request.Roles, now, [new CandidatePart(null, after)], take, cancellationToken), take);
                 var chosen = new List<JobRow>();
                 foreach (var job in page)
                 {
-                    if (names.Contains(job.JobName) && RolesAllow(job) && await LimitsAllowAsync(job))
+                    if (chosen.Count < take && names.Contains(job.JobName) && RolesAllow(job) && await LimitsAllowAsync(job))
                     {
                         chosen.Add(job);
                     }
@@ -436,7 +433,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
                 var leased = await ClaimAsync(chosen, request.NodeId, now, cancellationToken);
                 leases.AddRange(leased);
                 claimed += leased.Count;
-                if (page.Count == 0 || (enqueued.Count < take && due.Count < take && merged.Count <= take))
+                if (exhausted)
                 {
                     break;
                 }
@@ -455,44 +452,105 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             var turns = tenantRows.Where(t => t.Queue == queue).ToDictionary(t => t.Tenant, t => t.Turn, StringComparer.Ordinal);
             if (turns.Count == 0)
             {
-                await ClaimFromAsync(queue, null, maxJobs - leases.Count);
+                await ClaimFromAsync(queue, maxJobs - leases.Count);
                 continue;
             }
 
-            // Round-robin: one job at a time from the tenant served least recently; a tenant with nothing claimable leaves the round.
-            // ponytail: two or more queries per job claimed in such a queue; a per-tenant read of several jobs at once if claims get hot.
+            // Round-robin: one job at a time from the tenant served least recently; a tenant with nothing claimable leaves the round. The
+            // candidates come in pages, one statement for every tenant that has run out of them, each page about an equal share of what is
+            // left to claim; the rows locked and not claimed are released when the transaction ends.
             var turn = turns.Values.Max();
             var served = new SortedDictionary<string, long>(StringComparer.Ordinal);
             var round = turns.Keys.ToList();
-            while (leases.Count < maxJobs && names.Count > 0 && round.Count > 0)
+            var buffers = round.ToDictionary(t => t, _ => new Queue<JobRow>(), StringComparer.Ordinal);
+            var after = new Dictionary<string, (long Due, string Id)>(StringComparer.Ordinal);
+            var exhausted = new HashSet<string>(StringComparer.Ordinal);
+            var chosen = new List<JobRow>();
+            while (leases.Count + chosen.Count < maxJobs && names.Count > 0 && round.Count > 0)
             {
                 var tenant = round.OrderBy(t => turns[t]).ThenBy(t => t, StringComparer.Ordinal).First();
-                if (await ClaimFromAsync(queue, tenant, 1) == 0)
+                if (buffers[tenant].Count == 0 && !exhausted.Contains(tenant))
+                {
+                    var dry = round.Where(t => buffers[t].Count == 0 && !exhausted.Contains(t)).ToList();
+                    var take = (maxJobs - leases.Count - chosen.Count + round.Count - 1) / round.Count;
+                    var parts = dry.Select(t => new CandidatePart(t, after.TryGetValue(t, out var a) ? a : null)).ToList();
+                    var rows = (await LockCandidatesAsync(queue, names, request.Roles, now, parts, take, cancellationToken)).ToLookup(r => r.Tenant ?? "", StringComparer.Ordinal);
+                    foreach (var t in dry)
+                    {
+                        var (page, done) = Page(rows[t], take);
+                        page.ForEach(buffers[t].Enqueue);
+                        if (done)
+                        {
+                            exhausted.Add(t);
+                        }
+                        else
+                        {
+                            after[t] = (page[^1].DueAt, page[^1].Id);
+                        }
+                    }
+                }
+
+                if (!buffers[tenant].TryDequeue(out var job))
                 {
                     round.Remove(tenant);
                     continue;
                 }
 
-                turns[tenant] = served[tenant] = ++turn;
+                if (names.Contains(job.JobName) && RolesAllow(job) && await LimitsAllowAsync(job))
+                {
+                    chosen.Add(job);
+                    turns[tenant] = served[tenant] = ++turn;
+                }
             }
 
-            // In tenant order, so that two nodes never wait for each other's rows in opposite orders.
-            foreach (var (tenant, last) in served)
+            leases.AddRange(await ClaimAsync(chosen, request.NodeId, now, cancellationToken));
+            if (served.Count > 0)
             {
-                await Db.Set<TenantRow>().Where(t => t.Queue == queue && t.Tenant == tenant)
-                    .ExecuteUpdateAsync(s => s.SetProperty(t => t.Turn, last), cancellationToken);
+                await SetTurnsAsync(queue, served, cancellationToken);
             }
         }
 
         return leases;
     }, cancellationToken);
 
+    /// <summary>The candidates of one tenant (<c>""</c>: the jobs without one; null: every job of the queue), after a cursor.</summary>
+    private readonly record struct CandidatePart(string? Tenant, (long Due, string Id)? After);
+
     /// <summary>
-    /// Up to <paramref name="take"/> claimable jobs in one state, in (DueAt, Id) order, locked for this transaction; rows other nodes hold are
-    /// skipped. Jobs that need a role the node lacks are left out in SQL, so that it never locks, and hides from the nodes that could run them,
-    /// rows it cannot claim.
+    /// Of the rows one part returned, the first <paramref name="take"/> in (DueAt, Id) order, and whether they are all it has: each state
+    /// returned fewer rows than asked, so every claimable row after the cursor is among them (then they are all kept).
     /// </summary>
-    private Task<List<JobRow>> LockCandidatesAsync(string queue, IReadOnlyCollection<string> names, IReadOnlyCollection<string> roles, JobState state, long now, (long Due, string Id)? after, int take, string? tenant, CancellationToken cancellationToken)
+    private static (List<JobRow> Page, bool Exhausted) Page(IEnumerable<JobRow> rows, int take)
+    {
+        var merged = rows.OrderBy(j => j.DueAt).ThenBy(j => j.Id, StringComparer.Ordinal).ToList();
+        var enqueued = merged.Count(j => j.State == JobState.Enqueued);
+        var exhausted = enqueued < take && merged.Count - enqueued < take;
+        return (exhausted ? merged : merged.GetRange(0, take), exhausted);
+    }
+
+    /// <summary>Saves the turns of the tenants served in one command, tenant by tenant in name order, so that two nodes never wait for each other's rows in opposite orders.</summary>
+    private Task<int> SetTurnsAsync(string queue, SortedDictionary<string, long> served, CancellationToken cancellationToken)
+    {
+        var (table, column) = Table<TenantRow>();
+        var args = new List<object> { queue };
+        var sql = new StringBuilder();
+        foreach (var (tenant, last) in served)
+        {
+            args.Add(last);
+            args.Add(tenant);
+            sql.Append(CultureInfo.InvariantCulture,
+                $"UPDATE {table} SET {column(nameof(TenantRow.Turn))} = {{{args.Count - 2}}} WHERE {column(nameof(TenantRow.Queue))} = {{0}} AND {column(nameof(TenantRow.Tenant))} = {{{args.Count - 1}}};\n");
+        }
+
+        return Db.Database.ExecuteSqlRawAsync(sql.ToString(), args, cancellationToken);
+    }
+
+    /// <summary>
+    /// Up to <paramref name="take"/> claimable jobs of each part and each state (Enqueued, and Scheduled already due but not promoted yet: two
+    /// index ranges in (DueAt, Id) order), locked for this transaction, in one statement; rows other nodes hold are skipped. Jobs that need a
+    /// role the node lacks are left out in SQL, so that it never locks, and hides from the nodes that could run them, rows it cannot claim.
+    /// </summary>
+    private Task<List<JobRow>> LockCandidatesAsync(string queue, IReadOnlyCollection<string> names, IReadOnlyCollection<string> roles, long now, IReadOnlyList<CandidatePart> parts, int take, CancellationToken cancellationToken)
     {
         var (table, column) = Table<JobRow>();
         var args = new List<object>();
@@ -502,7 +560,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             return "{" + (args.Count - 1).ToString(CultureInfo.InvariantCulture) + "}";
         }
 
-        var where = $"{column(nameof(JobRow.State))} = {P((int)state)} AND {column(nameof(JobRow.Queue))} = {P(queue)}"
+        var where = $"{column(nameof(JobRow.Queue))} = {P(queue)}"
                     + $" AND {column(nameof(JobRow.JobName))} IN ({string.Join(", ", names.Select(P))})"
                     + $" AND ({column(nameof(JobRow.ExpiresAt))} IS NULL OR {column(nameof(JobRow.ExpiresAt))} > {P(now)})";
 
@@ -515,30 +573,41 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         }
 
         where += $" AND REPLACE({requiredRoles}, {P(",")}, {P("")}) = {P("[]")}";
-        if (tenant is not null)
-        {
-            where += tenant.Length == 0 ? $" AND {column(nameof(JobRow.Tenant))} IS NULL" : $" AND {column(nameof(JobRow.Tenant))} = {P(tenant)}";
-        }
-
+        var state = column(nameof(JobRow.State));
         var dueAt = column(nameof(JobRow.DueAt));
         var id = column(nameof(JobRow.Id));
-        if (state == JobState.Scheduled)
+        var limit = P(take);
+        (string State, string Extra)[] ranges = [(P((int)JobState.Enqueued), ""), (P((int)JobState.Scheduled), $" AND {dueAt} <= {P(now)}")];
+        var selects = new List<string>();
+        foreach (var part in parts)
         {
-            where += $" AND {dueAt} <= {P(now)}";
+            var partWhere = where;
+            if (part.Tenant is { } tenant)
+            {
+                partWhere += tenant.Length == 0 ? $" AND {column(nameof(JobRow.Tenant))} IS NULL" : $" AND {column(nameof(JobRow.Tenant))} = {P(tenant)}";
+            }
+
+            if (part.After is { } a)
+            {
+                var afterDue = P(a.Due);
+                partWhere += $" AND ({dueAt} > {afterDue} OR ({dueAt} = {afterDue} AND {id} > {P(a.Id)}))";
+            }
+
+            foreach (var range in ranges)
+            {
+                var filter = $"{state} = {range.State} AND {partWhere}{range.Extra}";
+                selects.Add(Dialect switch
+                {
+                    // FORCESEEK keeps the plan on the (State, Queue, DueAt, Id) index, in order: a scan and a sort would lock every waiting job.
+                    SqlDialect.SqlServer => $"SELECT TOP ({limit}) * FROM {table} WITH (UPDLOCK, ROWLOCK, READPAST, FORCESEEK) WHERE {filter} ORDER BY {dueAt}, {id}",
+                    SqlDialect.PostgreSql or SqlDialect.MySql => $"SELECT * FROM {table} WHERE {filter} ORDER BY {dueAt}, {id} LIMIT {limit} FOR UPDATE SKIP LOCKED",
+                    _ => $"SELECT * FROM {table} WHERE {filter} ORDER BY {dueAt}, {id} LIMIT {limit}",
+                });
+            }
         }
 
-        if (after is { } a)
-        {
-            where += $" AND ({dueAt} > {P(a.Due)} OR ({dueAt} = {P(a.Due)} AND {id} > {P(a.Id)}))";
-        }
-
-        var sql = Dialect switch
-        {
-            // FORCESEEK keeps the plan on the (State, Queue, DueAt, Id) index, in order: a scan and a sort would lock every waiting job.
-            SqlDialect.SqlServer => $"SELECT TOP ({P(take)}) * FROM {table} WITH (UPDLOCK, ROWLOCK, READPAST, FORCESEEK) WHERE {where} ORDER BY {dueAt}, {id}",
-            SqlDialect.PostgreSql or SqlDialect.MySql => $"SELECT * FROM {table} WHERE {where} ORDER BY {dueAt}, {id} LIMIT {P(take)} FOR UPDATE SKIP LOCKED",
-            _ => $"SELECT * FROM {table} WHERE {where} ORDER BY {dueAt}, {id} LIMIT {P(take)}",
-        };
+        // Each range keeps its own ORDER BY, LIMIT and lock inside a derived table; UNION ALL sends them all in one round trip.
+        var sql = string.Join(" UNION ALL ", selects.Select((select, i) => string.Create(CultureInfo.InvariantCulture, $"SELECT * FROM ({select}) AS c{i}")));
         return Db.Set<JobRow>().FromSqlRaw(sql, [.. args]).AsNoTracking().ToListAsync(cancellationToken);
     }
 

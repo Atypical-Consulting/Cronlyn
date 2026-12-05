@@ -121,6 +121,39 @@ public abstract partial class EntityFrameworkCoreStorageTests : StorageContractT
         (await check.ServiceProvider.GetRequiredService<CronlynTestDbContext>().Orders.Select(o => o.Customer).ToListAsync(ct)).ShouldBe(["committed"]);
     }
 
+    /// <summary>The candidates are read in derived tables joined by UNION ALL: their row locks must hold, or two nodes would claim one job.</summary>
+    [Fact]
+    public async Task A_claim_skips_the_jobs_another_open_claim_holds_without_waiting()
+    {
+        if (Provider == "SQLite")
+        {
+            throw SkipException.ForSkip("SQLite has one writer at a time: a second claim waits for the first by design.");
+        }
+
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = await ServicesAsync();
+        var first = Job(due: T0, created: T0);
+        var second = Job(due: T0.AddSeconds(1), created: T0.AddSeconds(1));
+        var third = Job(due: T0.AddSeconds(2), created: T0.AddSeconds(2));
+        await using var holder = services.CreateAsyncScope();
+        var holderStorage = holder.ServiceProvider.GetRequiredService<IJobStorage>();
+        foreach (var job in (NewJob[])[first, second, third])
+        {
+            await holderStorage.EnqueueAsync(job, ct);
+        }
+
+        await using var transaction = await holder.ServiceProvider.GetRequiredService<CronlynTestDbContext>().Database.BeginTransactionAsync(ct);
+        (await holderStorage.AcquireBatchAsync(Acquire("node-1", T0.AddMinutes(1)), 1, ct)).Single().Job.Id.ShouldBe(first.Id);
+
+        await using var other = services.CreateAsyncScope();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10)); // a claim that waited for the held row would run into it
+        var leases = await other.ServiceProvider.GetRequiredService<IJobStorage>().AcquireBatchAsync(Acquire("node-2", T0.AddMinutes(1)), 2, timeout.Token);
+
+        leases.Select(l => l.Job.Id).ShouldBe([second.Id, third.Id]);
+        await transaction.CommitAsync(ct);
+    }
+
     [Fact]
     public async Task Enqueue_never_saves_the_pending_changes_of_the_DbContext()
     {
