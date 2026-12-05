@@ -501,18 +501,23 @@ internal static class RedisScripts
         return { deleted, #ids }
         """;
 
-    /// <summary>ARGV: before. Forgets values and counters that expired before it.</summary>
+    /// <summary>
+    /// ARGV: before, the most entries to read per index. Forgets values and counters that expired before it. Returns { values read, counters
+    /// read }: every entry read leaves its index, so the caller runs it again until both read fewer than they may.
+    /// </summary>
     public const string CollectExpired = Prelude + """
-        for _, member in ipairs(redis.call('ZRANGEBYSCORE', P .. 'valexp', '-inf', '(' .. ARGV[1])) do
+        local values = redis.call('ZRANGEBYSCORE', P .. 'valexp', '-inf', '(' .. ARGV[1], 'LIMIT', 0, tonumber(ARGV[2]))
+        for _, member in ipairs(values) do
           local sep = string.find(member, '\n', 1, true)
           redis.call('HDEL', P .. 'val:' .. string.sub(member, 1, sep - 1), string.sub(member, sep + 1))
           redis.call('ZREM', P .. 'valexp', member)
         end
-        for _, key in ipairs(redis.call('ZRANGEBYSCORE', P .. 'counterexp', '-inf', '(' .. ARGV[1])) do
+        local counters = redis.call('ZRANGEBYSCORE', P .. 'counterexp', '-inf', '(' .. ARGV[1], 'LIMIT', 0, tonumber(ARGV[2]))
+        for _, key in ipairs(counters) do
           redis.call('DEL', P .. 'counter:' .. key)
           redis.call('ZREM', P .. 'counterexp', key)
         end
-        return 0
+        return { #values, #counters }
         """;
 
     /// <summary>ARGV: node id, roles JSON, now, started (empty: keep or now). Returns the ids of its running jobs with a cancellation request.</summary>

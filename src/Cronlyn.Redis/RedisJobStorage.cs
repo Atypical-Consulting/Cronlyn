@@ -281,7 +281,10 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
     public async Task<bool> DeleteJobAsync(JobId jobId, CancellationToken cancellationToken)
         => (int)await EvalAsync(RedisScripts.Delete, [Key(jobId)]) == 1;
 
-    /// <summary>The most index entries one run of <see cref="RedisScripts.Promote"/> or <see cref="RedisScripts.Expire"/> reads, so neither blocks Redis for long.</summary>
+    /// <summary>
+    /// The most index entries one run of <see cref="RedisScripts.Promote"/>, <see cref="RedisScripts.Expire"/> or <see cref="RedisScripts.CollectExpired"/>
+    /// reads (per index), so none blocks Redis for long.
+    /// </summary>
     private const int DueBatch = 500;
 
     public async Task<int> PromoteDueJobsAsync(DateTimeOffset now, CancellationToken cancellationToken)
@@ -647,7 +650,13 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         }
 
         // ponytail: the SPI passes no "now" to the value and counter calls, so expired values and counters are collected here, with the retention delay.
-        await EvalAsync(RedisScripts.CollectExpired, [before]);
+        RedisResult[] run;
+        do
+        {
+            run = (RedisResult[])(await EvalAsync(RedisScripts.CollectExpired, [before, DueBatch]))!;
+        }
+        while (((int)run[0] == DueBatch || (int)run[1] == DueBatch) && !cancellationToken.IsCancellationRequested);
+
         return total;
     }
 
