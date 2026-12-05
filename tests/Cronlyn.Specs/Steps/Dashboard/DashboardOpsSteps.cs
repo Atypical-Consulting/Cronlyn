@@ -18,9 +18,10 @@ public sealed partial class DashboardOpsSteps(CronlynTestContext context, Dashbo
         await dashboard.BunitAsync();
         dashboard.Authorization!.SetAuthorized(user);
         var page = await dashboard.RenderAsync<QueuesPage>();
-        await page.Find($"tr[data-queue='{queue}'] button.rb").ClickAsync(new MouseEventArgs()); // the queue's side sheet
-        await page.Find($"[data-sheet-queue='{queue}'] input[name='reason']").ChangeAsync(new ChangeEventArgs { Value = reason });
-        await page.FindAll($"[data-sheet-queue='{queue}'] button").Single(b => b.TextContent.Trim() == "Pause queue").ClickAsync(new MouseEventArgs());
+        await page.Find($"tr[data-queue='{queue}'] [data-act='pause']").ClickAsync(new MouseEventArgs()); // opens the row's reason form
+        await page.Find($"[data-queue-form='{queue}'] input[name='reason']").ChangeAsync(new ChangeEventArgs { Value = reason });
+        page.Find($"[data-queue-form='{queue}'] button[type='submit']").TextContent.Trim().ShouldBe("Pause queue");
+        await page.Find($"[data-queue-form='{queue}'] form").SubmitAsync();
         page.FindAll(".alert").ShouldBeEmpty();
     }
 
@@ -28,7 +29,9 @@ public sealed partial class DashboardOpsSteps(CronlynTestContext context, Dashbo
     public async Task ThenTheQueuesPageShows(string queue, string text)
     {
         var page = await dashboard.RenderAsync<QueuesPage>();
-        page.WaitForAssertion(() => Text(page.Find($"tr[data-queue='{queue}'] [data-queue-pause]").TextContent).ShouldBe(text));
+        // A paused queue's line ("Paused by ..."), or the status of an active one.
+        page.WaitForAssertion(() =>
+            Text((page.Find($"tr[data-queue='{queue}']").QuerySelector("[data-queue-pause]") ?? page.Find($"tr[data-queue='{queue}'] [data-queue-status]")).TextContent).ShouldBe(text));
     }
 
     [When(@"^an operator opens ""/cronlyn""$")]

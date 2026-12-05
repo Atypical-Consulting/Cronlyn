@@ -14,6 +14,7 @@ internal static class DashboardNav
         ("Monitor", "Dead letters", "dead-letters", "octagon-x"),
         ("Configure", "Schedules", "schedules", "calendar-clock"),
         ("Configure", "Queues", "queues", "rows-3"),
+        ("Configure", "Workers", "workers", "server"),
         ("Configure", "Alerts", "alerts", "bell"),
         ("Govern", "Approvals", "approvals", "user-check"),
         ("Govern", "Audit log", "audit", "scroll-text"),

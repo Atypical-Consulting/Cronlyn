@@ -54,7 +54,8 @@ Every page has its own address under the dashboard's path, and the sidebar group
 | Monitor | Runs | `/cronlyn/runs` | Every execution, newest first, with the [search form](#search-and-filter) |
 | Monitor | Dead letters | `/cronlyn/dead-letters` | Only the dead-lettered executions, with **Retry all** |
 | Configure | Schedules | `/cronlyn/schedules` | The [recurring jobs](#recurring-jobs), soonest first |
-| Configure | Queues | `/cronlyn/queues` | The queues, highest priority first; [pause or resume](#actions) one |
+| Configure | Queues | `/cronlyn/queues` | The [queues](#queues), highest priority first, what waits in each; pause or resume one |
+| Configure | Workers | `/cronlyn/workers` | The live [workers](#workers) and those lost in the last 24 hours, and what each runs |
 | Configure | Alerts | `/cronlyn/alerts` | The [alert channels](#alerts) and **Send test alert** |
 | Govern | Approvals | `/cronlyn/approvals` | The pending [approval requests](#actions) |
 | Govern | Audit log | `/cronlyn/audit` | Every action, newest first; see [Audit log](#audit-log) |
@@ -63,7 +64,7 @@ A job keeps its page at `/cronlyn/jobs/<job name>`, an execution at `/cronlyn/ex
 
 The executions list used to be the dashboard's root. An old link still works: `/cronlyn?state=DeadLettered` answers a redirect to `/cronlyn/dead-letters` (the other criteria kept, the state dropped), and any other root address with a filter (`name`, `state`, `queue`, `tag`, `from`, `to`, `cursor`) to `/cronlyn/runs` with the same query. The redirect comes after the sign-in, so it never shows a signed-out user where a link leads.
 
-The sidebar counts what each page lists, live: runs and dead letters (left out when [rules for single jobs](security.md#rules-for-single-jobs) are set, since a count would reveal the jobs a rule hides), schedules, queues and alert channels, and a badge with the pending approval requests you may see. From 1 000 up, a count is written in metric form with one decimal (`1.2k`, `490.2k`) and its exact value shows on hover (`1 200`); a dead-letter count above zero is in the Dead-lettered colour. A user without `jobs:write` reads "Read only: you lack jobs:write" at the foot of the sidebar.
+The sidebar counts what each page lists, live: runs and dead letters (left out when [rules for single jobs](security.md#rules-for-single-jobs) are set, since a count would reveal the jobs a rule hides), schedules, queues, live workers and alert channels, and a badge with the pending approval requests you may see. From 1 000 up, a count is written in metric form with one decimal (`1.2k`, `490.2k`) and its exact value shows on hover (`1 200`); a dead-letter count above zero is in the Dead-lettered colour. A user without `jobs:write` reads "Read only: you lack jobs:write" at the foot of the sidebar.
 
 The top bar holds **Search jobs, pages**: the command palette, also opened with ⌘K (Ctrl+K off Apple platforms). It lists the pages first, then the jobs (the registered job types, the recurring jobs and the jobs of the newest 50 executions, without the jobs a rule hides from you), matching what you type in any case, 8 results at most. ↑ and ↓ move the selection, Enter opens it and Escape closes the palette, giving the focus back to the search button. On a page with a name filter, `/` puts the cursor in it.
 
@@ -145,13 +146,29 @@ A job's page answers, top to bottom: is it fine, what holds it back, how is it s
 - **Run now** a job with no recurring job, from its page's header: a new execution is enqueued on the job's queue, without a payload. It needs `jobs:write` (the action `Schedule`) and is recorded in the audit log as `run-now`. A job that takes a payload shows **Run now** disabled, with "This job takes a payload: open one of its executions and use Run again or Retry." on hover, and the server refuses it with the same message.
 - **Why it does not run**: a job's page lists what holds it back (paused, queue paused, missed occurrence, skipped or postponed by a calendar, ended, no node with its role, a limit, not due yet), checked every second; see [Job page](#job-page) and [Why didn't a job run?](execution.md#why-didnt-a-job-run). Read-only.
 - **Backfill…** a past range of a recurring job from its page: times in UTC, **Preview** says how many occurrences the range holds, and **Backfill**, disabled with "Preview the range first" until the range shown was previewed, creates the missing executions; see [Backfill a past range](scheduling.md#backfill-a-past-range).
-- **Pause** or **resume** a whole queue from the Queues page: from its row, or from its side sheet, which also takes an optional reason and links to the queue's runs; see [Pause a queue](execution.md#pause-a-queue). The page lists the queues this app knows, highest priority first, and shows a paused queue as "Paused by `alice@example.com` 2 h ago: Mail provider outage".
+- **Pause** or **resume** a whole queue from the [Queues page](#queues); see [Pause a queue](execution.md#pause-a-queue).
 - **Approve or reject** an approval request: an agent's destructive call, see [MCP server](mcp.md#human-approval), or a workflow's approval step, see [Workflows](workflows.md#wait-for-human-approval). The approval list shows the pending requests, newest first, and each request has its page at `<dashboard path>/approvals/<id>`. Only a user with `approvals:decide` (without `cronlyn.AddSecurity`: a user in the role `CronlynApprover`) sees the **Approve** and **Reject** buttons, with an optional comment, and the server refuses anyone else with `CRN-APPROVAL-FORBIDDEN`.
 - **Explain** a failure, from a failed or dead-lettered execution's page: its summary, probable cause and suggested fixes, written by the registered `IFailureExplainer` (an LLM with `Cronlyn.AI`, rules otherwise, secrets redacted); see [Failure diagnosis](mcp.md#failure-diagnosis). It changes nothing, so `jobs:read` is enough.
 
 Every action that changes a job is recorded in the audit log with the operator's identity; see [Audit log](#audit-log).
 
 Retry and Trigger now are the main actions of their page or panel; an action that does not apply (Retry on a running job, Cancel on a finished one, Run now on a job that takes a payload) stays visible, disabled, with the reason on hover. In a job's **Recent runs**, each execution's actions are behind its **…** button, so a list that moves every second never puts a button under the pointer by accident.
+
+## Queues
+
+The Queues page (`<dashboard path>/queues`) lists every queue the app knows, in the order workers claim from them (`IJobScheduler.GetQueuesAsync`: highest priority first), 12 rows and then **Show N more queues**. Each row says whether the queue is **Active** or **Paused**, never "Running", which is a word for executions; a paused queue reads "Paused by `alice@example.com` 2 h ago: Mail provider outage" (without the author or the reason when the pause has none). **Waiting** counts the queue's waiting (`Enqueued`) jobs, read from the storage's backlog without scanning the jobs: scheduled jobs that are not due yet are not counted. From 1 000 up it reads "1.5k waiting", with the exact value on hover (`1 500`). A queue's name opens its side sheet: its status, its priority, and a link to its runs.
+
+With `jobs:write`, **Pause** opens a form in the row, with "Reason (optional)" (500 characters at most) and **Pause queue**: running jobs finish, nothing new is claimed. Its toast offers **Resume**. **Resume** acts at once, and its toast, "Resumed emails.", offers **Pause again**. Both are recorded in the audit log as `pause-queue` and `resume-queue`. Without `jobs:write` the buttons are hidden, and the server refuses both calls and records the refusal.
+
+A queue an [Authorize rule](security.md#rules-for-single-jobs) hides from you is not listed. While rules for single jobs are set, the waiting counts are left out, since a count would reveal the jobs a rule hides.
+
+## Workers
+
+The Workers page (`<dashboard path>/workers`, in the sidebar under **Configure** after Queues, and in the command palette as "Workers") lists the processes that claim and run jobs: one row per live node, then each node lost in the last 24 hours, the window [Needs attention](#needs-attention) uses. A node that stopped on purpose (a graceful shutdown) is not listed. Each row shows the worker's id, **Live** or **Lost**, how many jobs it runs now, and its last heartbeat ("5 s ago"; a lost worker's in the warning colour). A worker that stops sending heartbeats is marked lost and its running jobs are requeued; a lost worker that heartbeats again is live again. With no node, the page says "No worker has sent a heartbeat yet.".
+
+A worker's id opens its sheet. A live worker's sheet shows "Live · heartbeat 5 s ago", its running count and **Running now**: up to 8 of the executions it runs, each linking to its job and to its execution, then "+N more on the Runs page." or "Nothing running on this worker.", and **All running executions**, which opens the runs filtered on Running. A lost worker's sheet says "This worker stopped sending heartbeats. Cronlyn requeued what it was running; nothing is lost."
+
+The executions an Authorize rule hides from you are not listed, and while rules for single jobs are set the running counts are left out. Storage keeps only each node's last heartbeat, so the page shows no heartbeat history.
 
 ## Alerts
 

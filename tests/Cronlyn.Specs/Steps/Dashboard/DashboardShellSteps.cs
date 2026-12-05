@@ -433,6 +433,11 @@ public sealed class DashboardShellSteps(CronlynTestContext context, DashboardDri
         var act = action == "pauses" ? "pause" : "resume";
         page.WaitForAssertion(() => page.Find($"tr[data-queue='{queue}'] [data-act='{act}']"));
         await page.Find($"tr[data-queue='{queue}'] [data-act='{act}']").ClickAsync(new MouseEventArgs());
+        if (act == "pause")
+        {
+            await page.Find($"[data-queue-form='{queue}'] form").SubmitAsync(); // the row's reason form, left empty
+        }
+
         page.FindAll(".alert").ShouldBeEmpty();
     }
 
