@@ -671,19 +671,12 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
 .overview .ph .sub { color: var(--cr-color-text-muted); font-size: 0.8125rem; }
 .overview .more-link { font-size: 0.8125rem; }
 
-/* KPI tiles: a label, the value in the Metric role, a caption; a 60-minute (or 7-day) sparkline at the top right. */
-.kpi {
-  position: relative; display: grid; gap: 2px; align-content: start; padding: 16px 20px;
-  border: 1px solid var(--cr-color-border); border-radius: var(--cr-radius-lg); background: var(--cr-color-surface);
-  color: var(--cr-color-text); text-decoration: none;
-}
-.kpi:hover { border-color: var(--cr-color-border-strong); color: var(--cr-color-text); }
-.kpi .l { display: flex; align-items: center; gap: var(--cr-space-2); color: var(--cr-color-text-muted); font-size: 0.8125rem; }
-.kpi .l .i { color: var(--c, var(--cr-color-text-muted)); }
-.kpi .v { font: var(--cr-weight-semibold) 1.875rem / 1.2 var(--cr-font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.kpi .v small { font: var(--cr-weight-medium) 0.9375rem var(--cr-font-body); color: var(--cr-color-text-muted); letter-spacing: 0; }
-.kpi .c { color: var(--cr-color-text-muted); font-size: 0.8125rem; }
-.kpi.bad .v { color: var(--cr-state-dead-lettered); }
+/* The Overview's KPI tiles (the shared .kpi tile, below with the job page): each a link, with a 60-minute (or 7-day) sparkline at the top right. */
+.overview .kpi { position: relative; color: var(--cr-color-text); text-decoration: none; }
+.overview .kpi:hover { border-color: var(--cr-color-border-strong); }
+.overview .kpi .l { display: flex; align-items: center; gap: var(--cr-space-2); font-size: 0.8125rem; }
+.overview .kpi .l .i { color: var(--c, var(--cr-color-text-muted)); }
+.overview .kpi .c { font-size: 0.8125rem; }
 .kpi > [class*="kpi-spark-"] { position: absolute; right: 16px; top: 18px; }
 .kpi > .spl { position: absolute; right: 16px; top: 48px; color: var(--cr-color-text-subtle); font-size: 0.6875rem; }
 
@@ -715,9 +708,6 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
 .overview .fig > div { min-height: 200px; }
 .overview .fig.dense g:has(> title) > text { display: none; }
 .overview .axis { display: flex; justify-content: space-between; margin-top: -18px; padding-left: 28px; color: var(--cr-color-text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-.legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--cr-color-text-muted); font-size: var(--cr-text-xs); }
-.legend span { display: inline-flex; align-items: center; gap: 6px; }
-.legend i { width: 10px; height: 10px; border-radius: 2px; background: var(--st); }
 
 /* Next runs: name over the schedule in words; the relative time, and the local date when far away, on the right. */
 .srow { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--cr-space-3); padding: 9px 0; border-top: 1px solid var(--cr-color-border); }
@@ -741,8 +731,8 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
   /* A phone: tiles in pairs without sparklines, every panel full width, Needs attention first. */
   .overview { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
   .overview > *, .overview > .att, .overview > [data-panel="next-runs"] { grid-column: 1 / -1; }
-  .overview > .kpi { grid-column: span 1; padding: 14px; }
-  .kpi .v { font-size: 1.5rem; }
+  .overview > .kpi { grid-column: span 1; }
+  .overview .kpi .v { font-size: 1.5rem; }
   .kpi > [class*="kpi-spark-"], .kpi > .spl { display: none; }
   .overview > .att { order: -1; }
   /* The Queues panel stays a list of short rows: the name over its status, then the waiting count and the action. */
