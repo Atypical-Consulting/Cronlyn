@@ -29,6 +29,22 @@ Feature: Job chaining
     And the workflow state is "Failed" with the failing branch identified
 
   @v2
+  Scenario Outline: A branch that ends without running still settles the fan-out
+    Given a workflow that splits a catalog into 10 batches processed in parallel
+    And batch jobs expire 2 hours after they are enqueued
+    And batch 3 fails its first attempt and is retried 3 hours later
+    And the 9 other batch jobs have succeeded
+    When batch 3 is <ended> while it waits for its retry
+    Then "merge-results" does not run
+    And the workflow state is "Failed" with the <ended> branch identified
+
+    Examples:
+      | ended     |
+      | cancelled |
+      | expired   |
+      | deleted   |
+
+  @v2
   Scenario: Store the branches of a fan-out all together or not at all
     Given a workflow that splits a catalog into 10 batches processed in parallel
     When the storage refuses the 7th batch job while the fan-out is enqueued

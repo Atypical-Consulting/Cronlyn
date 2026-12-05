@@ -186,7 +186,7 @@ public sealed class ProcessBatch(FanOutRecorder recorder) : IJob<CatalogBatch, B
             await Task.Delay(Timeout.Infinite, cancellationToken);
         }
 
-        return payload.Index == recorder.FailingBatch
+        return payload.Index == recorder.FailingBatch || (payload.Index == recorder.FailOnceBatch && context.Attempt == 1)
             ? throw new InvalidOperationException($"Batch {payload.Index} failed.")
             : new BatchOutput(payload.Index, 100 + payload.Index);
     }
@@ -204,6 +204,14 @@ public sealed class MergeResults(FanOutRecorder recorder) : IJob<BatchOutput?[]>
 public sealed class FanOutRecorder
 {
     public int? FailingBatch { get; set; }
+
+    /// <summary>This batch fails its first attempt only, then waits <see cref="RetryDelay"/> for its retry.</summary>
+    public int? FailOnceBatch { get; set; }
+
+    public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>The batch jobs' time to live (null: they never expire).</summary>
+    public TimeSpan? TimeToLive { get; set; }
 
     /// <summary>At most this many batch jobs run at once (null: no limit).</summary>
     public int? MaxRunning { get; set; }

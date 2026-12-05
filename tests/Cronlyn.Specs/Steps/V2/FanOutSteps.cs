@@ -21,8 +21,9 @@ public sealed class FanOutSteps(CronlynTestContext context, V2Scenario scenario)
             .AddFanOut()
             .AddJob<ProcessBatch, CatalogBatch, BatchOutput>("process-batch", job =>
             {
-                job.Retry = RetryPolicy.Exponential(2, TimeSpan.FromSeconds(1));
+                job.Retry = RetryPolicy.Exponential(2, scenario.FanOut.RetryDelay);
                 job.MaxConcurrency = scenario.FanOut.MaxRunning;
+                job.TimeToLive = scenario.FanOut.TimeToLive;
             })
             .AddJob<MergeResults, BatchOutput?[]>("merge-results"));
     }
@@ -64,6 +65,58 @@ public sealed class FanOutSteps(CronlynTestContext context, V2Scenario scenario)
         var failed = status.FailedBranches.ShouldHaveSingleItem();
         failed.ShouldBe(status.Branches[scenario.FanOut.FailingBatch!.Value]);
         (await context.Scheduler.GetJobAsync(failed))!.State.ShouldBe(JobState.DeadLettered);
+        status.MergeJobId.ShouldBeNull();
+    }
+
+    [Given(@"^batch jobs expire (\d+) hours after they are enqueued$")]
+    public void GivenBatchJobsExpire(int hours) => scenario.FanOut.TimeToLive = TimeSpan.FromHours(hours);
+
+    [Given(@"^batch (\d+) fails its first attempt and is retried (\d+) hours later$")]
+    public void GivenBatchFailsOnce(int batch, int hours)
+    {
+        scenario.FanOut.FailOnceBatch = batch;
+        scenario.FanOut.RetryDelay = TimeSpan.FromHours(hours);
+    }
+
+    [Given(@"^the (\d+) other batch jobs have succeeded$")]
+    public async Task GivenTheOtherBatchJobsHaveSucceeded(int count)
+    {
+        await StartFanOutAsync();
+        var branches = await BranchesAsync();
+        branches.Count(b => b.State == JobState.Succeeded).ShouldBe(count);
+        branches[scenario.FanOut.FailOnceBatch!.Value].State.ShouldBe(JobState.Scheduled);
+        (await FanOuts.GetAsync(scenario.FanOutId!.Value)).ShouldNotBeNull().State.ShouldBe(FanOutState.Running);
+    }
+
+    /// <summary>Ends the branch outside any execution of it, then lets the engine run what is due in the next 5 minutes.</summary>
+    [When(@"^batch (\d+) is (cancelled|expired|deleted) while it waits for its retry$")]
+    public async Task WhenBatchEndsWhileItWaits(int batch, string ended)
+    {
+        var id = (await FanOuts.GetAsync(scenario.FanOutId!.Value)).ShouldNotBeNull().Branches[batch];
+        switch (ended)
+        {
+            case "cancelled":
+                (await context.Scheduler.CancelAsync(id)).ShouldBe(CancelResult.Cancelled);
+                break;
+            case "deleted":
+                (await context.Scheduler.DeleteAsync(id)).ShouldBeTrue();
+                break;
+            default:
+                context.SetCurrentTime((await context.SharedInMemoryStorage.GetJobAsync(id)).ShouldNotBeNull().ExpiresAt!.Value);
+                break;
+        }
+
+        await context.RunPendingAsync(TimeSpan.FromMinutes(5));
+    }
+
+    [Then(@"^the workflow state is ""([^""]+)"" with the (cancelled|expired|deleted) branch identified$")]
+    public async Task ThenTheWorkflowStateIsWithTheEndedBranch(string state, string ended)
+    {
+        var status = (await FanOuts.GetAsync(scenario.FanOutId!.Value)).ShouldNotBeNull();
+        status.State.ShouldBe(Enum.Parse<FanOutState>(state));
+        status.FailedBranches.ShouldBe([status.Branches[scenario.FanOut.FailOnceBatch!.Value]]);
+        ((await context.SharedInMemoryStorage.GetJobAsync(status.FailedBranches[0]))?.State)
+            .ShouldBe(ended switch { "cancelled" => JobState.Cancelled, "expired" => JobState.Expired, _ => (JobState?)null });
         status.MergeJobId.ShouldBeNull();
     }
 
