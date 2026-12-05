@@ -984,6 +984,8 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
 .scene-panel .ph { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cr-space-3); }
 .scene-panel .ph h2 { margin-right: auto; }
 .scene-panel .ph .sub { color: var(--cr-color-text-muted); font-size: 0.8125rem; }
+/* The camera hint is for the 3D floor only: hidden until the scene reports WebGL, and for good on the 2D plan. */
+.scene-panel:not(:has(.scene[data-renderer="webgl"])) .hint { display: none; }
 /* The Overview's Queues panel: the scene from 600 px up, the queue table below (as in the mock). */
 .queues-table { display: none; }
 @media (max-width: 37.5rem) {
