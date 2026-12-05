@@ -114,6 +114,29 @@ public sealed class GeneratorSteps(CronlynTestContext context)
         }
         """);
 
+    [Given(@"^the code registers a job with the schedule (new RecurringSchedule \{.*\})$")]
+    public void GivenTheCodeRegistersAJobWithTheSchedule(string schedule) => context.Sources.Add(Usings + $$"""
+        [CronlynJob("nightly-report")]
+        public sealed class NightlyReport : IJob
+        {
+            public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+        }
+
+        public static class Registration
+        {
+            public static void Register(IServiceCollection services)
+                => services.AddCronlyn(cronlyn => cronlyn.AddNightlyReportJob(job => job.RunOn({{schedule}})));
+        }
+        """);
+
+    [Then(@"^the build succeeds without ""([^""]+)""$")]
+    public void ThenTheBuildSucceedsWithout(string id)
+    {
+        var outcome = Compiled();
+        outcome.Diagnostics.Where(d => d.Id == id).ShouldBeEmpty();
+        outcome.Succeeded.ShouldBeTrue(string.Join("\n", outcome.Messages));
+    }
+
     [Given(@"^a job's ExecuteAsync calls an async method that accepts a CancellationToken without passing it$")]
     public void GivenAJobCallsAnAsyncMethodWithoutTheToken() => context.Sources.Add("""
         public interface IEmailSender
@@ -165,6 +188,17 @@ public sealed class GeneratorSteps(CronlynTestContext context)
         public sealed class Signup(IJobScheduler jobs)
         {
             public Task<JobId> CompleteAsync() => jobs.EnqueueAsync<{{_classOfJob[name]}}>(new {{payload}}(7));
+        }
+        """);
+
+    [Given(@"^the code adds the recurring job ""([^""]+)"" of ""([^""]+)"" with an? (\w+)$")]
+    public void GivenTheCodeAddsTheRecurringJobWith(string recurringJobName, string name, string payload) => context.Sources.Add($$"""
+        public sealed record {{payload}}(int OrderId);
+
+        public sealed class Customers(IJobScheduler jobs)
+        {
+            public Task<RecurringJobChange> AddAsync()
+                => jobs.AddOrUpdateRecurringAsync<{{_classOfJob[name]}}>("{{recurringJobName}}", new RecurringSchedule { Cron = "0 6 * * *" }, new {{payload}}(7));
         }
         """);
 

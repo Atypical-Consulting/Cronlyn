@@ -15,6 +15,9 @@ When Cronlyn refuses an input or fails an operation, it throws a `CronlynExcepti
 | --- | --- | --- |
 | `CRN-SCHED-AMBIGUOUS` | A natural-language schedule is ambiguous; the error proposes at least two alternatives | [Scheduling](scheduling.md#natural-language-schedules) |
 | `CRN-SCHED-UNRECOGNIZED` | The rules do not recognize a natural-language schedule and no LLM is configured | [Scheduling](scheduling.md#natural-language-schedules) |
+| `CRN-SCHED-INVALID` | A schedule, a recurring job name or a calendar name is invalid (the message names the property), or the dashboard is asked to change an interval schedule; nothing is stored; HTTP 400 | [Scheduling](scheduling.md#the-recurringschedule-record), [Dashboard](dashboard.md#actions) |
+| `CRN-RECURRING-CONFLICT` | `AddOrUpdateRecurringAsync` (or `schedule_job`, `PUT /v1/recurring-jobs/{name}`) named a recurring job that belongs to another job; nothing changes; HTTP 409 | [Scheduling](scheduling.md#add-or-update) |
+| `CRN-RECURRING-DECLARED` | `RemoveRecurringAsync` (or `remove_recurring_job`, `DELETE /v1/recurring-jobs/{name}`) named a recurring job declared in code or configuration; pause it or remove its declaration; HTTP 409 | [Scheduling](scheduling.md#list-and-remove) |
 | `CRN-PAYLOAD-NO-MIGRATION` | A stored payload has no migration path to the current version | [Jobs](jobs.md#payload-versioning) |
 | `CRN-LLM-INVALID-OUTPUT` | Every structured-output attempt was invalid; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#invalid-structured-output) |
 | `CRN-LLM-BUDGET-EXCEEDED` | An execution used its whole token budget; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#token-budget-per-execution) |
@@ -25,9 +28,9 @@ When Cronlyn refuses an input or fails an operation, it throws a `CronlynExcepti
 | `CRN-RATE-LIMITED` | An MCP or API caller made more changes this minute than `MaxChangesPerMinute` allows; nothing changes; audited; HTTP 429 | [MCP server](mcp.md#cap-changes-per-caller) |
 | `CRN-JOB-NOT-EXPOSED` | An MCP or API caller tried to schedule a job type not listed in `s.ExposeJobs`; HTTP 403 | [MCP server](mcp.md#exposed-job-types) |
 | `CRN-APPROVAL-INVALID` | A call carries an `approvalRequestId` that is not approved, already used, created by another caller or on the other endpoint, or for another operation or other arguments; nothing changes; HTTP 409 | [MCP server](mcp.md#human-approval) |
-| `CRN-NOT-FOUND` | An MCP or API call names a job, recurring job, queue or approval request that does not exist; HTTP 404 | [HTTP API](api.md#errors) |
+| `CRN-NOT-FOUND` | A call names a job, recurring job, queue or approval request that does not exist: pause, resume, trigger, preview or backfill of an unknown recurring job, or an MCP or API call; HTTP 404 | [Scheduling](scheduling.md#pause-resume-trigger), [HTTP API](api.md#errors) |
 | `CRN-JOB-STATE` | An MCP or API call asks for something the job's state does not allow (retry a running job, update a started one); nothing changes; HTTP 409. In code, the method returns `false` | [HTTP API](api.md#errors) |
-| `CRN-INVALID-REQUEST` | Input fails validation: an MCP or API argument (an invalid cron, a payload that does not match the job type, an argument or member the call does not declare), an empty bulk filter, a page size outside 1 to 500, `Debounce` without an idempotency key; the error lists each problem; HTTP 400 | [HTTP API](api.md#errors) |
+| `CRN-INVALID-REQUEST` | Input fails validation: an MCP or API argument (a payload that does not match the job type, an argument or member the call does not declare; an invalid schedule is `CRN-SCHED-INVALID`), an empty bulk filter, a page size outside 1 to 500, `Debounce` without an idempotency key; the error lists each problem; HTTP 400 | [HTTP API](api.md#errors) |
 | `CRN-APPROVAL-REQUIRED` | The [remote client](api.md#remote-client) made a call the server holds for approval; the exception carries `ApprovalRequestId`; nothing changes | [HTTP API](api.md#remote-client) |
 | `CRN-WORKFLOW-VERSION-MISSING` | A durable workflow run resumes but the version it started with is no longer registered; its job is dead-lettered without retries and the run is `Failed` | [Chaining and workflows](workflows.md#change-a-workflows-code-versions) |
 | `CRN-ALERT-FAILED` | A test alert (`AlertService.SendTestAsync`, the dashboard's **Send test alert**) was refused by its channel or got no answer within 10 seconds; the error names the channel and the HTTP status, never the webhook URL | [Alerts](alerts.md#send-a-test-alert) |
@@ -40,10 +43,10 @@ The analyzers ship inside the `Cronlyn` package.
 | Id | Severity | Reports | Code fix |
 | --- | --- | --- | --- |
 | `CRN001` | Error | Two jobs with the same name, for example `Duplicate job name 'send-welcome-email'` | |
-| `CRN010` | Error | An invalid cron expression, for example `Invalid cron expression, hour must be 0-23` | |
+| `CRN010` | Error | An invalid cron expression in `RunOn` or in the `Cron` of a `RecurringSchedule`, `H` forms and `L`, `W`, `#` included, for example `Invalid cron expression, hour must be 0-23` | |
 | `CRN020` | Warning | An async call in a job that does not pass the `CancellationToken` although the method accepts one | Adds the token to the call |
 | `CRN030` | Error | A payload type that is not JSON-serializable, for example a `Stream` property | |
-| `CRN031` | Error | A payload passed to `EnqueueAsync<TJob>` or `ScheduleAsync<TJob>` that does not match the job's payload type | |
+| `CRN031` | Error | A payload passed to `EnqueueAsync<TJob>`, `ScheduleAsync<TJob>` or `AddOrUpdateRecurringAsync<TJob>` that does not match the job's payload type | |
 
 ## Telemetry names
 
@@ -59,6 +62,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Health check tag | `cronlyn` |
 | LLM span attributes | `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`; with `RecordContent`, `gen_ai.input.messages` and `gen_ai.output.messages` |
 | LLM attempt metadata | `llm.alias`, `llm.model`, `llm.input_tokens`, `llm.output_tokens`, `llm.cost`, `llm.currency` (models with a price), `llm.fallback` |
+| Calendar metadata | `cronlyn.skip_reason` (a `Skipped` execution: holiday, calendar rule, overlap), `cronlyn.postponed_from` (UTC, ISO 8601) and `cronlyn.postpone_reason` (a postponed execution) |
 | Throttled attempt metadata | `cronlyn.throttled`: `rate-limit` ([rate limit](execution.md#rate-limits)), `cost-limit`, `tokens-per-minute`, `provider-rate-limit` or `batch` (LLM jobs) |
 | Skipped execution metadata | `cronlyn.skip_reason`: a holiday, or `vetoed: <message>` for an occurrence an [enqueue filter](execution.md#enqueue-filters) refused |
 | Run report (attempt metadata) | `cronlyn.summary`, `cronlyn.metric.<name>`; read them as `JobAttempt.Summary` and `JobAttempt.Metrics` |
@@ -74,12 +78,19 @@ The analyzers ship inside the `Cronlyn` package.
 | Timeout | None |
 | Time-to-live | None |
 | Misfire policy | `RunOnce` |
-| Misfire threshold | An occurrence more than 1 minute late is misfired |
+| Misfire threshold (`cronlyn.MisfireThreshold`) | An occurrence more than 1 minute late is misfired |
 | Workers per node (`cronlyn.Node.Workers`) | 5 per processor, at most 20 |
 | Node polling and heartbeat interval | 1 second |
-| Overlap policy | `Skip` |
+| Overlap policy (`job.Overlap`) | `Skip`, per recurring job; with `BufferOne` and `CancelPrevious`, one `Running` execution per recurring job, enforced by the storage |
+| Recurring job name | The job name for the schedule declared with `RunOn`; `^[A-Za-z0-9][A-Za-z0-9._:@-]{0,199}$`, unique across jobs |
+| Fixed interval (`RecurringSchedule.Interval`) | At least 1 second; slots from `StartAt`, else from the registration (first occurrence one interval later); whole days keep the local time |
+| Start, end, maximum | None; `StartAt` and `EndAt` both included |
+| `H` in cron | FNV-1a (32 bits) of `{recurringJobName}/{field position}`; 1 to 28 in day of month |
+| Recurring jobs page (`QueryRecurringJobsAsync`) | 50 (`limit`), ordered by name |
+| Occurrence preview (`POST /v1/recurring-jobs/{name}/preview`) | 5 occurrences (`count`), at most 100 |
+| Recurring jobs from configuration (`AddRecurringJobs`) | None; read at startup, each entry `Enabled` by default; a missing section removes nothing |
 | Backfill (`BackfillAsync`, `backfill_job`) | Both ends included, in the past, at most 1000 occurrences, deduplicated by occurrence key |
-| Holidays (`job.SkipOn`) | None; dates in the schedule's time zone; a skipped occurrence is `Skipped` with `cronlyn.skip_reason` in its metadata |
+| Calendars (`SkipOn`, `PostponeOn`) | None; in the calendar's time zone, else the recurring job's, else UTC; a skipped execution is `Skipped` with `cronlyn.skip_reason`; postponing looks at most 366 days ahead; retries are postponed out of blocked times; holiday providers are asked once per (calendar, year) per scheduler cycle |
 | Rate limit (`job.RateLimit`) | None; fixed windows aligned on the UTC clock, one counter per rate-limit key (`*` without a key) |
 | Queue | `default` |
 | Paused queues | None; every node reads them at each poll (`PauseQueueAsync`, audit actions `pause-queue` and `resume-queue`) |
@@ -146,6 +157,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Key | Content |
 | --- | --- |
 | `<section>:<name>:Hash` | An API key's SHA-256, 64 hex digits (`CronlynApiKeys.Hash`); the section is the one given to `s.AddApiKeys`, for example `Cronlyn:ApiKeys` |
+| `<section>:<name>:Job` and the properties of `RecurringSchedule` (`Cron`, `Interval`, `AfterCompletion`, `TimeZone`, `StartAt`, `EndAt`, `MaxOccurrences`, `SkipOn`, `PostponeOn`), `Payload` (a JSON string), `Enabled` | A recurring job read by `cronlyn.AddRecurringJobs(section)`, for example `Cronlyn:RecurringJobs`; see [Recurring jobs from configuration](scheduling.md#recurring-jobs-from-configuration) |
 | `<section>:<name>:Permissions` | Its permissions: an array, or one comma- or space-separated string of `jobs:read`, `jobs:write`, `jobs:delete`, `approvals:decide`, `audit:read` |
 
 ## Documentation for coding assistants

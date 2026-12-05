@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using Cronlyn.Mcp;
-using Cronlyn.Storage;
 using ModelContextProtocol.Protocol;
 
 namespace Cronlyn.Specs.Steps.Mcp;
@@ -30,7 +29,7 @@ public sealed class McpApprovalHardeningSteps(CronlynTestContext context)
     {
         _job = name;
         await context.EnsureStartedAsync();
-        await context.JobStorage.SeedRecurringJobAsync(new RecurringJobSeed { Name = name, Cron = "0 3 * * *", Now = context.Clock.GetUtcNow() });
+        await context.JobStorage.StoreRecurringJobAsync(name, "0 3 * * *", context.Clock.GetUtcNow());
         var requested = await context.CallMcpToolAsync(tool, new Dictionary<string, object?> { ["name"] = name });
         requested.IsError.ShouldNotBe(true);
         _approvalId = requested.StructuredContent!.Value.GetProperty("approvalRequestId").GetInt64();

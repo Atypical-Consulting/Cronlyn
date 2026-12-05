@@ -38,6 +38,11 @@ internal static class OperationIds
     public const string PauseQueue = "pause_queue";
     public const string ResumeQueue = "resume_queue";
     public const string BackfillJob = "backfill_job";
+    public const string ListRecurringJobs = "list_recurring_jobs";
+    public const string GetRecurringJob = "get_recurring_job";
+    public const string ScheduleRecurringJob = "schedule_recurring_job";
+    public const string RemoveRecurringJob = "remove_recurring_job";
+    public const string PreviewRecurringJob = "preview_recurring_job";
     public const string Approve = "approve";
     public const string Reject = "reject";
 
@@ -101,7 +106,7 @@ internal sealed class RemoteOperations(
         return new JobDetails(
             job.Id.ToString(), job.JobName, job.State, job.Queue,
             authorization.ShowPayload(authorization.GetPermissions(User), job.Payload, redactor), job.CreatedAt, job.DueAt, job.StartedAt, job.FinishedAt,
-            job.Attempt, job.ErrorCode, Redact(job.Result), job.RecurringJobName, recurring?.Cron, recurring?.TimeZone, recurring?.IsPaused, job.Tags,
+            job.Attempt, job.ErrorCode, Redact(job.Result), job.RecurringJobName, recurring?.Schedule, recurring?.IsPaused, job.Tags,
             [.. attempts.Select(a => new AttemptSummary(a.Number, a.StartedAt, a.FinishedAt, a.Outcome, a.ExceptionType, Redact(a.ExceptionMessage), a.ErrorCode, a.Summary, a.Metrics))],
             job.NodeId);
     }
@@ -145,23 +150,86 @@ internal sealed class RemoteOperations(
             JsonElement? schema = job.PayloadTypeInfo is { } typeInfo
                 ? JsonElement.Parse(JsonSchemaExporter.GetJsonSchemaAsNode(typeInfo).ToJsonString())
                 : null;
-            ScheduleInfo[] schedules = [];
-            if (await storage.GetRecurringJobAsync(job.Name, cancellationToken) is { } recurring)
+            var schedules = new List<ScheduleInfo>();
+            string? cursor = null;
+            do
             {
-                var next = recurring.IsPaused ? [] : await scheduler.GetNextOccurrencesAsync(job.Name, 1, cancellationToken);
-                schedules =
-                [
-                    new ScheduleInfo(
-                        recurring.Name, recurring.Cron, recurring.TimeZone, next.Count > 0 ? next[0] : null, recurring.LastOccurrence,
-                        recurring.IsPaused, recurring.PausedBy, recurring.PausedAt, Redact(recurring.PauseReason)),
-                ];
+                var page = await storage.QueryRecurringJobsAsync(job.Name, cursor, JobScheduler.MaxPage, cancellationToken);
+                foreach (var recurring in page.Items)
+                {
+                    schedules.Add(new ScheduleInfo(
+                        recurring.Name, recurring.Schedule, recurring.IsPaused ? null : recurring.NextDueAt, recurring.LastOccurrence,
+                        recurring.IsPaused, recurring.PausedBy, recurring.PausedAt, Redact(recurring.PauseReason)));
+                }
+
+                cursor = page.NextCursor;
             }
+            while (cursor is not null);
 
             items.Add(new JobTypeInfo(job.Name, queue, authorization.ExposedJobs.Contains(job.Name), schema, schedules));
         }
 
         return new JobTypeList(items);
     }
+
+    /// <summary>The recurring jobs, of one job type or all, ordered by name, a page at a time; those an <c>Authorize</c> rule hides are left out.</summary>
+    public async Task<RecurringJobList> ListRecurringJobsAsync(string? jobName, string? cursor, int limit, int maxLimit, CancellationToken cancellationToken)
+    {
+        var page = await scheduler.QueryRecurringJobsAsync(jobName, cursor, Math.Clamp(limit, 1, maxLimit), cancellationToken);
+        // ponytail: recurring jobs an Authorize rule hides are dropped after paging, as list_jobs does.
+        return new RecurringJobList([.. page.Items.Where(r => authorization.RulesAllow(User, CronlynAction.Read, TargetOf(r))).Select(Info)], page.NextCursor);
+    }
+
+    public async Task<RecurringJobInfo> GetRecurringJobAsync(string name, CancellationToken cancellationToken)
+        => Info(await storage.GetRecurringJobAsync(name, cancellationToken) ?? throw RecurringNotFound(name));
+
+    /// <summary>
+    /// The next occurrences of a recurring job, its calendars applied: of <paramref name="schedule"/> for the job type <paramref name="jobName"/>
+    /// when given (a schedule not stored yet), else of the stored recurring job.
+    /// </summary>
+    public async Task<RecurringPreview> PreviewRecurringJobAsync(string name, string? jobName, JsonElement? schedule, int count, CancellationToken cancellationToken)
+    {
+        if (count is < 1 or > MaxPreview)
+        {
+            throw Invalid($"'count' must be between 1 and {MaxPreview}; it is {count}.");
+        }
+
+        if (schedule is not { } element)
+        {
+            return jobName is not null
+                ? throw Invalid("'jobName' goes with a 'schedule'; without one, the stored recurring job is previewed.")
+                : new RecurringPreview(name, await scheduler.GetNextOccurrencesAsync(name, count, cancellationToken));
+        }
+
+        if (jobName is null || registry.Find(jobName) is null)
+        {
+            throw Invalid(jobName is null ? "'jobName' is required with a 'schedule'." : $"No job named '{jobName}' is registered.");
+        }
+
+        RecurringSchedule recurring;
+        try
+        {
+            recurring = ScheduleMath.FromJson(element.GetRawText());
+        }
+        catch (JsonException exception)
+        {
+            throw Invalid($"The schedule is not valid: {exception.Message}");
+        }
+
+        return new RecurringPreview(name, await scheduler.GetNextOccurrencesAsync(name, jobName, recurring, count, cancellationToken));
+    }
+
+    /// <summary>The most occurrences a preview lists.</summary>
+    public const int MaxPreview = 100;
+
+    private RecurringJobInfo Info(RecurringJob r) => new(
+        r.Name, r.JobName, r.Schedule, authorization.ShowPayload(authorization.GetPermissions(User), r.Payload, redactor), r.Source, r.IsPaused,
+        Redact(r.PauseReason), r.PausedBy, r.PausedAt, r.CreatedAt, r.LastOccurrence, r.NextDueAt, r.OccurrenceCount, r.UpdatedAt, r.UpdatedBy);
+
+    private JobTarget TargetOf(RecurringJob r) => new(r.JobName, registry.Find(r.JobName)?.Options.Queue ?? "default") { RecurringJobName = r.Name };
+
+    private static CronlynException RecurringNotFound(string name) => new(
+        CronlynErrorCodes.NotFound, $"No recurring job is named '{name}'.", "List the recurring jobs with list_recurring_jobs, and check the name.");
 
     public async Task<QueueList> ListQueuesAsync(CancellationToken cancellationToken)
     {
@@ -220,8 +288,8 @@ internal sealed class RemoteOperations(
     // ---------------------------------------------------------------- changes
 
     public async Task<ScheduleJobResult> ScheduleJobAsync(
-        string jobName, JsonElement? payload, string? cron, string? timeZone, DateTimeOffset? runAt, int? delaySeconds, bool dryRun, EnqueueOptions? options,
-        CancellationToken cancellationToken)
+        string jobName, JsonElement? payload, JsonElement? schedule, string? recurringJobName, DateTimeOffset? runAt, int? delaySeconds, bool dryRun,
+        EnqueueOptions? options, CancellationToken cancellationToken)
     {
         if (!authorization.ExposedJobs.Contains(jobName))
         {
@@ -241,9 +309,19 @@ internal sealed class RemoteOperations(
             errors.Add(payloadError);
         }
 
-        if (new object?[] { cron, runAt, delaySeconds }.Count(v => v is not null) > 1)
+        if (new object?[] { schedule, runAt, delaySeconds }.Count(v => v is not null) > 1)
         {
-            errors.Add("Give at most one of cron, runAt and delaySeconds.");
+            errors.Add("Give at most one of schedule, runAt and delaySeconds.");
+        }
+
+        if (schedule is null && recurringJobName is not null)
+        {
+            errors.Add("recurringJobName names a recurring job: give its schedule too.");
+        }
+
+        if (schedule is not null && (options?.SkipOn is not null || options?.PostponeOn is not null))
+        {
+            errors.Add("skipOn and postponeOn apply to a one-off run; for a recurring job, put them in the schedule.");
         }
 
         if (delaySeconds < 0)
@@ -253,9 +331,9 @@ internal sealed class RemoteOperations(
 
         if (options?.Tags is { Count: > 0 } tags)
         {
-            if (cron is not null)
+            if (schedule is not null)
             {
-                errors.Add("'tags' apply to one execution: give them with runAt, delaySeconds or neither, not with a cron.");
+                errors.Add("'tags' apply to one execution: give them with runAt, delaySeconds or neither, not with a schedule.");
             }
 
             try
@@ -268,41 +346,53 @@ internal sealed class RemoteOperations(
             }
         }
 
-        IReadOnlyList<DateTimeOffset> occurrences = [];
-        if (cron is not null)
+        RecurringSchedule? recurring = null;
+        if (schedule is { } element)
         {
             try
             {
-                occurrences = CronSchedule.Parse(cron, timeZone).NextOccurrences(clock.GetUtcNow(), 5);
+                recurring = ScheduleMath.FromJson(element.GetRawText());
             }
-            catch (Exception e) when (e is FormatException or ArgumentException or TimeZoneNotFoundException or InvalidTimeZoneException or Cronos.CronFormatException)
+            catch (JsonException exception)
             {
-                errors.Add(e.Message);
+                errors.Add($"The schedule is not valid: {exception.Message}");
+            }
+        }
+
+        var name = recurringJobName ?? jobName;
+        IReadOnlyList<DateTimeOffset> occurrences = [];
+        var code = CronlynErrorCodes.InvalidRequest;
+        if (recurring is not null && errors.Count == 0)
+        {
+            try
+            {
+                occurrences = await scheduler.GetNextOccurrencesAsync(name, jobName, recurring, 5, cancellationToken);
+            }
+            catch (CronlynException exception) when (exception.Code is CronlynErrorCodes.ScheduleInvalid or CronlynErrorCodes.InvalidRequest)
+            {
+                // An invalid schedule keeps its code (CRN-SCHED-INVALID), so a remote client gets what a node throws.
+                errors.Add(exception.Message);
+                code = exception.Code;
             }
         }
 
         if (dryRun || errors.Count > 0)
         {
             return errors.Count > 0 && !dryRun
-                ? throw Invalid(string.Join(" ", errors))
+                ? throw new CronlynException(code, string.Join(" ", errors), FixArguments)
                 : new ScheduleJobResult(DryRun: true, Valid: errors.Count == 0, errors, JobId: null, occurrences);
         }
 
-        JobId? id = null;
-        if (cron is not null)
+        if (recurring is not null)
         {
-            await scheduler.ScheduleRecurringAsync(jobName, cron, timeZone, payload, cancellationToken);
-        }
-        else if (runAt is not null || delaySeconds is not null)
-        {
-            id = await scheduler.ScheduleAsync(jobName, payload, runAt ?? clock.GetUtcNow().AddSeconds(delaySeconds!.Value), options, cancellationToken);
-        }
-        else
-        {
-            id = await scheduler.EnqueueAsync(jobName, payload, options, cancellationToken);
+            var change = await scheduler.AddOrUpdateRecurringAsync(name, jobName, recurring, payload, cancellationToken);
+            return new ScheduleJobResult(DryRun: false, Valid: true, [], JobId: null, occurrences, Change: change.ToString().ToLowerInvariant());
         }
 
-        return new ScheduleJobResult(DryRun: false, Valid: true, [], id?.ToString(), occurrences);
+        var id = runAt is not null || delaySeconds is not null
+            ? await scheduler.ScheduleAsync(jobName, payload, runAt ?? clock.GetUtcNow().AddSeconds(delaySeconds!.Value), options, cancellationToken)
+            : await scheduler.EnqueueAsync(jobName, payload, options, cancellationToken);
+        return new ScheduleJobResult(DryRun: false, Valid: true, [], id.ToString(), occurrences);
     }
 
     public async Task<UpdateJobResult> UpdateJobAsync(string jobId, DateTimeOffset? runAt, JsonElement? payload, bool dryRun, CancellationToken cancellationToken)
@@ -428,6 +518,28 @@ internal sealed class RemoteOperations(
         return await ActAsync(name, [.. errors], dryRun, () => resume
             ? scheduler.ResumeRecurringAsync(name, cancellationToken)
             : scheduler.PauseRecurringAsync(name, reason, cancellationToken));
+    }
+
+    /// <summary>Removes a recurring job added at runtime; one declared in code or configuration is refused with CRN-RECURRING-DECLARED.</summary>
+    public async Task<ActionResult> RemoveRecurringJobAsync(string name, bool dryRun, CancellationToken cancellationToken)
+    {
+        if (await storage.GetRecurringJobAsync(name, cancellationToken) is not { } recurring)
+        {
+            return dryRun ? new ActionResult(name, DryRun: true, Valid: false, [$"No recurring job is named '{name}'."]) : throw RecurringNotFound(name);
+        }
+
+        if (dryRun)
+        {
+            string[] errors = recurring.Source == RecurringJobSource.Runtime
+                ? []
+                : [$"The recurring job '{name}' is declared in {recurring.Source.ToString().ToLowerInvariant()}: the next start would bring it back."];
+            return new ActionResult(name, DryRun: true, Valid: errors.Length == 0, errors);
+        }
+
+        // The scheduler refuses a declared one (CRN-RECURRING-DECLARED) and audits the removal.
+        return await scheduler.RemoveRecurringAsync(name, cancellationToken)
+            ? new ActionResult(name, DryRun: false, Valid: true, [])
+            : throw RecurringNotFound(name);
     }
 
     private static void AddReasonError(List<string> errors, bool resume, string? reason)

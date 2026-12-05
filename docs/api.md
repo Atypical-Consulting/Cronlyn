@@ -37,7 +37,7 @@ Permissions come from [`AddSecurity`](security.md). Without it, any authenticate
 
 ## Routes
 
-Routes live under the API's path and a version, `/cronlyn/api/v1`. Each route has its own operation id (in the OpenAPI document and the audit log): the name of the MCP tool that does the same thing, where there is one. The routes that list, create, change and remove recurring schedules come with the recurring job model of [Scheduling](scheduling.md).
+Routes live under the API's path and a version, `/cronlyn/api/v1`. Each route has its own operation id (in the OpenAPI document and the audit log): the name of the MCP tool that does the same thing, where there is one. [Recurring jobs](#recurring-jobs) are addressed by their name, unique across job types.
 
 | Route | Operation id | Permission | Does |
 | --- | --- | --- | --- |
@@ -56,6 +56,11 @@ Routes live under the API's path and a version, `/cronlyn/api/v1`. Each route ha
 | `POST /v1/jobs/delete` | `delete_jobs` | `jobs:delete` | Deletes the jobs that match a filter |
 | `GET /v1/job-types` | `list_job_types` | `jobs:read` | The registered job types, whether they are exposed, and their payload's JSON schema |
 | `GET /v1/job-types/{name}/diagnosis` | `diagnose_job_type` | `jobs:read` | Why a job name has not run |
+| `GET /v1/recurring-jobs` | `list_recurring_jobs` | `jobs:read` | Lists the [recurring jobs](#recurring-jobs), ordered by name, a page at a time; `?jobName=` keeps one job type's |
+| `GET /v1/recurring-jobs/{name}` | `get_recurring_job` | `jobs:read` | One recurring job: job type, schedule, payload, source, pause, next due time |
+| `PUT /v1/recurring-jobs/{name}` | `schedule_recurring_job` | `jobs:write` | Creates or replaces a recurring job of an [exposed](#exposed-job-types) job type: 201 when created, 200 otherwise, with `change` |
+| `DELETE /v1/recurring-jobs/{name}` | `remove_recurring_job` | `jobs:write` | Removes a recurring job added at runtime; one declared in code or configuration is refused |
+| `POST /v1/recurring-jobs/{name}/preview` | `preview_recurring_job` | `jobs:read` | Its next occurrences, calendars applied, or those of a schedule not stored yet |
 | `POST /v1/recurring-jobs/{name}/trigger` | `trigger_job` | `jobs:write` | Runs it now |
 | `POST /v1/recurring-jobs/{name}/pause` | `pause_job` | `jobs:write` | Pauses it, with an optional `reason` |
 | `POST /v1/recurring-jobs/{name}/resume` | `resume_job` | `jobs:write` | Resumes it |
@@ -107,6 +112,28 @@ A route that changes something takes its arguments as a JSON body, with the name
 - **Approvals.** When the security [requires approval](mcp.md#human-approval) for the action, the call changes nothing and answers HTTP 202 with `approvalRequestId`. Once a person approves the request, send the same request again with `approvalRequestId`. The request must come from the same caller, with the same route and arguments, and an approval is good for one call. An approval asked through MCP is not good for the API, and the other way round.
 - **Change cap.** `s.MaxChangesPerMinute` counts each caller's changes across the API and MCP together, one per job a bulk route changes; a call over the cap answers HTTP 429 with `Retry-After`.
 
+## Recurring jobs
+
+A recurring job is one schedule of a job type, with its own name, payload and [schedule](scheduling.md#the-recurringschedule-record). `PUT` creates it or replaces every field, last write wins:
+
+```bash
+curl -X PUT https://jobs.example.com/cronlyn/api/v1/recurring-jobs/sync-customer-42 \
+  -H "X-Api-Key: $CRONLYN_KEY" -H "Content-Type: application/json" \
+  -d '{"jobName":"sync-customer","schedule":{"cron":"0 6 * * 1-5","timeZone":"Europe/Brussels","skipOn":"be-holidays"},"payload":{"customerId":42}}'
+```
+
+```json
+{ "dryRun": false, "valid": true, "errors": [], "jobId": null, "nextOccurrences": [ ... ], "change": "created" }
+```
+
+- The answer is 201 with `"change": "created"` for a new recurring job, and 200 with `updated` or `unchanged` otherwise; `unchanged` writes nothing and records nothing in the audit log. `dryRun: true` changes nothing and lists the next 5 occurrences.
+- The body takes `jobName` (an [exposed](#exposed-job-types) job type), `schedule` and `payload`, plus `dryRun` and `approvalRequestId`. A new recurring job needs the action `Schedule`, a change `ChangeSchedule`; both are `jobs:write`, and [rules](security.md#rules-for-single-jobs) see the recurring job's name.
+- A name that already runs another job type is refused with `CRN-RECURRING-CONFLICT` (409); an invalid schedule with `CRN-SCHED-INVALID` (400), naming the field; a schedule member Cronlyn does not know with `CRN-INVALID-REQUEST`.
+- `DELETE` removes a recurring job [added at runtime](scheduling.md#code-configuration-and-runtime) (the action `Unschedule`, `jobs:write`); its executions stay. One declared in code or configuration is refused with `CRN-RECURRING-DECLARED` (409): the next start would bring it back, so pause it instead. An unknown name is `CRN-NOT-FOUND` (404). `?dryRun=true` says whether it would be removed.
+- `GET /v1/recurring-jobs` answers [pages](#pages) of items with `name`, `jobName`, `schedule`, `payload` (for callers with `jobs:write`), `source` (`Code`, `Configuration` or `Runtime`), `isPaused`, `pauseReason`, `pausedBy`, `pausedAt`, `createdAt`, `lastOccurrence`, `nextDueAt` (null once it has [ended](scheduling.md#start-end-and-a-maximum-number-of-occurrences)), `occurrenceCount`, `updatedAt` and `updatedBy`. `GET /v1/recurring-jobs/{name}` answers one.
+- `POST /v1/recurring-jobs/{name}/pause` (with an optional `reason`) and `/resume` act on that recurring job only, not on the other recurring jobs of its job type.
+- `POST /v1/recurring-jobs/{name}/preview` is a read (`jobs:read`): `{"count": 10}` lists the next occurrences of the stored recurring job, and `{"jobName": "sync-customer", "schedule": {...}, "count": 10}` those of a schedule not stored yet, both with the calendars applied. `count` is 5 by default, at most 100.
+
 ## Bulk routes
 
 `POST /v1/jobs/retry`, `/cancel` and `/delete` take a [filter](#filters) and change at most 50 jobs per call, oldest first. The answer lists the ids changed and `nextCursor`: send the same request with `cursor` set to it until it is null. The cursor remembers where the walk is and the time of the first call (later jobs are left out), so a job is changed once, even when it still matches afterwards (a replayed job that fails again, a running job asked to cancel, a job a rule refuses). Each request takes a bounded time, however many jobs match. A filter without any criterion is refused with `CRN-INVALID-REQUEST`, and `retry` without a `state` runs again the dead-lettered jobs. See [Execution](execution.md#change-many-jobs-at-once).
@@ -133,11 +160,11 @@ Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details (`
 
 | Status | Codes |
 | --- | --- |
-| 400 | `CRN-INVALID-REQUEST`, `CRN-BACKFILL-RANGE` |
+| 400 | `CRN-INVALID-REQUEST`, `CRN-BACKFILL-RANGE`, `CRN-SCHED-INVALID` |
 | 401 | No valid credentials (no body) |
 | 403 | `CRN-FORBIDDEN`, `CRN-JOB-NOT-EXPOSED`, `CRN-APPROVAL-FORBIDDEN` |
 | 404 | `CRN-NOT-FOUND` |
-| 409 | `CRN-JOB-STATE`, `CRN-APPROVAL-INVALID` |
+| 409 | `CRN-JOB-STATE`, `CRN-APPROVAL-INVALID`, `CRN-RECURRING-CONFLICT`, `CRN-RECURRING-DECLARED` |
 | 415 | A change not sent as JSON |
 | 422 | Any other Cronlyn error |
 | 429 | `CRN-RATE-LIMITED`, with `Retry-After` |
@@ -174,6 +201,7 @@ cronlyn.UseApi(new Uri("https+http://jobs/cronlyn/api"), api =>
 - The server decides what the client may do: its key needs `jobs:write`, and every job type it enqueues must be exposed on the server (`s.ExposeJobs`).
 - When the server holds a call for approval, the client throws a `CronlynException` with code `CRN-APPROVAL-REQUIRED` and its `ApprovalRequestId`; once a person approves it, nothing more is needed from the client side but calling again is not possible through `IJobScheduler`, so held actions are best left to people. Over the change cap, it throws `CRN-RATE-LIMITED` and does not retry by itself.
 - Bulk calls (`RetryManyAsync`, `CancelManyAsync`, `DeleteManyAsync`) follow the cursor until the end. `WaitForCompletionAsync` repeats `?wait=60` until its timeout.
-- `Chain()`, `WaitUntilIdleAsync` and `GetNextOccurrencesAsync` are not available over HTTP and throw `NotSupportedException`. Over HTTP, enqueueing cannot join your database transaction.
-- A client over HTTP seeds no recurring job: schedules belong to the nodes.
+- Recurring jobs work over HTTP: `AddOrUpdateRecurringAsync` (`PUT`), `RemoveRecurringAsync` (`DELETE`, false for an unknown name), `GetRecurringJobAsync`, `QueryRecurringJobsAsync`, `GetNextOccurrencesAsync` (the preview route), and pause, resume, trigger and backfill. The job types it schedules must be exposed on the server, and the errors are those a node throws (`CRN-RECURRING-CONFLICT`, `CRN-RECURRING-DECLARED`, `CRN-SCHED-INVALID`).
+- `Chain()` and `WaitUntilIdleAsync` are not available over HTTP and throw `NotSupportedException`. Over HTTP, enqueueing cannot join your database transaction.
+- A client over HTTP declares no recurring job: `RunOn` and `AddRecurringJobs` belong to the nodes; it adds recurring jobs at runtime only.
 - `UseApi` is for client mode only: in `AddCronlyn`, it stops the app at startup. An application that uses `UseApi` cannot map the HTTP API itself: `app.MapCronlynApi()` stops it at startup with `MapCronlynApi needs storage: this application sends its jobs to another Cronlyn API with UseApi.`

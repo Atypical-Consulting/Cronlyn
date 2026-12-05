@@ -66,9 +66,9 @@ builder.Services.AddHealthChecks().AddCronlyn();
 
 | Status | When |
 | --- | --- |
-| `Unhealthy` | The job's last success is older than the window, or it never succeeded and the window has passed since it was registered (or since its first execution, for a job without a schedule); or the latest occurrence of its `RequireSuccessBy` deadline plus grace passed with no success since the occurrence before |
-| `Degraded` | Within the window, but the recurring job's last occurrence was skipped or expired, or an occurrence is more than the misfire threshold (1 minute) overdue: the job is missing runs |
-| `Healthy` | Otherwise. A paused recurring job is only judged on its window |
+| `Unhealthy` | The job's last success is older than the window, or it never succeeded and the window has passed since its first recurring job was created (or since its first execution, for a job without a schedule); or the latest occurrence of its `RequireSuccessBy` deadline plus grace passed with no success since the occurrence before |
+| `Degraded` | Within the window, but the last occurrence of one of its recurring jobs was skipped or expired, or an occurrence is more than the misfire threshold (1 minute) overdue: the job is missing runs. The description names that recurring job |
+| `Healthy` | Otherwise. A paused recurring job is only judged on its window. Once every recurring job of the job has [ended](scheduling.md#start-end-and-a-maximum-number-of-occurrences) (end date or maximum number of occurrences), no success is expected and the window is no longer judged |
 
 A job that must succeed by a deadline says so with `RequireSuccessBy`, whose deadlines are a cron expression; it registers the same check:
 

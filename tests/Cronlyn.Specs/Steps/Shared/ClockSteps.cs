@@ -13,6 +13,7 @@ public sealed class ClockSteps(CronlynTestContext context)
         // Every test node registers context.Clock as its TimeProvider.
     }
 
+    [Given(@"^the clock advances to (\S+)$")]
     [When(@"^the clock advances to (\S+)$")]
     public Task WhenTheClockAdvancesTo(string time) => context.AdvanceToAsync(CronlynTestContext.ParseTime(time));
 

@@ -19,7 +19,7 @@ public class ScheduleParserProperties
         Gen.Select(Gen.Int[1, 12], Gen.Int[0, 59], Gen.Bool, (h, m, pm) => ($"{h}:{m:00} {(pm ? "PM" : "am")}", h % 12 + (pm ? 12 : 0), m)),
         Gen.OneOf(Gen.Const(("noon", 12, 0)), Gen.Const(("midnight", 0, 0))));
 
-    /// <summary>A phrase the rules recognize, with the cron it means and how <see cref="RuleBasedScheduleParser.Describe"/> says that cron.</summary>
+    /// <summary>A phrase the rules recognize, with the cron it means and how <see cref="RuleBasedScheduleParser.Describe(string)"/> says that cron.</summary>
     private static readonly Gen<(string Phrase, string Cron, string Description)> Phrases = Gen.OneOf(
         Gen.OneOf(2, 3, 4, 5, 6, 10, 12, 15, 20, 30).Select(n => ($"every {n} seconds", $"*/{n} * * * * *", $"Every {n} seconds")),
         Gen.Const(("every second", "* * * * * *", "Every second")),
@@ -57,7 +57,8 @@ public class ScheduleParserProperties
         Gen.Const((" america/new_york", "America/New_York")),
         Gen.Const((" Tokyo time", "Asia/Tokyo")));
 
-    private static string Parse(string phrase) => Parser.ParseAsync(phrase).GetAwaiter().GetResult().Cron;
+    private static string Parse(string phrase)
+        => Parser.ParseAsync(phrase).GetAwaiter().GetResult().Cron ?? throw new InvalidOperationException($"\"{phrase}\" parsed to an interval, not a cron.");
 
     private static CronlynException Fails(string phrase) => Should.Throw<CronlynException>(() => Parser.ParseAsync(phrase).GetAwaiter().GetResult());
 
@@ -150,6 +151,13 @@ public class ScheduleParserProperties
             catch (CronlynException e)
             {
                 e.Code.ShouldBe(CronlynErrorCodes.ScheduleUnrecognized, phrase);
+                return;
+            }
+
+            if (result.Cron is null)
+            {
+                // An interval cron cannot express is kept as an interval: its gap is the interval itself.
+                result.Schedule.Interval.ShouldBe(TimeSpan.FromSeconds(n * unit.Item2), phrase);
                 return;
             }
 

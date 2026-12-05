@@ -31,7 +31,7 @@ Alerts follow the scheduler's [health](observability.md#health-checks): four kin
 | `Failing` | The job's last `FailingAfter` finished executions (succeeded or dead-lettered, newest by creation time) are all dead-lettered | An execution of the job succeeds | `job.FailingAfter`: 1 by default, so the first dead letter is enough |
 | `Slow` | An execution has been running longer than `SlowAfter`; one item per execution | That execution ends, whatever its outcome | `job.SlowAfter`: none by default |
 | `MissedDeadline` | At an occurrence of the deadline schedule plus the grace, in the time zone, the job has not succeeded since the previous occurrence | The job succeeds | `job.RequireSuccessBy(deadlineCron, timeZone, grace)` |
-| `NoRecentSuccess` | The job's last success is older than the window | The job succeeds | `job.RequireSuccessWithin(window)` |
+| `NoRecentSuccess` | The job's last success (or, before any, its first recurring job or execution) is older than the window | The job succeeds, or every recurring job of the job has ended | `job.RequireSuccessWithin(window)` |
 
 ```csharp
 cronlyn.AddSyncInvoicesJob(job => job.FailingAfter = 3);   // 3 dead-lettered executions in a row
@@ -47,7 +47,7 @@ cronlyn.AddSyncInvoicesJob(job => job.FailingAfter = 3);   // 3 dead-lettered ex
 cronlyn.AddImportRatesJob(job => job.RequireSuccessBy("0 7 * * 1-5", "Europe/Brussels", grace: TimeSpan.FromMinutes(15)));
 ```
 
-`import-rates` must succeed before 07:00 in Brussels, Monday to Friday. If it has not succeeded since the previous occurrence by 07:15 (the grace), a `MissedDeadline` item appears and `cronlyn-job:import-rates` reports `Unhealthy`; a success afterwards clears both. The deadline schedule is a [cron expression](scheduling.md#run-on-a-cron-schedule), so the days it leaves out are never judged, and it follows the time zone through daylight saving time as [cron schedules](scheduling.md#time-zones-and-daylight-saving-time) do. Without a time zone it is UTC; without a grace there is none. The first deadline judged is the first one after the job was first registered, so a deploy at 07:10 is not reported late. The job does not need a schedule of its own: a job that another system enqueues can have a deadline too.
+`import-rates` must succeed before 07:00 in Brussels, Monday to Friday. If it has not succeeded since the previous occurrence by 07:15 (the grace), a `MissedDeadline` item appears and `cronlyn-job:import-rates` reports `Unhealthy`; a success afterwards clears both. The deadline schedule is a [cron expression](scheduling.md#cron-expressions), so the days it leaves out are never judged, and it follows the time zone through daylight saving time as [cron schedules](scheduling.md#time-zones-and-daylight-saving-time) do. Without a time zone it is UTC; without a grace there is none. The first deadline judged is the first one after the job was first registered, so a deploy at 07:10 is not reported late. The job does not need a schedule of its own: a job that another system enqueues can have a deadline too.
 
 ## Channels
 

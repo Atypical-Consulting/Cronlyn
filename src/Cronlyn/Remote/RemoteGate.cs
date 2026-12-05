@@ -21,7 +21,8 @@ internal static class RemoteGate
     /// <summary>The action an operation performs, for permissions, rules and approvals.</summary>
     public static CronlynAction ActionOf(string operation, IReadOnlyDictionary<string, JsonElement> arguments) => operation switch
     {
-        OperationIds.ScheduleJob => CronlynAction.Schedule,
+        OperationIds.ScheduleJob or OperationIds.ScheduleRecurringJob => CronlynAction.Schedule,
+        OperationIds.RemoveRecurringJob => CronlynAction.Unschedule,
         OperationIds.UpdateJob => CronlynAction.Update,
         OperationIds.RetryJob or OperationIds.RetryJobs => CronlynAction.Retry,
         OperationIds.CancelJob or OperationIds.CancelJobs => CronlynAction.Cancel,
@@ -33,6 +34,29 @@ internal static class RemoteGate
         OperationIds.Reject => CronlynAction.Reject,
         _ => CronlynAction.Read,
     };
+
+    /// <summary>
+    /// The action a call performs: like <see cref="ActionOf"/>, except that a <c>schedule_job</c> with a schedule (or a
+    /// <c>schedule_recurring_job</c>) changes the schedule (<see cref="CronlynAction.ChangeSchedule"/>) of a recurring job that exists, and
+    /// creates one (<see cref="CronlynAction.Schedule"/>) otherwise.
+    /// </summary>
+    public static async Task<CronlynAction> ActionOfAsync(
+        IServiceProvider services, string operation, IReadOnlyDictionary<string, JsonElement> arguments, CancellationToken cancellationToken)
+        => IsSchedule(operation) && RecurringJobName(arguments) is { } name
+            && await services.GetRequiredService<IJobStorage>().GetRecurringJobAsync(name, cancellationToken) is not null
+                ? CronlynAction.ChangeSchedule
+                : ActionOf(operation, arguments);
+
+    private static bool IsSchedule(string operation) => operation is OperationIds.ScheduleJob or OperationIds.ScheduleRecurringJob;
+
+    /// <summary>
+    /// The recurring job a schedule call names: <c>recurringJobName</c> (<c>schedule_job</c>) or <c>name</c> (<c>schedule_recurring_job</c>),
+    /// else the job type's name; null without a schedule.
+    /// </summary>
+    private static string? RecurringJobName(IReadOnlyDictionary<string, JsonElement> arguments)
+        => Argument(arguments, "schedule") is { ValueKind: JsonValueKind.Object }
+            ? String(arguments, "recurringJobName") ?? String(arguments, "name") ?? String(arguments, "jobName")
+            : null;
 
     /// <summary>The permission an operation needs: its action's, or <c>audit:read</c> for the audit log.</summary>
     public static CronlynPermissions PermissionOf(string operation, CronlynAction action)
@@ -52,7 +76,8 @@ internal static class RemoteGate
         "Ask an operator whose rules allow it, or change the rule given to cronlyn.AddSecurity(s => s.Authorize(...)).");
 
     /// <summary>
-    /// The job a call names, for the <c>Authorize</c> rules: <c>jobId</c> (an execution), <c>jobName</c> (a job type), <c>name</c> (a recurring job)
+    /// The job a call names, for the <c>Authorize</c> rules: <c>jobId</c> (an execution), <c>jobName</c> (a job type, with the recurring job a
+    /// schedule call names), <c>name</c> (a recurring job)
     /// or <c>queue</c> (every job of a queue, named <c>*</c>). Null for the operations that work on many jobs (they filter each one) and for a
     /// job id that does not exist (the operation reports it).
     /// </summary>
@@ -60,7 +85,8 @@ internal static class RemoteGate
         IServiceProvider services, string operation, IReadOnlyDictionary<string, JsonElement> arguments, CancellationToken cancellationToken)
     {
         if (operation is OperationIds.ListJobs or OperationIds.ListApprovals or OperationIds.ListJobTypes or OperationIds.ListQueues or OperationIds.ListNodes
-            or OperationIds.GetHealth or OperationIds.ListAudit or OperationIds.Approve or OperationIds.Reject || OperationIds.IsBulk(operation))
+            or OperationIds.GetHealth or OperationIds.ListAudit or OperationIds.Approve or OperationIds.Reject or OperationIds.ListRecurringJobs
+            || OperationIds.IsBulk(operation))
         {
             return null;
         }
@@ -76,16 +102,32 @@ internal static class RemoteGate
             return JobId.TryParse(jobId, out var id) && await storage.GetJobAsync(id, cancellationToken) is { } job ? JobTargets.Of(job) : null;
         }
 
-        return (String(arguments, "jobName") ?? String(arguments, "name")) is { } name
-            ? await JobTargets.OfNameAsync(name, storage, services.GetRequiredService<JobRegistry>(), cancellationToken)
-            : null;
+        var registry = services.GetRequiredService<JobRegistry>();
+        if (String(arguments, "jobName") is { } jobName)
+        {
+            var target = await JobTargets.OfNameAsync(jobName, storage, registry, cancellationToken);
+            return IsSchedule(operation) && RecurringJobName(arguments) is { } recurringJobName
+                ? target with { RecurringJobName = recurringJobName }
+                : target;
+        }
+
+        // name: a recurring job; the rules see its job type and its name.
+        if (String(arguments, "name") is not { } name)
+        {
+            return null;
+        }
+
+        return await storage.GetRecurringJobAsync(name, cancellationToken) is { } recurring
+            ? await JobTargets.OfNameAsync(recurring.JobName, storage, registry, cancellationToken) with { RecurringJobName = name }
+            : await JobTargets.OfNameAsync(name, storage, registry, cancellationToken);
     }
 
     /// <summary>The value of the argument that names the target, for the audit log and approvals.</summary>
     public static string? Target(IReadOnlyDictionary<string, JsonElement> arguments)
         => TargetArguments.Select(k => String(arguments, k)).FirstOrDefault(v => v is not null);
 
-    private static readonly string[] TargetArguments = ["jobId", "jobName", "name", "queue"];
+    // A recurring job's name comes before its job type's (schedule_recurring_job has both).
+    private static readonly string[] TargetArguments = ["jobId", "name", "jobName", "queue"];
 
     /// <summary>How many changes a call may make: one, or a bulk call's <c>limit</c> (1 to 50, 50 by default).</summary>
     public static int ChangesOf(string operation, IReadOnlyDictionary<string, JsonElement> arguments)

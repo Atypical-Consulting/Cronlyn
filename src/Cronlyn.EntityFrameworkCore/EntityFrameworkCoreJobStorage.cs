@@ -31,6 +31,9 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
     private const string Savepoint = "cronlyn";
     private const string BatchSavepoint = "cronlyn_batch";
 
+    /// <summary>The prefix of a recurring job's row in the locks table (a recurring job's name has no <c>/</c>).</summary>
+    private const string RecurringLock = "recurring/";
+
     internal TContext Db { get; } = db;
 
     private IQueryable<JobRow> Jobs => Db.Set<JobRow>().AsNoTracking();
@@ -45,7 +48,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
     /// its own (one round trip instead of the INSERT and its COMMIT, plus a BEGIN on most providers). The others read before they write.
     /// </remarks>
     public Task<EnqueueResult> EnqueueAsync(NewJob job, CancellationToken cancellationToken)
-        => job is { OccurrenceKey: null, IdempotencyKey: null, Tenant: null, Tags.Count: 0 } && !(job.SkipIfRecurringJobRunning && job.RecurringJobName is not null)
+        => job is { OccurrenceKey: null, IdempotencyKey: null, Tenant: null, Tags.Count: 0 } && !(job.Overlap is not null and not OverlapPolicy.Allow && job.RecurringJobName is not null) && job.PendingOccurrenceOf is null
             ? EnqueueCoreAsync(job, cancellationToken)
             : InTransactionAsync(() => EnqueueCoreAsync(job, cancellationToken), cancellationToken);
 
@@ -97,6 +100,14 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
 
     private async Task<EnqueueResult> EnqueueCoreAsync(NewJob job, CancellationToken cancellationToken)
     {
+        // The marker first: it is cleared also when the occurrence is already stored (a node that took over a stale marker).
+        if (PendingOccurrence(job) is { } pending)
+        {
+            var (name, at) = pending;
+            await Db.Set<RecurringJobRow>().Where(r => r.Name == name && r.PendingOccurrence == at)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.PendingOccurrence, (long?)null).SetProperty(r => r.PendingSince, (long?)null), cancellationToken);
+        }
+
         if (job.OccurrenceKey is { } occurrence && await FindByOccurrenceAsync(occurrence, cancellationToken) is { } existingOccurrence)
         {
             return new EnqueueResult(existingOccurrence, false);
@@ -108,12 +119,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             return new EnqueueResult(existingKey, false);
         }
 
-        var state = job.State;
-        if (state != JobState.Skipped && job.SkipIfRecurringJobRunning && job.RecurringJobName is { } recurring
-            && await Jobs.AnyAsync(j => j.RecurringJobName == recurring && j.State == JobState.Running, cancellationToken))
-        {
-            state = JobState.Skipped;
-        }
+        var state = job.State != JobState.Skipped && await OverlapsAsync(job, cancellationToken) ? JobState.Skipped : job.State;
 
         var row = new JobRow
         {
@@ -132,6 +138,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             RecurringJobName = job.RecurringJobName,
             ConcurrencyKey = job.ConcurrencyKey,
             Tenant = job.Tenant,
+            Overlap = job.Overlap,
             RequiredRoles = JsonSerializer.Serialize(job.RequiredRoles),
             Metadata = JsonSerializer.Serialize(job.Metadata),
             Tags = JsonSerializer.Serialize(job.Tags),
@@ -161,6 +168,54 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
 
         await InsertTagsAsync(id, job.Tags, cancellationToken);
         return new EnqueueResult(job.Id, true);
+    }
+
+    /// <summary>
+    /// Applies the job's overlap policy to the other jobs of its recurring job; true when the job is to be inserted Skipped. CancelPrevious
+    /// cancels the waiting ones and asks the running ones to stop in one UPDATE, each row as it is when the UPDATE reaches it (a job claimed
+    /// meanwhile gets the request).
+    /// </summary>
+    private async Task<bool> OverlapsAsync(NewJob job, CancellationToken cancellationToken)
+    {
+        if (job.RecurringJobName is not { } name || job.Overlap is null or OverlapPolicy.Allow)
+        {
+            return false;
+        }
+
+        var others = Jobs.Where(j => j.RecurringJobName == name);
+        switch (job.Overlap)
+        {
+            case OverlapPolicy.Skip:
+                return await others.AnyAsync(j => j.State == JobState.Running, cancellationToken);
+            case OverlapPolicy.BufferOne:
+                return await others.AnyAsync(j => j.State == JobState.Running, cancellationToken)
+                       && await others.AnyAsync(j => j.Overlap == OverlapPolicy.BufferOne && (j.State == JobState.Scheduled || j.State == JobState.Enqueued), cancellationToken);
+            default: // CancelPrevious
+                long? at = Ticks(job.CreatedAt);
+                await Db.Set<JobRow>()
+                    .Where(j => j.RecurringJobName == name && (j.State == JobState.Scheduled || j.State == JobState.Enqueued || j.State == JobState.Running))
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(j => j.State, j => j.State == JobState.Running ? JobState.Running : JobState.Cancelled)
+                        .SetProperty(j => j.FinishedAt, j => j.State == JobState.Running ? j.FinishedAt : at)
+                        .SetProperty(j => j.CancelRequested, j => j.State == JobState.Running || j.CancelRequested), cancellationToken);
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// The recurring job and occurrence (UTC ticks) whose pending marker the job clears: its <see cref="NewJob.PendingOccurrenceOf"/>, and the
+    /// instant read back from its occurrence key, checked against <see cref="Engine.ScheduleMath.OccurrenceKey"/>.
+    /// </summary>
+    private static (string Name, long At)? PendingOccurrence(NewJob job)
+    {
+        if (job.PendingOccurrenceOf is not { } name || job.OccurrenceKey is not { } key || !key.StartsWith(name + "@", StringComparison.Ordinal)
+            || !DateTimeOffset.TryParse(key.AsSpan(name.Length + 1), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var at)
+            || Engine.ScheduleMath.OccurrenceKey(name, at) != key)
+        {
+            return null;
+        }
+
+        return (name, at.UtcTicks);
     }
 
     private async Task<JobId?> FindByOccurrenceAsync(string occurrenceKey, CancellationToken cancellationToken)
@@ -420,7 +475,8 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
     /// Candidates are read with row locks that skip the rows other nodes hold (<c>FOR UPDATE SKIP LOCKED</c>; <c>UPDLOCK, READPAST</c> on SQL Server),
     /// so concurrent nodes claim different jobs without waiting for each other, then claimed with one UPDATE and one INSERT. A job name with a
     /// concurrency limit is claimed only by the node holding that name's lock row (taken the same way, never waited for, so never a deadlock):
-    /// the running counts it reads cannot grow until it commits.
+    /// the running counts it reads cannot grow until it commits. A job enqueued with <c>BufferOne</c> or <c>CancelPrevious</c> is claimed the
+    /// same way under its recurring job's lock row, and only while no job of that recurring job is running (one per batch).
     /// </remarks>
     public Task<IReadOnlyList<JobLease>> AcquireBatchAsync(AcquireRequest request, int maxJobs, CancellationToken cancellationToken)
         => InTransactionAsync<IReadOnlyList<JobLease>>(async () =>
@@ -430,6 +486,8 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         var limits = request.Limits.Where(l => names.Contains(l.Key)).ToDictionary(l => l.Key, l => l.Value, StringComparer.Ordinal);
         var running = new Dictionary<(string Name, string? Key), int>();
         var locked = new HashSet<string>(StringComparer.Ordinal);
+        var idle = new HashSet<string>(StringComparer.Ordinal); // recurring jobs locked by this claim with no running job
+        var busy = new HashSet<string>(StringComparer.Ordinal); // recurring jobs with a running job, locked by another node, or claimed in this batch
         var leases = new List<JobLease>();
 
         bool RolesAllow(JobRow job) => job.RequiredRoles == "[]" || JsonSerializer.Deserialize<string[]>(job.RequiredRoles)!.All(request.Roles.Contains);
@@ -475,6 +533,47 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             return true;
         }
 
+        // False when the recurring job of a BufferOne or CancelPrevious job has a running job, is being claimed by another node, or had a job
+        // claimed in this batch.
+        async Task<bool> RecurringIdleAsync(string recurring)
+        {
+            if (busy.Contains(recurring))
+            {
+                return false;
+            }
+
+            if (idle.Contains(recurring))
+            {
+                return true;
+            }
+
+            if (!await TryLockAsync(RecurringLock + recurring, cancellationToken)
+                || await Jobs.AnyAsync(j => j.RecurringJobName == recurring && j.State == JobState.Running, cancellationToken))
+            {
+                busy.Add(recurring);
+                return false;
+            }
+
+            idle.Add(recurring);
+            return true;
+        }
+
+        async Task<bool> AllowedAsync(JobRow job)
+        {
+            var recurring = job.Overlap is OverlapPolicy.BufferOne or OverlapPolicy.CancelPrevious ? job.RecurringJobName : null;
+            if (!names.Contains(job.JobName) || !RolesAllow(job) || (recurring is not null && !await RecurringIdleAsync(recurring)) || !await LimitsAllowAsync(job))
+            {
+                return false;
+            }
+
+            if (recurring is not null)
+            {
+                busy.Add(recurring);
+            }
+
+            return true;
+        }
+
         // Claims up to `most` jobs of a queue without tenants, in (DueAt, Id) order, a page of candidates at a time. False when its first read
         // found nothing: the queue is empty, or it has tenants (that read finds nothing once the queue has held a job with a tenant).
         async Task<bool> ClaimFromAsync(string queue, int most)
@@ -493,7 +592,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
                 var chosen = new List<JobRow>();
                 foreach (var job in page)
                 {
-                    if (chosen.Count < take && names.Contains(job.JobName) && RolesAllow(job) && await LimitsAllowAsync(job))
+                    if (chosen.Count < take && await AllowedAsync(job))
                     {
                         chosen.Add(job);
                     }
@@ -573,7 +672,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
                     continue;
                 }
 
-                if (names.Contains(job.JobName) && RolesAllow(job) && await LimitsAllowAsync(job))
+                if (await AllowedAsync(job))
                 {
                     chosen.Add(job);
                     turns[tenant] = served[tenant] = ++turn;
@@ -992,125 +1091,132 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
 
     // ---------------------------------------------------------------- recurring jobs
 
-    public Task<RecurringJob> SeedRecurringJobAsync(RecurringJobSeed seed, CancellationToken cancellationToken) => InTransactionAsync(async () =>
-    {
-        var t = Ticks(seed.Now);
-        var name = seed.Name;
-        var set = Db.Set<RecurringJobRow>();
-        while (true)
-        {
-            var existing = await set.AsNoTracking().FirstOrDefaultAsync(r => r.Name == name, cancellationToken);
-            if (existing is null)
-            {
-                var row = new RecurringJobRow
-                {
-                    Name = name, Cron = seed.Cron, TimeZone = seed.TimeZone, Payload = seed.Payload,
-                    CodeCron = seed.Cron, CodeTimeZone = seed.TimeZone, CreatedAt = t, UpdatedAt = t,
-                };
-                if (await TryInsertAsync(row, cancellationToken))
-                {
-                    return ToModel(row);
-                }
-
-                continue; // another node seeded it first
-            }
-
-            if (existing.CodeCron != seed.Cron || existing.CodeTimeZone != seed.TimeZone)
-            {
-                // The schedule in code changed: the code wins over a runtime change.
-                await set.Where(r => r.Name == name).ExecuteUpdateAsync(s => s
-                    .SetProperty(r => r.Cron, seed.Cron)
-                    .SetProperty(r => r.TimeZone, seed.TimeZone)
-                    .SetProperty(r => r.CodeCron, seed.Cron)
-                    .SetProperty(r => r.CodeTimeZone, seed.TimeZone)
-                    .SetProperty(r => r.Payload, seed.Payload)
-                    .SetProperty(r => r.UpdatedAt, t), cancellationToken);
-            }
-            else if (existing.Payload != seed.Payload)
-            {
-                await set.Where(r => r.Name == name).ExecuteUpdateAsync(s => s.SetProperty(r => r.Payload, seed.Payload), cancellationToken);
-            }
-
-            return ToModel(await set.AsNoTracking().FirstAsync(r => r.Name == name, cancellationToken));
-        }
-    }, cancellationToken);
-
     public async Task<RecurringJob?> GetRecurringJobAsync(string name, CancellationToken cancellationToken)
     {
         var row = await Db.Set<RecurringJobRow>().AsNoTracking().FirstOrDefaultAsync(r => r.Name == name, cancellationToken);
         return row is null ? null : ToModel(row);
     }
 
-    public async Task<IReadOnlyList<RecurringJob>> GetRecurringJobsAsync(CancellationToken cancellationToken)
+    /// <remarks>Ordered by the database's collation of <c>Name</c> (ordinal for the names a recurring job can have on most collations); the cursor is the last name.</remarks>
+    public async Task<Page<RecurringJob>> QueryRecurringJobsAsync(string? jobName, string? cursor, int limit, CancellationToken cancellationToken)
     {
-        var rows = await Db.Set<RecurringJobRow>().AsNoTracking().OrderBy(r => r.Name).ToListAsync(cancellationToken);
+        var query = Db.Set<RecurringJobRow>().AsNoTracking();
+        if (jobName is not null)
+        {
+            query = query.Where(r => r.JobName == jobName || (r.JobName == null && r.Name == jobName)); // a 0.1 row is of the job type it is named after
+        }
+
+        if (cursor is not null)
+        {
+            query = query.Where(r => string.Compare(r.Name, cursor) > 0);
+        }
+
+        var rows = await query.OrderBy(r => r.Name).Take(limit + 1).ToListAsync(cancellationToken);
+        return new Page<RecurringJob>([.. rows.Take(limit).Select(ToModel)], rows.Count > limit ? rows[limit - 1].Name : null);
+    }
+
+    public async Task<IReadOnlyList<RecurringJob>> GetDueRecurringJobsAsync(
+        DateTimeOffset now, DateTimeOffset staleBefore, IReadOnlyCollection<string> jobNames, int limit, CancellationToken cancellationToken)
+    {
+        long? n = Ticks(now), stale = Ticks(staleBefore);
+        var names = jobNames.ToList();
+        var rows = await Db.Set<RecurringJobRow>().AsNoTracking()
+            .Where(r => names.Contains(r.JobName!) && ((!r.IsPaused && r.NextDueAt <= n) || r.PendingSince <= stale))
+            .OrderBy(r => !r.IsPaused && r.NextDueAt <= n && !(r.PendingSince < r.NextDueAt && r.PendingSince <= stale) ? r.NextDueAt : r.PendingSince)
+            .ThenBy(r => r.Name)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
         return [.. rows.Select(ToModel)];
     }
 
-    public async Task<bool> UpdateRecurringJobAsync(RecurringJobUpdate update, CancellationToken cancellationToken)
+    public Task<bool> SaveRecurringJobAsync(RecurringJobWrite write, CancellationToken cancellationToken)
     {
-        var t = Ticks(update.Now);
-        long? last = update.LastOccurrence is { } l ? Ticks(l) : null;
-        return await Db.Set<RecurringJobRow>().Where(r => r.Name == update.Name).ExecuteUpdateAsync(s =>
+        var job = write.Job;
+        if (write.ExpectedRevision == 0)
         {
-            if (update.Cron is not null)
-            {
-                s.SetProperty(r => r.Cron, update.Cron);
-            }
+            var row = new RecurringJobRow { Name = job.Name, Revision = 1 };
+            Write(row, job);
+            return InTransactionAsync(() => TryInsertAsync(row, cancellationToken), cancellationToken);
+        }
 
-            if (update.TimeZone is not null)
-            {
-                s.SetProperty(r => r.TimeZone, update.TimeZone);
-            }
-
-            if (update.IsPaused is { } paused)
-            {
-                var reason = paused ? update.PauseReason : null;
-                var by = paused ? update.UpdatedBy : null;
-                long? at = paused ? t : null;
-                s.SetProperty(r => r.IsPaused, paused);
-                s.SetProperty(r => r.PauseReason, reason);
-                s.SetProperty(r => r.PausedBy, by);
-                s.SetProperty(r => r.PausedAt, at);
-            }
-
-            if (last is not null)
-            {
-                s.SetProperty(r => r.LastOccurrence, last);
-            }
-
-            s.SetProperty(r => r.UpdatedAt, t);
-            s.SetProperty(r => r.UpdatedBy, update.UpdatedBy);
-        }, cancellationToken) == 1;
+        var (expected, legacy, last) = (write.ExpectedRevision, Legacy(write.ExpectedRevision), Ticks(write.ExpectedLastOccurrence));
+        var v = new RecurringJobRow();
+        Write(v, job);
+        return UpdatedAsync(Db.Set<RecurringJobRow>()
+            .Where(r => r.Name == job.Name && (r.Revision == expected || r.Revision == legacy) && r.LastOccurrence == last)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.JobName, v.JobName)
+                .SetProperty(r => r.Schedule, v.Schedule)
+                .SetProperty(r => r.Payload, v.Payload)
+                .SetProperty(r => r.Source, v.Source)
+                .SetProperty(r => r.SeedFingerprint, v.SeedFingerprint)
+                .SetProperty(r => r.IsPaused, v.IsPaused)
+                .SetProperty(r => r.PauseReason, v.PauseReason)
+                .SetProperty(r => r.PausedBy, v.PausedBy)
+                .SetProperty(r => r.PausedAt, v.PausedAt)
+                .SetProperty(r => r.CreatedAt, v.CreatedAt)
+                .SetProperty(r => r.LastOccurrence, v.LastOccurrence)
+                .SetProperty(r => r.NextDueAt, v.NextDueAt)
+                .SetProperty(r => r.OccurrenceCount, v.OccurrenceCount)
+                .SetProperty(r => r.Revision, expected + 1)
+                .SetProperty(r => r.UpdatedAt, v.UpdatedAt)
+                .SetProperty(r => r.UpdatedBy, v.UpdatedBy)
+                .SetProperty(r => r.Cron, (string?)null)
+                .SetProperty(r => r.TimeZone, (string?)null)
+                .SetProperty(r => r.CodeCron, (string?)null)
+                .SetProperty(r => r.CodeTimeZone, (string?)null), cancellationToken));
     }
 
-    public async Task<bool> TryAdvanceRecurringJobAsync(string name, DateTimeOffset? expectedLastOccurrence, DateTimeOffset occurrence, CancellationToken cancellationToken)
+    public Task<bool> TryAdvanceRecurringJobAsync(RecurringJobAdvance advance, CancellationToken cancellationToken)
     {
-        long? next = Ticks(occurrence);
-        var q = Db.Set<RecurringJobRow>().Where(r => r.Name == name);
-        if (expectedLastOccurrence is { } expected)
-        {
-            var e = Ticks(expected);
-            q = q.Where(r => r.LastOccurrence == e);
-        }
-        else
-        {
-            q = q.Where(r => r.LastOccurrence == null);
-        }
-
-        return await q.ExecuteUpdateAsync(s => s.SetProperty(r => r.LastOccurrence, next), cancellationToken) == 1;
+        var (name, expected, legacy) = (advance.Name, advance.ExpectedRevision, Legacy(advance.ExpectedRevision));
+        var (expectedLast, expectedSince) = (Ticks(advance.ExpectedLastOccurrence), Ticks(advance.ExpectedPendingSince));
+        var (last, next, pending, since, added) = (Ticks(advance.LastOccurrence), Ticks(advance.NextDueAt), Ticks(advance.PendingOccurrence), Ticks(advance.PendingSince), advance.OccurrencesAdded);
+        return UpdatedAsync(Db.Set<RecurringJobRow>()
+            .Where(r => r.Name == name && (r.Revision == expected || r.Revision == legacy) && r.LastOccurrence == expectedLast && r.PendingSince == expectedSince)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.LastOccurrence, last)
+                .SetProperty(r => r.NextDueAt, next)
+                .SetProperty(r => r.PendingOccurrence, pending)
+                .SetProperty(r => r.PendingSince, since)
+                .SetProperty(r => r.OccurrenceCount, r => r.OccurrenceCount + added), cancellationToken));
     }
 
-    public async Task<IReadOnlyList<string>> RemoveRecurringJobsExceptAsync(IReadOnlyCollection<string> keep, CancellationToken cancellationToken)
+    public Task<bool> RemoveRecurringJobAsync(string name, long? expectedRevision, CancellationToken cancellationToken)
     {
-        var kept = keep.ToList();
-        var removed = await Db.Set<RecurringJobRow>().AsNoTracking().Where(r => !kept.Contains(r.Name)).Select(r => r.Name).ToListAsync(cancellationToken);
-        if (removed.Count > 0)
+        var rows = Db.Set<RecurringJobRow>().Where(r => r.Name == name);
+        if (expectedRevision is { } expected)
         {
-            await Db.Set<RecurringJobRow>().Where(r => removed.Contains(r.Name)).ExecuteDeleteAsync(cancellationToken);
+            var legacy = Legacy(expected);
+            rows = rows.Where(r => r.Revision == expected || r.Revision == legacy);
         }
 
-        return removed;
+        return UpdatedAsync(rows.ExecuteDeleteAsync(cancellationToken));
+    }
+
+    private static async Task<bool> UpdatedAsync(Task<int> rows) => await rows == 1;
+
+    /// <summary>The stored revision that also matches <paramref name="expected"/>: 0 for 1 (a 0.1 row, read as revision 1), else itself.</summary>
+    private static long Legacy(long expected) => expected == 1 ? 0 : expected;
+
+    /// <summary>Copies a recurring job's definition into a row (not its name, revision or pending marker); the 0.1 columns stay null.</summary>
+    private static void Write(RecurringJobRow row, RecurringJob job)
+    {
+        row.JobName = job.JobName;
+        row.Schedule = Engine.ScheduleMath.ToJson(job.Schedule);
+        row.Payload = job.Payload;
+        row.Source = job.Source;
+        row.SeedFingerprint = job.SeedFingerprint;
+        row.IsPaused = job.IsPaused;
+        row.PauseReason = job.PauseReason;
+        row.PausedBy = job.PausedBy;
+        row.PausedAt = Ticks(job.PausedAt);
+        row.CreatedAt = Ticks(job.CreatedAt);
+        row.LastOccurrence = Ticks(job.LastOccurrence);
+        row.NextDueAt = Ticks(job.NextDueAt);
+        row.OccurrenceCount = job.OccurrenceCount;
+        row.UpdatedAt = Ticks(job.UpdatedAt);
+        row.UpdatedBy = job.UpdatedBy;
     }
 
     // ---------------------------------------------------------------- logs, progress, audit
@@ -1508,21 +1614,31 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         Metadata = JsonSerializer.Deserialize<Dictionary<string, string>>(a.Metadata)!,
     };
 
-    private static RecurringJob ToModel(RecurringJobRow r) => new()
+    /// <summary>A recurring job from its row; a 0.1 row (no schedule) is read from its legacy columns, as the 0.2 migration describes.</summary>
+    private static RecurringJob ToModel(RecurringJobRow r)
     {
-        Name = r.Name,
-        Cron = r.Cron,
-        TimeZone = r.TimeZone,
-        Payload = r.Payload,
-        CodeCron = r.CodeCron,
-        CodeTimeZone = r.CodeTimeZone,
-        IsPaused = r.IsPaused,
-        PauseReason = r.PauseReason,
-        PausedBy = r.PausedBy,
-        PausedAt = Time(r.PausedAt),
-        CreatedAt = Time(r.CreatedAt),
-        LastOccurrence = Time(r.LastOccurrence),
-        UpdatedAt = Time(r.UpdatedAt),
-        UpdatedBy = r.UpdatedBy,
-    };
+        var legacy = r.Schedule is null;
+        return new RecurringJob
+        {
+            Name = r.Name,
+            JobName = legacy ? r.Name : r.JobName ?? r.Name,
+            Schedule = legacy ? new RecurringSchedule { Cron = r.Cron, TimeZone = r.TimeZone } : Engine.ScheduleMath.FromJson(r.Schedule!),
+            Payload = r.Payload,
+            Source = legacy ? r.CodeCron is null ? RecurringJobSource.Runtime : RecurringJobSource.Code : r.Source,
+            SeedFingerprint = legacy ? Engine.ScheduleMath.LegacyFingerprint(r.CodeCron, r.CodeTimeZone) : r.SeedFingerprint,
+            IsPaused = r.IsPaused,
+            PauseReason = r.PauseReason,
+            PausedBy = r.PausedBy,
+            PausedAt = Time(r.PausedAt),
+            CreatedAt = Time(r.CreatedAt),
+            LastOccurrence = Time(r.LastOccurrence),
+            NextDueAt = Time(r.NextDueAt),
+            PendingOccurrence = Time(r.PendingOccurrence),
+            PendingSince = Time(r.PendingSince),
+            OccurrenceCount = r.OccurrenceCount,
+            Revision = r.Revision == 0 ? 1 : r.Revision,
+            UpdatedAt = Time(r.UpdatedAt),
+            UpdatedBy = r.UpdatedBy,
+        };
+    }
 }

@@ -262,19 +262,23 @@
                 <ul class="rec">
                     @foreach (var job in _recurring)
                     {
-                        <li @key="job.Name">
+                        <li @key="job.Name" data-recurring-job="@job.Name">
                             <a class="mono strong" href="jobs/@Uri.EscapeDataString(job.Name)">@job.Name</a>
                             <span class="next">
                                 @if (job.IsPaused)
                                 {
-                                    <span class="tag tag-warn">@Ui.Icon("pause")Paused</span>
+                                    <span class="tag tag-warn" title="@job.PauseReason">@Ui.Icon("pause")Paused</span>
+                                }
+                                else if (job.NextDueAt is null)
+                                {
+                                    <span class="tag">Ended</span>
                                 }
                                 else
                                 {
-                                    <span class="sr-only">Next run </span>@Ui.When(NextRun(job), Now)
+                                    <span class="sr-only">Next run </span>@Ui.When(job.NextDueAt, Now)
                                 }
                             </span>
-                            <span class="when"><code>@job.Cron</code> @(job.TimeZone ?? "UTC")</span>
+                            <span class="when"><code>@Ui.Schedule(job.Schedule)</code> @(job.Schedule.TimeZone ?? "UTC")@(job.JobName == job.Name ? "" : $" · {job.JobName}")</span>
                         </li>
                     }
                 </ul>
@@ -329,14 +333,15 @@
         _deadLetteredOnly = _stateFilter == JobState.DeadLettered;
         _cursor = Query("cursor");
 
-        var recurring = await Storage.GetRecurringJobsAsync();
-        _recurring = _filter.JobName is { } name ? [.. recurring.Where(r => r.Name == name)] : recurring;
+        // ponytail: the first 500 recurring jobs; page them here once a deployment has more.
+        IReadOnlyList<RecurringJob> recurring = (await Storage.QueryRecurringJobsAsync(null, null, 500)).Items;
+        _recurring = _filter.JobName is { } name ? [.. recurring.Where(r => r.Name == name || r.JobName == name)] : recurring;
         if (Actions.HasRules)
         {
             var visible = new List<RecurringJob>();
             foreach (var job in _recurring)
             {
-                if (Can(CronlynAction.Read, await Actions.TargetAsync(job.Name)))
+                if (Can(CronlynAction.Read, await Actions.TargetAsync(job)))
                 {
                     visible.Add(job);
                 }
@@ -496,18 +501,6 @@
 
     private static string Amounts(IReadOnlyList<(string Currency, decimal Amount)> amounts)
         => string.Join(" + ", amounts.Select(a => $"{Cronlyn.Engine.LlmSpend.Format(a.Amount)} {a.Currency}"));
-
-    private DateTimeOffset? NextRun(RecurringJob job)
-    {
-        try
-        {
-            return Cronlyn.Engine.CronSchedule.Parse(job.Cron, job.TimeZone).Next(Now);
-        }
-        catch (ArgumentException)
-        {
-            return null;
-        }
-    }
 
     /// <summary>This list filtered on <paramref name="state"/> (null: any), keeping the other criteria, from the first page.</summary>
     private string StateLink(JobState? state)

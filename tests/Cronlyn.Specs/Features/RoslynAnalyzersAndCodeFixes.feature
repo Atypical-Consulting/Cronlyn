@@ -9,6 +9,27 @@ Feature: Roslyn analyzers and code fixes
     When the project is compiled
     Then the build fails with diagnostic "CRN010: Invalid cron expression, hour must be 0-23"
 
+  Scenario Outline: Accept the cron forms Cronlyn reads
+    Given the code registers a job with cron "<cron>"
+    When the project is compiled
+    Then the build succeeds without "CRN010"
+
+    Examples:
+      | cron               |
+      | H H(0-5) * * *     |
+      | H/15 * * * *       |
+      | H(0-29)/10 * * * * |
+      | 0 9 L * *          |
+      | 0 9 LW * *         |
+      | 0 9 15W * *        |
+      | 0 18 * * 5L        |
+      | 0 8 * * 1#2        |
+
+  Scenario: Detect an invalid cron expression in a RecurringSchedule
+    Given the code registers a job with the schedule new RecurringSchedule { Cron = "0 8 * * 1#6" }
+    When the project is compiled
+    Then the build fails with diagnostic "CRN010: Invalid cron expression, day of week has an invalid value '1#6'"
+
   Scenario: Detect a missing CancellationToken
     Given a job's ExecuteAsync calls an async method that accepts a CancellationToken without passing it
     When the project is compiled
@@ -23,5 +44,11 @@ Feature: Roslyn analyzers and code fixes
   Scenario: Detect a payload that does not match the job
     Given "send-welcome-email" takes a WelcomeEmailPayload
     And the code enqueues "send-welcome-email" with an OrderPayload
+    When the project is compiled
+    Then the build fails with diagnostic "CRN031: Payload type OrderPayload does not match job 'send-welcome-email', which expects WelcomeEmailPayload"
+
+  Scenario: Detect a payload that does not match the job of a recurring job
+    Given "send-welcome-email" takes a WelcomeEmailPayload
+    And the code adds the recurring job "welcome-42" of "send-welcome-email" with an OrderPayload
     When the project is compiled
     Then the build fails with diagnostic "CRN031: Payload type OrderPayload does not match job 'send-welcome-email', which expects WelcomeEmailPayload"

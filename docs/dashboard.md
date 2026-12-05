@@ -28,7 +28,7 @@ The dashboard uses your application's authentication, and the permissions of [Se
 | Who | Access |
 | --- | --- |
 | A user with `jobs:read` | The dashboard: jobs, executions, logs, failure explanations, approval requests |
-| ... and `jobs:write` | Retry (one or all), cancel, trigger, pause, resume, change schedules, send test alerts |
+| ... and `jobs:write` | Retry (one or all), cancel, trigger, pause, resume, change schedules, remove recurring jobs added at runtime, send test alerts |
 | ... and `jobs:delete` | Delete |
 | ... and `approvals:decide` | Approve and reject |
 | ... and `audit:read` | The audit page |
@@ -42,7 +42,7 @@ The dashboard authenticates with your app's default scheme. An app without a sig
 
 An open dashboard revalidates its user: once the sign-in cookie expires, or a check of your own says the user was revoked (every minute by default), it refuses the user's actions and reloads the page. See [Open dashboards](security.md#open-dashboards).
 
-Every action a user may not do (retry, cancel, delete, trigger, pause, resume, change schedule, approve, reject) is hidden **and** refused by the server, so calling it directly does not work either; the refusal is recorded in the audit log. [Rules for single jobs](security.md#rules-for-single-jobs) apply too: a job a rule hides from a user is not listed, and its page shows "not found".
+Every action a user may not do (retry, cancel, delete, trigger, pause, resume, change schedule, remove a recurring job, approve, reject) is hidden **and** refused by the server, so calling it directly does not work either; the refusal is recorded in the audit log. [Rules for single jobs](security.md#rules-for-single-jobs) apply too: a job a rule hides from a user is not listed, and its page shows "not found".
 
 ## Needs attention
 
@@ -83,13 +83,28 @@ Open a running execution to see its `ILogger` lines and its progress (reported w
 
 Secrets in log lines, logged exceptions and attempt errors (passwords, keys and tokens in connection strings, headers or JSON) are replaced by `[REDACTED]` on the server, before the page is rendered, for every user, admins included; no permission reveals them. Add your own patterns with `cronlyn.Redaction`; see [Secret redaction](mcp.md#secret-redaction).
 
+## Recurring jobs
+
+A job type can have several [recurring jobs](scheduling.md#recurring-jobs-and-their-names), one per customer for example. The jobs page lists every recurring job (the job type follows its name when they differ), with its schedule and time zone and its next run, **Paused** (the reason on hover, when one was given) or **Ended** once its end or its maximum number of occurrences is reached. A filter on a job name also keeps the recurring jobs of that job type.
+
+A job's page, `<dashboard path>/jobs/<job name>`, has a panel per recurring job of the job type (the first 100), each with:
+
+- its schedule as written (the cron expression, or the interval) and in words ("Every day at 02:00", "Every 45 minutes"), and its time zone;
+- its source: **Declared in code**, **From configuration** or **Added at runtime**;
+- its next run, or **Ended**; when it is paused, who paused it, when, and the reason;
+- its last occurrence and how many occurrences it has had (of its maximum, when it has one), its calendars, its start and end;
+- its actions (see [Actions](#actions)). A change to a recurring job declared in code says it lasts "until the next deploy that changes the code" (for one from configuration, the configuration).
+
+The page of a recurring job whose name is not a job type's, such as `<dashboard path>/jobs/sync-customer-42`, shows that recurring job alone, with its own executions. A job's history shows which recurring job created each execution when the job type has several.
+
 ## Actions
 
 - **Retry** a dead-lettered, cancelled, expired or skipped job: a new attempt is enqueued. **Run again** a succeeded job: a new execution of the same job is enqueued with the same payload, and the succeeded one stays as it was. **Retry all** replays every dead-lettered job that matches the filter; see [Search and filter](#search-and-filter).
 - **Cancel** a running or waiting job.
 - **Delete** a job. Delete asks first, in the page: **Delete for good** or **Keep it** (Escape keeps it too).
-- **Trigger** a recurring job now, **pause** or **resume** it, or **change its schedule**; see [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime). **Pause** has an optional reason field; a paused job's page shows "Paused by `alice@example.com` 2 h ago: Waiting for the schema migration".
-- **Why it does not run**: a job's page lists what holds it back (paused, queue paused, missed occurrence, holiday, no node with its role, a limit, not due yet), checked every second; see [Why didn't a job run?](execution.md#why-didnt-a-job-run). Read-only.
+- **Trigger** a recurring job now, **pause** or **resume** it, or **change its schedule**; see [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime). **Pause** has an optional reason field; a paused job's page shows "Paused by `alice@example.com` 2 h ago: Waiting for the schema migration". **Change schedule** sets a new cron expression and time zone, and keeps the payload, the calendars, the start, the end and the maximum number of occurrences ([`AddOrUpdateRecurringAsync`](scheduling.md#add-or-update)). It edits a cron schedule only: a recurring job with an interval (with or without `AfterCompletion`) shows its schedule read-only, with "Only a cron schedule can be changed here: change this one in the code or configuration that declares it, with the MCP tool schedule_job, or with AddOrUpdateRecurringAsync.", and the server refuses to change it from the dashboard with `CRN-SCHED-INVALID`, so an interval never silently becomes a cron.
+- **Remove** a recurring job added at runtime. Remove asks first, in the page: **Remove for good** or **Keep it**. It needs `jobs:write` (the action `Unschedule`); the scheduler records it in the audit log as `remove-recurring`. A recurring job declared in code or configuration has no Remove button: the next start would bring it back; see [Code, configuration and runtime](scheduling.md#code-configuration-and-runtime).
+- **Why it does not run**: a job's page lists what holds it back (paused, queue paused, missed occurrence, skipped or postponed by a calendar, ended, no node with its role, a limit, not due yet), checked every second; see [Why didn't a job run?](execution.md#why-didnt-a-job-run). Read-only.
 - **Backfill** a past range of a recurring job from its page: times in UTC, **Preview** lists how many occurrences the range holds, **Backfill** creates the missing executions; see [Backfill a past range](scheduling.md#backfill-a-past-range).
 - **Pause** or **resume** a whole queue, from the Queues panel of the home page, with an optional reason; see [Pause a queue](execution.md#pause-a-queue). The panel lists the queues this app knows, highest priority first, and shows a paused queue as "Paused by `alice@example.com` 2 h ago: Mail provider outage".
 - **Approve or reject** an approval request: an agent's destructive call, see [MCP server](mcp.md#human-approval), or a workflow's approval step, see [Workflows](workflows.md#wait-for-human-approval). The approval list shows the pending requests, newest first, and each request has its page at `<dashboard path>/approvals/<id>`. Only a user with `approvals:decide` (without `cronlyn.AddSecurity`: a user in the role `CronlynApprover`) sees the **Approve** and **Reject** buttons, with an optional comment, and the server refuses anyone else with `CRN-APPROVAL-FORBIDDEN`.

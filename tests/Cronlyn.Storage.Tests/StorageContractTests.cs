@@ -274,13 +274,140 @@ public abstract class StorageContractTests
         await h.Storage.EnqueueAsync(running, Ct);
         await AcquireAsync(h.Storage, running.Id, T0);
 
-        var overlapping = Job() with { RecurringJobName = "job", OccurrenceKey = "job@2", SkipIfRecurringJobRunning = true };
+        var overlapping = Job() with { RecurringJobName = "job", OccurrenceKey = "job@2", Overlap = OverlapPolicy.Skip };
         var allowed = Job() with { RecurringJobName = "job", OccurrenceKey = "job@3" };
         await h.Storage.EnqueueAsync(overlapping, Ct);
         await h.Storage.EnqueueAsync(allowed, Ct);
 
         (await h.Storage.GetJobAsync(overlapping.Id, Ct))!.State.ShouldBe(JobState.Skipped);
         (await h.Storage.GetJobAsync(allowed.Id, Ct))!.State.ShouldBe(JobState.Enqueued);
+    }
+
+    [Fact]
+    public async Task A_BufferOne_occurrence_waits_once_while_its_recurring_job_runs()
+    {
+        await using var h = await CreateAsync();
+        var running = Job() with { RecurringJobName = "job", OccurrenceKey = "job@1", Overlap = OverlapPolicy.BufferOne };
+        await h.Storage.EnqueueAsync(running, Ct);
+        await AcquireAsync(h.Storage, running.Id, T0);
+
+        var buffered = Job() with { RecurringJobName = "job", OccurrenceKey = "job@2", Overlap = OverlapPolicy.BufferOne };
+        var extra = Job() with { RecurringJobName = "job", OccurrenceKey = "job@3", Overlap = OverlapPolicy.BufferOne };
+        var otherRecurringJob = Job() with { RecurringJobName = "job-2", OccurrenceKey = "job-2@1", Overlap = OverlapPolicy.BufferOne };
+        foreach (var job in (NewJob[])[buffered, extra, otherRecurringJob])
+        {
+            await h.Storage.EnqueueAsync(job, Ct);
+        }
+
+        (await h.Storage.GetJobAsync(buffered.Id, Ct))!.State.ShouldBe(JobState.Enqueued);
+        var skipped = await h.Storage.GetJobAsync(extra.Id, Ct);
+        (skipped!.State, skipped.FinishedAt).ShouldBe((JobState.Skipped, (DateTimeOffset?)T0));
+        (await h.Storage.GetJobAsync(otherRecurringJob.Id, Ct))!.State.ShouldBe(JobState.Enqueued);
+    }
+
+    [Fact]
+    public async Task A_CancelPrevious_occurrence_cancels_the_waiting_jobs_and_asks_the_running_one_to_stop()
+    {
+        await using var h = await CreateAsync();
+        var running = Job() with { RecurringJobName = "job", OccurrenceKey = "job@1", Overlap = OverlapPolicy.CancelPrevious };
+        await h.Storage.EnqueueAsync(running, Ct);
+        await AcquireAsync(h.Storage, running.Id, T0);
+        var scheduled = Job(state: JobState.Scheduled, due: T0.AddHours(1)) with { RecurringJobName = "job", OccurrenceKey = "job@2" };
+        var enqueued = Job() with { RecurringJobName = "job", OccurrenceKey = "job@3" };
+        var finished = Job(state: JobState.Skipped) with { RecurringJobName = "job", OccurrenceKey = "job@4" };
+        var otherRecurringJob = Job() with { RecurringJobName = "job-2", OccurrenceKey = "job-2@1" };
+        foreach (var job in (NewJob[])[scheduled, enqueued, finished, otherRecurringJob])
+        {
+            await h.Storage.EnqueueAsync(job, Ct);
+        }
+
+        var next = Job(created: T0.AddMinutes(5)) with { RecurringJobName = "job", OccurrenceKey = "job@5", Overlap = OverlapPolicy.CancelPrevious };
+        (await h.Storage.EnqueueAsync(next, Ct)).Created.ShouldBeTrue();
+
+        foreach (var id in (JobId[])[scheduled.Id, enqueued.Id])
+        {
+            var cancelled = await h.Storage.GetJobAsync(id, Ct);
+            (cancelled!.State, cancelled.FinishedAt).ShouldBe((JobState.Cancelled, (DateTimeOffset?)T0.AddMinutes(5)));
+        }
+
+        var stopping = await h.Storage.GetJobAsync(running.Id, Ct);
+        (stopping!.State, stopping.CancelRequested).ShouldBe((JobState.Running, true));
+        (await h.Storage.GetJobAsync(finished.Id, Ct))!.State.ShouldBe(JobState.Skipped);
+        (await h.Storage.GetJobAsync(otherRecurringJob.Id, Ct))!.State.ShouldBe(JobState.Enqueued);
+        var inserted = await h.Storage.GetJobAsync(next.Id, Ct);
+        (inserted!.State, inserted.CancelRequested).ShouldBe((JobState.Enqueued, false));
+    }
+
+    /// <summary>
+    /// Enqueues jobs of one recurring job that all wait: a CancelPrevious insert cancels the waiting ones, so those are run again (as a crashed
+    /// run requeued next to the next occurrence would wait).
+    /// </summary>
+    private static async Task EnqueueWaitingAsync(IJobStorage storage, IReadOnlyList<NewJob> jobs)
+    {
+        foreach (var job in jobs)
+        {
+            await storage.EnqueueAsync(job, Ct);
+        }
+
+        foreach (var job in jobs)
+        {
+            if ((await storage.GetJobAsync(job.Id, Ct))!.State == JobState.Cancelled)
+            {
+                (await storage.ReplayAsync(job.Id, T0, Ct)).ShouldBeTrue();
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(OverlapPolicy.BufferOne)]
+    [InlineData(OverlapPolicy.CancelPrevious)]
+    public async Task Concurrent_claims_run_one_job_of_a_recurring_job_at_a_time(OverlapPolicy overlap)
+    {
+        await using var h = await CreateAsync();
+        var waiting = Enumerable.Range(1, 2).Select(i => Job(due: T0.AddMilliseconds(i)) with { RecurringJobName = "job", OccurrenceKey = $"job@{i}", Overlap = overlap }).ToList();
+        await EnqueueWaitingAsync(h.Storage, waiting);
+
+        var nodes = Enumerable.Range(1, SupportsConcurrentNodes ? 4 : 1).Select(i => (Name: $"node-{i}", Storage: h.NewNode())).ToList();
+        var claims = await Task.WhenAll(nodes.Select(async node =>
+        {
+            var mine = new List<JobLease>();
+            while (await node.Storage.TryAcquireAsync(Acquire(node.Name, T0.AddSeconds(1)), Ct) is { } lease)
+            {
+                mine.Add(lease);
+            }
+
+            return mine;
+        }));
+
+        var lease = claims.SelectMany(c => c).ShouldHaveSingleItem();
+        var other = waiting.Single(j => j.Id != lease.Job.Id).Id;
+        (await h.Storage.GetJobAsync(other, Ct))!.State.ShouldBe(JobState.Enqueued);
+
+        // Once it has stopped, the next one runs.
+        (await h.Storage.CompleteAttemptAsync(lease, Completion(JobState.Succeeded), Ct)).ShouldBeTrue();
+        (await h.Storage.TryAcquireAsync(Acquire(now: T0.AddSeconds(2)), Ct))!.Job.Id.ShouldBe(other);
+    }
+
+    [Theory]
+    [InlineData(OverlapPolicy.BufferOne)]
+    [InlineData(OverlapPolicy.CancelPrevious)]
+    public async Task A_batch_claims_one_job_of_a_recurring_job_and_lets_jobs_without_a_policy_run_alongside(OverlapPolicy overlap)
+    {
+        await using var h = await CreateAsync();
+        var waiting = Enumerable.Range(1, 3).Select(i => Job(due: T0.AddMilliseconds(i)) with { RecurringJobName = "job", OccurrenceKey = $"job@{i}", Overlap = overlap }).ToList();
+        var trigger = Job(due: T0.AddMilliseconds(4)) with { RecurringJobName = "job" };
+        var otherRecurringJob = Job(due: T0.AddMilliseconds(5)) with { RecurringJobName = "job-2", OccurrenceKey = "job-2@1", Overlap = overlap };
+        await EnqueueWaitingAsync(h.Storage, waiting);
+        await h.Storage.EnqueueAsync(trigger, Ct);
+        await h.Storage.EnqueueAsync(otherRecurringJob, Ct);
+
+        var leases = await h.Storage.AcquireBatchAsync(Acquire(now: T0.AddSeconds(1)), 10, Ct);
+
+        leases.Count.ShouldBe(3);
+        leases.Select(l => l.Job.Id).ShouldContain(trigger.Id);
+        leases.Select(l => l.Job.Id).ShouldContain(otherRecurringJob.Id);
+        leases.Count(l => waiting.Any(w => w.Id == l.Job.Id)).ShouldBe(1);
+        (await h.Storage.AcquireBatchAsync(Acquire("node-2", T0.AddSeconds(1)), 10, Ct)).ShouldBeEmpty();
     }
 
     [Fact]
@@ -1019,77 +1146,308 @@ public abstract class StorageContractTests
 
     // ---------------------------------------------------------------- recurring jobs
 
-    [Fact]
-    public async Task A_pause_keeps_its_reason_author_and_time_until_the_resume()
+    private static RecurringJob Recurring(string name, string jobName = "job", DateTimeOffset? next = null, bool paused = false) => new()
     {
-        await using var h = await CreateAsync();
-        await h.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "nightly", Cron = "0 1 * * *", Now = T0 }, Ct);
+        Name = name,
+        JobName = jobName,
+        Schedule = new RecurringSchedule { Cron = "0 1 * * *", TimeZone = "Europe/Brussels" },
+        Source = RecurringJobSource.Runtime,
+        CreatedAt = T0,
+        UpdatedAt = T0,
+        NextDueAt = next,
+        IsPaused = paused,
+    };
 
-        await h.Storage.UpdateRecurringJobAsync(new RecurringJobUpdate { Name = "nightly", IsPaused = true, PauseReason = "Migration", Now = T0.AddHours(1), UpdatedBy = "alice" }, Ct);
-        var paused = await h.Storage.GetRecurringJobAsync("nightly", Ct);
-        (paused!.IsPaused, paused.PauseReason, paused.PausedBy, paused.PausedAt).ShouldBe((true, "Migration", "alice", (DateTimeOffset?)T0.AddHours(1)));
-
-        // A change that is not a pause or a resume keeps the pause as it is.
-        await h.Storage.UpdateRecurringJobAsync(new RecurringJobUpdate { Name = "nightly", Cron = "0 2 * * *", Now = T0.AddHours(2), UpdatedBy = "bob" }, Ct);
-        (await h.Storage.GetRecurringJobAsync("nightly", Ct))!.PauseReason.ShouldBe("Migration");
-
-        await h.Storage.UpdateRecurringJobAsync(new RecurringJobUpdate { Name = "nightly", IsPaused = false, Now = T0.AddHours(3), UpdatedBy = "bob" }, Ct);
-        var resumed = await h.Storage.GetRecurringJobAsync("nightly", Ct);
-        (resumed!.IsPaused, resumed.PauseReason, resumed.PausedBy, resumed.PausedAt).ShouldBe((false, (string?)null, (string?)null, (DateTimeOffset?)null));
+    private static async Task InsertAsync(IJobStorage storage, params RecurringJob[] jobs)
+    {
+        foreach (var job in jobs)
+        {
+            (await storage.SaveRecurringJobAsync(new RecurringJobWrite { Job = job, ExpectedRevision = 0 }, Ct)).ShouldBeTrue();
+        }
     }
 
+    /// <summary>Claims an occurrence of a recurring job inserted at revision 1 with no last occurrence: sets its pending marker.</summary>
+    private static Task<bool> ClaimAsync(IJobStorage storage, string name, DateTimeOffset occurrence, DateTimeOffset since) =>
+        storage.TryAdvanceRecurringJobAsync(new RecurringJobAdvance
+        {
+            Name = name,
+            ExpectedRevision = 1,
+            LastOccurrence = occurrence,
+            NextDueAt = occurrence.AddDays(1),
+            PendingOccurrence = occurrence,
+            PendingSince = since,
+            OccurrencesAdded = 1,
+        }, Ct);
+
     [Fact]
-    public async Task Recurring_jobs_are_seeded_from_code_and_keep_runtime_changes_until_the_code_changes()
+    public async Task A_recurring_job_is_inserted_once_then_replaced_only_at_the_revision_and_last_occurrence_read()
     {
         await using var h = await CreateAsync();
-        var seeded = await h.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "nightly", Cron = "0 1 * * *", Now = T0 }, Ct);
-        (seeded.Cron, seeded.CodeCron, seeded.TimeZone, seeded.IsPaused, seeded.CreatedAt, seeded.LastOccurrence).ShouldBe(("0 1 * * *", "0 1 * * *", (string?)null, false, T0, (DateTimeOffset?)null));
+        var job = Recurring("nightly", next: T0.AddHours(15)) with
+        {
+            Schedule = new RecurringSchedule { Interval = TimeSpan.FromHours(2), StartAt = T0, EndAt = T0.AddDays(30), MaxOccurrences = 10, SkipOn = "holidays" },
+            Payload = """{"customer":42}""",
+            Source = RecurringJobSource.Code,
+            SeedFingerprint = "abc",
+            IsPaused = true,
+            PauseReason = "maintenance",
+            PausedBy = "alice",
+            PausedAt = T0.AddMinutes(1),
+            LastOccurrence = T0.AddMinutes(-5),
+            OccurrenceCount = 3,
+            UpdatedBy = "bob",
+        };
 
-        (await h.Storage.UpdateRecurringJobAsync(new RecurringJobUpdate { Name = "nightly", Cron = "0 2 * * *", TimeZone = "Europe/Brussels", IsPaused = true, Now = T0.AddHours(1), UpdatedBy = "alice" }, Ct)).ShouldBeTrue();
-        (await h.Storage.UpdateRecurringJobAsync(new RecurringJobUpdate { Name = "missing", IsPaused = true, Now = T0 }, Ct)).ShouldBeFalse();
-
-        var restarted = await h.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "nightly", Cron = "0 1 * * *", Now = T0.AddHours(2) }, Ct);
-        (restarted.Cron, restarted.TimeZone, restarted.IsPaused, restarted.UpdatedBy, restarted.UpdatedAt).ShouldBe(("0 2 * * *", "Europe/Brussels", true, "alice", T0.AddHours(1)));
-
-        var changed = await h.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "nightly", Cron = "0 3 * * *", Now = T0.AddHours(3) }, Ct);
-        (changed.Cron, changed.CodeCron, changed.TimeZone, changed.IsPaused).ShouldBe(("0 3 * * *", "0 3 * * *", (string?)null, true));
-        (await h.Storage.GetRecurringJobAsync("nightly", Ct)).ShouldBe(changed);
+        await InsertAsync(h.Storage, job);
+        (await h.Storage.SaveRecurringJobAsync(new RecurringJobWrite { Job = job with { Payload = null }, ExpectedRevision = 0 }, Ct)).ShouldBeFalse();
+        (await h.Storage.GetRecurringJobAsync("nightly", Ct)).ShouldBe(job with { Revision = 1 });
         (await h.Storage.GetRecurringJobAsync("missing", Ct)).ShouldBeNull();
+
+        // The marker of a claimed occurrence survives a replace.
+        (await h.Storage.TryAdvanceRecurringJobAsync(new RecurringJobAdvance
+        {
+            Name = "nightly", ExpectedRevision = 1, ExpectedLastOccurrence = T0.AddMinutes(-5), LastOccurrence = T0, NextDueAt = T0.AddHours(2),
+            PendingOccurrence = T0, PendingSince = T0.AddSeconds(1),
+        }, Ct)).ShouldBeTrue();
+
+        var replaced = Recurring("nightly", jobName: "other", next: T0.AddHours(3)) with { LastOccurrence = T0, UpdatedAt = T0.AddHours(1), UpdatedBy = "carol" };
+        (await h.Storage.SaveRecurringJobAsync(new RecurringJobWrite { Job = replaced, ExpectedRevision = 1, ExpectedLastOccurrence = T0.AddMinutes(-5) }, Ct)).ShouldBeFalse();
+        (await h.Storage.SaveRecurringJobAsync(new RecurringJobWrite { Job = replaced, ExpectedRevision = 2, ExpectedLastOccurrence = T0 }, Ct)).ShouldBeFalse();
+        (await h.Storage.SaveRecurringJobAsync(new RecurringJobWrite { Job = replaced with { Name = "missing" }, ExpectedRevision = 1 }, Ct)).ShouldBeFalse();
+        (await h.Storage.GetRecurringJobAsync("nightly", Ct))!.Revision.ShouldBe(1);
+
+        (await h.Storage.SaveRecurringJobAsync(new RecurringJobWrite { Job = replaced, ExpectedRevision = 1, ExpectedLastOccurrence = T0 }, Ct)).ShouldBeTrue();
+        (await h.Storage.GetRecurringJobAsync("nightly", Ct)).ShouldBe(replaced with { Revision = 2, PendingOccurrence = T0, PendingSince = T0.AddSeconds(1) });
+        (await h.Storage.QueryRecurringJobsAsync("other", null, 10, Ct)).Items.Select(r => r.Name).ShouldBe(["nightly"]);
+        (await h.Storage.QueryRecurringJobsAsync("job", null, 10, Ct)).Items.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task Advancing_a_recurring_job_is_a_compare_and_set()
+    public async Task Advancing_a_recurring_job_is_a_compare_and_set_that_keeps_its_revision()
     {
         await using var h = await CreateAsync();
-        await h.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "nightly", Cron = "0 1 * * *", Now = T0 }, Ct);
-        var occurrence = T0.AddHours(15);
+        await InsertAsync(h.Storage, Recurring("nightly", next: T0) with { OccurrenceCount = 2 });
 
         var nodes = Enumerable.Range(0, SupportsConcurrentNodes ? 6 : 1).Select(_ => h.NewNode()).ToList();
-        var wins = await Task.WhenAll(nodes.Select(n => n.TryAdvanceRecurringJobAsync("nightly", null, occurrence, Ct)));
+        var wins = await Task.WhenAll(nodes.Select(n => ClaimAsync(n, "nightly", T0, T0.AddSeconds(1))));
 
         wins.Where(w => w).ShouldHaveSingleItem();
-        (await h.Storage.TryAdvanceRecurringJobAsync("nightly", null, occurrence.AddDays(1), Ct)).ShouldBeFalse();
-        (await h.Storage.TryAdvanceRecurringJobAsync("nightly", occurrence, occurrence.AddDays(1), Ct)).ShouldBeTrue();
-        (await h.Storage.GetRecurringJobAsync("nightly", Ct))!.LastOccurrence.ShouldBe(occurrence.AddDays(1));
-        (await h.Storage.TryAdvanceRecurringJobAsync("missing", null, occurrence, Ct)).ShouldBeFalse();
+        var claimed = await h.Storage.GetRecurringJobAsync("nightly", Ct);
+        (claimed!.LastOccurrence, claimed.NextDueAt, claimed.PendingOccurrence, claimed.PendingSince, claimed.OccurrenceCount, claimed.Revision)
+            .ShouldBe(((DateTimeOffset?)T0, (DateTimeOffset?)T0.AddDays(1), (DateTimeOffset?)T0, (DateTimeOffset?)T0.AddSeconds(1), 3, 1L));
 
-        (await h.Storage.UpdateRecurringJobAsync(new RecurringJobUpdate { Name = "nightly", IsPaused = false, LastOccurrence = T0.AddDays(5), Now = T0.AddDays(5) }, Ct)).ShouldBeTrue();
-        (await h.Storage.GetRecurringJobAsync("nightly", Ct))!.LastOccurrence.ShouldBe(T0.AddDays(5));
+        // Every expected value must match: revision, last occurrence and marker.
+        static RecurringJobAdvance Push(long revision, DateTimeOffset? last, DateTimeOffset? since) => new()
+        {
+            Name = "nightly", ExpectedRevision = revision, ExpectedLastOccurrence = last, ExpectedPendingSince = since, LastOccurrence = last, NextDueAt = T0.AddMinutes(1),
+        };
+        (await h.Storage.TryAdvanceRecurringJobAsync(Push(2, T0, T0.AddSeconds(1)), Ct)).ShouldBeFalse();
+        (await h.Storage.TryAdvanceRecurringJobAsync(Push(1, null, T0.AddSeconds(1)), Ct)).ShouldBeFalse();
+        (await h.Storage.TryAdvanceRecurringJobAsync(Push(1, T0, null), Ct)).ShouldBeFalse();
+        (await h.Storage.TryAdvanceRecurringJobAsync(Push(1, T0, T0.AddSeconds(1)) with { Name = "missing" }, Ct)).ShouldBeFalse();
+        (await h.Storage.TryAdvanceRecurringJobAsync(Push(1, T0, T0.AddSeconds(1)), Ct)).ShouldBeTrue();
+
+        var pushed = await h.Storage.GetRecurringJobAsync("nightly", Ct);
+        (pushed!.LastOccurrence, pushed.NextDueAt, pushed.PendingOccurrence, pushed.PendingSince, pushed.OccurrenceCount)
+            .ShouldBe(((DateTimeOffset?)T0, (DateTimeOffset?)T0.AddMinutes(1), (DateTimeOffset?)null, (DateTimeOffset?)null, 3));
     }
 
     [Fact]
-    public async Task Recurring_jobs_removed_from_the_code_are_removed()
+    public async Task The_insert_of_an_occurrence_clears_its_pending_marker_also_when_it_is_already_stored()
     {
         await using var h = await CreateAsync();
-        foreach (var name in new[] { "a", "b", "c" })
+        await InsertAsync(h.Storage, Recurring("nightly"), Recurring("weekly"));
+        var key = Engine.ScheduleMath.OccurrenceKey("nightly", T0);
+        (await ClaimAsync(h.Storage, "nightly", T0, T0.AddSeconds(1))).ShouldBeTrue();
+
+        // A job of another occurrence or of another recurring job leaves the marker.
+        await h.Storage.EnqueueAsync(Job() with { RecurringJobName = "nightly", OccurrenceKey = Engine.ScheduleMath.OccurrenceKey("nightly", T0.AddDays(-1)), PendingOccurrenceOf = "nightly" }, Ct);
+        await h.Storage.EnqueueAsync(Job() with { RecurringJobName = "weekly", OccurrenceKey = Engine.ScheduleMath.OccurrenceKey("weekly", T0), PendingOccurrenceOf = "weekly" }, Ct);
+        (await h.Storage.GetRecurringJobAsync("nightly", Ct))!.PendingOccurrence.ShouldBe(T0);
+
+        var job = Job() with { RecurringJobName = "nightly", OccurrenceKey = key, PendingOccurrenceOf = "nightly" };
+        (await h.Storage.EnqueueAsync(job, Ct)).ShouldBe(new EnqueueResult(job.Id, true));
+        var cleared = await h.Storage.GetRecurringJobAsync("nightly", Ct);
+        (cleared!.PendingOccurrence, cleared.PendingSince, cleared.LastOccurrence).ShouldBe(((DateTimeOffset?)null, (DateTimeOffset?)null, (DateTimeOffset?)T0));
+
+        // A node stopped between its insert and the clear: the node that takes the marker over finds the occurrence stored, and clears it.
+        (await h.Storage.TryAdvanceRecurringJobAsync(new RecurringJobAdvance
         {
-            await h.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = name, Cron = "* * * * *", Now = T0 }, Ct);
+            Name = "nightly", ExpectedRevision = 1, ExpectedLastOccurrence = T0, LastOccurrence = T0, NextDueAt = T0.AddDays(1), PendingOccurrence = T0, PendingSince = T0.AddMinutes(2),
+        }, Ct)).ShouldBeTrue();
+        (await h.NewNode().EnqueueAsync(Job() with { RecurringJobName = "nightly", OccurrenceKey = key, PendingOccurrenceOf = "nightly" }, Ct)).ShouldBe(new EnqueueResult(job.Id, false));
+        (await h.Storage.GetRecurringJobAsync("nightly", Ct))!.PendingSince.ShouldBeNull();
+        (await h.Storage.CountJobsAsync(new JobQuery { RecurringJobName = "nightly" }, Ct)).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_stale_marker_is_due_even_when_paused_and_taken_over_by_one_node()
+    {
+        await using var h = await CreateAsync();
+        await InsertAsync(h.Storage, Recurring("nightly", paused: true));
+        (await ClaimAsync(h.Storage, "nightly", T0, T0)).ShouldBeTrue();
+
+        (await h.Storage.GetDueRecurringJobsAsync(T0.AddMinutes(1), T0.AddTicks(-1), ["job"], 10, Ct)).ShouldBeEmpty();
+        (await h.Storage.GetDueRecurringJobsAsync(T0.AddMinutes(1), T0, ["other"], 10, Ct)).ShouldBeEmpty();
+        var due = (await h.Storage.GetDueRecurringJobsAsync(T0.AddMinutes(1), T0, ["job"], 10, Ct)).ShouldHaveSingleItem();
+        (due.Name, due.PendingOccurrence, due.PendingSince).ShouldBe(("nightly", (DateTimeOffset?)T0, (DateTimeOffset?)T0));
+
+        var nodes = Enumerable.Range(0, SupportsConcurrentNodes ? 2 : 1).Select(_ => h.NewNode()).ToList();
+        var takeovers = await Task.WhenAll(nodes.Select(n => n.TryAdvanceRecurringJobAsync(new RecurringJobAdvance
+        {
+            Name = "nightly", ExpectedRevision = 1, ExpectedLastOccurrence = T0, ExpectedPendingSince = T0, LastOccurrence = T0, NextDueAt = T0.AddDays(1),
+            PendingOccurrence = T0, PendingSince = T0.AddMinutes(1),
+        }, Ct)));
+
+        takeovers.Where(t => t).ShouldHaveSingleItem();
+        (await h.Storage.GetRecurringJobAsync("nightly", Ct))!.PendingSince.ShouldBe(T0.AddMinutes(1));
+        (await h.Storage.GetDueRecurringJobsAsync(T0.AddMinutes(1), T0, ["job"], 10, Ct)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Due_recurring_jobs_are_of_the_given_job_names_not_paused_in_due_order_then_by_name_and_limited()
+    {
+        await using var h = await CreateAsync();
+        await InsertAsync(h.Storage,
+            Recurring("a", next: T0.AddMinutes(1)),
+            Recurring("c", next: T0),
+            Recurring("b", next: T0),
+            Recurring("d", jobName: "other", next: T0),
+            Recurring("e", jobName: "pdf", next: T0),
+            Recurring("f", next: T0, paused: true),
+            Recurring("g", next: T0.AddMinutes(10)),
+            Recurring("h"),
+            Recurring("s"));
+        (await ClaimAsync(h.Storage, "s", T0.AddMinutes(-2), T0.AddMinutes(-1))).ShouldBeTrue(); // marker set at T0 - 1 min, next due tomorrow
+
+        var now = T0.AddMinutes(5);
+        (await h.Storage.GetDueRecurringJobsAsync(now, T0, ["job", "other"], 10, Ct)).Select(r => r.Name).ShouldBe(["s", "b", "c", "d", "a"]);
+        (await h.Storage.GetDueRecurringJobsAsync(now, T0, ["job"], 3, Ct)).Select(r => r.Name).ShouldBe(["s", "b", "c"]);
+        (await h.Storage.GetDueRecurringJobsAsync(now, T0.AddMinutes(-2), ["job"], 10, Ct)).Select(r => r.Name).ShouldBe(["b", "c", "a"]);
+        (await h.Storage.GetDueRecurringJobsAsync(T0.AddMinutes(-1), T0.AddMinutes(-2), ["job", "other", "pdf"], 10, Ct)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Recurring_jobs_are_paged_by_name_with_a_cursor_that_is_stable_under_inserts_and_filtered_by_job_name()
+    {
+        await using var h = await CreateAsync();
+        await InsertAsync(h.Storage, Recurring("d"), Recurring("b"), Recurring("e", jobName: "pdf"), Recurring("a"), Recurring("c", jobName: "pdf"));
+
+        var first = await h.Storage.QueryRecurringJobsAsync(null, null, 2, Ct);
+        first.Items.Select(r => r.Name).ShouldBe(["a", "b"]);
+        first.NextCursor.ShouldNotBeNull();
+
+        await InsertAsync(h.Storage, Recurring("aa"), Recurring("bb"));
+        var second = await h.Storage.QueryRecurringJobsAsync(null, first.NextCursor, 2, Ct);
+        second.Items.Select(r => r.Name).ShouldBe(["bb", "c"]);
+        var third = await h.Storage.QueryRecurringJobsAsync(null, second.NextCursor, 2, Ct);
+        third.Items.Select(r => r.Name).ShouldBe(["d", "e"]);
+        third.NextCursor.ShouldBeNull();
+
+        var pdf = await h.Storage.QueryRecurringJobsAsync("pdf", null, 1, Ct);
+        pdf.Items.Select(r => r.Name).ShouldBe(["c"]);
+        (await h.Storage.QueryRecurringJobsAsync("pdf", pdf.NextCursor, 1, Ct)).Items.Select(r => r.Name).ShouldBe(["e"]);
+        (await h.Storage.QueryRecurringJobsAsync("missing", null, 10, Ct)).Items.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_recurring_job_is_removed_at_the_expected_revision_or_at_any_without_its_executions()
+    {
+        await using var h = await CreateAsync();
+        await InsertAsync(h.Storage, Recurring("nightly", next: T0), Recurring("weekly", next: T0));
+        var execution = Job() with { RecurringJobName = "nightly", OccurrenceKey = "nightly@1" };
+        await h.Storage.EnqueueAsync(execution, Ct);
+
+        (await h.Storage.RemoveRecurringJobAsync("nightly", 2, Ct)).ShouldBeFalse();
+        (await h.Storage.RemoveRecurringJobAsync("nightly", 1, Ct)).ShouldBeTrue();
+        (await h.Storage.RemoveRecurringJobAsync("nightly", 1, Ct)).ShouldBeFalse();
+        (await h.Storage.RemoveRecurringJobAsync("weekly", null, Ct)).ShouldBeTrue();
+        (await h.Storage.RemoveRecurringJobAsync("missing", null, Ct)).ShouldBeFalse();
+
+        (await h.Storage.GetRecurringJobAsync("nightly", Ct)).ShouldBeNull();
+        (await h.Storage.QueryRecurringJobsAsync(null, null, 10, Ct)).Items.ShouldBeEmpty();
+        (await h.Storage.GetDueRecurringJobsAsync(T0, T0, ["job"], 10, Ct)).ShouldBeEmpty();
+        (await h.Storage.GetJobAsync(execution.Id, Ct)).ShouldNotBeNull();
+    }
+
+    /// <summary>The 0.1 upgrade shim (remove in 0.3): a row 0.1 wrote reads back with its schedule, source and fingerprint marker, then is converted by its next write.</summary>
+    [Fact]
+    public async Task A_recurring_job_written_by_0_1_reads_back_with_its_schedule_source_and_marker()
+    {
+        await using var h = await CreateAsync();
+        if (h.WriteLegacyRecurringJobAsync is not { } writeLegacy)
+        {
+            throw SkipException.ForSkip("Nothing stored by 0.1 to upgrade.");
         }
 
-        var removed = await h.Storage.RemoveRecurringJobsExceptAsync(["b"], Ct);
+        await writeLegacy(new LegacyRecurringJob("nightly", "0 2 * * *", "Europe/Brussels", "0 1 * * *", null, T0)
+        {
+            Payload = """{"customer":42}""", IsPaused = true, LastOccurrence = T0.AddHours(1), UpdatedBy = "alice",
+        });
+        await writeLegacy(new LegacyRecurringJob("adhoc", "*/5 * * * *", null, null, null, T0));
 
-        removed.Order().ShouldBe(["a", "c"]);
-        (await h.Storage.GetRecurringJobsAsync(Ct)).Select(r => r.Name).ShouldBe(["b"]);
+        var declared = await h.Storage.GetRecurringJobAsync("nightly", Ct);
+        declared.ShouldBe(new RecurringJob
+        {
+            Name = "nightly",
+            JobName = "nightly",
+            Schedule = new RecurringSchedule { Cron = "0 2 * * *", TimeZone = "Europe/Brussels" },
+            Payload = """{"customer":42}""",
+            Source = RecurringJobSource.Code,
+            SeedFingerprint = Engine.ScheduleMath.LegacyFingerprint("0 1 * * *", null),
+            IsPaused = true,
+            CreatedAt = T0,
+            LastOccurrence = T0.AddHours(1),
+            UpdatedAt = T0,
+            UpdatedBy = "alice",
+            Revision = 1,
+        });
+        var runtime = (await h.Storage.QueryRecurringJobsAsync("adhoc", null, 10, Ct)).Items.ShouldHaveSingleItem();
+        (runtime.JobName, runtime.Schedule, runtime.Source, runtime.SeedFingerprint, runtime.Revision)
+            .ShouldBe(("adhoc", new RecurringSchedule { Cron = "*/5 * * * *" }, RecurringJobSource.Runtime, "0.1:|", 1L));
+        (await h.Storage.QueryRecurringJobsAsync(null, null, 10, Ct)).Items.Select(r => r.Name).ShouldBe(["adhoc", "nightly"]);
+
+        // Its next write, at revision 1, converts it and keeps what the operator changed.
+        var resumed = declared! with { IsPaused = false, NextDueAt = T0.AddDays(1), UpdatedAt = T0.AddHours(2) };
+        (await h.Storage.SaveRecurringJobAsync(new RecurringJobWrite { Job = resumed, ExpectedRevision = 1, ExpectedLastOccurrence = T0.AddHours(1) }, Ct)).ShouldBeTrue();
+        (await h.Storage.GetRecurringJobAsync("nightly", Ct)).ShouldBe(resumed with { Revision = 2 });
+        (await h.Storage.GetDueRecurringJobsAsync(T0.AddDays(1), T0, ["nightly"], 10, Ct)).Select(r => r.Name).ShouldBe(["nightly"]);
+        (await h.Storage.RemoveRecurringJobAsync("adhoc", 1, Ct)).ShouldBeTrue();
+        (await h.Storage.QueryRecurringJobsAsync(null, null, 10, Ct)).Items.Select(r => r.Name).ShouldBe(["nightly"]);
+    }
+
+    /// <summary>The 0.1 upgrade shim (remove in 0.3): the waiting jobs 0.1 wrote are cancelled by a CancelPrevious insert once a node has started.</summary>
+    [Fact]
+    public async Task Waiting_jobs_written_by_0_1_are_cancelled_by_a_CancelPrevious_insert_after_a_node_starts()
+    {
+        await using var h = await CreateAsync();
+        if (h.WriteLegacyWaitingJobsAsync is not { } toLegacy)
+        {
+            throw SkipException.ForSkip("Nothing stored by 0.1 to upgrade.");
+        }
+
+        var scheduled = Job(state: JobState.Scheduled, due: T0.AddHours(1)) with { RecurringJobName = "job", OccurrenceKey = "job@1" };
+        var enqueued = Job() with { RecurringJobName = "job", OccurrenceKey = "job@2" };
+        var finished = Job(state: JobState.Skipped) with { RecurringJobName = "job", OccurrenceKey = "job@3" };
+        foreach (var job in (NewJob[])[scheduled, enqueued, finished])
+        {
+            await h.Storage.EnqueueAsync(job, Ct);
+        }
+
+        await toLegacy("job");
+        await h.NewNode().HeartbeatAsync(new NodeInfo { NodeId = "node-1" }, T0, Ct); // a 0.2 node starts
+
+        var next = Job(created: T0.AddMinutes(5)) with { RecurringJobName = "job", OccurrenceKey = "job@4", Overlap = OverlapPolicy.CancelPrevious };
+        (await h.Storage.EnqueueAsync(next, Ct)).Created.ShouldBeTrue();
+
+        foreach (var id in (JobId[])[scheduled.Id, enqueued.Id])
+        {
+            var cancelled = await h.Storage.GetJobAsync(id, Ct);
+            (cancelled!.State, cancelled.FinishedAt).ShouldBe((JobState.Cancelled, (DateTimeOffset?)T0.AddMinutes(5)));
+        }
+
+        (await h.Storage.GetJobAsync(finished.Id, Ct))!.State.ShouldBe(JobState.Skipped);
+        (await h.Storage.GetJobAsync(next.Id, Ct))!.State.ShouldBe(JobState.Enqueued);
     }
 
     // ---------------------------------------------------------------- logs, progress, audit

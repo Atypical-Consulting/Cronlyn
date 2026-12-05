@@ -14,7 +14,8 @@ internal sealed class JobScheduler(
     TimeProvider timeProvider,
     CronlynActor actor,
     CronlynHostedService engine,
-    IServiceProvider services) : IJobScheduler
+    IServiceProvider services,
+    RecurringEngine recurringEngine) : IJobScheduler
 {
     /// <summary>Metadata keys the engine reads.</summary>
     internal const string TraceParentKey = "traceparent";
@@ -52,31 +53,151 @@ internal sealed class JobScheduler(
     public Task<JobId> ScheduleAsync(string jobName, JsonElement? payload, DateTimeOffset runAt, EnqueueOptions? options = null, CancellationToken cancellationToken = default)
         => StoreAsync(Find(jobName), Raw(jobName, payload), options, runAt, cancellationToken);
 
-    public async Task ScheduleRecurringAsync(string jobName, string cron, string? timeZone = null, JsonElement? payload = null, CancellationToken cancellationToken = default)
-    {
-        Find(jobName);
-        CronSchedule.Parse(cron, timeZone);
-        var now = timeProvider.GetUtcNow();
-        var updated = await storage.UpdateRecurringJobAsync(
-            new RecurringJobUpdate { Name = jobName, Cron = cron, TimeZone = timeZone, Now = now, UpdatedBy = actor.Name },
-            cancellationToken);
-        if (!updated)
-        {
-            await storage.SeedRecurringJobAsync(
-                new RecurringJobSeed { Name = jobName, Cron = cron, TimeZone = timeZone, Payload = Raw(jobName, payload), Now = now },
-                cancellationToken);
-        }
+    public Task<JobId> ScheduleAsync<TJob>(TimeSpan delay, EnqueueOptions? options = null, CancellationToken cancellationToken = default)
+        where TJob : class, IJob
+        => StoreAsync(Registry.Get<TJob>(), null, options, timeProvider.GetUtcNow() + delay, cancellationToken);
 
-        await AuditAsync("schedule-recurring", jobName, new JsonObject { ["cron"] = cron, ["timeZone"] = timeZone }, cancellationToken);
+    public Task<JobId> ScheduleAsync<TJob>(DateTimeOffset runAt, EnqueueOptions? options = null, CancellationToken cancellationToken = default)
+        where TJob : class, IJob
+        => StoreAsync(Registry.Get<TJob>(), null, options, runAt, cancellationToken);
+
+    public Task<RecurringJobChange> AddOrUpdateRecurringAsync<TJob>(
+        string recurringJobName, RecurringSchedule schedule, object? payload = null, CancellationToken cancellationToken = default)
+        where TJob : class
+    {
+        var definition = Registry.Get<TJob>();
+        return SaveRecurringAsync(recurringJobName, definition, schedule, payload is null ? null : definition.SerializePayload(payload), cancellationToken);
     }
 
-    public async Task PauseRecurringAsync(string name, string? reason = null, CancellationToken cancellationToken = default)
+    public Task<RecurringJobChange> AddOrUpdateRecurringAsync(
+        string recurringJobName, string jobName, RecurringSchedule schedule, JsonElement? payload = null, CancellationToken cancellationToken = default)
+        => SaveRecurringAsync(recurringJobName, Find(jobName), schedule, Raw(jobName, payload), cancellationToken);
+
+    private async Task<RecurringJobChange> SaveRecurringAsync(string name, JobDefinition job, RecurringSchedule schedule, string? payload, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(schedule);
+        ScheduleMath.ValidateName(name);
+        ScheduleMath.Validate(name, schedule, options.Calendars.ContainsKey);
+        for (var attempt = 0; attempt < MaxAttempts; attempt++)
+        {
+            var now = timeProvider.GetUtcNow();
+            var existing = await storage.GetRecurringJobAsync(name, cancellationToken);
+            RecurringJob row;
+            if (existing is null)
+            {
+                row = new RecurringJob
+                {
+                    Name = name,
+                    JobName = job.Name,
+                    Schedule = schedule,
+                    Payload = payload,
+                    Source = RecurringJobSource.Runtime,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                    UpdatedBy = actor.Name,
+                    NextDueAt = ScheduleMath.Next(name, schedule, now),
+                };
+            }
+            else if (existing.JobName != job.Name)
+            {
+                throw new CronlynException(
+                    CronlynErrorCodes.RecurringConflict,
+                    $"The recurring job '{name}' already runs the job '{existing.JobName}', not '{job.Name}'.",
+                    "Choose another recurring job name, or remove the existing one first.");
+            }
+            else if (existing.Schedule == schedule && existing.Payload == payload)
+            {
+                return RecurringJobChange.Unchanged;
+            }
+            else
+            {
+                // A change of timing restarts the schedule at the change; any other change keeps the cursor.
+                var restart = !ScheduleMath.SameTiming(existing.Schedule, schedule);
+                row = existing with
+                {
+                    Schedule = schedule,
+                    Payload = payload,
+                    UpdatedAt = now,
+                    UpdatedBy = actor.Name,
+                    OccurrenceCount = restart ? 0 : existing.OccurrenceCount,
+                };
+                row = row with { NextDueAt = restart ? ScheduleMath.Next(name, schedule, now) : RecurringEngine.KeepCursor(row) };
+            }
+
+            if (await storage.SaveRecurringJobAsync(
+                new RecurringJobWrite { Job = row, ExpectedRevision = existing?.Revision ?? 0, ExpectedLastOccurrence = existing?.LastOccurrence }, cancellationToken))
+            {
+                await AuditAsync(
+                    existing is null ? "schedule-recurring" : "update-schedule",
+                    name,
+                    new JsonObject
+                    {
+                        ["jobName"] = job.Name,
+                        ["schedule"] = JsonNode.Parse(ScheduleMath.ToJson(schedule)),
+                        ["payload"] = payload is null ? null : JsonNode.Parse(payload),
+                    },
+                    cancellationToken);
+                engine.Wake();
+                return existing is null ? RecurringJobChange.Created : RecurringJobChange.Updated;
+            }
+        }
+
+        throw new InvalidOperationException($"The recurring job '{name}' kept changing; try again.");
+    }
+
+    public async Task<bool> RemoveRecurringAsync(string recurringJobName, CancellationToken cancellationToken = default)
+    {
+        if (await storage.GetRecurringJobAsync(recurringJobName, cancellationToken) is not { } row)
+        {
+            return false;
+        }
+
+        if (row.Source != RecurringJobSource.Runtime)
+        {
+            throw new CronlynException(
+                CronlynErrorCodes.RecurringDeclared,
+                $"The recurring job '{recurringJobName}' is declared in {row.Source.ToString().ToLowerInvariant()}: the next start would bring it back.",
+                "Delete its declaration (RunOn in code, or the configuration entry), or pause it.");
+        }
+
+        var removed = await storage.RemoveRecurringJobAsync(recurringJobName, null, cancellationToken);
+        if (removed)
+        {
+            await AuditAsync("remove-recurring", recurringJobName, null, cancellationToken);
+        }
+
+        return removed;
+    }
+
+    public Task<RecurringJob?> GetRecurringJobAsync(string recurringJobName, CancellationToken cancellationToken = default)
+        => storage.GetRecurringJobAsync(recurringJobName, cancellationToken);
+
+    public Task<Page<RecurringJob>> QueryRecurringJobsAsync(string? jobName = null, string? cursor = null, int limit = 50, CancellationToken cancellationToken = default)
+    {
+        if (limit is < 1 or > MaxPage)
+        {
+            throw InvalidRequest($"The limit must be between 1 and {MaxPage}; it is {limit}.", $"Pass a limit between 1 and {MaxPage}, and follow NextCursor for the next pages.");
+        }
+
+        return storage.QueryRecurringJobsAsync(jobName, cursor, limit, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<DateTimeOffset>> GetNextOccurrencesAsync(
+        string recurringJobName, string jobName, RecurringSchedule schedule, int count = 5, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(schedule);
+        ScheduleMath.ValidateName(recurringJobName);
+        ScheduleMath.Validate(recurringJobName, schedule, options.Calendars.ContainsKey);
+        var first = ScheduleMath.Next(recurringJobName, schedule, timeProvider.GetUtcNow());
+        return recurringEngine.PreviewAsync(recurringJobName, Find(jobName), schedule, first, 0, count, cancellationToken);
+    }
+
+    public async Task PauseRecurringAsync(string recurringJobName, string? reason = null, CancellationToken cancellationToken = default)
     {
         CheckPauseReason(reason);
-        await UpdateRecurringAsync(
-            new RecurringJobUpdate { Name = name, IsPaused = true, PauseReason = reason, Now = timeProvider.GetUtcNow(), UpdatedBy = actor.Name },
-            cancellationToken);
-        await AuditAsync("pause", name, reason is null ? null : new JsonObject { ["reason"] = reason }, cancellationToken);
+        await ChangeRecurringAsync(
+            recurringJobName, (row, now) => row with { IsPaused = true, PauseReason = reason, PausedBy = actor.Name, PausedAt = now }, cancellationToken);
+        await AuditAsync("pause", recurringJobName, reason is null ? null : new JsonObject { ["reason"] = reason }, cancellationToken);
     }
 
     /// <summary>The longest pause reason, in characters.</summary>
@@ -92,46 +213,44 @@ internal sealed class JobScheduler(
         }
     }
 
-    public async Task ResumeRecurringAsync(string name, CancellationToken cancellationToken = default)
+    public async Task ResumeRecurringAsync(string recurringJobName, CancellationToken cancellationToken = default)
     {
-        var now = timeProvider.GetUtcNow();
-        await UpdateRecurringAsync(new RecurringJobUpdate { Name = name, IsPaused = false, LastOccurrence = now, Now = now, UpdatedBy = actor.Name }, cancellationToken);
-        await AuditAsync("resume", name, null, cancellationToken);
+        // The occurrences missed while paused are not caught up: the next one is the first after now.
+        await ChangeRecurringAsync(
+            recurringJobName,
+            (row, now) => row with
+            {
+                IsPaused = false,
+                PauseReason = null,
+                PausedBy = null,
+                PausedAt = null,
+                NextDueAt = row.NextDueAt > now || row.OccurrenceCount >= row.Schedule.MaxOccurrences
+                    ? row.NextDueAt
+                    : ScheduleMath.Next(row.Name, row.Schedule, now),
+            },
+            cancellationToken);
+        await AuditAsync("resume", recurringJobName, null, cancellationToken);
+        engine.Wake();
     }
 
-    public async Task<JobId> TriggerRecurringAsync(string name, CancellationToken cancellationToken = default)
+    public async Task<JobId> TriggerRecurringAsync(string recurringJobName, CancellationToken cancellationToken = default)
     {
-        var recurring = await storage.GetRecurringJobAsync(name, cancellationToken)
-            ?? throw new InvalidOperationException($"No recurring job is named '{name}'.");
-        var job = await EnqueueFilters.ApplyAsync(services, CreateJob(Find(name), recurring.Payload, null, options, timeProvider) with { RecurringJobName = name }, cancellationToken);
+        var recurring = await storage.GetRecurringJobAsync(recurringJobName, cancellationToken) ?? throw RecurringNotFound(recurringJobName);
+        var job = await EnqueueFilters.ApplyAsync(
+            services, CreateJob(Find(recurring.JobName), recurring.Payload, null, options, timeProvider) with { RecurringJobName = recurringJobName }, cancellationToken);
         var id = (await storage.EnqueueAsync(job, cancellationToken)).Id;
         engine.Wake();
-        await AuditAsync("trigger", name, new JsonObject { ["jobId"] = id.ToString() }, cancellationToken);
+        await AuditAsync("trigger", recurringJobName, new JsonObject { ["jobId"] = id.ToString() }, cancellationToken);
         return id;
     }
 
-    public async Task UpdateRecurringAsync(string name, string? cron = null, string? timeZone = null, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<DateTimeOffset>> GetNextOccurrencesAsync(string recurringJobName, int count = 5, CancellationToken cancellationToken = default)
     {
-        var current = await storage.GetRecurringJobAsync(name, cancellationToken)
-            ?? throw new InvalidOperationException($"No recurring job is named '{name}'.");
-        CronSchedule.Parse(cron ?? current.Cron, timeZone ?? current.TimeZone);
-        await UpdateRecurringAsync(
-            new RecurringJobUpdate { Name = name, Cron = cron, TimeZone = timeZone, Now = timeProvider.GetUtcNow(), UpdatedBy = actor.Name },
-            cancellationToken);
-        await AuditAsync("update-schedule", name, new JsonObject { ["cron"] = cron, ["timeZone"] = timeZone }, cancellationToken);
-    }
-
-    public async Task<IReadOnlyList<DateTimeOffset>> GetNextOccurrencesAsync(string name, int count = 5, CancellationToken cancellationToken = default)
-    {
-        var recurring = await storage.GetRecurringJobAsync(name, cancellationToken)
-            ?? throw new InvalidOperationException($"No recurring job is named '{name}'.");
-        var from = recurring.LastOccurrence ?? recurring.CreatedAt;
-        if (recurring.IsPaused && from < timeProvider.GetUtcNow())
-        {
-            from = timeProvider.GetUtcNow();
-        }
-
-        return CronSchedule.Parse(recurring.Cron, recurring.TimeZone).NextOccurrences(from, count);
+        var row = await storage.GetRecurringJobAsync(recurringJobName, cancellationToken) ?? throw RecurringNotFound(recurringJobName);
+        var first = row.IsPaused && !(row.OccurrenceCount >= row.Schedule.MaxOccurrences)
+            ? ScheduleMath.Next(row.Name, row.Schedule, timeProvider.GetUtcNow())
+            : row.NextDueAt;
+        return await recurringEngine.PreviewAsync(row.Name, Registry.Find(row.JobName), row.Schedule, first, row.OccurrenceCount, count, cancellationToken);
     }
 
     public Task<JobDiagnosis> DiagnoseAsync(string jobName, CancellationToken cancellationToken = default)
@@ -145,11 +264,19 @@ internal sealed class JobScheduler(
             ? await JobDiagnoser.DiagnoseAsync(storage, Registry, timeProvider.GetUtcNow(), job.JobName, job, cancellationToken)
             : null;
 
-    public async Task<BackfillResult> BackfillAsync(string name, DateTimeOffset first, DateTimeOffset last, bool dryRun = false, CancellationToken cancellationToken = default)
+    public async Task<BackfillResult> BackfillAsync(string recurringJobName, DateTimeOffset first, DateTimeOffset last, bool dryRun = false, CancellationToken cancellationToken = default)
     {
-        var recurring = await storage.GetRecurringJobAsync(name, cancellationToken)
-            ?? throw new InvalidOperationException($"No recurring job is named '{name}'.");
-        var definition = Find(name);
+        var name = recurringJobName;
+        var recurring = await storage.GetRecurringJobAsync(name, cancellationToken) ?? throw RecurringNotFound(name);
+        if (recurring.Schedule.AfterCompletion)
+        {
+            throw new CronlynException(
+                CronlynErrorCodes.ScheduleInvalid,
+                $"Cannot backfill '{name}': its schedule is measured from the end of the previous run, so it has no past occurrences.",
+                "Trigger it instead, or backfill a recurring job with a cron or a fixed interval.");
+        }
+
+        var definition = Find(recurring.JobName);
         var now = timeProvider.GetUtcNow();
         if (last > now || first > last)
         {
@@ -159,7 +286,16 @@ internal sealed class JobScheduler(
                 "Pass a range in the past, its first occurrence before its last.");
         }
 
-        var occurrences = CronSchedule.Parse(recurring.Cron, recurring.TimeZone).Between(first.AddTicks(-1), last, MaxBackfill + 1);
+        // An interval without a start time is anchored at the recurring job's last occurrence (else its creation), like the runs a node creates.
+        var schedule = recurring.Schedule is { Interval: not null, StartAt: null }
+            ? recurring.Schedule with { StartAt = recurring.LastOccurrence ?? recurring.CreatedAt }
+            : recurring.Schedule;
+        var occurrences = new List<DateTimeOffset>();
+        for (var at = ScheduleMath.Next(name, schedule, first.AddTicks(-1)); at is { } o && o <= last && occurrences.Count <= MaxBackfill; at = ScheduleMath.Next(name, schedule, o))
+        {
+            occurrences.Add(o);
+        }
+
         if (occurrences.Count > MaxBackfill)
         {
             throw new CronlynException(
@@ -173,10 +309,14 @@ internal sealed class JobScheduler(
             return new BackfillResult(occurrences, 0);
         }
 
+        // Past occurrences are not postponed: only the skip calendars apply.
+        var calendars = recurringEngine.CalendarsOf(definition, schedule.TimeZone, schedule.SkipOn, null) with { Postpone = [] };
+        var cache = recurringEngine.NewHolidayCache();
         var created = 0;
         foreach (var occurrence in occurrences)
         {
-            var job = await EnqueueFilters.ApplyToOccurrenceAsync(services, CreateOccurrence(definition, recurring, occurrence, options, timeProvider), cancellationToken);
+            var outcome = await RecurringEngine.EvaluateAsync(calendars, occurrence, cache, null, null, cancellationToken);
+            var job = await EnqueueFilters.ApplyToOccurrenceAsync(services, recurringEngine.CreateOccurrence(definition, recurring, occurrence, null, outcome, pending: false), cancellationToken);
             if ((await storage.EnqueueAsync(job, cancellationToken)).Created)
             {
                 created++;
@@ -433,10 +573,12 @@ internal sealed class JobScheduler(
     internal async Task<IReadOnlyList<JobId>> EnqueueBatchAsync(
         IReadOnlyList<(JobDefinition Definition, string? Payload, EnqueueOptions? Options)> jobs, CancellationToken cancellationToken)
     {
+        var cache = recurringEngine.NewHolidayCache();
         var created = new List<NewJob>(jobs.Count);
         foreach (var (definition, payload, enqueue) in jobs)
         {
-            created.Add(await EnqueueFilters.ApplyAsync(services, CreateJob(definition, payload, enqueue, options, timeProvider), cancellationToken));
+            var job = await WithCalendarsAsync(CreateJob(definition, payload, enqueue, options, timeProvider), definition, enqueue, cache, cancellationToken);
+            created.Add(await EnqueueFilters.ApplyAsync(services, job, cancellationToken));
         }
 
         var results = await storage.EnqueueBatchAsync(created, cancellationToken);
@@ -446,7 +588,9 @@ internal sealed class JobScheduler(
 
     private async Task<JobId> StoreAsync(JobDefinition definition, string? payload, EnqueueOptions? enqueue, DateTimeOffset? runAt, CancellationToken cancellationToken)
     {
-        var job = await EnqueueFilters.ApplyAsync(services, CreateJob(definition, payload, enqueue, options, timeProvider, runAt), cancellationToken);
+        var job = await WithCalendarsAsync(
+            CreateJob(definition, payload, enqueue, options, timeProvider, runAt), definition, enqueue, recurringEngine.NewHolidayCache(), cancellationToken);
+        job = await EnqueueFilters.ApplyAsync(services, job, cancellationToken);
         var result = await storage.EnqueueAsync(job, cancellationToken);
         engine.Wake();
         return result.Id;
@@ -461,13 +605,62 @@ internal sealed class JobScheduler(
         }
     }
 
-    private async Task UpdateRecurringAsync(RecurringJobUpdate update, CancellationToken cancellationToken)
+    /// <summary>Applies the calendars of a one-off job (its job type's and the call's) at enqueue: skipped, postponed, or unchanged.</summary>
+    private async Task<NewJob> WithCalendarsAsync(NewJob job, JobDefinition definition, EnqueueOptions? enqueue, HolidayCache cache, CancellationToken cancellationToken)
     {
-        if (!await storage.UpdateRecurringJobAsync(update, cancellationToken))
+        CalendarSet calendars;
+        try
         {
-            throw new InvalidOperationException($"No recurring job is named '{update.Name}'.");
+            calendars = recurringEngine.CalendarsOf(definition, null, enqueue?.SkipOn, enqueue?.PostponeOn);
+        }
+        catch (UnknownCalendarException exception)
+        {
+            throw new CronlynException(
+                CronlynErrorCodes.ScheduleInvalid,
+                $"The call to enqueue '{definition.Name}' names the calendar '{exception.Calendar}', which is not added on this node.",
+                $"Call cronlyn.AddCalendar(\"{exception.Calendar}\", ...), or fix the name.",
+                exception);
+        }
+
+        if (calendars.IsEmpty)
+        {
+            return job;
+        }
+
+        try
+        {
+            var outcome = await RecurringEngine.EvaluateAsync(calendars, job.DueAt, cache, null, null, cancellationToken);
+            return recurringEngine.Apply(job, outcome, enqueue?.SkipOn, enqueue?.PostponeOn);
+        }
+        catch (HolidayProviderException exception) when (exception.InnerException is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(exception.InnerException);
+            throw;
         }
     }
+
+    /// <summary>Changes a recurring job's definition with a compare-and-set, retried when another change overtook the read.</summary>
+    private async Task ChangeRecurringAsync(string name, Func<RecurringJob, DateTimeOffset, RecurringJob> change, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < MaxAttempts; attempt++)
+        {
+            var row = await storage.GetRecurringJobAsync(name, cancellationToken) ?? throw RecurringNotFound(name);
+            var now = timeProvider.GetUtcNow();
+            var changed = change(row, now) with { UpdatedAt = now, UpdatedBy = actor.Name };
+            if (await storage.SaveRecurringJobAsync(
+                new RecurringJobWrite { Job = changed, ExpectedRevision = row.Revision, ExpectedLastOccurrence = row.LastOccurrence }, cancellationToken))
+            {
+                return;
+            }
+        }
+
+        throw new InvalidOperationException($"The recurring job '{name}' kept changing; try again.");
+    }
+
+    private const int MaxAttempts = 10;
+
+    private static CronlynException RecurringNotFound(string name)
+        => new(CronlynErrorCodes.NotFound, $"No recurring job is named '{name}'.", "List the recurring jobs with QueryRecurringJobsAsync, and check the name.");
 
     private Task AuditAsync(string action, string target, JsonObject? arguments, CancellationToken cancellationToken, string? result = null, bool succeeded = true)
         => storage.AppendAuditAsync(new AuditEntry
@@ -608,17 +801,4 @@ internal sealed class JobScheduler(
     };
 
     private static CronlynException InvalidRequest(string message, string fix) => new(CronlynErrorCodes.InvalidRequest, message, fix);
-
-    /// <summary>One occurrence of a recurring job, keyed by its occurrence (created once, by a node or a backfill); on a date the job skips, created Skipped with the reason.</summary>
-    internal static NewJob CreateOccurrence(JobDefinition definition, RecurringJob recurring, DateTimeOffset occurrence, CronlynBuilder cronlyn, TimeProvider timeProvider)
-    {
-        var job = CreateJob(definition, recurring.Payload, null, cronlyn, timeProvider) with
-        {
-            OccurrenceKey = $"{recurring.Name}@{occurrence.UtcDateTime:O}",
-            RecurringJobName = recurring.Name,
-        };
-        return Holidays.ReasonFor(cronlyn, definition, occurrence, recurring.TimeZone) is { } reason
-            ? job with { State = JobState.Skipped, Metadata = new Dictionary<string, string>(job.Metadata, StringComparer.Ordinal) { [Holidays.SkipReasonKey] = reason } }
-            : job;
-    }
 }

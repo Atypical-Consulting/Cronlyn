@@ -60,7 +60,7 @@ public enum AttemptOutcome
     Throttled,
 }
 
-/// <summary>How many catch-up executions a recurring job gets for the occurrences missed while no node was up (more than 1 minute late).</summary>
+/// <summary>How many catch-up executions a recurring job gets for the occurrences missed while no node was up (later than <see cref="CronlynBuilder.MisfireThreshold"/>).</summary>
 public enum MisfirePolicy
 {
     /// <summary>None: missed occurrences are dropped.</summary>
@@ -71,13 +71,17 @@ public enum MisfirePolicy
     RunAll,
 }
 
-/// <summary>What happens when a recurring job's occurrence comes due while its previous run is still running.</summary>
+/// <summary>What happens when an occurrence of a recurring job comes due while the previous run of the same recurring job is still running.</summary>
 public enum OverlapPolicy
 {
     /// <summary>The new occurrence is not run and is recorded as <see cref="JobState.Skipped"/> (the default).</summary>
     Skip,
     /// <summary>The new occurrence runs alongside the previous one.</summary>
     Allow,
+    /// <summary>The new occurrence waits and starts when the previous run ends; if one is already waiting, the new one is <see cref="JobState.Skipped"/>.</summary>
+    BufferOne,
+    /// <summary>The previous executions are cancelled (a waiting one never runs, a running one has its token signalled); the new one starts once the running one has stopped.</summary>
+    CancelPrevious,
 }
 
 /// <summary>The liveness of a node in the cluster.</summary>
@@ -217,52 +221,6 @@ public sealed record JobAttempt
 
     /// <summary>The named metrics the job set with <see cref="JobContext.SetMetric"/> during this attempt.</summary>
     public IReadOnlyDictionary<string, double> Metrics => Engine.RunReport.MetricsOf(Metadata);
-}
-
-/// <summary>A recurring job. Its id is its job name.</summary>
-public sealed record RecurringJob
-{
-    /// <summary>The job name; also the recurring job's id.</summary>
-    public required string Name { get; init; }
-
-    /// <summary>The current cron expression, which a runtime change may have set.</summary>
-    public required string Cron { get; init; }
-
-    /// <summary>IANA time zone id; UTC when null.</summary>
-    public string? TimeZone { get; init; }
-
-    /// <summary>The payload as JSON that each occurrence is enqueued with.</summary>
-    public string? Payload { get; init; }
-
-    /// <summary>The schedule written in code when it was last seeded. A runtime change is kept until this changes.</summary>
-    public string? CodeCron { get; init; }
-
-    /// <summary>The time zone written in code when it was last seeded; works with <see cref="CodeCron"/>.</summary>
-    public string? CodeTimeZone { get; init; }
-
-    /// <summary>True while paused: no occurrence is created.</summary>
-    public bool IsPaused { get; init; }
-
-    /// <summary>Why it was paused, while paused; null without a reason.</summary>
-    public string? PauseReason { get; init; }
-
-    /// <summary>Who paused it (an authenticated identity, or <c>code</c>), while paused.</summary>
-    public string? PausedBy { get; init; }
-
-    /// <summary>When it was paused, while paused.</summary>
-    public DateTimeOffset? PausedAt { get; init; }
-
-    /// <summary>When the recurring job was first seeded.</summary>
-    public DateTimeOffset CreatedAt { get; init; }
-
-    /// <summary>The last occurrence for which an execution was created (or skipped); the next one is strictly after it.</summary>
-    public DateTimeOffset? LastOccurrence { get; init; }
-
-    /// <summary>When the recurring job was last changed.</summary>
-    public DateTimeOffset UpdatedAt { get; init; }
-
-    /// <summary>Who last changed it: an authenticated identity, or <c>code</c>.</summary>
-    public string? UpdatedBy { get; init; }
 }
 
 /// <summary>A node (one Cronlyn process) in the cluster.</summary>

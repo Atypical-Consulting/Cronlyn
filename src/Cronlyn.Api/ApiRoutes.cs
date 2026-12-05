@@ -18,8 +18,8 @@ internal enum ArgumentType
     Tags,
 }
 
-/// <summary>An answer of a route: the value and its source-generated JSON contract.</summary>
-internal sealed record ApiResult(object Value, JsonTypeInfo TypeInfo);
+/// <summary>An answer of a route: the value, its source-generated JSON contract and its HTTP status (201 for a recurring job created by PUT).</summary>
+internal sealed record ApiResult(object Value, JsonTypeInfo TypeInfo, int Status = 200);
 
 /// <summary>
 /// One route of the HTTP API: its method and path under <c>/v1</c>, its operation id (the MCP tool's name where there is one), the argument
@@ -30,8 +30,8 @@ internal sealed record ApiRoute(
     string Method, string Path, string OperationId, string Summary, string? RouteArgument, IReadOnlyList<(string Name, ArgumentType Type)> Arguments,
     Func<ApiCall, CancellationToken, Task<ApiResult>> RunAsync)
 {
-    /// <summary>True for a route that changes something: its arguments come as a JSON body, except <c>DELETE</c>, which reads its query.</summary>
-    public bool HasBody => Method is "POST" or "PATCH";
+    /// <summary>True for a route that takes a JSON body (every change but <c>DELETE</c>, which reads its query, and the preview).</summary>
+    public bool HasBody => Method is "POST" or "PATCH" or "PUT";
 }
 
 /// <summary>The arguments of one call, read by name, and the operations to run.</summary>
@@ -182,6 +182,27 @@ internal static class ApiRoutes
         new("GET", "/job-types/{name}/diagnosis", OperationIds.DiagnoseJobType, "Why a job name has not run.", "jobName",
             [],
             async (c, ct) => new(await c.Operations.DiagnoseAsync(c.Required("jobName"), null, ct), Json.DiagnosisResult)),
+        new("GET", "/recurring-jobs", OperationIds.ListRecurringJobs, "Lists the recurring jobs, of one job type or all, ordered by name, a page at a time.", null,
+            [("jobName", S), ("cursor", S), ("limit", I)],
+            async (c, ct) => new(await c.Operations.ListRecurringJobsAsync(c.String("jobName"), c.String("cursor"), c.Integer("limit") ?? RemoteOperations.PageSize, MaxPage, ct), Json.RecurringJobList)),
+        new("GET", "/recurring-jobs/{name}", OperationIds.GetRecurringJob, "One recurring job: its job type, schedule, payload, source, pause and next due time.", "name",
+            [],
+            async (c, ct) => new(await c.Operations.GetRecurringJobAsync(c.Required("name"), ct), Json.RecurringJobInfo)),
+        new("PUT", "/recurring-jobs/{name}", OperationIds.ScheduleRecurringJob, "Creates or replaces a recurring job of an exposed job type: 201 when created, 200 otherwise.", "name",
+            [("jobName", S), ("schedule", J), ("payload", J), .. Change],
+            async (c, ct) =>
+            {
+                var result = await c.Operations.ScheduleJobAsync(
+                    c.Required("jobName"), c.Json("payload"), c.Json("schedule") ?? throw RemoteOperations.Invalid("'schedule' is required."), c.Required("name"),
+                    null, null, c.Boolean("dryRun"), null, ct);
+                return new(result, Json.ScheduleJobResult, result.Change == "created" ? 201 : 200);
+            }),
+        new("DELETE", "/recurring-jobs/{name}", OperationIds.RemoveRecurringJob, "Removes a recurring job added at runtime; one declared in code or configuration is refused.", "name",
+            Change,
+            async (c, ct) => new(await c.Operations.RemoveRecurringJobAsync(c.Required("name"), c.Boolean("dryRun"), ct), Json.ActionResult)),
+        new("POST", "/recurring-jobs/{name}/preview", OperationIds.PreviewRecurringJob, "The next occurrences, calendars applied: of a schedule for a job type, or of the stored recurring job.", "name",
+            [("jobName", S), ("schedule", J), ("count", I)],
+            async (c, ct) => new(await c.Operations.PreviewRecurringJobAsync(c.Required("name"), c.String("jobName"), c.Json("schedule"), c.Integer("count") ?? 5, ct), Json.RecurringPreview)),
         new("POST", "/recurring-jobs/{name}/trigger", OperationIds.TriggerJob, "Runs a recurring job now.", "name",
             Change,
             async (c, ct) => new(await c.Operations.TriggerJobAsync(c.Required("name"), c.Boolean("dryRun"), ct), Json.TriggerJobResult)),

@@ -10,7 +10,7 @@
 ## Guides
 
 - [Jobs](jobs.md): defining jobs, delegate jobs, payloads, registration, dependency injection, tags and run reports
-- [Scheduling](scheduling.md): running jobs now, later, on a cron schedule or from a natural-language schedule; holidays and backfills
+- [Scheduling](scheduling.md): running jobs now, later, on cron or interval schedules (several recurring jobs per job, managed at runtime or from configuration) or from a natural-language schedule; overlaps, misfires, calendars and backfills
 - [Execution and reliability](execution.md): job states, retries, dead letter, idempotency and debounce, timeouts, concurrency and rate limits, queue pauses, why a job did not run, middleware, enqueue filters and job events
 - [Chaining and workflows](workflows.md): continuations, compensation and durable workflows
 - [Storage and clustering](storage-and-clustering.md): storage providers, migrations, transactions, retention and multi-node coordination

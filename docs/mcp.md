@@ -36,16 +36,17 @@ The MCP endpoint always requires an authenticated caller, through your applicati
 | Tool | Permission | Does |
 | --- | --- | --- |
 | `list_jobs` | `jobs:read` | Lists jobs, newest first (by creation time, then job id), at most 50 per page, with a cursor for the next page. Filters, with the names of `JobFilter`: `jobName`, `state`, `queue`, `nodeId`, `recurringJobName`, [tags](jobs.md#tags) (`"tags": { "order": "981" }`, every pair must match, so an agent finds "the job for order 981"), and a creation time range (`createdAtOrAfter` included, `createdBefore` excluded), so it also answers "what ran last night". Each item has only the job id, name, state and the time of its state: the next run when waiting, the start time and node when running, the finish time when finished. `list_jobs` with `state: Running` lists what runs now, and where |
-| `get_job` | `jobs:read` | One job in full: state, tags, attempts (each with its [run report](jobs.md#run-report): summary and metrics), schedule, result. With `waitSeconds` (at most 60), it answers once the job has finished, or when the wait is over, with the job as it is then; see [Wait for a job](#wait-for-a-job) |
+| `get_job` | `jobs:read` | One job in full: state, tags, attempts (each with its [run report](jobs.md#run-report): summary and metrics), result, and for an occurrence of a recurring job its name, `schedule` and paused state. With `waitSeconds` (at most 60), it answers once the job has finished, or when the wait is over, with the job as it is then; see [Wait for a job](#wait-for-a-job) |
 | `get_execution_logs` | `jobs:read` | The log lines of a job, oldest first, at most 50 per page, with a cursor for the next page; [secrets redacted](#secret-redaction) |
 | `diagnose_job` | `jobs:read` | Why a job (`jobName`) or one execution (`jobId`) has not run or does not run yet: each finding's check and a sentence (a pause's reason included); see [Why didn't a job run?](execution.md#why-didnt-a-job-run) |
 | `explain_failure` | `jobs:read` | A short explanation of why a job failed; see [Failure diagnosis](#failure-diagnosis) |
-| `list_job_types` | `jobs:read` | The job types this app registers: name, queue, whether agents may schedule it ([exposed](#exposed-job-types)), the JSON schema of its payload (so an agent builds a valid `schedule_job` call the first time), and its recurring schedules with their next run, last occurrence and pause (by whom, since when, why) |
+| `list_job_types` | `jobs:read` | The job types this app registers: name, queue, whether agents may schedule it ([exposed](#exposed-job-types)), the JSON schema of its payload (so an agent builds a valid `schedule_job` call the first time), and its recurring jobs, each with its name, `schedule`, next run, last occurrence and pause (by whom, since when, why) |
+| `list_recurring_jobs` | `jobs:read` | The recurring jobs (`jobName` keeps one job type's), ordered by name, at most 50 per page, with a cursor for the next page: each with its job type, `schedule`, payload, source (`Code`, `Configuration` or `Runtime`), next due time (null once it has ended), last occurrence and pause (by whom, since when, why) |
 | `list_queues` | `jobs:read` | The queues, highest priority first: how many jobs wait in each, and whether it is paused, by whom and why |
 | `list_nodes` | `jobs:read` | The nodes: status, roles, the queues each claims, start time, last heartbeat and how many jobs each runs |
 | `get_health` | `jobs:read` | What needs attention, most serious first, and an overall status; see [Health](#health) |
 | `list_approvals` | `jobs:read` | Approval requests, pending ones by default (`state` picks another), newest first, at most 50 per page, with a cursor for the next page; each has a link to its dashboard page; see [Human approval](#human-approval) |
-| `schedule_job` | `jobs:write` | Enqueues, delays or schedules an exposed job type, with optional tags (not with a `cron`: a recurring schedule takes no per-job options, `CRN-INVALID-REQUEST`) |
+| `schedule_job` | `jobs:write` | Enqueues or delays an exposed job type, with optional tags, or adds or updates one of its recurring jobs (no tags with a `schedule`: a recurring schedule takes no per-job options, `CRN-INVALID-REQUEST`); see [Schedule a job](#schedule-a-job) |
 | `update_job` | `jobs:write` | Moves a job that has not started (`runAt`) and/or replaces its payload; a job that has started is refused with `CRN-JOB-STATE`; see [Change a pending job](execution.md#change-a-pending-job) |
 | `trigger_job` | `jobs:write` | Runs a recurring job now and returns the new execution's id; the next scheduled run does not move |
 | `retry_job` | `jobs:write` | Runs a dead-lettered, cancelled, expired or skipped job again, with a fresh retry budget; any other state (a succeeded job included) is refused with `CRN-JOB-STATE` |
@@ -55,6 +56,7 @@ The MCP endpoint always requires an authenticated caller, through your applicati
 | `pause_job` | `jobs:write` | Pauses a recurring job, with an optional `reason`, or resumes it with `resume: true` |
 | `pause_queue` | `jobs:write` | Pauses a whole queue, with an optional `reason`, or resumes it with `resume: true`: none of its jobs starts while it is paused; see [Pause a queue](execution.md#pause-a-queue) |
 | `backfill_job` | `jobs:write` | Creates one execution per occurrence of a recurring job between `from` and `to` (both included, in the past, at most 1000); occurrences that already have one get none; `dryRun: true` lists the occurrences only; see [Backfill](scheduling.md#backfill-a-past-range) |
+| `remove_recurring_job` | `jobs:write` | Removes a recurring job added at runtime (the action `Unschedule`); its executions stay. One declared in code or configuration is refused with `CRN-RECURRING-DECLARED`: pause it instead; see [Code, configuration and runtime](scheduling.md#code-configuration-and-runtime) |
 | `delete_job` | `jobs:delete` | Deletes a job |
 
 Each tool has a JSON schema for its input and its output. Every tool that changes something accepts `dryRun` and `approvalRequestId`. A call with an argument the tool does not declare is refused with `CRN-INVALID-REQUEST`, naming it: a typo such as `jobNmae` must not widen a filter to every job.
@@ -94,13 +96,27 @@ Permissions come from [Security](security.md), the model the dashboard shares:
 
 `schedule_job` only accepts the job types listed with `s.ExposeJobs(...)` in `AddSecurity`, the same list the [HTTP API](api.md) uses. Scheduling any other, for example `charge-order`, is refused with code `CRN-JOB-NOT-EXPOSED`. Agents can still read every job, so they can diagnose any failure.
 
+## Schedule a job
+
+`schedule_job` takes the job type (`jobName`), its `payload`, and one of:
+
+- nothing: the job is enqueued now;
+- `runAt` or `delaySeconds`: it runs once, later;
+- `schedule`: a recurring schedule, the JSON form of [`RecurringSchedule`](scheduling.md#the-recurringschedule-record) (`cron` or `interval`, `afterCompletion`, `timeZone`, `startAt`, `endAt`, `maxOccurrences`, `skipOn`, `postponeOn`), for the recurring job `recurringJobName` (the job name when omitted). An unknown member is refused.
+
+```json
+{ "jobName": "send-reminder", "recurringJobName": "reminder-42", "payload": { "userId": 42 }, "schedule": { "interval": "00:45:00", "skipOn": "be-holidays" } }
+```
+
+A recurring call adds or updates the recurring job as [`AddOrUpdateRecurringAsync`](scheduling.md#add-or-update) does, and the response says `created`, `updated` or `unchanged`. Creating a recurring job is the [action](security.md#permissions) `Schedule`, changing an existing one is `ChangeSchedule` (an unchanged call included): both need `jobs:write`, and [`RequireApproval`](#human-approval) can hold either. A one-off call accepts `skipOn` and `postponeOn` [calendars](scheduling.md#calendars-for-one-off-jobs) at the top level. A name held by another job type is refused with `CRN-RECURRING-CONFLICT`, an invalid name or schedule with `CRN-SCHED-INVALID`. A [rule](security.md#rules-for-single-jobs) sees the recurring job name in `JobTarget.RecurringJobName`.
+
 ## Errors
 
 A refused or failed call comes back as a tool result with `isError: true`, carrying the error's [code](reference.md#errors), its message, a suggested fix and the help link: `CRN-FORBIDDEN` for a missing permission or a rule, `CRN-NOT-FOUND` for an unknown job, recurring job or approval, `CRN-JOB-STATE` when the job's state does not allow the call, `CRN-INVALID-REQUEST` for arguments that fail validation. The [HTTP API](api.md#errors) returns the same codes.
 
 ## Dry runs
 
-Every tool that changes something accepts `dryRun: true`. Nothing changes; the response gives the validation result and what the call would do: for `schedule_job` with a cron schedule the next 5 occurrences, for `update_job` the new due time, for the bulk tools the jobs they would change.
+Every tool that changes something accepts `dryRun: true`. Nothing changes; the response gives the validation result and what the call would do: for `schedule_job` with a schedule the next 5 occurrences, with its calendars applied (a skipped occurrence is left out, a postponed one appears at its new time), for `update_job` the new due time, for the bulk tools the jobs they would change.
 
 ## Bulk calls
 
@@ -131,7 +147,7 @@ cronlyn.AddSecurity(s =>
 });
 ```
 
-`RequireApproval` takes the [actions](security.md#permissions) that need a person's approval first: any action that changes something (`Schedule`, `Update`, `Retry`, `Cancel`, `Trigger`, `Pause`, `Resume`, `ChangeSchedule`, `Delete`). It holds every tool that performs the action, bulk tools included: `CronlynAction.Retry` holds `retry_job` and `retry_jobs`, `CronlynAction.Trigger` holds `trigger_job` and `backfill_job`. It holds the same calls made through the [HTTP API](api.md#changes-dry-runs-and-approvals). Dashboard users and your own code are never held. The agent still needs the tool's permission: without it the call is refused with `CRN-FORBIDDEN` and no request is created. With it, the result is the usual one with `approvalRequestId` set, and nothing changes. A `dryRun` call creates no request.
+`RequireApproval` takes the [actions](security.md#permissions) that need a person's approval first: any action that changes something (`Schedule`, `Update`, `Retry`, `Cancel`, `Trigger`, `Pause`, `Resume`, `ChangeSchedule`, `Unschedule`, `Delete`). It holds every tool that performs the action, bulk tools included: `CronlynAction.Retry` holds `retry_job` and `retry_jobs`, `CronlynAction.Trigger` holds `trigger_job` and `backfill_job`. It holds the same calls made through the [HTTP API](api.md#changes-dry-runs-and-approvals). Dashboard users and your own code are never held. The agent still needs the tool's permission: without it the call is refused with `CRN-FORBIDDEN` and no request is created. With it, the result is the usual one with `approvalRequestId` set, and nothing changes. A `dryRun` call creates no request.
 
 A user with `approvals:decide` approves or rejects the request in the dashboard (or in code with `ApprovalService`; see [Wait for human approval](workflows.md#wait-for-human-approval)). Once it is approved, the agent calls the tool again with the same arguments and `approvalRequestId`. The request stores the arguments of the call that created it, and the second call goes ahead only if:
 

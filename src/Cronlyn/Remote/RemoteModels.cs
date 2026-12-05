@@ -33,7 +33,7 @@ internal sealed record BackfillJobResult(string Name, bool DryRun, IReadOnlyList
 internal sealed record JobDetails(
     string Id, string Name, JobState State, string Queue, string? Payload, DateTimeOffset CreatedAt, DateTimeOffset DueAt,
     DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt, int Attempt, string? ErrorCode, string? Result,
-    string? RecurringJobName, string? Cron, string? TimeZone, bool? IsPaused, IReadOnlyDictionary<string, string> Tags, IReadOnlyList<AttemptSummary> Attempts,
+    string? RecurringJobName, RecurringSchedule? Schedule, bool? IsPaused, IReadOnlyDictionary<string, string> Tags, IReadOnlyList<AttemptSummary> Attempts,
     string? NodeId = null);
 
 /// <summary>One attempt of a job in full, with its run report: the summary (redacted when saved) and the named metrics the job recorded.</summary>
@@ -49,7 +49,9 @@ internal sealed record ExecutionLogLine(int Attempt, DateTimeOffset Timestamp, s
 
 /// <summary>The result of <c>schedule_job</c>. With <see cref="DryRun"/>, nothing was scheduled.</summary>
 /// <remarks>With <see cref="ApprovalRequestId"/>, the call needs a human approval first and nothing was scheduled.</remarks>
-internal sealed record ScheduleJobResult(bool DryRun, bool Valid, IReadOnlyList<string> Errors, string? JobId, IReadOnlyList<DateTimeOffset> NextOccurrences, long? ApprovalRequestId = null);
+/// <remarks>With a schedule, <see cref="Change"/> says what the call did to the recurring job: <c>created</c>, <c>updated</c> or <c>unchanged</c>.</remarks>
+internal sealed record ScheduleJobResult(
+    bool DryRun, bool Valid, IReadOnlyList<string> Errors, string? JobId, IReadOnlyList<DateTimeOffset> NextOccurrences, long? ApprovalRequestId = null, string? Change = null);
 
 /// <summary>The result of <c>retry_job</c>, <c>pause_job</c>, <c>pause_queue</c> and <c>delete_job</c>. With <see cref="DryRun"/>, nothing changed.</summary>
 /// <remarks>With <see cref="ApprovalRequestId"/>, the call needs a human approval first and nothing changed.</remarks>
@@ -81,12 +83,27 @@ internal sealed record ApprovalSummary(
 /// <summary>The answer of <c>list_job_types</c>.</summary>
 internal sealed record JobTypeList(IReadOnlyList<JobTypeInfo> Items);
 
-/// <summary>A registered job type: its queue, whether remote callers may schedule it, its payload's JSON schema and its recurring schedule.</summary>
+/// <summary>A registered job type: its queue, whether remote callers may schedule it, its payload's JSON schema and its recurring jobs.</summary>
 internal sealed record JobTypeInfo(string Name, string Queue, bool Exposed, JsonElement? PayloadSchema, IReadOnlyList<ScheduleInfo> Schedules);
 
 /// <summary>A recurring schedule of a job type, with its next run and its pause.</summary>
 internal sealed record ScheduleInfo(
-    string Name, string Cron, string? TimeZone, DateTimeOffset? NextRunAt, DateTimeOffset? LastOccurrence, bool IsPaused, string? PausedBy, DateTimeOffset? PausedAt, string? PauseReason);
+    string Name, RecurringSchedule Schedule, DateTimeOffset? NextRunAt, DateTimeOffset? LastOccurrence, bool IsPaused, string? PausedBy, DateTimeOffset? PausedAt, string? PauseReason);
+
+/// <summary>A page of <c>list_recurring_jobs</c>, ordered by name: pass <see cref="NextCursor"/> back for the next page; null on the last page.</summary>
+internal sealed record RecurringJobList(IReadOnlyList<RecurringJobInfo> Items, string? NextCursor);
+
+/// <summary>
+/// A recurring job (<c>list_recurring_jobs</c>, <c>get_recurring_job</c>): its job type, schedule, payload (shown to callers with
+/// <c>jobs:write</c>), who declared it, its pause and its next due time (null once it has ended).
+/// </summary>
+internal sealed record RecurringJobInfo(
+    string Name, string JobName, RecurringSchedule Schedule, string? Payload, RecurringJobSource Source, bool IsPaused, string? PauseReason,
+    string? PausedBy, DateTimeOffset? PausedAt, DateTimeOffset CreatedAt, DateTimeOffset? LastOccurrence, DateTimeOffset? NextDueAt, int OccurrenceCount,
+    DateTimeOffset UpdatedAt, string? UpdatedBy);
+
+/// <summary>The answer of <c>preview_recurring_job</c>: the next occurrences, the calendars applied.</summary>
+internal sealed record RecurringPreview(string Name, IReadOnlyList<DateTimeOffset> NextOccurrences);
 
 /// <summary>The answer of <c>list_queues</c>, highest priority first.</summary>
 internal sealed record QueueList(IReadOnlyList<QueueInfo> Items);
@@ -133,6 +150,9 @@ internal sealed record CronlynProblem(string Type, string Title, int Status, str
 [JsonSerializable(typeof(ApprovalList))]
 [JsonSerializable(typeof(ApprovalSummary))]
 [JsonSerializable(typeof(JobTypeList))]
+[JsonSerializable(typeof(RecurringJobList))]
+[JsonSerializable(typeof(RecurringJobInfo))]
+[JsonSerializable(typeof(RecurringPreview))]
 [JsonSerializable(typeof(QueueList))]
 [JsonSerializable(typeof(NodeList))]
 [JsonSerializable(typeof(HealthResult))]

@@ -144,7 +144,10 @@ internal sealed class LlmScheduleParser(
                 from = next;
             }
 
-            return new ScheduleParseResult(schedule.Cron, timeZone, occurrences);
+            return new ScheduleParseResult(schedule.Cron, timeZone, occurrences)
+            {
+                Schedule = new RecurringSchedule { Cron = schedule.Cron, TimeZone = timeZone == "UTC" ? null : timeZone },
+            };
         }
         catch (Exception exception) when (exception is JsonException or CronFormatException or TimeZoneNotFoundException or InvalidTimeZoneException)
         {
@@ -153,6 +156,8 @@ internal sealed class LlmScheduleParser(
     }
 
     public string Describe(string cron) => rules.Describe(cron);
+
+    public string Describe(RecurringSchedule schedule) => rules.Describe(schedule);
 
     private sealed record WrittenSchedule(string Cron, string? TimeZone);
 }

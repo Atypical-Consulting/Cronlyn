@@ -35,7 +35,7 @@ public sealed class MisfireDemo : IDemo
 
     public void Register(CronlynBuilder cronlyn)
     {
-        cronlyn.AddLedgerCatchUpJob(job => job.RunOn("* * * * *").Misfire(MisfirePolicy.RunAll));
-        cronlyn.AddMetricsSnapshotJob(job => job.RunOn("* * * * *").Misfire(MisfirePolicy.Skip));
+        cronlyn.AddLedgerCatchUpJob(job => job.RunOn("* * * * *").Misfire = MisfirePolicy.RunAll);
+        cronlyn.AddMetricsSnapshotJob(job => job.RunOn("* * * * *").Misfire = MisfirePolicy.Skip);
     }
 }

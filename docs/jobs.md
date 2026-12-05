@@ -41,7 +41,7 @@ builder.Services.AddCronlyn(cronlyn =>
 });
 ```
 
-The optional delegate sets the job's options: its schedule and misfire policy ([Scheduling](scheduling.md)), retries, timeout, queue, concurrency and time-to-live ([Execution and reliability](execution.md)), node role ([Storage and clustering](storage-and-clustering.md#node-roles)), and its health rules and alerts ([Alerts](alerts.md)).
+The optional delegate sets the job's options: its recurring schedules, calendars, overlap and misfire policies ([Scheduling](scheduling.md)), retries, timeout, queue, concurrency and time-to-live ([Execution and reliability](execution.md)), node role ([Storage and clustering](storage-and-clustering.md#node-roles)), and its health rules and alerts ([Alerts](alerts.md)).
 
 ## Dependency injection
 

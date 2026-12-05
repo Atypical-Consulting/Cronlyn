@@ -122,6 +122,14 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
             case McpToolNames.DiagnoseJob:
                 arguments = new() { ["jobName"] = jobName };
                 break;
+            case McpToolNames.ListRecurringJobs:
+                await context.EnsureStartedAsync(); // the Givens that change recurring jobs once the nodes run
+                arguments = new() { ["jobName"] = jobName };
+                break;
+            case McpToolNames.RemoveRecurringJob:
+                await context.EnsureStartedAsync(); // the nodes seed declared recurring jobs
+                arguments = new() { ["name"] = jobName };
+                break;
             case McpToolNames.ScheduleJob:
                 RegisterBeforeTheHostStarts(jobName);
                 arguments = new() { ["jobName"] = jobName };
@@ -188,7 +196,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
     {
         RegisterBeforeTheHostStarts(jobName);
         context.LastResult = await context.CallMcpToolAsync(
-            McpToolNames.ScheduleJob, new Dictionary<string, object?> { ["jobName"] = jobName, ["cron"] = cron, ["dryRun"] = dryRun });
+            McpToolNames.ScheduleJob, new Dictionary<string, object?> { ["jobName"] = jobName, ["schedule"] = new Dictionary<string, object?> { ["cron"] = cron }, ["dryRun"] = dryRun });
     }
 
     [Then(@"^the tools include (.+)$")]
@@ -216,6 +224,13 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
     [Then(@"^the call is refused with code ""([^""]+)""$")]
     public void ThenTheCallIsRefusedWithCode(string code)
     {
+        // Shared with CORE (RecurringJobs, ScheduleKinds, Calendars): a core call stores the CronlynException it threw in LastResult.
+        if (context.LastResult is CronlynException exception)
+        {
+            exception.Code.ShouldBe(code);
+            return;
+        }
+
         var result = context.ResultAs<CallToolResult>();
         result.IsError.ShouldBe(true, $"The call was not refused: {Text(result)}");
         (Error(result)["code"]?.GetValue<string>()).ShouldBe(code);
@@ -232,8 +247,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
     [Then(@"^nothing is scheduled$")]
     public async Task ThenNothingIsScheduled()
     {
-        var result = context.ResultAs<CallToolResult>();
-        result.IsError.ShouldNotBe(true, Text(result));
+        // A refused call schedules nothing either: the steps around this one say whether the call succeeded.
         var name = LastArguments["jobName"]!.GetValue<string>();
         var storage = context.IsStarted ? context.JobStorage : context.SharedInMemoryStorage;
         (await storage.GetRecurringJobAsync(name)).ShouldBeNull();
@@ -279,7 +293,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
         var result = context.ResultAs<CallToolResult>();
         result.IsError.ShouldNotBe(true, Text(result));
         Structured(result)["dryRun"]!.GetValue<bool>().ShouldBeFalse();
-        (await Storage.GetRecurringJobAsync(name)).ShouldNotBeNull().Cron.ShouldBe(cron);
+        (await Storage.GetRecurringJobAsync(name)).ShouldNotBeNull().Schedule.Cron.ShouldBe(cron);
     }
 
     [Then(@"^the job no longer exists$")]
@@ -368,7 +382,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
         }
         else
         {
-            await context.JobStorage.SeedRecurringJobAsync(new RecurringJobSeed { Name = name, Cron = "0 1 * * *", Now = context.Clock.GetUtcNow() });
+            await context.JobStorage.StoreRecurringJobAsync(name, "0 1 * * *", context.Clock.GetUtcNow());
         }
 
         context.AgentPermissions.Add("jobs:write");

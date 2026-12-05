@@ -28,36 +28,71 @@ public interface IJobScheduler
     /// <summary>Schedules a job by name with a JSON payload.</summary>
     Task<JobId> ScheduleAsync(string jobName, JsonElement? payload, DateTimeOffset runAt, EnqueueOptions? options = null, CancellationToken cancellationToken = default);
 
-    /// <summary>Gives a registered job type a recurring schedule at runtime (MCP <c>schedule_job</c> with a cron). Recorded in the audit log.</summary>
-    Task ScheduleRecurringAsync(string jobName, string cron, string? timeZone = null, JsonElement? payload = null, CancellationToken cancellationToken = default);
+    /// <summary>Runs a job that takes no payload (<see cref="IJob"/>) once <paramref name="delay"/> has elapsed.</summary>
+    Task<JobId> ScheduleAsync<TJob>(TimeSpan delay, EnqueueOptions? options = null, CancellationToken cancellationToken = default)
+        where TJob : class, IJob;
+
+    /// <summary>Runs a job that takes no payload (<see cref="IJob"/>) at <paramref name="runAt"/>, never before.</summary>
+    Task<JobId> ScheduleAsync<TJob>(DateTimeOffset runAt, EnqueueOptions? options = null, CancellationToken cancellationToken = default)
+        where TJob : class, IJob;
+
+    /// <summary>
+    /// Creates the recurring job <paramref name="recurringJobName"/> of <typeparamref name="TJob"/>, or replaces its schedule and payload.
+    /// Idempotent: the same schedule and payload change nothing and are not audited. A change of timing restarts the schedule at the change.
+    /// </summary>
+    /// <exception cref="CronlynException"><c>CRN-SCHED-INVALID</c> (the message names the field), <c>CRN-RECURRING-CONFLICT</c> (the name belongs to another job type).</exception>
+    Task<RecurringJobChange> AddOrUpdateRecurringAsync<TJob>(string recurringJobName, RecurringSchedule schedule, object? payload = null, CancellationToken cancellationToken = default)
+        where TJob : class;
+
+    /// <summary>Creates or replaces the recurring job <paramref name="recurringJobName"/> of the job type <paramref name="jobName"/>, with a JSON payload (MCP, HTTP, dashboard).</summary>
+    /// <exception cref="CronlynException"><c>CRN-SCHED-INVALID</c> (the message names the field), <c>CRN-RECURRING-CONFLICT</c> (the name belongs to another job type).</exception>
+    Task<RecurringJobChange> AddOrUpdateRecurringAsync(string recurringJobName, string jobName, RecurringSchedule schedule, JsonElement? payload = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Removes a recurring job created at runtime; its executions are kept. False when it does not exist. Recorded in the audit log.</summary>
+    /// <exception cref="CronlynException"><c>CRN-RECURRING-DECLARED</c>: it is declared in code or configuration, and the next start would bring it back.</exception>
+    Task<bool> RemoveRecurringAsync(string recurringJobName, CancellationToken cancellationToken = default);
+
+    /// <summary>The recurring job with this name, or null.</summary>
+    Task<RecurringJob?> GetRecurringJobAsync(string recurringJobName, CancellationToken cancellationToken = default);
+
+    /// <summary>A page of recurring jobs ordered by name, of the job type <paramref name="jobName"/> when set; pass <see cref="Page{T}.NextCursor"/> back for the next page.</summary>
+    Task<Page<RecurringJob>> QueryRecurringJobsAsync(string? jobName = null, string? cursor = null, int limit = 50, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The next occurrences a schedule not stored yet would have as the recurring job <paramref name="recurringJobName"/> of the job type
+    /// <paramref name="jobName"/>, with the calendars of the schedule and the job type applied. Stores nothing.
+    /// </summary>
+    Task<IReadOnlyList<DateTimeOffset>> GetNextOccurrencesAsync(string recurringJobName, string jobName, RecurringSchedule schedule, int count = 5, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// No new execution is created until the recurring job is resumed. The optional <paramref name="reason"/> (at most 500 characters) is stored
     /// with who paused it and when, and shown with the pause in the dashboard, MCP, the HTTP API and the diagnosis. Recorded in the audit log.
     /// </summary>
-    /// <exception cref="CronlynException"><see cref="CronlynErrorCodes.InvalidRequest"/>: the reason is longer than 500 characters.</exception>
-    Task PauseRecurringAsync(string name, string? reason = null, CancellationToken cancellationToken = default);
+    /// <exception cref="CronlynException"><see cref="CronlynErrorCodes.InvalidRequest"/>: the reason is longer than 500 characters.
+    /// <c>CRN-NOT-FOUND</c>: no recurring job has this name.</exception>
+    Task PauseRecurringAsync(string recurringJobName, string? reason = null, CancellationToken cancellationToken = default);
 
     /// <summary>Occurrences resume from the next one due; those missed while paused are not caught up. The pause reason is cleared.</summary>
-    Task ResumeRecurringAsync(string name, CancellationToken cancellationToken = default);
+    /// <exception cref="CronlynException"><c>CRN-NOT-FOUND</c>: no recurring job has this name.</exception>
+    Task ResumeRecurringAsync(string recurringJobName, CancellationToken cancellationToken = default);
 
-    /// <summary>Starts an execution now; the next scheduled run does not move.</summary>
-    Task<JobId> TriggerRecurringAsync(string name, CancellationToken cancellationToken = default);
+    /// <summary>Starts an execution now, whatever the overlap policy; the next scheduled run does not move.</summary>
+    /// <exception cref="CronlynException"><c>CRN-NOT-FOUND</c>: no recurring job has this name.</exception>
+    Task<JobId> TriggerRecurringAsync(string recurringJobName, CancellationToken cancellationToken = default);
 
-    /// <summary>Changes the schedule from the next occurrence on. Kept across restarts until the schedule in code changes.</summary>
-    Task UpdateRecurringAsync(string name, string? cron = null, string? timeZone = null, CancellationToken cancellationToken = default);
-
-    /// <summary>The next occurrences of a recurring job, in the schedule's local time.</summary>
-    Task<IReadOnlyList<DateTimeOffset>> GetNextOccurrencesAsync(string name, int count = 5, CancellationToken cancellationToken = default);
+    /// <summary>The next occurrences of a recurring job, in the schedule's local time, with its calendars applied.</summary>
+    /// <exception cref="CronlynException"><c>CRN-NOT-FOUND</c>: no recurring job has this name.</exception>
+    Task<IReadOnlyList<DateTimeOffset>> GetNextOccurrencesAsync(string recurringJobName, int count = 5, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Creates one execution per occurrence of the recurring job in [<paramref name="first"/>, <paramref name="last"/>], both in the past, at most
     /// 1000. Each is keyed by its occurrence, like the runs a node creates, so an occurrence that already has an execution gets no second one,
-    /// and a second backfill of the same range creates nothing. The job's holiday dates are skipped as usual. With <paramref name="dryRun"/>,
-    /// nothing is created. Recorded in the audit log, unless <paramref name="dryRun"/>.
+    /// and a second backfill of the same range creates nothing. Occurrences its skip calendars block are recorded skipped. With
+    /// <paramref name="dryRun"/>, nothing is created. Recorded in the audit log, unless <paramref name="dryRun"/>.
     /// </summary>
-    /// <exception cref="CronlynException"><c>CRN-BACKFILL-RANGE</c>: the range ends in the future or before it starts, or has more than 1000 occurrences.</exception>
-    Task<BackfillResult> BackfillAsync(string name, DateTimeOffset first, DateTimeOffset last, bool dryRun = false, CancellationToken cancellationToken = default);
+    /// <exception cref="CronlynException"><c>CRN-BACKFILL-RANGE</c>: the range ends in the future or before it starts, or has more than 1000 occurrences.
+    /// <c>CRN-SCHED-INVALID</c>: the schedule is measured from the end of the previous run. <c>CRN-NOT-FOUND</c>: no recurring job has this name.</exception>
+    Task<BackfillResult> BackfillAsync(string recurringJobName, DateTimeOffset first, DateTimeOffset last, bool dryRun = false, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Why the job has not run, or does not run yet: checks the recurring job (paused, its last occurrence missed, skipped for an overlap or a
@@ -205,6 +240,12 @@ public sealed class EnqueueOptions
     /// characters. A tag that breaks a rule or looks like a secret is refused with <c>CRN-INVALID-REQUEST</c>.
     /// </summary>
     public IReadOnlyDictionary<string, string>? Tags { get; init; }
+
+    /// <summary>The name of a calendar: a job due at a time it blocks is stored <see cref="JobState.Skipped"/>, with the reason.</summary>
+    public string? SkipOn { get; init; }
+
+    /// <summary>The name of a calendar: a job due at a time it blocks is due at the next instant its calendars allow.</summary>
+    public string? PostponeOn { get; init; }
 }
 
 /// <summary>

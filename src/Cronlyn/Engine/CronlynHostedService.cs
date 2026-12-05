@@ -29,14 +29,11 @@ internal sealed partial class CronlynHostedService(
     IServiceProvider services,
     SecretRedactor redactor,
     JobEvents events,
-    AlertMonitor alerts) : IHostedService
+    AlertMonitor alerts,
+    RecurringEngine recurring) : IHostedService
 {
     internal static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
 
-    /// <summary>An occurrence older than this when the scheduler sees it was missed while no node was up: the misfire policy applies.</summary>
-    internal static readonly TimeSpan MisfireThreshold = TimeSpan.FromMinutes(1);
-
-    private const int MaxOccurrencesPerCycle = 1000;
     private static readonly TimeSpan QueueDepthInterval = TimeSpan.FromSeconds(15);
     private static readonly JobState[] PurgedStates = [JobState.Succeeded, JobState.Skipped, JobState.Expired, JobState.Cancelled];
 
@@ -62,11 +59,8 @@ internal sealed partial class CronlynHostedService(
     // once per PollInterval is enough, and an enqueue wakes the node to a claim alone.
     private DateTimeOffset _nextFullCycle = DateTimeOffset.MinValue;
 
-    // 1: the next cycle is a full one whatever the time. Set when a run ends while a catch-up occurrence waits for its job to be idle.
+    // 1: the next cycle is a full one whatever the time. Set when a run of a recurring job ends.
     private int _fullCycleRequested;
-
-    // The last occurrence pass is catching up missed occurrences one after another: the end of a run can make the next one due.
-    private volatile bool _catchUpWaiting;
 
     // The queues to claim from, paused ones left out: read at each full cycle (the docs promise a pause holds on every node within a poll
     // interval), or at once after a pause or resume in this process. Null: read them at the next cycle.
@@ -100,12 +94,7 @@ internal sealed partial class CronlynHostedService(
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        foreach (var job in registry.All.Where(j => j.Options.Schedule is not null))
-        {
-            CronSchedule.Parse(job.Options.Schedule!.Cron, job.Options.Schedule.TimeZone); // an invalid schedule in code fails the start
-        }
-
-        Holidays.Validate(options, registry);
+        recurring.LoadDeclarations(); // an invalid declaration or calendar fails the start
         if (options.Node.Queues is { Count: 0 })
         {
             throw new InvalidOperationException(
@@ -117,7 +106,7 @@ internal sealed partial class CronlynHostedService(
         {
             await using var scope = scopes.CreateAsyncScope();
             var storage = scope.ServiceProvider.GetRequiredService<IJobStorage>();
-            await SeedAsync(storage, cancellationToken);
+            await TrySeedAsync(storage, cancellationToken);
 
             // Registers the node before StartAsync returns, so a started node is listed (and not diagnosed as "no live node") before its loop's
             // first cycle. The loop's own heartbeat keeps its schedule; this one writes the same values.
@@ -153,6 +142,15 @@ internal sealed partial class CronlynHostedService(
 
     /// <summary>Completes once the next attempt run by this node ends, its outcome stored: lets a wait on a job read it again at once.</summary>
     internal Task AttemptEnded => Volatile.Read(ref _attemptEnded).Task;
+
+    /// <summary>Signals cancellation to the runs of a recurring job on this node: its new occurrence cancels the previous ones (<see cref="OverlapPolicy.CancelPrevious"/>).</summary>
+    private void CancelRecurringLocal(string recurringJobName)
+    {
+        foreach (var running in _running.Values.Where(r => r.Lease.Job.RecurringJobName == recurringJobName))
+        {
+            RunningJob.TryCancel(running.Cancel);
+        }
+    }
 
     /// <summary>Signals the token of a job running on this node, if it is.</summary>
     internal void CancelLocal(JobId jobId)
@@ -244,10 +242,7 @@ internal sealed partial class CronlynHostedService(
             var storage = scope.ServiceProvider.GetRequiredService<IJobStorage>();
             var now = timeProvider.GetUtcNow();
 
-            if (!_seeded)
-            {
-                await SeedAsync(storage, cancellationToken);
-            }
+            await TrySeedAsync(storage, cancellationToken);
 
             await HeartbeatAsync(storage, now, cancellationToken);
             foreach (var running in _running.Values)
@@ -263,7 +258,16 @@ internal sealed partial class CronlynHostedService(
             if (full)
             {
                 _nextFullCycle = now + PollInterval;
-                await ScheduleOccurrencesAsync(scope.ServiceProvider, storage, now, cancellationToken);
+                try
+                {
+                    await recurring.RunDueAsync(scope.ServiceProvider, storage, now, _jobNames, CancelRecurringLocal, cancellationToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    // A failing recurring step must not stop this node from running the jobs already stored.
+                    Log.RecurringFailed(logger, redactor.ForLogs(exception), NodeId);
+                }
+
                 await storage.PromoteDueJobsAsync(now, cancellationToken);
                 var expired = await storage.ExpireJobsAsync(now, cancellationToken);
                 if (expired.Count > 0 && events.HasHandlers)
@@ -327,32 +331,24 @@ internal sealed partial class CronlynHostedService(
         }
     }
 
-    private async Task SeedAsync(IJobStorage storage, CancellationToken cancellationToken)
+    /// <summary>Seeds the declared recurring jobs once; a failure is logged and retried on the next cycle, and never stops the node running stored jobs.</summary>
+    private async Task TrySeedAsync(IJobStorage storage, CancellationToken cancellationToken)
     {
-        var now = timeProvider.GetUtcNow();
-        foreach (var job in registry.All)
+        if (_seeded)
         {
-            if (job.Options.Schedule is { } schedule)
-            {
-                await storage.SeedRecurringJobAsync(new RecurringJobSeed
-                {
-                    Name = job.Name,
-                    Cron = schedule.Cron,
-                    TimeZone = schedule.TimeZone,
-                    Payload = schedule.Payload is null ? null : job.SerializePayload(schedule.Payload),
-                    Now = now,
-                }, cancellationToken);
-            }
+            return;
         }
 
-        await alerts.RegisterAsync(storage, cancellationToken);
-        var removed = await storage.RemoveRecurringJobsExceptAsync(_jobNames, cancellationToken);
-        if (removed.Count > 0)
+        try
         {
-            Log.RecurringJobsRemoved(logger, removed);
+            await alerts.RegisterAsync(storage, cancellationToken);
+            await recurring.SeedAsync(storage, cancellationToken);
+            _seeded = true;
         }
-
-        _seeded = true;
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Log.SeedFailed(logger, redactor.ForLogs(exception));
+        }
     }
 
     private async Task HeartbeatAsync(IJobStorage storage, DateTimeOffset now, CancellationToken cancellationToken)
@@ -419,90 +415,6 @@ internal sealed partial class CronlynHostedService(
         while (cursor is not null);
     }
 
-    private async Task ScheduleOccurrencesAsync(IServiceProvider services, IJobStorage storage, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var catchUpWaiting = false;
-        foreach (var recurring in await storage.GetRecurringJobsAsync(cancellationToken))
-        {
-            if (recurring.IsPaused || registry.Find(recurring.Name) is not { } job)
-            {
-                continue; // a node runs the scheduler only for the jobs in its code
-            }
-
-            CronSchedule schedule;
-            try
-            {
-                schedule = CronSchedule.Parse(recurring.Cron, recurring.TimeZone);
-            }
-            catch (ArgumentException exception)
-            {
-                Log.InvalidSchedule(logger, redactor.ForLogs(exception), recurring.Name);
-                continue;
-            }
-
-            var occurrences = schedule.Between(recurring.LastOccurrence ?? recurring.CreatedAt, now, MaxOccurrencesPerCycle);
-            if (occurrences.Count == 0)
-            {
-                continue;
-            }
-
-            var lateBefore = now - MisfireThreshold;
-            var missed = occurrences.Where(o => o < lateBefore).ToList();
-            IReadOnlyList<DateTimeOffset> toRun;
-            var advanceTo = occurrences[^1];
-            switch (job.Options.MisfirePolicy)
-            {
-                case MisfirePolicy.Skip:
-                    toRun = [.. occurrences.Where(o => o >= lateBefore)];
-                    break;
-                case MisfirePolicy.RunOnce:
-                    toRun = [.. missed.TakeLast(1), .. occurrences.Where(o => o >= lateBefore)];
-                    break;
-                default:
-                    if (missed.Count == 0)
-                    {
-                        toRun = occurrences;
-                        break;
-                    }
-
-                    // Catch-up runs one after another: the next missed occurrence is created once nothing of this job is waiting or running.
-                    catchUpWaiting = true; // the end of a run of this job makes the next one due: it wakes the node to a full cycle
-                    var pending = await storage.CountJobsAsync(
-                        new JobQuery { RecurringJobName = recurring.Name, States = [JobState.Scheduled, JobState.Enqueued, JobState.Running] },
-                        cancellationToken);
-                    if (pending > 0)
-                    {
-                        continue;
-                    }
-
-                    toRun = [missed[0]];
-                    advanceTo = missed[0];
-                    break;
-            }
-
-            if (job.Options.MisfirePolicy != MisfirePolicy.RunAll && missed.Count > 0)
-            {
-                CronlynTelemetry.Misfired.Add(
-                    job.Options.MisfirePolicy == MisfirePolicy.Skip ? missed.Count : missed.Count - 1,
-                    new KeyValuePair<string, object?>(CronlynTelemetry.JobNameTag, job.Name));
-            }
-
-            foreach (var occurrence in toRun)
-            {
-                // ponytail: every node runs the filters before its insert, and the occurrence key keeps the first insert; filters must be side-effect free.
-                var occurrenceJob = await EnqueueFilters.ApplyToOccurrenceAsync(services, JobScheduler.CreateOccurrence(job, recurring, occurrence, options, timeProvider), cancellationToken);
-                await storage.EnqueueAsync(occurrenceJob with
-                {
-                    SkipIfRecurringJobRunning = occurrence >= lateBefore && job.Options.Overlap == OverlapPolicy.Skip,
-                }, cancellationToken);
-            }
-
-            await storage.TryAdvanceRecurringJobAsync(recurring.Name, recurring.LastOccurrence, advanceTo, cancellationToken);
-        }
-
-        _catchUpWaiting = catchUpWaiting;
-    }
-
     private void Start(JobLease lease)
     {
         var running = new RunningJob(lease, new ExecutionLogSink(lease.Job.Id, lease.Attempt, timeProvider));
@@ -522,8 +434,9 @@ internal sealed partial class CronlynHostedService(
                     Interlocked.Increment(ref _finishedJobs);
                     _running.TryRemove(lease.Job.Id, out _);
                     running.Dispose();
-                    if (_catchUpWaiting)
+                    if (lease.Job.RecurringJobName is not null)
                     {
+                        // The end of a recurring run can make the next occurrence due (a RunAll catch-up, an interval after completion).
                         Volatile.Write(ref _fullCycleRequested, 1);
                     }
 
@@ -734,7 +647,8 @@ internal sealed partial class CronlynHostedService(
             var counted = 1 + attempts.Count(a => a.Number > job.RetryBudgetStart && a.Number != running.Lease.Attempt && a.CountsTowardRetries);
             if (counted < policy.Attempts)
             {
-                return failure with { NewState = JobState.Scheduled, NextDueAt = now + policy.GetDelay(counted, Random.Shared.NextDouble()) };
+                var retryAt = await recurring.RetryAtAsync(definition, job, now + policy.GetDelay(counted, Random.Shared.NextDouble()), CancellationToken.None);
+                return failure with { NewState = JobState.Scheduled, NextDueAt = retryAt };
             }
         }
 
@@ -961,17 +875,14 @@ internal sealed partial class CronlynHostedService(
         [LoggerMessage(Level = LogLevel.Error, Message = "Cronlyn cycle failed on node {NodeId}.")]
         public static partial void CycleFailed(ILogger logger, Exception exception, string nodeId);
 
-        [LoggerMessage(Level = LogLevel.Information, Message = "Removed recurring jobs no longer declared in code: {Names}.")]
-        public static partial void RecurringJobsRemoved(ILogger logger, IEnumerable<string> names);
-
         [LoggerMessage(Level = LogLevel.Warning, Message = "Released {Count} jobs held by dead nodes.")]
         public static partial void DeadNodeJobsReleased(ILogger logger, int count);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "Job {JobId} was claimed by node {NodeId}, which never received the claim; released.")]
         public static partial void UnreceivedClaimReleased(ILogger logger, JobId jobId, string nodeId);
 
-        [LoggerMessage(Level = LogLevel.Error, Message = "Recurring job {Name} has an invalid schedule.")]
-        public static partial void InvalidSchedule(ILogger logger, Exception exception, string name);
+        [LoggerMessage(Level = LogLevel.Error, Message = "Cronlyn could not create the due recurring occurrences on node {NodeId}; it retries on the next cycle.")]
+        public static partial void RecurringFailed(ILogger logger, Exception exception, string nodeId);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "Job {JobName} attempt {Attempt} failed; job is now {State}.")]
         public static partial void AttemptFailed(ILogger logger, Exception exception, string jobName, int attempt, JobState state);

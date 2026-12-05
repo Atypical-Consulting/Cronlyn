@@ -12,7 +12,7 @@ Feature: MCP server
   Scenario: List the available tools
     Given the MCP endpoint is mapped at "/cronlyn/mcp"
     When an MCP client lists the tools
-    Then the tools are "list_jobs", "get_job", "get_execution_logs", "diagnose_job", "explain_failure", "list_job_types", "list_queues", "list_nodes", "get_health", "list_approvals", "schedule_job", "update_job", "trigger_job", "retry_job", "retry_jobs", "cancel_job", "cancel_jobs", "pause_job", "pause_queue", "backfill_job" and "delete_job"
+    Then the tools are "list_jobs", "get_job", "get_execution_logs", "diagnose_job", "explain_failure", "list_job_types", "list_queues", "list_nodes", "get_health", "list_approvals", "schedule_job", "update_job", "trigger_job", "retry_job", "retry_jobs", "cancel_job", "cancel_jobs", "pause_job", "pause_queue", "backfill_job", "delete_job", "list_recurring_jobs" and "remove_recurring_job"
     And each tool has a JSON schema for its input and its output
 
   Scenario: Read-only access by default
@@ -43,6 +43,73 @@ Feature: MCP server
     When the agent calls "schedule_job" for "send-reminder" with the cron "0 9 * * 1-5" and dryRun=false
     Then "send-reminder" is scheduled with the cron "0 9 * * 1-5"
     And the audit log records the authenticated caller's identity, the tool, the arguments and the result
+
+  Scenario: Schedule a recurring job with its own name and an interval
+    Given the current time is 2026-12-04T10:00:00Z
+    And the agent has the permission "jobs:write"
+    When the agent calls "schedule_job" for "send-reminder" with the recurring job name "reminder-42", the schedule { "interval": "00:45:00" } and the payload { "userId": 42 }
+    Then the response says "created"
+    And the recurring job "reminder-42" runs "send-reminder" every 45 minutes with the payload { "userId": 42 }
+    When the agent calls "schedule_job" for "send-reminder" with the recurring job name "reminder-42", the schedule { "interval": "00:45:00" } and the payload { "userId": 42 }
+    Then the response says "unchanged"
+
+  Scenario: A dry run lists the occurrences a calendar leaves
+    Given the current time is 2026-12-23T12:00:00Z
+    And the calendar "be-holidays" holds 2026-12-25 and 2027-01-01
+    And the agent has the permission "jobs:write"
+    When the agent calls "schedule_job" for "send-reminder" with the schedule { "cron": "0 9 * * *", "skipOn": "be-holidays" } and dryRun=true
+    Then nothing is scheduled
+    And the response lists the occurrences 2026-12-24T09:00:00Z, 2026-12-26T09:00:00Z, 2026-12-27T09:00:00Z, 2026-12-28T09:00:00Z and 2026-12-29T09:00:00Z
+
+  Scenario: An agent cannot move a recurring job name to another job type
+    Given the agent has the permission "jobs:write"
+    And the recurring job "customer-42" runs "send-reminder" with cron "0 6 * * *"
+    When the agent calls "schedule_job" for "generate-report" with the recurring job name "customer-42" and the schedule { "cron": "0 6 * * *" }
+    Then the call is refused with code "CRN-RECURRING-CONFLICT"
+    And the recurring job "customer-42" still runs "send-reminder"
+
+  Scenario: List the recurring jobs of a job type with their schedule and pause
+    Given the current time is 2026-12-04T10:00:00Z
+    And the recurring job "sync-customer-42" runs "sync-customer" with cron "0 6 * * *"
+    And the recurring job "sync-customer-43" runs "sync-customer" with cron "0 7 * * *"
+    And the recurring job "nightly-report-eu" runs "nightly-report" with cron "0 2 * * *"
+    And the recurring job "sync-customer-43" is paused with the reason "Customer offboarding"
+    When the agent calls "list_recurring_jobs" for "sync-customer"
+    Then the response lists these recurring jobs, and no next cursor:
+      | name             | job           | schedule             | source  | next due             | paused | reason               |
+      | sync-customer-42 | sync-customer | {"cron":"0 6 * * *"} | Runtime | 2026-12-05T06:00:00Z | false  |                      |
+      | sync-customer-43 | sync-customer | {"cron":"0 7 * * *"} | Runtime | 2026-12-05T07:00:00Z | true   | Customer offboarding |
+
+  Scenario: An agent removes a recurring job added at runtime, after a dry run
+    Given the recurring job "sync-customer-42" runs "sync-customer" with cron "0 6 * * *"
+    And the agent has the permission "jobs:write"
+    When the agent calls "remove_recurring_job" for "sync-customer-42" with dryRun=true
+    Then the call succeeds
+    And "sync-customer-42" is still stored as a recurring job
+    When the agent calls "remove_recurring_job" for "sync-customer-42"
+    Then the call succeeds
+    And "sync-customer-42" is removed from the recurring jobs
+
+  Scenario: Removing a recurring job can require approval
+    Given the recurring job "sync-customer-42" runs "sync-customer" with cron "0 6 * * *"
+    And the security requires approval for the action "Unschedule"
+    And the agent has the permission "jobs:write"
+    When the agent calls "remove_recurring_job" for "sync-customer-42"
+    Then the tool returns an approval request id
+    And "sync-customer-42" is still stored as a recurring job
+
+  Scenario: An agent cannot remove a recurring job declared in code
+    Given "nightly-report" runs with cron "0 2 * * *"
+    And the agent has the permission "jobs:write"
+    When the agent calls "remove_recurring_job" for "nightly-report"
+    Then the call is refused with code "CRN-RECURRING-DECLARED"
+    And "nightly-report" is still stored as a recurring job
+
+  Scenario: A schedule with a member Cronlyn does not know is refused
+    Given the agent has the permission "jobs:write"
+    When the agent calls "schedule_job" for "send-reminder" with the schedule { "cron": "0 9 * * *", "misfireThreshold": "00:15:00" }
+    Then the call is refused with code "CRN-INVALID-REQUEST"
+    And nothing is scheduled
 
   Scenario: Retry a dead-lettered job
     Given "sync-invoices" is dead-lettered
@@ -337,7 +404,7 @@ Feature: MCP server
   Scenario: Refuse tags on a recurring schedule
     Given the agent has the permission "jobs:write"
     And the job type "charge-order" is exposed to MCP
-    When the agent calls "schedule_job" with the arguments {"jobName":"charge-order","cron":"0 * * * *","tags":{"order":"981"}}
+    When the agent calls "schedule_job" with the arguments {"jobName":"charge-order","schedule":{"cron":"0 * * * *"},"tags":{"order":"981"}}
     Then the call is refused with code "CRN-INVALID-REQUEST" naming "tags"
     And no job of "charge-order" is stored
 

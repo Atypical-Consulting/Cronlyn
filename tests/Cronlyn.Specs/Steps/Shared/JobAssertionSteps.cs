@@ -7,6 +7,7 @@ namespace Cronlyn.Specs.Steps.Shared;
 [Binding]
 public sealed class JobAssertionSteps(CronlynTestContext context)
 {
+    [Given(@"^""([^""]+)"" has run (\d+) times?$")]
     [Then(@"^""([^""]+)"" has run (\d+) times?$")]
     public async Task ThenHasRun(string name, int times)
     {

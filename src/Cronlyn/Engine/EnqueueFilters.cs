@@ -48,7 +48,7 @@ internal static class EnqueueFilters
             return job with
             {
                 State = JobState.Skipped,
-                Metadata = new Dictionary<string, string>(job.Metadata, StringComparer.Ordinal) { [Holidays.SkipReasonKey] = VetoPrefix + exception.Message },
+                Metadata = new Dictionary<string, string>(job.Metadata, StringComparer.Ordinal) { [Calendars.SkipReasonKey] = VetoPrefix + exception.Message },
             };
         }
     }

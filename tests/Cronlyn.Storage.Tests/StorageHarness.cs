@@ -1,5 +1,9 @@
 using Cronlyn.Specs.Steps.Storage;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
+using StackExchange.Redis;
 
 namespace Cronlyn.Storage.Tests;
 
@@ -19,6 +23,12 @@ public sealed class StorageHarness : IAsyncDisposable
     }
 
     internal IJobStorage Storage { get; }
+
+    /// <summary>Writes a recurring job as 0.1 stored it (after the 0.2 migration, for EF Core); null for a provider with nothing to upgrade.</summary>
+    internal Func<LegacyRecurringJob, Task>? WriteLegacyRecurringJobAsync { get; private init; }
+
+    /// <summary>Turns the stored waiting jobs of a recurring job into what 0.1 wrote; null for a provider whose layout 0.2 did not change.</summary>
+    internal Func<string, Task>? WriteLegacyWaitingJobsAsync { get; private init; }
 
     internal IJobStorage NewNode() => _newNode();
 
@@ -52,21 +62,77 @@ public sealed class StorageHarness : IAsyncDisposable
         {
             root ??= h.Own(services.BuildServiceProvider());
             return h.Own(root.CreateAsyncScope()).ServiceProvider.GetRequiredService<IJobStorage>();
-        });
+        })
+        {
+            WriteLegacyRecurringJobAsync = async legacy =>
+            {
+                var options = new DbContextOptionsBuilder<CronlynTestDbContext>();
+                configure(options);
+                await using var db = new CronlynTestDbContext(options.Options);
+                await InsertLegacyRowAsync(db, legacy);
+            },
+        };
+    }
+
+    /// <summary>
+    /// The row of a 0.1 recurring job once the 0.2 migration has added its columns: the 0.1 columns set, the new ones null, or 0 for the
+    /// columns that cannot be null (as a migration adds them). Names come from the model, as the provider reads them.
+    /// </summary>
+    private static Task InsertLegacyRowAsync(CronlynTestDbContext db, LegacyRecurringJob legacy)
+    {
+        var values = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["Name"] = legacy.Name, ["Cron"] = legacy.Cron, ["TimeZone"] = legacy.TimeZone, ["CodeCron"] = legacy.CodeCron, ["CodeTimeZone"] = legacy.CodeTimeZone,
+            ["Payload"] = legacy.Payload, ["IsPaused"] = legacy.IsPaused, ["CreatedAt"] = legacy.CreatedAt.UtcTicks, ["UpdatedAt"] = legacy.CreatedAt.UtcTicks,
+            ["LastOccurrence"] = legacy.LastOccurrence?.UtcTicks, ["UpdatedBy"] = legacy.UpdatedBy,
+        };
+        var entity = db.Model.GetEntityTypes().Single(e => e.ClrType.Name == "RecurringJobRow");
+        var store = Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier.Table(entity.GetTableName()!, entity.GetSchema());
+        var sql = db.GetService<ISqlGenerationHelper>();
+        var properties = entity.GetProperties().ToList();
+        var args = properties.Select(p => values.TryGetValue(p.Name, out var v) ? v
+            : Nullable.GetUnderlyingType(p.ClrType) is null && p.ClrType.IsValueType ? Convert.ChangeType(0, p.ClrType.IsEnum ? typeof(int) : p.ClrType, System.Globalization.CultureInfo.InvariantCulture) : null).ToArray();
+        var text = $"INSERT INTO {sql.DelimitIdentifier(store.Name, store.Schema)} ({string.Join(", ", properties.Select(p => sql.DelimitIdentifier(p.GetColumnName(store)!)))}) "
+                   + $"VALUES ({string.Join(", ", properties.Select((_, i) => "{" + i + "}"))})";
+        return db.Database.ExecuteSqlRawAsync(text, args!);
     }
 
     public static async Task<StorageHarness> RedisAsync() => Redis(await TestDatabases.RedisAsync());
 
-    public static StorageHarness Redis(string configuration) => Redis(c => c.UseRedis(configuration));
+    public static StorageHarness Redis(string configuration) => Redis(c => c.UseRedis(configuration), () => ConnectionMultiplexer.ConnectAsync(configuration));
 
-    public static StorageHarness Redis(StackExchange.Redis.ConfigurationOptions options) => Redis(c => c.UseRedis(options));
+    public static StorageHarness Redis(ConfigurationOptions options) => Redis(c => c.UseRedis(options), () => ConnectionMultiplexer.ConnectAsync(options));
 
-    private static StorageHarness Redis(Action<CronlynBuilder> useRedis) => new(h =>
+    private static StorageHarness Redis(Action<CronlynBuilder> useRedis, Func<Task<ConnectionMultiplexer>> connect) => new(h =>
     {
         var services = new ServiceCollection();
         services.AddCronlyn(useRedis);
         return h.Own(services.BuildServiceProvider()).GetRequiredService<IJobStorage>();
-    });
+    })
+    {
+        // The 0.1 layout: a hash per recurring job and the set of their names.
+        WriteLegacyRecurringJobAsync = async legacy =>
+        {
+            await using var connection = await connect();
+            var redis = connection.GetDatabase();
+            var fields = new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                ["name"] = legacy.Name, ["cron"] = legacy.Cron, ["tz"] = legacy.TimeZone, ["codeCron"] = legacy.CodeCron, ["codeTz"] = legacy.CodeTimeZone,
+                ["payload"] = legacy.Payload, ["paused"] = legacy.IsPaused ? "1" : "0", ["created"] = Ticks(legacy.CreatedAt), ["updated"] = Ticks(legacy.CreatedAt),
+                ["last"] = legacy.LastOccurrence is { } last ? Ticks(last) : null, ["by"] = legacy.UpdatedBy,
+            };
+            await redis.HashSetAsync("{cronlyn}:rec:" + legacy.Name, [.. fields.Where(f => f.Value is not null).Select(f => new HashEntry(f.Key, f.Value))]);
+            await redis.SetAddAsync("{cronlyn}:recs", legacy.Name);
+        },
+        // 0.1 kept no set of the waiting jobs of a recurring job.
+        WriteLegacyWaitingJobsAsync = async recurringJobName =>
+        {
+            await using var connection = await connect();
+            await connection.GetDatabase().KeyDeleteAsync("{cronlyn}:recwait:" + recurringJobName);
+        },
+    };
+
+    private static string Ticks(DateTimeOffset time) => time.UtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     public async ValueTask DisposeAsync()
     {
@@ -76,4 +142,13 @@ public sealed class StorageHarness : IAsyncDisposable
             await _owned[i].DisposeAsync();
         }
     }
+}
+
+/// <summary>A recurring job as 0.1 stored it.</summary>
+internal sealed record LegacyRecurringJob(string Name, string Cron, string? TimeZone, string? CodeCron, string? CodeTimeZone, DateTimeOffset CreatedAt)
+{
+    public string? Payload { get; init; }
+    public bool IsPaused { get; init; }
+    public DateTimeOffset? LastOccurrence { get; init; }
+    public string? UpdatedBy { get; init; }
 }

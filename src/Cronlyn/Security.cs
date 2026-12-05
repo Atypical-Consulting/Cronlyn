@@ -72,6 +72,8 @@ public enum CronlynAction
 
     /// <summary>Change the due time or the payload of a job that has not started (MCP <c>update_job</c>). Needs <c>jobs:write</c>.</summary>
     Update,
+    /// <summary>Remove a recurring job created at runtime (MCP <c>unschedule_job</c>). Needs <c>jobs:write</c>.</summary>
+    Unschedule,
 }
 
 /// <summary>The job an action applies to.</summary>
@@ -79,7 +81,11 @@ public enum CronlynAction
 /// <param name="Queue">The job's queue: the execution's, or the registration's for a job type or a recurring job. Null when unknown
 /// (a recurring job that never ran, seen from an app that does not register it).</param>
 /// <param name="Id">The execution's id, when the action is about one execution.</param>
-public sealed record JobTarget(string Name, string? Queue, JobId? Id = null);
+public sealed record JobTarget(string Name, string? Queue, JobId? Id = null)
+{
+    /// <summary>The recurring job the action is about, when it is about one: <see cref="Name"/> is then its job type.</summary>
+    public string? RecurringJobName { get; init; }
+}
 
 /// <summary>Configures <see cref="CronlynAuthorization"/> inside <c>cronlyn.AddSecurity(s => ...)</c>.</summary>
 public sealed class CronlynSecurityBuilder

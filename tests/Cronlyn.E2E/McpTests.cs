@@ -16,7 +16,8 @@ public sealed class McpTests(WorkerApp app)
     private static readonly string[] Tools =
     [
         "backfill_job", "cancel_job", "cancel_jobs", "delete_job", "diagnose_job", "explain_failure", "get_execution_logs", "get_health", "get_job",
-        "list_approvals", "list_job_types", "list_jobs", "list_nodes", "list_queues", "pause_job", "pause_queue", "retry_job", "retry_jobs",
+        "list_approvals", "list_job_types", "list_jobs", "list_nodes", "list_queues", "list_recurring_jobs", "pause_job", "pause_queue",
+        "remove_recurring_job", "retry_job", "retry_jobs",
         "schedule_job", "trigger_job", "update_job",
     ];
 
@@ -38,7 +39,7 @@ public sealed class McpTests(WorkerApp app)
 
         var schedule = tools.Single(t => t.Name == "schedule_job").JsonSchema;
         schedule.GetProperty("required").EnumerateArray().Select(e => e.GetString()).ShouldBe(["jobName"]);
-        foreach (var property in new[] { "jobName", "payload", "cron", "timeZone", "runAt", "delaySeconds", "dryRun" })
+        foreach (var property in new[] { "jobName", "payload", "schedule", "recurringJobName", "runAt", "delaySeconds", "dryRun" })
         {
             schedule.GetProperty("properties").TryGetProperty(property, out _).ShouldBeTrue(property);
         }
@@ -90,7 +91,7 @@ public sealed class McpTests(WorkerApp app)
         await using var client = await app.McpAsync("otto");
         var before = await CountAsync(client, "slow-progress");
 
-        var result = await client.CallAsync("schedule_job", new() { ["jobName"] = "slow-progress", ["cron"] = "*/5 * * * *", ["dryRun"] = true });
+        var result = await client.CallAsync("schedule_job", new() { ["jobName"] = "slow-progress", ["schedule"] = new Dictionary<string, object?> { ["cron"] = "*/5 * * * *" }, ["dryRun"] = true });
 
         result.IsError.ShouldNotBe(true, result.Text());
         var structured = result.Structured();

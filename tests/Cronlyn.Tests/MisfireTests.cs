@@ -13,7 +13,7 @@ public class MisfireTests
     public async Task The_documented_example_from_10_05_to_13_05(MisfirePolicy policy, int runs)
     {
         var start = new DateTimeOffset(2026, 12, 4, 10, 5, 0, TimeSpan.Zero);
-        await using var host = await TestHost.StartAsync(cronlyn => cronlyn.AddHourlyJob(job => job.RunOn("0 * * * *").Misfire(policy)), now: start);
+        await using var host = await TestHost.StartAsync(cronlyn => cronlyn.AddHourlyJob(job => job.RunOn("0 * * * *").Misfire = policy), now: start);
         await host.RunUntilDoneAsync(maxClockMoves: 0);
         host.Clock.SetUtcNow(start.AddHours(3));
         await host.RunUntilDoneAsync(maxClockMoves: 0);
@@ -37,7 +37,7 @@ public class MisfireTests
         var hook = (AcquireHook)(object)System.Reflection.DispatchProxy.Create<IJobStorage, AcquireHook>();
         var start = new DateTimeOffset(2026, 12, 4, 10, 5, 0, TimeSpan.Zero);
         await using var host = await TestHost.StartAsync(
-            cronlyn => cronlyn.AddHourlyJob(job => job.RunOn("0 * * * *").Misfire(MisfirePolicy.RunAll)),
+            cronlyn => cronlyn.AddHourlyJob(job => job.RunOn("0 * * * *").Misfire = MisfirePolicy.RunAll),
             services =>
             {
                 services.AddSingleton<IJobMiddleware>(gate);
@@ -48,7 +48,16 @@ public class MisfireTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
         // Registered at 10:05, node down until 13:05: the loop's first cycle claims the 11:00 run, which waits on the gate, then the loop idles.
-        await host.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "hourly", Cron = "0 * * * *", Now = start }, timeout.Token);
+        var recurring = new RecurringJob
+        {
+            Name = "hourly",
+            JobName = "hourly",
+            Schedule = new RecurringSchedule { Cron = "0 * * * *" },
+            CreatedAt = start,
+            UpdatedAt = start,
+            NextDueAt = start.AddMinutes(55),
+        };
+        await host.Storage.SaveRecurringJobAsync(new RecurringJobWrite { Job = recurring, ExpectedRevision = 0 }, timeout.Token);
         host.Clock.SetUtcNow(start.AddHours(3));
         await host.StartNodeAsync();
         await gate.Started.Task.WaitAsync(timeout.Token);

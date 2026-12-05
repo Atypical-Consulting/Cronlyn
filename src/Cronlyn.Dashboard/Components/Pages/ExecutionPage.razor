@@ -52,7 +52,7 @@ else
             {
                 <div><dt>Finished</dt><dd>@Ui.When(finished, Now)</dd></div>
             }
-            @if (job.Metadata.TryGetValue(Cronlyn.Engine.Holidays.SkipReasonKey, out var skipReason))
+            @if (job.Metadata.TryGetValue(Cronlyn.Engine.Calendars.SkipReasonKey, out var skipReason))
             {
                 <div><dt>Skipped</dt><dd data-skip-reason>@skipReason</dd></div>
             }

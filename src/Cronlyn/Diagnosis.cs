@@ -18,14 +18,20 @@ public enum DiagnosisCheck
 {
     /// <summary>The recurring job is paused.</summary>
     Paused,
+
+    /// <summary>The recurring job has ended: it reached its <see cref="RecurringSchedule.MaxOccurrences"/>, or its <see cref="RecurringSchedule.EndAt"/> has passed.</summary>
+    Ended,
     /// <summary>The job's queue is paused.</summary>
     QueuePaused,
     /// <summary>The recurring job's last occurrence has no execution: it was missed while no node was up, and the misfire policy skipped it.</summary>
     Misfired,
     /// <summary>The last occurrence was skipped because the previous run was still running (overlap policy <c>Skip</c>).</summary>
     OverlapSkipped,
-    /// <summary>The last occurrence fell on a date the job skips (<see cref="JobBuilderExtensions.SkipOn{T}(T, DateOnly[])"/>).</summary>
-    Holiday,
+    /// <summary>The last occurrence fell on a time a skip calendar blocks (<c>SkipOn</c>); the message gives the reason.</summary>
+    CalendarSkipped,
+
+    /// <summary>The execution was moved out of a time a calendar blocks (<c>PostponeOn</c>); the message gives both due times and the reason.</summary>
+    Postponed,
     /// <summary>No live node can run the job: none is alive, or none has the roles it requires or claims its queue.</summary>
     NoLiveNode,
     /// <summary>The job's <see cref="JobBuilder.MaxConcurrency"/> is reached.</summary>

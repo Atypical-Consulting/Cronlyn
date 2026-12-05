@@ -52,7 +52,7 @@ namespace Cronlyn
             actor.User = user;
 
             Dictionary<string, JsonElement> arguments = request.Params?.Arguments is { } given ? new(given, StringComparer.Ordinal) : [with(StringComparer.Ordinal)];
-            var action = RemoteGate.ActionOf(tool, arguments);
+            var action = await RemoteGate.ActionOfAsync(services, tool, arguments, cancellationToken);
             var refused = false;
             var reserved = 0;
             CallToolResult result;

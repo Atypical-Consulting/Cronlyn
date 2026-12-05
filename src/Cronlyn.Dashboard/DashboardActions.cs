@@ -48,7 +48,17 @@ internal sealed class DashboardActions(
     public bool Allows((ClaimsPrincipal User, CronlynPermissions Permissions) access, CronlynAction action, JobTarget job)
         => access.Permissions.HasFlag(CronlynAuthorization.RequiredPermission(action)) && authorization.RulesAllow(access.User, action, job);
 
-    public Task<JobTarget> TargetAsync(string jobName) => JobTargets.OfNameAsync(jobName, storage, registry);
+    /// <summary>A job type by name, else the recurring job of that name (its job type, with <see cref="JobTarget.RecurringJobName"/>).</summary>
+    public async Task<JobTarget> TargetAsync(string name)
+        => registry.Find(name) is null ? await RecurringTargetAsync(name) : await JobTargets.OfNameAsync(name, storage, registry);
+
+    /// <summary>A recurring job: its job type's target, with its name in <see cref="JobTarget.RecurringJobName"/> for the <c>Authorize</c> rules.</summary>
+    public async Task<JobTarget> TargetAsync(RecurringJob job)
+        => await JobTargets.OfNameAsync(job.JobName, storage, registry) with { RecurringJobName = job.Name };
+
+    /// <summary>The recurring job <paramref name="name"/>, or the job of that name when there is none (the action then reports it).</summary>
+    private async Task<JobTarget> RecurringTargetAsync(string name)
+        => await storage.GetRecurringJobAsync(name) is { } job ? await TargetAsync(job) : await JobTargets.OfNameAsync(name, storage, registry);
 
     public Task<JobTarget> TargetAsync(ApprovalRequest request) => JobTargets.OfApprovalAsync(request, storage, registry);
 
@@ -115,18 +125,22 @@ internal sealed class DashboardActions(
 
     public async Task DeleteAsync(JobId jobId) => await ActAsync(CronlynAction.Delete, await TargetAsync(jobId), "delete", () => scheduler.DeleteAsync(jobId));
 
-    public async Task TriggerAsync(string name) => await ActAsync(CronlynAction.Trigger, await TargetAsync(name), "trigger", () => scheduler.TriggerRecurringAsync(name));
+    public async Task TriggerAsync(string name) => await ActAsync(CronlynAction.Trigger, await RecurringTargetAsync(name), "trigger", () => scheduler.TriggerRecurringAsync(name));
 
     public async Task PauseAsync(string name, string? reason = null)
-        => await ActAsync(CronlynAction.Pause, await TargetAsync(name), "pause", () => scheduler.PauseRecurringAsync(name, reason));
+        => await ActAsync(CronlynAction.Pause, await RecurringTargetAsync(name), "pause", () => scheduler.PauseRecurringAsync(name, reason));
 
-    public async Task ResumeAsync(string name) => await ActAsync(CronlynAction.Resume, await TargetAsync(name), "resume", () => scheduler.ResumeRecurringAsync(name));
+    public async Task ResumeAsync(string name) => await ActAsync(CronlynAction.Resume, await RecurringTargetAsync(name), "resume", () => scheduler.ResumeRecurringAsync(name));
+
+    /// <summary>Removes a recurring job added at runtime, with the Unschedule permission and rules; the scheduler audits it.</summary>
+    public async Task RemoveAsync(string name)
+        => await ActAsync(CronlynAction.Unschedule, await RecurringTargetAsync(name), "remove-recurring", () => scheduler.RemoveRecurringAsync(name));
 
     /// <summary>Backfills a past range of a recurring job (a dry run with <paramref name="dryRun"/>), with the Trigger permission and rules.</summary>
     public async Task<BackfillResult> BackfillAsync(string name, DateTimeOffset first, DateTimeOffset last, bool dryRun)
     {
         BackfillResult? result = null;
-        await ActAsync(CronlynAction.Trigger, await TargetAsync(name), "backfill", async () => result = await scheduler.BackfillAsync(name, first, last, dryRun));
+        await ActAsync(CronlynAction.Trigger, await RecurringTargetAsync(name), "backfill", async () => result = await scheduler.BackfillAsync(name, first, last, dryRun));
         return result!;
     }
 
@@ -167,8 +181,25 @@ internal sealed class DashboardActions(
 
     public async Task ResumeQueueAsync(string queue) => await ActAsync(CronlynAction.Resume, QueueTarget(queue), "resume-queue", () => scheduler.ResumeQueueAsync(queue));
 
+    /// <summary>Gives a recurring job with a cron schedule a new cron and time zone, keeping its payload and the rest of its schedule; an interval schedule is refused.</summary>
     public async Task ChangeScheduleAsync(string name, string cron, string? timeZone)
-        => await ActAsync(CronlynAction.ChangeSchedule, await TargetAsync(name), "update-schedule", () => scheduler.UpdateRecurringAsync(name, cron, timeZone));
+        => await ActAsync(CronlynAction.ChangeSchedule, await RecurringTargetAsync(name), "update-schedule", async () =>
+        {
+            var current = await scheduler.GetRecurringJobAsync(name)
+                ?? throw new CronlynException(CronlynErrorCodes.NotFound, $"No recurring job is named '{name}'.", "Reload the page.");
+            // Only a cron schedule is edited here: an interval is never silently turned into a cron.
+            if (current.Schedule.Cron is null)
+            {
+                throw new CronlynException(
+                    CronlynErrorCodes.ScheduleInvalid,
+                    $"The dashboard changes only a cron schedule, and '{name}' has an interval: nothing changed.",
+                    "Change it in the code or configuration that declares it, with the MCP tool schedule_job, or with AddOrUpdateRecurringAsync.");
+            }
+
+            using var payload = current.Payload is null ? null : JsonDocument.Parse(current.Payload);
+            var schedule = current.Schedule with { Cron = cron, TimeZone = timeZone };
+            await scheduler.AddOrUpdateRecurringAsync(name, current.JobName, schedule, payload?.RootElement);
+        });
 
     /// <summary>The alert channels by name and type (Slack, Teams, Webhook), in registration order, never their URLs; empty without alerts.</summary>
     public IReadOnlyList<(string Name, string Type)> AlertChannels
@@ -319,7 +350,7 @@ internal sealed class DashboardActions(
         if (!access.Permissions.HasFlag(permission) || (target is not null && !authorization.RulesAllow(access.User, action, target)))
         {
             var message = access.Permissions.HasFlag(permission)
-                ? $"An Authorize rule refuses '{auditAction}' on '{target!.Name}' for this user."
+                ? $"An Authorize rule refuses '{auditAction}' on '{target!.RecurringJobName ?? target.Name}' for this user."
                 : $"'{auditAction}' needs the permission '{CronlynAuthorization.Name(permission)}', which this user does not have.";
             await storage.AppendAuditAsync(new AuditEntry
             {
@@ -327,7 +358,7 @@ internal sealed class DashboardActions(
                 Actor = actor.Name,
                 Source = Source,
                 Action = auditAction,
-                Target = target?.Id?.ToString() ?? (target is { Name: JobTargets.AnyJob } ? target.Queue : target?.Name),
+                Target = target?.Id?.ToString() ?? (target is { Name: JobTargets.AnyJob } ? target.Queue : target?.RecurringJobName ?? target?.Name),
                 Result = message,
                 Succeeded = false,
             });

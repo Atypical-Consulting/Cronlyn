@@ -7,6 +7,7 @@ A step text is bound **exactly once** in this project. Before adding a binding, 
 | Feature file | Work package | Step file(s) |
 | --- | --- | --- |
 | `Scheduling.feature` | CORE | `Steps/Core/` |
+| `RecurringJobs.feature`, `ScheduleKinds.feature`, `Calendars.feature` | CORE | `Steps/Core/` |
 | `ExecutionAndReliability.feature` | CORE | `Steps/Core/` |
 | `JobChaining.feature`, v1 scenarios (continuation, compensation) | CORE | `Steps/Core/` |
 | `JobChaining.feature`, `@v2` scenarios (fan-out/fan-in) | V2 | `Steps/V2/` |
@@ -23,6 +24,7 @@ A step text is bound **exactly once** in this project. Before adding a binding, 
 | `FailureDiagnosis.feature` | AI | `Steps/AI/` |
 | `BatchLLMProcessing.feature` (v2) | AI | `Steps/AI/` |
 | `MCPServer.feature` | MCP | `Steps/Mcp/` |
+| `HttpApi.feature`: routes, errors, OpenAPI, recurring jobs over HTTP and the remote client (`UseApi`); it runs on the MCP host, whose calendars `CalendarSteps` also configures | API | `Steps/Api/` |
 | `Dashboard.feature` | DASH | `Steps/Dashboard/` |
 | `Security.feature`: permissions shared by the dashboard, MCP and approvals, API keys, OIDC, `Authorize` rules, the local-only shortcut, open-dashboard revalidation (`HardeningSteps`), payload visibility (`PayloadVisibilitySteps`, also used by `Dashboard.feature` and `MCPServer.feature`); also the audit-page rule scenario of `Dashboard.feature` | AUTH | `Steps/Security/` |
 | `DurableWorkflows.feature` (v2) | V2 | `Steps/V2/` |
@@ -49,17 +51,17 @@ All are regular expressions (anchored with `^...$`). Optional parts are captured
 | --- | --- | --- |
 | `^the current time is (\S+)$` | `ClockSteps.cs` | Before the nodes start: replaces the clock (any time). After: moves it forward. |
 | `^a FakeTimeProvider is registered in DI$` | `ClockSteps.cs` | No-op: every node uses `context.Clock`. |
-| `^the clock advances to (\S+)$` | `ClockSteps.cs` | `AdvanceToAsync`: stops at each due job and recurring occurrence, waiting for idle at each stop. |
+| `^the clock advances to (\S+)$` (Given and When) | `ClockSteps.cs` | `AdvanceToAsync`: stops at each due job and recurring occurrence, waiting for idle at each stop. |
 | `^the clock advances by (\d+) (second\|minute\|hour\|day)s?$` | `ClockSteps.cs` | `AdvanceAsync`, same stepping. |
 | `^the clock advances by (\d+) (unit)s?, (\d+) (unit)s? at a time$` | `ClockSteps.cs` | Repeats `AdvanceAsync(step)`. |
-| `^the scheduler is running$` | `NodeSteps.cs` | Declarative (the node starts lazily). |
+| `^the scheduler is running$` | `NodeSteps.cs` | Given: declarative (the node starts lazily). Then: every node is up and not stopping. |
 | `^(\d+) nodes are running$` | `NodeSteps.cs` | Sets `NodeCount`; the nodes start lazily, after the remaining Givens. |
 | `^"([^"]+)" runs with cron "([^"]+)"((?: in time zone "[^"]+")?)((?: on every node)?)$` | `JobSteps.cs` | Registers the test job with `RunOn(cron, timeZone)`. |
 | `^"([^"]+)" is enqueued$` | `JobSteps.cs` | Enqueues by name (default payload from `DefaultPayloads`), sets `LastJobId`, waits for idle. |
 | `^a job is enqueued$` | `JobSteps.cs` | `EnqueueOverride` if set, else enqueues `test-job`. |
 | `^the job runs$` | `JobSteps.cs` | Enqueues the only registered job (or `test-job`) unless a Given set `LastJobId`; waits for idle. |
 | `^"([^"]+)" is dead-lettered((?: after \d+ attempts)?)$` (Given and When) | `JobSteps.cs` | Makes the job throw; registers (`Exponential(n, 1s)`) and enqueues it if it does not exist yet, else uses the latest job of that name; drives the clock until `DeadLettered`. |
-| `^"([^"]+)" has run (\d+) times?$` | `JobAssertionSteps.cs` | Counts recorded `TestRun`s of that name. |
+| `^"([^"]+)" has run (\d+) times?$` (Given and Then) | `JobAssertionSteps.cs` | Counts recorded `TestRun`s of that name. |
 | `^"([^"]+)" has not run$` | `JobAssertionSteps.cs` | Same, 0. |
 | `^the job state is "([^"]+)"$` | `JobAssertionSteps.cs` | `JobStateOverride` if set, else the state of `LastJobId`. |
 | `^a new attempt is enqueued((?: with attempt number \d+)?)$` | `JobAssertionSteps.cs` | After a replay: attempt N exists or is next. |
@@ -94,6 +96,14 @@ pick up due work immediately when called and return once no job is due or runnin
 - `AdvanceToAsync`/`AdvanceAsync` step through due jobs and recurring occurrences (`IJobScheduler.GetNextOccurrencesAsync`) and wait for idle at each stop, as `docs/testing.md` recommends;
 - `RunPendingAsync(max)` steps through scheduled jobs only (retries, delays): use it in Then steps that need the retries to have happened.
 
+`AdvanceToAsync` reads its stops from storage: scheduled jobs, each recurring job's stored `NextDueAt`, a pending occurrence a crashed node
+left (`PendingSince` + 1 minute) and `context.WakeUps`, instants a step adds for work the engine cannot see coming (the planned end of a run
+that takes time: "each run of ... needs N minutes"). It never calls a preview, so a holiday provider is only asked by the engine.
+
+**Runtime setup before the nodes start.** A Given that needs a running node (a recurring job added with `AddOrUpdateRecurringAsync`, a paused
+queue, an engine hook) adds a `Func<Task>` to `context.AfterStart`: `EnsureStartedAsync` runs them once, in order, right after the nodes
+start, so later Givens can still register jobs.
+
 The engine must stay correct when the clock jumps (several timer periods elapse in one `SetUtcNow`).
 
 **Jobs that wait on the scenario.** A behaviour that must stay running (a held job, a job "needing 60 more seconds") waits through
@@ -120,8 +130,16 @@ A node only declares other nodes dead if its own previous heartbeat is at most `
 steps of at most 30 seconds. To simulate a crash (no graceful release), dispose the node's host without `StopAsync` and remove it from
 `context.Nodes`: its engine stops heartbeating and its jobs stay `Running` until another node marks it dead.
 
+**Recurring occurrences** (`OccurrenceRecorder` in `Steps/Core/RecurringJobSteps.cs`): a real enqueue filter, registered on every node with
+`cronlyn.AddEnqueueFilter<T>()`, that records each occurrence key it sees in `RecurringState`. It runs after the claim and before the insert,
+so it counts builds per occurrence across nodes; to simulate a node that dies between the claim and the insert, it throws
+`OperationCanceledException` on the first node that sees `RecurringState.CrashOn` (any other exception is a veto, which stores the occurrence
+as skipped), and the step disposes that node.
+
 **Core test doubles** (`Steps/Core/CoreTestDoubles.cs`): `ParentTestJob` (returns an output, for chains), `ChildTestJob`, `CompensationTestJob`,
-`CapturingLoggerProvider` (log lines with their scope properties), `UnreachableStorage.Wrap(storage)` (a storage whose `PingAsync` fails).
+`CapturingLoggerProvider` (log lines with their scope properties), `UnreachableStorage.Wrap(storage)` (a storage whose `PingAsync` fails),
+`NoPayloadTestJob` (an `IJob`, recorded like `TestJob`), `TestHolidayProvider` (`Steps/Core/CalendarSteps.cs`: answers from a list or throws,
+counts the years asked).
 
 **Multi-node.** Each node is a separate `IHost` with its own DI container and `Node.Name` (`node-1`, `node-2`, ...), sharing the clock, the
 `TestJobRegistry` and the storage. With the default in-memory storage, all nodes share one `InMemoryJobStorage` instance (kept across restarts,

@@ -26,7 +26,7 @@ builder.Services.AddCronlyn(cronlyn => cronlyn.AddSecurity(s =>
 | Permission | Name | Grants |
 | --- | --- | --- |
 | `JobsRead` | `jobs:read` | Open the dashboard; see jobs, executions, logs, failure explanations, diagnoses, queues, nodes and health; the MCP read tools and the API's `GET` routes (the audit log excepted) |
-| `JobsWrite` | `jobs:write` | Schedule, update, retry (one or in bulk), cancel (one or in bulk), trigger, pause and resume jobs, change schedules |
+| `JobsWrite` | `jobs:write` | Schedule, update, retry (one or in bulk), cancel (one or in bulk), trigger, pause and resume jobs, change and remove recurring jobs |
 | `JobsDelete` | `jobs:delete` | Delete jobs (one or in bulk) |
 | `ApprovalsDecide` | `approvals:decide` | Approve or reject approval requests, in the dashboard or with `ApprovalService` |
 | `AuditRead` | `audit:read` | Read the dashboard's [audit page](dashboard.md#audit-log) and `GET /v1/audit` |
@@ -36,14 +36,15 @@ Each action needs one permission:
 
 | `CronlynAction` | Permission | Dashboard | MCP tool | HTTP API |
 | --- | --- | --- | --- | --- |
-| `Read` | `jobs:read` | lists and pages | `list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `diagnose_job`, `list_job_types`, `list_queues`, `list_nodes`, `get_health`, `list_approvals` | every `GET` but the audit log |
+| `Read` | `jobs:read` | lists and pages | `list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `diagnose_job`, `list_job_types`, `list_queues`, `list_nodes`, `get_health`, `list_approvals`, `list_recurring_jobs` | every `GET` but the audit log, `POST /v1/recurring-jobs/{name}/preview` |
 | `Schedule` | `jobs:write` | | `schedule_job` | `POST /v1/jobs`, `PUT /v1/recurring-jobs/{name}` |
 | `Update` | `jobs:write` | | `update_job` | `PATCH /v1/jobs/{id}` |
 | `Retry` | `jobs:write` | Retry, Run again, Retry all | `retry_job`, `retry_jobs` | `.../retry` |
 | `Cancel` | `jobs:write` | Cancel | `cancel_job`, `cancel_jobs` | `.../cancel` |
 | `Trigger` | `jobs:write` | Trigger, Backfill | `trigger_job`, `backfill_job` | `.../trigger`, `.../backfill` |
 | `Pause`, `Resume` | `jobs:write` | Pause, Resume (a recurring job or a queue) | `pause_job`, `pause_queue` (`resume: true`) | `.../pause`, `.../resume` |
-| `ChangeSchedule` | `jobs:write` | Change schedule | | |
+| `ChangeSchedule` | `jobs:write` | Change schedule | `schedule_job` on an existing recurring job | `PUT /v1/recurring-jobs/{name}` on an existing one |
+| `Unschedule` | `jobs:write` | Remove a recurring job | `remove_recurring_job` | `DELETE /v1/recurring-jobs/{name}` |
 | `Delete` | `jobs:delete` | Delete | `delete_job` | `DELETE /v1/jobs/{id}`, `POST /v1/jobs/delete` |
 | `Approve`, `Reject` | `approvals:decide` | Approve, Reject | | `.../approve`, `.../reject`; in code, `ApprovalService.ApproveAsync`, `RejectAsync` |
 
@@ -64,13 +65,13 @@ A user has the union of the permissions of every rule they match. Only authentic
 
 Without `cronlyn.AddSecurity(...)`, Cronlyn behaves as it always has:
 
-| Where | Without `Security` | With `Security` |
+| Where | Without `AddSecurity` | With `AddSecurity` |
 | --- | --- | --- |
 | Dashboard | [Local requests](dashboard.md#authorization) only, which can do every job action and read the audit log; any other request gets HTTP 403 | An authenticated user with `jobs:read`; anyone else is challenged (anonymous) or gets HTTP 403. The local-only shortcut is off, whatever address the request comes from |
 | MCP endpoint and HTTP API | Any authenticated caller has `jobs:read`, nothing more | The caller's mapped permissions, nothing more |
 | Approvals | Users in the role `CronlynApprover` (`ApprovalService.DefaultApproverRole`) | Users with `approvals:decide` |
 
-Once `Security` is configured, nothing is implicit: a signed-in user who matches no rule can do nothing. To keep approvers in their usual role, map it: `s.MapRole("CronlynApprover", CronlynPermissions.ApprovalsDecide)`.
+Once `AddSecurity` is called, nothing is implicit: a signed-in user who matches no rule can do nothing. To keep approvers in their usual role, map it: `s.MapRole("CronlynApprover", CronlynPermissions.ApprovalsDecide)`.
 
 ## API keys
 
@@ -140,6 +141,7 @@ Set at least `Authority`, `ClientId` and `ClientSecret` in the delegate, and reg
 | `Name` | The job's name; for a workflow's approval request, the workflow's name; `*` when a whole queue is paused or resumed |
 | `Queue` | The execution's queue, or for a job type or a recurring job the queue of its registration (`default` when none is set). Null when unknown: a recurring job that never ran, seen from an app that does not register it (a dashboard hosted apart from the workers), or a deleted execution in the audit log |
 | `Id` | The execution's id, when the action is about one execution |
+| `RecurringJobName` | The recurring job's name, when the action is about one recurring job (schedule, change, remove, pause, resume, trigger, backfill) |
 
 Write rules that fail closed: treat a null `Queue` as the most protected queue, as `job.Queue is not (null or "billing")` does above. `job.Queue != "billing"` would let anyone act on a billing recurring job whose queue Cronlyn cannot resolve.
 
