@@ -199,9 +199,15 @@ public sealed class DevProxy : IAsyncLifetime
 public sealed record ProxyEvent(string Type, string Message, string? Plugin, Uri Url, DateTimeOffset Timestamp);
 
 /// <summary>Records every request the chat client sends: when, its body, and the answer's status and <c>Retry-After</c>.</summary>
-public sealed class Wire : DelegatingHandler
+/// <param name="together">
+/// The first <paramref name="together"/> requests wait for one another, then go out at once (0: none waits). A rate limit of a few calls per
+/// window then sees them in the same window, however slowly a loaded machine starts the jobs that send them.
+/// </param>
+public sealed class Wire(int together = 0) : DelegatingHandler
 {
     private readonly ConcurrentQueue<WireCall> _calls = new();
+    private readonly TaskCompletionSource _gathered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _arrived;
 
     /// <summary>The calls, in order.</summary>
     public IReadOnlyList<WireCall> Calls => [.. _calls];
@@ -213,6 +219,17 @@ public sealed class Wire : DelegatingHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+        var arrived = Interlocked.Increment(ref _arrived);
+        if (arrived <= together)
+        {
+            if (arrived == together)
+            {
+                _gathered.SetResult();
+            }
+
+            await _gathered.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+        }
+
         var sentAt = DateTimeOffset.UtcNow;
         var response = await base.SendAsync(request, cancellationToken);
         _calls.Enqueue(new WireCall(sentAt, DateTimeOffset.UtcNow, body, (int)response.StatusCode, response.Headers.RetryAfter?.Delta));
