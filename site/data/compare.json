@@ -185,15 +185,55 @@
       ]
     },
     {
-      "label": "Scheduling and tooling",
+      "label": "Scheduling",
       "rows": [
         {
-          "feature": "Business or holiday calendars",
-          "cronlyn": { "mark": "yes", "text": "Holiday dates per job or in named shared calendars; skipped occurrences recorded with the reason", "docs": [["../docs/scheduling.html#holidays-and-calendars", "holidays and calendars"]] },
-          "hangfire": { "mark": "no", "text": "Cron schedules only; no calendar or holiday exclusion", "src": ["hangfire-recurring", "hangfire-extensions"] },
-          "quartz": { "mark": "yes", "text": "Named shared calendars: Holiday, Annual, Cron, Daily, Weekly, Monthly", "src": ["quartz-calendars"] },
-          "tickerq": { "mark": "yes", "src": ["tickerq-docs"] }
+          "feature": "Several recurring schedules per job type, added at runtime",
+          "cronlyn": { "mark": "yes", "text": "Named recurring jobs, each with its own schedule and payload; <code>AddOrUpdateRecurringAsync</code>, the dashboard, MCP and HTTP", "docs": [["../docs/scheduling.html#recurring-jobs-and-their-names", "recurring jobs"], ["../docs/scheduling.html#add-or-update", "add or update"]] },
+          "hangfire": { "mark": "yes", "text": "Free: <code>RecurringJob.AddOrUpdate</code> with a unique id, its own arguments and time zone", "src": ["hangfire-recurring", "hangfire-recurring-job-options"] },
+          "quartz": { "mark": "yes", "text": "Any number of triggers per job, each with its own data and time zone", "src": ["quartz-multiple-triggers", "quartz-cron-triggers"] },
+          "tickerq": { "mark": "yes", "text": "Many cron tickers per function through <code>ICronTickerManager.AddAsync</code>, each with its time zone", "src": ["tickerq-cron-ticker", "tickerq-managers"] }
         },
+        {
+          "feature": "Fixed intervals, also measured from the end of the previous run",
+          "cronlyn": { "mark": "yes", "text": "<code>Interval</code>, with <code>AfterCompletion</code>", "docs": [["../docs/scheduling.html#fixed-intervals", "fixed intervals"]] },
+          "hangfire": { "mark": "no", "text": "Cron only; <code>Cron.MinuteInterval</code> writes <code>*/n</code>, valid for divisors of 60", "src": ["hangfire-cron-source", "hangfire-recurring"] },
+          "quartz": { "mark": "yes", "text": "SimpleTrigger <code>WithInterval</code>; <code>MeasureIntervalFromCompletion()</code> since 4.7", "src": ["quartz-simple-triggers"] },
+          "tickerq": { "mark": "no", "text": "None found; recurring schedules are cron only", "src": ["tickerq-cron-ticker", "tickerq-from-other-schedulers"] }
+        },
+        {
+          "feature": "Start date, end date, maximum number of occurrences",
+          "cronlyn": { "mark": "yes", "text": "<code>StartAt</code>, <code>EndAt</code>, <code>MaxOccurrences</code>", "docs": [["../docs/scheduling.html#start-end-and-a-maximum-number-of-occurrences", "start and end"]] },
+          "hangfire": { "mark": "no", "text": "None found in the docs or <code>RecurringJobOptions</code>", "src": ["hangfire-recurring-job-options", "hangfire-recurring"] },
+          "quartz": { "mark": "yes", "text": "<code>StartAt</code>, <code>EndAt</code>, <code>WithRepeatCount</code>; RRULE <code>COUNT</code> and <code>UNTIL</code>", "src": ["quartz-simple-triggers", "quartz-recurrence-trigger"] },
+          "tickerq": { "mark": "no", "text": "None found in the cron ticker or manager docs", "src": ["tickerq-cron-ticker", "tickerq-managers"] }
+        },
+        {
+          "feature": "Cron extras: <code>L</code>, <code>W</code>, <code>#</code> and <code>H</code> to spread load",
+          "cronlyn": { "mark": "yes", "text": "All four; <code>H</code> hashes the recurring job's name, the same on every node", "docs": [["../docs/scheduling.html#cron-expressions", "cron expressions"]] },
+          "hangfire": { "mark": "partial", "text": "<code>L</code>, <code>W</code> and <code>#</code> through its bundled Cronos 0.11.1; no <code>H</code>", "src": ["cronos-repo", "cronos-releases", "hangfire-core-nuget"] },
+          "quartz": { "mark": "yes", "text": "<code>L</code>, <code>W</code>, <code>#</code> and <code>H</code> (a hash of the trigger's name and group)", "src": ["quartz-cron-expressions"] },
+          "tickerq": { "mark": "no", "text": "NCrontab, 5 or 6 fields; its docs say <code>L</code>, <code>W</code> and <code>#</code> are not supported; no <code>H</code>", "src": ["tickerq-from-other-schedulers", "tickerq-utilities-csproj"] }
+        },
+        {
+          "feature": "Overlap policies: skip, allow, buffer one, cancel previous",
+          "cronlyn": { "mark": "yes", "text": "All four, per recurring job; with buffer one and cancel previous, one running occurrence at a time across nodes", "docs": [["../docs/scheduling.html#overlapping-runs", "overlapping runs"]] },
+          "hangfire": { "mark": "partial", "text": "Free <code>DisableConcurrentExecution</code> waits for a lock; Ace mutexes delay or delete; no cancel", "src": ["hangfire-throttling", "hangfire-disable-concurrent-source"] },
+          "quartz": { "mark": "yes", "text": "<code>OverlapPolicy</code>: Skip, BufferOne, CancelPrevious, AllowAll (4.3+)", "src": ["quartz-overlap-policy"] },
+          "tickerq": { "mark": "partial", "text": "Allow, or skip with <code>SkipIfAlreadyRunning</code>, per host only; no buffer or cancel", "src": ["tickerq-cron-overlap", "tickerq-from-other-schedulers"] }
+        },
+        {
+          "feature": "Business or holiday calendars",
+          "cronlyn": { "mark": "yes", "text": "Shared calendars: weekdays, dates, yearly dates, daily time windows, holiday providers; skip, or postpone to the next allowed time", "docs": [["../docs/scheduling.html#holidays-and-calendars", "holidays and calendars"]] },
+          "hangfire": { "mark": "no", "text": "Cron fields only; no holiday list, no skip or postpone", "src": ["hangfire-recurring", "hangfire-extensions"] },
+          "quartz": { "mark": "yes", "text": "Named shared calendars: Holiday, Annual, Cron, Daily, Weekly, Monthly; excluded fires are skipped, not postponed", "src": ["quartz-calendars"] },
+          "tickerq": { "mark": "yes", "text": "Weekdays, time windows, yearly dates, holiday provider; crons skip, one-time jobs can move forward", "src": ["tickerq-business-calendars"] }
+        }
+      ]
+    },
+    {
+      "label": "Tooling and platforms",
+      "rows": [
         {
           "feature": "Roslyn analyzers, NativeAOT, OpenTelemetry",
           "cronlyn": { "mark": "yes", "docs": [["../docs/reference.html#analyzers", "analyzers"], ["../docs/jobs.html#nativeaot", "NativeAOT"], ["../docs/observability.html", "observability"]] },
@@ -223,7 +263,7 @@
     { "id": "hangfire-717", "title": "Hangfire issue #717: search and filter jobs", "url": "https://github.com/HangfireIO/Hangfire/issues/717", "checked": "2026-12-05" },
     { "id": "quartz-migration", "title": "Quartz.NET 4.x: migration guide, GetJobHealth and RequireSuccessWithin", "url": "https://www.quartz-scheduler.net/documentation/quartz-4.x/migration-guide.html", "checked": "2026-12-05" },
     { "id": "hangfire-225", "title": "Hangfire issue #225: pause a queue", "url": "https://github.com/HangfireIO/Hangfire/issues/225", "checked": "2026-12-04" },
-    { "id": "hangfire-throttling", "title": "Hangfire: throttling (mutexes, semaphores, rate limiters)", "url": "https://docs.hangfire.io/en/latest/background-processing/throttling.html", "checked": "2026-12-04" },
+    { "id": "hangfire-throttling", "title": "Hangfire: throttling (mutexes, semaphores, rate limiters)", "url": "https://docs.hangfire.io/en/latest/background-processing/throttling.html", "checked": "2026-12-05" },
     { "id": "hangfire-batches", "title": "Hangfire Pro: batches", "url": "https://docs.hangfire.io/en/latest/background-methods/using-batches.html", "checked": "2026-12-04" },
     { "id": "hangfire-redis", "title": "Hangfire.Pro.Redis: Cluster, Sentinel, TLS", "url": "https://docs.hangfire.io/en/latest/configuration/using-redis.html", "checked": "2026-12-04" },
     { "id": "temporal-schedules", "title": "Temporal: schedules", "url": "https://docs.temporal.io/schedule", "checked": "2026-12-04" },
@@ -295,6 +335,19 @@
     { "id": "quartz-one-off-job", "title": "Quartz.NET 4.x: One-off job, TriggerJobAndWait", "url": "https://www.quartz-scheduler.net/documentation/quartz-4.x/how-tos/one-off-job.html", "checked": "2026-12-05" },
     { "id": "hangfire-core-nuget", "title": "NuGet: Hangfire.Core 1.8.25", "url": "https://www.nuget.org/packages/Hangfire.Core/1.8.25", "checked": "2026-12-05" },
     { "id": "quartz-nuget", "title": "NuGet: Quartz 4.9.2", "url": "https://www.nuget.org/packages/Quartz/4.9.2", "checked": "2026-12-05" },
-    { "id": "tickerq-nuget", "title": "NuGet: TickerQ", "url": "https://www.nuget.org/packages/TickerQ", "checked": "2026-12-05" }
+    { "id": "tickerq-nuget", "title": "NuGet: TickerQ", "url": "https://www.nuget.org/packages/TickerQ", "checked": "2026-12-05" },
+    { "id": "hangfire-recurring-job-options", "title": "Hangfire source: RecurringJobOptions.cs", "url": "https://github.com/HangfireIO/Hangfire/blob/main/src/Hangfire.Core/RecurringJobOptions.cs", "checked": "2026-12-05" },
+    { "id": "quartz-multiple-triggers", "title": "Quartz.NET 4.x: Multiple triggers", "url": "https://www.quartz-scheduler.net/documentation/quartz-4.x/how-tos/multiple-triggers.html", "checked": "2026-12-05" },
+    { "id": "quartz-cron-triggers", "title": "Quartz.NET 4.x: CronTrigger", "url": "https://www.quartz-scheduler.net/documentation/quartz-4.x/tutorial/crontriggers.html", "checked": "2026-12-05" },
+    { "id": "hangfire-cron-source", "title": "Hangfire source: Cron.cs", "url": "https://github.com/HangfireIO/Hangfire/blob/main/src/Hangfire.Core/Cron.cs", "checked": "2026-12-05" },
+    { "id": "quartz-simple-triggers", "title": "Quartz.NET 4.x: SimpleTrigger", "url": "https://www.quartz-scheduler.net/documentation/quartz-4.x/tutorial/simpletriggers.html", "checked": "2026-12-05" },
+    { "id": "quartz-recurrence-trigger", "title": "Quartz.NET 4.x: RecurrenceTrigger", "url": "https://www.quartz-scheduler.net/documentation/quartz-4.x/tutorial/recurrencetrigger.html", "checked": "2026-12-05" },
+    { "id": "cronos-repo", "title": "Cronos repository (the cron parser inside Hangfire)", "url": "https://github.com/HangfireIO/Cronos", "checked": "2026-12-05" },
+    { "id": "cronos-releases", "title": "Cronos releases (H added in 0.12.0)", "url": "https://github.com/HangfireIO/Cronos/releases", "checked": "2026-12-05" },
+    { "id": "quartz-cron-expressions", "title": "Quartz.NET 4.x: Cron expressions", "url": "https://www.quartz-scheduler.net/documentation/quartz-4.x/cron-expressions.html", "checked": "2026-12-05" },
+    { "id": "tickerq-utilities-csproj", "title": "TickerQ source: TickerQ.Utilities.csproj (NCrontab)", "url": "https://github.com/Arcenox-co/TickerQ/blob/main/src/TickerQ.Utilities/TickerQ.Utilities.csproj", "checked": "2026-12-05" },
+    { "id": "hangfire-disable-concurrent-source", "title": "Hangfire source: DisableConcurrentExecutionAttribute.cs", "url": "https://github.com/HangfireIO/Hangfire/blob/main/src/Hangfire.Core/DisableConcurrentExecutionAttribute.cs", "checked": "2026-12-05" },
+    { "id": "quartz-overlap-policy", "title": "Quartz.NET 4.x: Overlap policy", "url": "https://www.quartz-scheduler.net/documentation/quartz-4.x/how-tos/overlap-policy.html", "checked": "2026-12-05" },
+    { "id": "tickerq-business-calendars", "title": "TickerQ 5.x: Business calendars", "url": "https://tickerq.net/docs/5.x/guides/schedule-policies/business-calendars", "checked": "2026-12-05" }
   ]
 }
