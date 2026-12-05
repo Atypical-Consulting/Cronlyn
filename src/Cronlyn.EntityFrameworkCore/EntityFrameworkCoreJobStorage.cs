@@ -162,7 +162,12 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         }
         else if (!await TryInsertAsync(row, cancellationToken))
         {
-            // Another node inserted the same occurrence first.
+            // Another node inserted the same occurrence first: the idempotency key this job claimed must not point at a job never inserted.
+            if (job.IdempotencyKey is { } claimed)
+            {
+                await Db.Set<IdempotencyRow>().Where(k => k.JobName == job.JobName && k.Key == claimed && k.JobId == id).ExecuteDeleteAsync(cancellationToken);
+            }
+
             return new EnqueueResult(await FindByOccurrenceAsync(job.OccurrenceKey, cancellationToken)
                 ?? throw new InvalidOperationException($"Could not insert the job for occurrence '{job.OccurrenceKey}'."), false, cancelled);
         }
@@ -184,10 +189,15 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         }
 
         var others = Jobs.Where(j => j.RecurringJobName == name);
+        if (job.Overlap is OverlapPolicy.Skip)
+        {
+            return (await others.AnyAsync(j => j.State == JobState.Running, cancellationToken), 0);
+        }
+
+        // BufferOne and CancelPrevious read the waiting jobs, then insert one: at READ COMMITTED, two enqueues would both see none and both insert.
+        await LockAsync(RecurringLock + name, cancellationToken);
         switch (job.Overlap)
         {
-            case OverlapPolicy.Skip:
-                return (await others.AnyAsync(j => j.State == JobState.Running, cancellationToken), 0);
             case OverlapPolicy.BufferOne:
                 return (await others.AnyAsync(j => j.State == JobState.Running, cancellationToken)
                         && await others.AnyAsync(j => j.Overlap == OverlapPolicy.BufferOne && (j.State == JobState.Scheduled || j.State == JobState.Enqueued), cancellationToken), 0);
@@ -864,6 +874,35 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         // Skipped because another node holds it, or not created yet: the first claim of a limited name creates its row (and holds it until commit).
         return !await Db.Set<LockRow>().AsNoTracking().AnyAsync(l => l.Name == name, cancellationToken)
                && await TryInsertAsync(new LockRow { Name = name }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Takes a lock row for this transaction like <see cref="TryLockAsync"/>, but waits for the node that holds it: an enqueue must see what
+    /// the other one wrote, where a claim can skip the job and take another.
+    /// </summary>
+    private async Task LockAsync(string name, CancellationToken cancellationToken)
+    {
+        if (Dialect == SqlDialect.Other)
+        {
+            await TryLockAsync(name, cancellationToken); // SQLite's UPDATE waits for the database's write lock
+            return;
+        }
+
+        var (table, column) = Table<LockRow>();
+        var sql = Dialect == SqlDialect.SqlServer
+            ? $"SELECT * FROM {table} WITH (UPDLOCK, ROWLOCK) WHERE {column(nameof(LockRow.Name))} = {{0}}"
+            : $"SELECT * FROM {table} WHERE {column(nameof(LockRow.Name))} = {{0}} FOR UPDATE";
+        for (var i = 0; i < 3; i++)
+        {
+            // Not composed: the SQL runs as written. A row another node is inserting fails our insert once it commits; the next SELECT waits.
+            if ((await Db.Set<LockRow>().FromSqlRaw(sql, name).AsNoTracking().ToListAsync(cancellationToken)).Count == 1
+                || await TryInsertAsync(new LockRow { Name = name }, cancellationToken))
+            {
+                return;
+            }
+        }
+
+        throw new InvalidOperationException($"Could not take the lock '{name}'.");
     }
 
     /// <summary>Moves the chosen rows (locked by this transaction, except on SQLite) to Running and starts their attempts.</summary>

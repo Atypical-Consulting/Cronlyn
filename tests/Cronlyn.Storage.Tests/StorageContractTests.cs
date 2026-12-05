@@ -269,6 +269,43 @@ public abstract class StorageContractTests
     }
 
     [Fact]
+    public async Task An_enqueue_that_loses_the_race_for_its_occurrence_leaves_its_idempotency_key_free()
+    {
+        await using var h = await CreateAsync();
+        var nodes = Enumerable.Range(0, 8).Select(_ => h.NewNode()).ToList();
+        for (var round = 0; round < 10; round++)
+        {
+            var occurrence = $"nightly@2026-12-05T{round:00}:00:00Z";
+            await Task.WhenAll(nodes.Select((n, i) =>
+                n.EnqueueAsync(Job() with { OccurrenceKey = occurrence, IdempotencyKey = $"{round}-{i}", IdempotencyWindowStart = T0.AddDays(-1) }, Ct)));
+
+            // Every key is free or held by a job that exists: a key left pointing at the job that lost the race would deduplicate to nothing.
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                var again = await h.Storage.EnqueueAsync(Job() with { IdempotencyKey = $"{round}-{i}", IdempotencyWindowStart = T0.AddDays(-1) }, Ct);
+                (again.Created || await h.Storage.GetJobAsync(again.Id, Ct) is not null).ShouldBeTrue($"key {round}-{i} holds the missing job {again.Id}");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Concurrent_BufferOne_occurrences_leave_one_waiting_job_while_their_recurring_job_runs()
+    {
+        await using var h = await CreateAsync();
+        var running = Job() with { RecurringJobName = "job", OccurrenceKey = "job@0", Overlap = OverlapPolicy.BufferOne };
+        await h.Storage.EnqueueAsync(running, Ct);
+        await AcquireAsync(h.Storage, running.Id, T0);
+        var nodes = Enumerable.Range(0, 8).Select(_ => h.NewNode()).ToList();
+
+        for (var round = 1; round <= 5; round++)
+        {
+            await Task.WhenAll(nodes.Select((n, i) =>
+                n.EnqueueAsync(Job() with { RecurringJobName = "job", OccurrenceKey = $"job@{round}-{i}", Overlap = OverlapPolicy.BufferOne }, Ct)));
+            (await h.Storage.CountJobsAsync(new JobQuery { RecurringJobName = "job", States = [JobState.Enqueued] }, Ct)).ShouldBe(1);
+        }
+    }
+
+    [Fact]
     public async Task An_overlapping_occurrence_is_inserted_as_skipped_while_its_recurring_job_runs()
     {
         await using var h = await CreateAsync();
