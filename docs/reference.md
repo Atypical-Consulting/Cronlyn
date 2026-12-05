@@ -15,7 +15,7 @@ When Cronlyn refuses an input or fails an operation, it throws a `CronlynExcepti
 | --- | --- | --- |
 | `CRN-SCHED-AMBIGUOUS` | A natural-language schedule is ambiguous; the error proposes at least two alternatives | [Scheduling](scheduling.md#natural-language-schedules) |
 | `CRN-SCHED-UNRECOGNIZED` | The rules do not recognize a natural-language schedule and no LLM is configured | [Scheduling](scheduling.md#natural-language-schedules) |
-| `CRN-SCHED-INVALID` | A schedule, a recurring job name or a calendar name is invalid (the message names the property); nothing is stored | [Scheduling](scheduling.md#the-recurringschedule-record) |
+| `CRN-SCHED-INVALID` | A schedule, a recurring job name or a calendar name is invalid (the message names the property), or the dashboard is asked to change an interval schedule; nothing is stored | [Scheduling](scheduling.md#the-recurringschedule-record), [Dashboard](dashboard.md#actions) |
 | `CRN-RECURRING-CONFLICT` | `AddOrUpdateRecurringAsync` (or `schedule_job`) named a recurring job that belongs to another job; nothing changes | [Scheduling](scheduling.md#add-or-update) |
 | `CRN-RECURRING-DECLARED` | `RemoveRecurringAsync` named a recurring job declared in code or configuration; pause it or remove its declaration | [Scheduling](scheduling.md#list-and-remove) |
 | `CRN-PAYLOAD-NO-MIGRATION` | A stored payload has no migration path to the current version | [Jobs](jobs.md#payload-versioning) |

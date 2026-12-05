@@ -129,7 +129,12 @@ else
                     }
                 </div>
             }
-            @if (Can(CronlynAction.ChangeSchedule, target))
+            @if (Can(CronlynAction.ChangeSchedule, target) && schedule.Cron is null)
+            {
+                @* The form edits a cron only: an interval would silently become a cron. *@
+                <p class="hint" data-schedule-read-only>Only a cron schedule can be changed here: change this one in the code or configuration that declares it, with the MCP tool <code>schedule_job</code>, or with <code>AddOrUpdateRecurringAsync</code>.</p>
+            }
+            else if (Can(CronlynAction.ChangeSchedule, target))
             {
                 <form class="schedule-form" aria-label="Change the schedule" @onsubmit="@(() => ChangeScheduleAsync(recurring.Name, form))">
                     <label class="field">Cron <input name="cron" class="input mono" autocomplete="off" spellcheck="false" @bind="form.Cron" /></label>

@@ -82,10 +82,17 @@ Feature: Dashboard
 
   Scenario: Change the schedule of one recurring job from the dashboard
     Given the calendar "be-holidays" holds 2026-12-25 and 2027-01-01
-    And the recurring job "sync-customer-42" runs "sync-customer" every 45 minutes with the payload { "customerId": 42 }, skipping "be-holidays", added at runtime
+    And the recurring job "sync-customer-42" runs "sync-customer" with cron "0 2 * * *" and the payload { "customerId": 42 }, skipping "be-holidays", added at runtime
     When an operator changes the schedule of "sync-customer-42" to the cron "0 6 * * 1-5" in time zone "Europe/Brussels" on the page of "sync-customer"
     Then the recurring job "sync-customer-42" runs with cron "0 6 * * 1-5" in time zone "Europe/Brussels", the payload { "customerId": 42 } and skips on "be-holidays"
     And the audit log records "update-schedule" of "sync-customer-42" by the operator
+
+  Scenario: An interval schedule is shown read-only with how to change it
+    Given the recurring job "sync-customer-42" runs "sync-customer" every 45 minutes, added at runtime
+    When an operator opens the page of "sync-customer"
+    Then "sync-customer-42" has no form to change its schedule and says "Only a cron schedule can be changed here: change this one in the code or configuration that declares it, with the MCP tool schedule_job, or with AddOrUpdateRecurringAsync."
+    And changing the schedule of "sync-customer-42" to the cron "0 6 * * 1-5" on the server is refused with "The dashboard changes only a cron schedule, and 'sync-customer-42' has an interval: nothing changed."
+    And the recurring job "sync-customer-42" still runs every 45 minutes, without a cron
 
   Scenario: Remove a recurring job added at runtime from the dashboard only after confirming
     Given "sync-customer" runs with cron "0 2 * * *"

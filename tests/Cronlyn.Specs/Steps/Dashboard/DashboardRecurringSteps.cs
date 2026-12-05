@@ -5,6 +5,7 @@ using Bunit;
 using Cronlyn.Dashboard;
 using Cronlyn.Dashboard.Internal.Pages;
 using Cronlyn.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cronlyn.Specs.Steps.Dashboard;
 
@@ -20,9 +21,9 @@ public sealed class DashboardRecurringSteps(CronlynTestContext context, Dashboar
     public Task GivenARuntimeRecurringJob(string name, string jobName, int minutes)
         => AddAsync(name, jobName, new RecurringSchedule { Interval = TimeSpan.FromMinutes(minutes) }, null);
 
-    [Given(@"^the recurring job ""([^""]+)"" runs ""([^""]+)"" every (\d+) minutes with the payload (\{.*\}), skipping ""([^""]+)"", added at runtime$")]
-    public Task GivenARuntimeRecurringJobWithPayload(string name, string jobName, int minutes, string payload, string calendar)
-        => AddAsync(name, jobName, new RecurringSchedule { Interval = TimeSpan.FromMinutes(minutes), SkipOn = calendar }, payload);
+    [Given(@"^the recurring job ""([^""]+)"" runs ""([^""]+)"" with cron ""([^""]+)"" and the payload (\{.*\}), skipping ""([^""]+)"", added at runtime$")]
+    public Task GivenARuntimeCronRecurringJobWithPayload(string name, string jobName, string cron, string payload, string calendar)
+        => AddAsync(name, jobName, new RecurringSchedule { Cron = cron, SkipOn = calendar }, payload);
 
     [Then(@"^the page lists the recurring jobs ""([^""]+)"" and ""([^""]+)""$")]
     public void ThenThePageListsTheRecurringJobs(string first, string second)
@@ -60,6 +61,30 @@ public sealed class DashboardRecurringSteps(CronlynTestContext context, Dashboar
         var job = (await context.JobStorage.GetRecurringJobAsync(name)).ShouldNotBeNull();
         job.Schedule.ShouldBe(new RecurringSchedule { Cron = cron, TimeZone = timeZone, SkipOn = calendar });
         JsonNode.DeepEquals(JsonNode.Parse(job.Payload!), JsonNode.Parse(payload)).ShouldBeTrue(job.Payload);
+    }
+
+    [Then(@"^""([^""]+)"" has no form to change its schedule and says ""([^""]+)""$")]
+    public void ThenTheRecurringJobHasNoScheduleForm(string name, string note)
+    {
+        var panel = Panel(name);
+        panel.QuerySelectorAll("form[aria-label='Change the schedule']").ShouldBeEmpty();
+        panel.QuerySelector("[data-schedule-read-only]")!.TextContent.Trim().ShouldBe(note);
+    }
+
+    [Then(@"^changing the schedule of ""([^""]+)"" to the cron ""([^""]+)"" on the server is refused with ""([^""]+)""$")]
+    public async Task ThenChangingTheScheduleOnTheServerIsRefused(string name, string cron, string message)
+    {
+        // The form is not rendered, so the action is called as a crafted circuit message would: on the server, as the operator.
+        var actions = (await dashboard.BunitAsync()).Services.GetRequiredService<DashboardActions>();
+        var error = await Should.ThrowAsync<CronlynException>(() => actions.ChangeScheduleAsync(name, cron, null));
+        (error.Code, error.Message).ShouldBe((CronlynErrorCodes.ScheduleInvalid, message));
+    }
+
+    [Then(@"^the recurring job ""([^""]+)"" still runs every (\d+) minutes, without a cron$")]
+    public async Task ThenTheRecurringJobStillRunsEvery(string name, int minutes)
+    {
+        var job = (await context.JobStorage.GetRecurringJobAsync(name)).ShouldNotBeNull();
+        job.Schedule.ShouldBe(new RecurringSchedule { Interval = TimeSpan.FromMinutes(minutes) });
     }
 
     [Then(@"^only ""([^""]+)"" offers ""([^""]+)""$")]

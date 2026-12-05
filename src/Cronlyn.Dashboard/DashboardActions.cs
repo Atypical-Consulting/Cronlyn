@@ -181,14 +181,23 @@ internal sealed class DashboardActions(
 
     public async Task ResumeQueueAsync(string queue) => await ActAsync(CronlynAction.Resume, QueueTarget(queue), "resume-queue", () => scheduler.ResumeQueueAsync(queue));
 
-    /// <summary>Gives a recurring job a new cron and time zone, keeping its payload and the rest of its schedule.</summary>
+    /// <summary>Gives a recurring job with a cron schedule a new cron and time zone, keeping its payload and the rest of its schedule; an interval schedule is refused.</summary>
     public async Task ChangeScheduleAsync(string name, string cron, string? timeZone)
         => await ActAsync(CronlynAction.ChangeSchedule, await RecurringTargetAsync(name), "update-schedule", async () =>
         {
             var current = await scheduler.GetRecurringJobAsync(name)
                 ?? throw new CronlynException(CronlynErrorCodes.NotFound, $"No recurring job is named '{name}'.", "Reload the page.");
+            // Only a cron schedule is edited here: an interval is never silently turned into a cron.
+            if (current.Schedule.Cron is null)
+            {
+                throw new CronlynException(
+                    CronlynErrorCodes.ScheduleInvalid,
+                    $"The dashboard changes only a cron schedule, and '{name}' has an interval: nothing changed.",
+                    "Change it in the code or configuration that declares it, with the MCP tool schedule_job, or with AddOrUpdateRecurringAsync.");
+            }
+
             using var payload = current.Payload is null ? null : JsonDocument.Parse(current.Payload);
-            var schedule = current.Schedule with { Cron = cron, Interval = null, AfterCompletion = false, TimeZone = timeZone };
+            var schedule = current.Schedule with { Cron = cron, TimeZone = timeZone };
             await scheduler.AddOrUpdateRecurringAsync(name, current.JobName, schedule, payload?.RootElement);
         });
 
