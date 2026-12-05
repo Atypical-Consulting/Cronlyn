@@ -247,10 +247,11 @@ internal sealed class JobScheduler(
     public async Task<IReadOnlyList<DateTimeOffset>> GetNextOccurrencesAsync(string recurringJobName, int count = 5, CancellationToken cancellationToken = default)
     {
         var row = await storage.GetRecurringJobAsync(recurringJobName, cancellationToken) ?? throw RecurringNotFound(recurringJobName);
-        var first = row.IsPaused && !(row.OccurrenceCount >= row.Schedule.MaxOccurrences)
-            ? ScheduleMath.Next(row.Name, row.Schedule, timeProvider.GetUtcNow())
-            : row.NextDueAt;
-        return await recurringEngine.PreviewAsync(row.Name, Registry.Find(row.JobName), row.Schedule, first, row.OccurrenceCount, count, cancellationToken);
+        var paused = row.IsPaused && !(row.OccurrenceCount >= row.Schedule.MaxOccurrences);
+        var first = paused ? ScheduleMath.Next(row.Name, row.Schedule, timeProvider.GetUtcNow()) : row.NextDueAt;
+        // The stored next occurrence steps from the last one, as the node does: one a daylight saving gap moved is followed by its intended local time.
+        return await recurringEngine.PreviewAsync(
+            row.Name, Registry.Find(row.JobName), row.Schedule, first, row.OccurrenceCount, count, cancellationToken, previous: paused ? null : row.LastOccurrence);
     }
 
     public Task<JobDiagnosis> DiagnoseAsync(string jobName, CancellationToken cancellationToken = default)
@@ -286,12 +287,21 @@ internal sealed class JobScheduler(
                 "Pass a range in the past, its first occurrence before its last.");
         }
 
-        // An interval without a start time is anchored at the recurring job's last occurrence (else its creation), like the runs a node creates.
-        var schedule = recurring.Schedule is { Interval: not null, StartAt: null }
-            ? recurring.Schedule with { StartAt = recurring.LastOccurrence ?? recurring.CreatedAt }
-            : recurring.Schedule;
+        // An interval without a start time steps on the slots of the runs a node creates, before and after an anchor at its intended local time:
+        // the last occurrence (else the creation), unless a daylight saving gap moved it (02:15 run at 03:00), then the next occurrence.
+        var schedule = recurring.Schedule;
+        Func<DateTimeOffset, DateTimeOffset?> next = after => ScheduleMath.Next(name, schedule, after);
+        if (schedule is { Interval: { } interval, StartAt: null })
+        {
+            var zone = CronSchedule.FindZone(schedule.TimeZone);
+            var anchor = recurring is { LastOccurrence: { } previous, NextDueAt: { } due } && ScheduleMath.Step(previous, interval, zone, 1) != due
+                ? due
+                : recurring.LastOccurrence ?? recurring.CreatedAt;
+            next = after => ScheduleMath.NextSlot(anchor, interval, zone, after) is var slot && !(slot > schedule.EndAt) ? slot : null;
+        }
+
         var occurrences = new List<DateTimeOffset>();
-        for (var at = ScheduleMath.Next(name, schedule, first.AddTicks(-1)); at is { } o && o <= last && occurrences.Count <= MaxBackfill; at = ScheduleMath.Next(name, schedule, o))
+        for (var at = next(first.AddTicks(-1)); at is { } o && o <= last && occurrences.Count <= MaxBackfill; at = next(o))
         {
             occurrences.Add(o);
         }

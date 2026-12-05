@@ -4,6 +4,7 @@ using Cronlyn.Storage;
 using Cronlyn.Testing;
 using Cronlyn.Tests.Payloads;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Cronlyn.Tests;
@@ -201,6 +202,76 @@ public class NodeLifecycleTests
         logs.Events.ShouldContain("FollowUpJobsDropped");
     }
 
+    [Fact]
+    public async Task A_stop_with_the_storage_down_logs_the_forced_release_and_returns()
+    {
+        var probe = new Probe();
+        var down = 0;
+        var (host, logs) = await StartAsync(
+            cronlyn => cronlyn.AddHangsJob(),
+            (name, args, next) => Volatile.Read(ref down) == 1 ? Fail(name) : next(),
+            services =>
+            {
+                services.AddSingleton(probe);
+                services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(7));
+            });
+        await using var disposeHost = host;
+        var ct = TestContext.Current.CancellationToken;
+        var engine = host.Host.Services.GetRequiredService<CronlynHostedService>();
+        try
+        {
+            var id = await host.Jobs.EnqueueAsync<Hangs>(cancellationToken: ct);
+            await probe.Started.Task.WaitAsync(ct);
+            Volatile.Write(ref down, 1);
+
+            // The job ignores its token: once the grace period is over and the host stops waiting, it is released by force, which fails.
+            using var hostGivesUp = new CancellationTokenSource();
+            var stop = engine.StopAsync(hostGivesUp.Token);
+            await host.Clock.TimerAsync(t => t.Due == TimeSpan.FromSeconds(7) && t.IsPending, "the grace period");
+            host.Clock.Advance(TimeSpan.FromSeconds(7));
+            await hostGivesUp.CancelAsync();
+
+            await Should.NotThrowAsync(stop.WaitAsync(ct));
+            logs.Events.ShouldContain("NodeStopNotRecorded");
+
+            // Neither released nor stopped: the job is left to the other nodes, which release the jobs of a node that went silent.
+            Volatile.Write(ref down, 0);
+            (await host.Storage.GetJobAsync(id, ct))!.State.ShouldBe(JobState.Running);
+            (await host.Storage.GetNodesAsync(ct)).ShouldHaveSingleItem().Status.ShouldBe(NodeStatus.Active);
+        }
+        finally
+        {
+            probe.Release.TrySetResult();
+        }
+
+        static object? Fail(string name) => name switch
+        {
+            nameof(IJobStorage.CompleteAttemptAsync) => Fail<bool>(new IOException("storage unavailable")),
+            nameof(IJobStorage.QueryJobsAsync) => Fail<Page<JobExecution>>(new IOException("storage unavailable")),
+            _ => Task.FromException(new IOException("storage unavailable")),
+        };
+    }
+
+    [Fact]
+    public async Task The_retries_of_an_outcome_stay_out_of_the_runs_own_log()
+    {
+        var completions = 0;
+        var (host, logs) = await StartAsync(
+            cronlyn => cronlyn.AddHourlyJob(),
+            (name, args, next) => name == nameof(IJobStorage.CompleteAttemptAsync) && Interlocked.Increment(ref completions) == 1
+                ? Fail<bool>(new IOException("storage unavailable"))
+                : next());
+        await using var disposeHost = host;
+        var ct = TestContext.Current.CancellationToken;
+
+        var id = await host.Jobs.EnqueueAsync<Hourly>(cancellationToken: ct);
+        await host.Clock.UntilAsync(() => Task.FromResult(logs.Events.Contains("OutcomeNotRecorded")), "the node retries the outcome in a second");
+        host.Clock.Advance(TimeSpan.FromSeconds(1));
+        await host.Clock.UntilAsync(async () => (await host.Storage.GetJobAsync(id, ct))?.State == JobState.Succeeded, "the outcome is stored");
+
+        (await host.Storage.GetLogsAsync(id, cancellationToken: ct)).ShouldNotContain(e => e.Message.StartsWith("Could not record the outcome", StringComparison.Ordinal));
+    }
+
     /// <summary>A node with in-memory storage seen through <paramref name="around"/>; every storage call pulses the clock when it starts and ends.</summary>
     private static async Task<(TestHost Host, LogRecorder Logs)> StartAsync(
         Action<CronlynBuilder> jobs, Func<string, object?[], Func<object?>, object?> around, Action<IServiceCollection>? services = null)
@@ -270,6 +341,17 @@ public class NodeLifecycleTests
         logs.Events.Count(e => e == "OutcomeNotRecorded").ShouldBe(3);
         logs.Events.ShouldContain("ExecutionLogsDropped");
         (await host.Storage.GetAttemptsAsync(id, ct)).ShouldHaveSingleItem().ExceptionType.ShouldBe("System.InvalidOperationException");
+    }
+}
+
+/// <summary>Tells the probe it started, then waits for the test whatever its token says, as a job stuck in a call would.</summary>
+[CronlynJob("hangs")]
+public sealed class Hangs(NodeLifecycleTests.Probe probe) : IJob
+{
+    public async Task ExecuteAsync(JobContext context, CancellationToken cancellationToken)
+    {
+        probe.Started.TrySetResult();
+        await probe.Release.Task;
     }
 }
 

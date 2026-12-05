@@ -33,6 +33,21 @@ Feature: Schedule kinds
     When the clock advances to 2027-03-29T12:00:00+02:00
     Then "nightly-export" has run 3 times, at 2027-03-27T02:15:00+01:00, 2027-03-28T03:00:00+02:00 and 2027-03-29T02:15:00+02:00
 
+  Scenario: The preview of a whole-day interval keeps its wall-clock time when its next occurrence falls in the missing hour
+    Given the current time is 2027-03-26T02:15:00+01:00
+    When I register "nightly-export" with the interval "1.00:00:00" in time zone "Europe/Brussels"
+    And the clock advances to 2027-03-27T12:00:00+01:00
+    Then the next 3 occurrences of "nightly-export" are 2027-03-28T03:00:00+02:00, 2027-03-29T02:15:00+02:00 and 2027-03-30T02:15:00+02:00
+
+  Scenario: A backfill of a whole-day interval keeps its wall-clock time when its last occurrence fell in the missing hour
+    Given the current time is 2027-03-26T02:15:00+01:00
+    When I register "nightly-export" with the interval "1.00:00:00" in time zone "Europe/Brussels"
+    And the clock advances to 2027-03-28T12:00:00+02:00
+    And I pause "nightly-export"
+    And the clock advances to 2027-03-30T12:00:00+02:00
+    And I preview a backfill of "nightly-export" from 2027-03-27T00:00:00+01:00 to 2027-03-30T12:00:00+02:00
+    Then the backfill lists the occurrences 2027-03-27T02:15:00+01:00, 2027-03-28T03:00:00+02:00, 2027-03-29T02:15:00+02:00 and 2027-03-30T02:15:00+02:00
+
   Scenario: An interval shorter than a day runs on elapsed time when clocks go back
     Given the current time is 2026-10-24T21:00:00Z
     When I register "poll-feed" with the interval "01:00:00" starting at 2026-10-24T22:00:00Z in time zone "Europe/Brussels"
