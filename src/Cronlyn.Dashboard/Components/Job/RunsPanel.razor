@@ -25,7 +25,7 @@
                         @foreach (var job in oldestFirst)
                         {
                             var name = $"{Ui.Label(job.State)}, {Ui.Relative(job.CreatedAt, Now)}{(Ui.Duration(job, Now) is { } duration ? $", {duration}" : "")}";
-                            <button type="button" class="@Ui.Css(job.State)" aria-label="@name" title="@name" @key="job.Id" @onclick="@(() => Navigator.NavigateTo($"executions/{job.Id}"))"></button>
+                            <button type="button" class="@Ui.Css(job.State)" aria-label="@name" title="@name" @key="job.Id" @onclick="@(() => Navigator.NavigateTo(ExecutionSheet.Href(Navigator, job.Id)))"></button>
                         }
                     </div>
                 </div>

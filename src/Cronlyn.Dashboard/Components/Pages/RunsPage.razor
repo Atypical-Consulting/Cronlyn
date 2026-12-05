@@ -181,7 +181,7 @@ else
                                 <td data-label="Job">
                                     <a class="mono strong" href="jobs/@Uri.EscapeDataString(job.JobName)">@job.JobName</a>
                                     <span class="tags">
-                                        <a class="id" href="executions/@job.Id" title="@job.Id">@Short(job.Id)</a>
+                                        <a class="id" href="@ExecutionSheet.Href(Navigator, job.Id)" title="@job.Id">@Short(job.Id)</a>
                                         @foreach (var (key, value) in job.Tags.OrderBy(t => t.Key, StringComparer.Ordinal))
                                         {
                                             <a class="tag" data-tag="@($"{key}:{value}")" href="@WithTag(key, value)" title="Filter by this tag">@key: @value</a>

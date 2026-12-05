@@ -3,6 +3,7 @@ using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 using Bunit;
 using Cronlyn.Dashboard;
+using Cronlyn.Dashboard.Internal;
 using Cronlyn.Dashboard.Internal.Pages;
 using Cronlyn.Storage;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -111,7 +112,7 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
     {
         var id = await context.EnqueueAsync(_loggingJob!);
         await _started.Task.WaitAsync(TimeSpan.FromSeconds(30));
-        await dashboard.RenderAsync<ExecutionPage>((nameof(ExecutionPage.Id), id.ToString()));
+        await dashboard.RenderAsync<ExecutionSheet>((nameof(ExecutionSheet.Id), id.ToString()));
     }
 
     [Then(@"^its log lines and its progress appear live$")]
@@ -145,11 +146,11 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
     public async Task WhenAnOperatorClicks(string action)
     {
         var id = context.LastJobId ?? throw new InvalidOperationException("No job in this scenario.");
-        var page = await dashboard.RenderAsync<ExecutionPage>((nameof(ExecutionPage.Id), id.ToString()));
+        var page = await dashboard.RenderAsync<ExecutionSheet>((nameof(ExecutionSheet.Id), id.ToString()));
         var button = page.FindAll("button").Single(b => b.TextContent.Trim() == action);
         _audited = action == "Run again" ? "run-again" : action.ToLowerInvariant();
         await button.ClickAsync(new MouseEventArgs());
-        var alerts = page.FindAll(".alert");
+        var alerts = page.FindAll(".alert:not(.cr-toast)"); // the toast of the action is an alert too
         alerts.ShouldBeEmpty(alerts is [var alert, ..] ? alert.TextContent : null);
     }
 
@@ -230,11 +231,13 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
             viewer.ShouldNotContain($">{action}</button>", Case.Sensitive);
         }
 
-        // The same page shows them to an admin, so the check above looks for the right markup.
+        viewer.ShouldNotContain(">Run again</button>", Case.Sensitive);
+
+        // The same page shows them to an admin, so the check above looks for the right markup (Run again in place of Retry: the execution succeeded).
         var admin = Main(await (await dashboard.GetAsync($"/cronlyn/jobs/{Recurring}", Admin)).Content.ReadAsStringAsync());
         foreach (var action in Actions)
         {
-            admin.ShouldContain($">{action}</button>", Case.Sensitive);
+            admin.ShouldContain($">{(action == "Retry" ? "Run again" : action)}</button>", Case.Sensitive);
         }
     }
 

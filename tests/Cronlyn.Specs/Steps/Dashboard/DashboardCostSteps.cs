@@ -1,4 +1,5 @@
 using Bunit;
+using Cronlyn.Dashboard.Internal;
 using Cronlyn.Dashboard.Internal.Pages;
 
 namespace Cronlyn.Specs.Steps.Dashboard;
@@ -40,7 +41,7 @@ public sealed class DashboardCostSteps(CronlynTestContext context, DashboardDriv
         _executions.Count.ShouldBeGreaterThan(0);
         foreach (var id in _executions)
         {
-            var page = await dashboard.RenderAsync<ExecutionPage>(("Id", id.ToString()));
+            var page = await dashboard.RenderAsync<ExecutionSheet>((nameof(ExecutionSheet.Id), id.ToString()));
             page.Find("[data-llm-cost]").TextContent.Trim().ShouldBe($"{cost} EUR");
             var tokens = page.Find("[data-llm-tokens]");
             (tokens.GetAttribute("data-input"), tokens.GetAttribute("data-output")).ShouldBe((input, output));

@@ -151,12 +151,13 @@ internal sealed class DashboardActions(
         => await ActAsync(CronlynAction.Pause, QueueTarget(queue), "pause-queue", () => scheduler.PauseQueueAsync(queue, reason));
 
     /// <summary>
-    /// "Run again" on a succeeded job: enqueues a new execution of the same job with its payload, queue and tenant (the succeeded one stays as
-    /// it was), audited as <c>run-again</c> on the succeeded job with the new job's id. Needs <c>jobs:write</c>, like any enqueue.
+    /// "Run again" on a succeeded job: enqueues a new execution of the same job with its payload, queue and tenant (the succeeded one stays
+    /// as it was), audited as <c>run-again</c> on the succeeded job with the new job's id, which it returns. Needs <c>jobs:write</c>, like any enqueue.
     /// </summary>
-    public async Task RunAgainAsync(JobId jobId)
+    public async Task<JobId> RunAgainAsync(JobId jobId)
     {
         var job = await storage.GetJobAsync(jobId);
+        JobId id = default;
         await ActAsync(CronlynAction.Schedule, job is null ? new JobTarget(jobId.ToString(), null, jobId) : JobTargets.Of(job), "run-again", async () =>
         {
             if (job is not { State: JobState.Succeeded })
@@ -164,7 +165,7 @@ internal sealed class DashboardActions(
                 throw new InvalidOperationException("Only a succeeded execution runs again; retry a failed one instead.");
             }
 
-            var id = await scheduler.EnqueueAsync(
+            id = await scheduler.EnqueueAsync(
                 job.JobName, job.Payload is null ? null : JsonElement.Parse(job.Payload), new EnqueueOptions { Queue = job.Queue, Tenant = job.Tenant });
             await storage.AppendAuditAsync(new AuditEntry
             {
@@ -177,6 +178,7 @@ internal sealed class DashboardActions(
                 Succeeded = true,
             });
         });
+        return id;
     }
 
     /// <summary>Why a job that takes a payload has no Run now: the page shows it on the disabled button, and the server refuses with it.</summary>

@@ -153,6 +153,7 @@ public sealed class DashboardJobPageSteps(CronlynTestContext context, DashboardD
     [When(@"^an operator clicks the newest run bar on the page of ""([^""]+)""$")]
     public async Task WhenAnOperatorClicksTheNewestRunBar(string name)
     {
+        (await dashboard.BunitAsync()).Services.GetRequiredService<NavigationManager>().NavigateTo($"jobs/{name}"); // the job page's own address
         var page = await dashboard.RenderAsync<JobPage>((nameof(JobPage.Name), name));
         await ClickAsync(page, () => page.FindAll("[data-run-bars] button")[^1]);
     }
@@ -400,13 +401,13 @@ public sealed class DashboardJobPageSteps(CronlynTestContext context, DashboardD
         (slots[0], slots[^1]).ShouldBe((first, last));
     });
 
-    [Then(@"^the dashboard navigates to the execution of ""([^""]+)"" created at (\S+)$")]
-    public async Task ThenTheDashboardNavigatesToTheExecution(string name, string createdAt)
+    [Then(@"^the address is the page of ""([^""]+)"" with ""run"" set to the id of the execution created at (\S+)$")]
+    public async Task ThenTheAddressIsThePageWithTheRun(string name, string createdAt)
     {
         var at = CronlynTestContext.ParseTime(createdAt);
         var job = (await context.JobStorage.QueryJobsAsync(new JobQuery { JobName = name })).Items.Single(j => j.CreatedAt == at);
         var navigation = (await dashboard.BunitAsync()).Services.GetRequiredService<NavigationManager>();
-        navigation.Uri.ShouldEndWith($"/executions/{job.Id}");
+        navigation.ToBaseRelativePath(navigation.Uri).ShouldBe($"jobs/{name}?run={job.Id}");
     }
 
     [Then(@"^""Recent runs"" lists (\d+) executions, newest first, the first created at (\S+)$")]

@@ -181,7 +181,7 @@ Feature: Dashboard job page
     And "hourly-sync" runs with cron "0 * * * *"
     And "hourly-sync" has 3 succeeded executions, one per hour until 2026-12-05T13:00:00Z, each lasting 10 s
     When an operator clicks the newest run bar on the page of "hourly-sync"
-    Then the dashboard navigates to the execution of "hourly-sync" created at 2026-12-05T13:00:00Z
+    Then the address is the page of "hourly-sync" with "run" set to the id of the execution created at 2026-12-05T13:00:00Z
 
   Scenario: Recent runs lists the 10 newest executions and links to all of them
     And "hourly-sync" runs with cron "0 * * * *"

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Bunit;
+using Cronlyn.Dashboard.Internal;
 using Cronlyn.Dashboard.Internal.Pages;
 using Cronlyn.Engine;
 using Cronlyn.Storage;
@@ -40,7 +41,7 @@ public sealed class DashboardEventsSteps(CronlynTestContext context, DashboardDr
 
     [When(@"^an operator opens the execution$")]
     public Task WhenAnOperatorOpensTheExecution()
-        => dashboard.RenderAsync<ExecutionPage>((nameof(ExecutionPage.Id), context.LastJobId!.Value.ToString()));
+        => dashboard.RenderAsync<ExecutionSheet>((nameof(ExecutionSheet.Id), context.LastJobId!.Value.ToString()));
 
     [Then(@"^its page shows the tag ""([^""]+)""$")]
     public void ThenItsPageShowsTheTag(string tag)
@@ -49,7 +50,7 @@ public sealed class DashboardEventsSteps(CronlynTestContext context, DashboardDr
     [Then(@"^attempt (\d+) shows the summary ""([^""]+)"" and the metrics ""([^""]+)"" and ""([^""]+)""$")]
     public void ThenAttemptShowsTheRunReport(int attempt, string summary, string metric, string otherMetric)
     {
-        var row = dashboard.Page!.Find($"tr[data-attempt='{attempt}']");
+        var row = dashboard.Page!.Find($"[data-run-report][data-attempt='{attempt}']");
         row.QuerySelector("[data-run-summary]").ShouldNotBeNull().TextContent.Trim().ShouldBe(summary);
         row.QuerySelectorAll("[data-metric]").Select(m => string.Join(' ', m.TextContent.Split(' ', StringSplitOptions.RemoveEmptyEntries)))
             .ShouldBe([metric, otherMetric], ignoreOrder: true);

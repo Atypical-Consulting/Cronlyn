@@ -176,7 +176,7 @@ else
                             @foreach (var job in _runs.Take(RecentRuns))
                             {
                                 <tr @key="job.Id" data-job-id="@job.Id">
-                                    <td data-label="Execution"><a class="id" href="executions/@job.Id">@job.Id</a></td>
+                                    <td data-label="Execution"><a class="id" href="@ExecutionSheet.Href(Navigator, job.Id)">@job.Id</a></td>
                                     <td data-label="State"><StateBadge State="job.State" />@if (job.ErrorCode is { } errorCode) { <code class="code-error">@errorCode</code> }</td>
                                     @if (_recurring.Count > 1)
                                     {
