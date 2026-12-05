@@ -1,7 +1,7 @@
 name: CI
 
-# Every pull request and push to main: lint (workflows, dotnet format, Markdown, Gherkin, JS, CSS), build (warnings as errors), test without Docker,
-# test with Docker (Category=infra), build the demo's container image, pack and validate the packages, audit the dependencies.
+# Every pull request and push to main: lint (workflows, dotnet format, Markdown, Gherkin, JS, CSS), build (warnings as errors), test without Docker
+# on .NET 11 and on .NET 10, test with Docker (Category=infra), build the demo's container image, pack and validate the packages, audit the dependencies.
 # Nightly and on demand: also the slow suites (E2E in Chrome, chaos, demo smoke test).
 # Mutation testing (Stryker.NET) never runs here, not even on demand: run it locally (see CLAUDE.md).
 on:
@@ -73,6 +73,31 @@ jobs:
       - run: dotnet build Cronlyn.slnx --no-restore -warnaserror
       - name: Test (v1 and v2, without Docker and slow suites)
         run: dotnet test --no-build -- --filter-not-trait "Category=infra" --filter-not-trait "Category=slow"
+
+  # The packages ship for net10.0 and net11.0; the build job tests on .NET 11. This job runs the unit tests and the specs (NativeAOT
+  # scenario included) on .NET 10 against the net10.0 build, in parallel with it: no Docker, no slow suites, no storage contract suite
+  # (same source on both frameworks, and the specs cover EF Core 10 through SQLite).
+  net10:
+    name: Test on .NET 10 (unit tests and specs, without Docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The SDK of global.json builds; the .NET 10 SDK brings the runtime the tests run on.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: Directory.Packages.props
+      - name: Unit tests on .NET 10
+        run: dotnet test --project tests/Cronlyn.Tests -p:CronlynTargetFramework=net10.0
+      - name: Specs on .NET 10 (v1 and v2, without Docker and slow suites)
+        run: dotnet test --project tests/Cronlyn.Specs -p:CronlynTargetFramework=net10.0 -- --filter-not-trait "Category=infra" --filter-not-trait "Category=slow"
 
   infra:
     name: Test with Docker (infra)
