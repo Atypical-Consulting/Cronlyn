@@ -1,6 +1,7 @@
 #nullable enable
 Cronlyn.CronlynWorkflowExtensions
 static Cronlyn.CronlynWorkflowExtensions.AddWorkflow<TWorkflow, TInput>(this Cronlyn.CronlynBuilder! cronlyn, string! name, System.Action<Cronlyn.JobBuilder!>? configure = null) -> Cronlyn.CronlynBuilder!
+static Cronlyn.CronlynWorkflowExtensions.AddWorkflow<TWorkflow, TInput>(this Cronlyn.CronlynBuilder! cronlyn, string! name, int version, System.Action<Cronlyn.JobBuilder!>? configure = null) -> Cronlyn.CronlynBuilder!
 Cronlyn.Workflows.ApprovalDecision
 Cronlyn.Workflows.ApprovalDecision.<Clone>$() -> Cronlyn.Workflows.ApprovalDecision!
 Cronlyn.Workflows.ApprovalDecision.ApprovalDecision(Cronlyn.ApprovalState State, string? DecidedBy, string? Comment, System.DateTimeOffset? DecidedAt) -> void
@@ -26,30 +27,13 @@ Cronlyn.Workflows.WorkflowClient
 Cronlyn.Workflows.WorkflowClient.GetAsync(string! workflowId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Workflows.WorkflowInstance?>!
 Cronlyn.Workflows.WorkflowClient.PublishEventAsync(string! eventName, string! correlationId, object? payload = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Cronlyn.Workflows.WorkflowClient.StartAsync<TWorkflow>(object! input, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
-Cronlyn.Workflows.WorkflowClient.WorkflowClient(Cronlyn.Storage.IJobStorage! storage, Cronlyn.IJobScheduler! jobs, System.Collections.Generic.IEnumerable<Cronlyn.Workflows.WorkflowDefinition!>! workflows, System.TimeProvider! clock, Cronlyn.CronlynBuilder! options) -> void
 Cronlyn.Workflows.WorkflowContext
 Cronlyn.Workflows.WorkflowContext.Id.get -> string!
 Cronlyn.Workflows.WorkflowContext.Name.get -> string!
 Cronlyn.Workflows.WorkflowContext.StepAsync(string! name, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>! run, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Cronlyn.Workflows.WorkflowContext.StepAsync<T>(string! name, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! run, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<T>!
-Cronlyn.Workflows.WorkflowContext.WaitForApprovalAsync(string! step, System.TimeSpan? timeout = null, string? approverRole = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Workflows.ApprovalDecision!>!
+Cronlyn.Workflows.WorkflowContext.WaitForApprovalAsync(string! step, System.TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Workflows.ApprovalDecision!>!
 Cronlyn.Workflows.WorkflowContext.WaitForEventAsync<TPayload>(string! eventName, string! correlationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TPayload>!
-Cronlyn.Workflows.WorkflowDefinition
-Cronlyn.Workflows.WorkflowDefinition.<Clone>$() -> Cronlyn.Workflows.WorkflowDefinition!
-Cronlyn.Workflows.WorkflowDefinition.Deconstruct(out string! Name, out System.Type! WorkflowType, out System.Type! InputType) -> void
-Cronlyn.Workflows.WorkflowDefinition.Equals(Cronlyn.Workflows.WorkflowDefinition? other) -> bool
-override Cronlyn.Workflows.WorkflowDefinition.Equals(object? obj) -> bool
-override Cronlyn.Workflows.WorkflowDefinition.GetHashCode() -> int
-Cronlyn.Workflows.WorkflowDefinition.InputType.get -> System.Type!
-Cronlyn.Workflows.WorkflowDefinition.InputType.init -> void
-Cronlyn.Workflows.WorkflowDefinition.Name.get -> string!
-Cronlyn.Workflows.WorkflowDefinition.Name.init -> void
-override Cronlyn.Workflows.WorkflowDefinition.ToString() -> string!
-Cronlyn.Workflows.WorkflowDefinition.WorkflowDefinition(string! Name, System.Type! WorkflowType, System.Type! InputType) -> void
-Cronlyn.Workflows.WorkflowDefinition.WorkflowType.get -> System.Type!
-Cronlyn.Workflows.WorkflowDefinition.WorkflowType.init -> void
-static Cronlyn.Workflows.WorkflowDefinition.operator !=(Cronlyn.Workflows.WorkflowDefinition? left, Cronlyn.Workflows.WorkflowDefinition? right) -> bool
-static Cronlyn.Workflows.WorkflowDefinition.operator ==(Cronlyn.Workflows.WorkflowDefinition? left, Cronlyn.Workflows.WorkflowDefinition? right) -> bool
 Cronlyn.Workflows.WorkflowEvent
 Cronlyn.Workflows.WorkflowEvent.<Clone>$() -> Cronlyn.Workflows.WorkflowEvent!
 Cronlyn.Workflows.WorkflowEvent.Deconstruct(out System.DateTimeOffset Timestamp, out Cronlyn.Workflows.WorkflowEventKind Kind, out string? Step, out string? Detail) -> void
@@ -73,6 +57,7 @@ Cronlyn.Workflows.WorkflowEventKind.ApprovalExpired = 5 -> Cronlyn.Workflows.Wor
 Cronlyn.Workflows.WorkflowEventKind.ApprovalRequested = 2 -> Cronlyn.Workflows.WorkflowEventKind
 Cronlyn.Workflows.WorkflowEventKind.Approved = 3 -> Cronlyn.Workflows.WorkflowEventKind
 Cronlyn.Workflows.WorkflowEventKind.EventReceived = 6 -> Cronlyn.Workflows.WorkflowEventKind
+Cronlyn.Workflows.WorkflowEventKind.Failed = 8 -> Cronlyn.Workflows.WorkflowEventKind
 Cronlyn.Workflows.WorkflowEventKind.Rejected = 4 -> Cronlyn.Workflows.WorkflowEventKind
 Cronlyn.Workflows.WorkflowEventKind.Started = 0 -> Cronlyn.Workflows.WorkflowEventKind
 Cronlyn.Workflows.WorkflowEventKind.StepCompleted = 1 -> Cronlyn.Workflows.WorkflowEventKind
@@ -99,12 +84,15 @@ Cronlyn.Workflows.WorkflowInstance.State.init -> void
 override Cronlyn.Workflows.WorkflowInstance.ToString() -> string!
 Cronlyn.Workflows.WorkflowInstance.UpdatedAt.get -> System.DateTimeOffset
 Cronlyn.Workflows.WorkflowInstance.UpdatedAt.init -> void
+Cronlyn.Workflows.WorkflowInstance.Version.get -> int
+Cronlyn.Workflows.WorkflowInstance.Version.init -> void
 Cronlyn.Workflows.WorkflowInstance.WaitingFor.get -> string?
 Cronlyn.Workflows.WorkflowInstance.WaitingFor.init -> void
 Cronlyn.Workflows.WorkflowInstance.WorkflowInstance() -> void
 static Cronlyn.Workflows.WorkflowInstance.operator !=(Cronlyn.Workflows.WorkflowInstance? left, Cronlyn.Workflows.WorkflowInstance? right) -> bool
 static Cronlyn.Workflows.WorkflowInstance.operator ==(Cronlyn.Workflows.WorkflowInstance? left, Cronlyn.Workflows.WorkflowInstance? right) -> bool
 Cronlyn.Workflows.WorkflowState
+Cronlyn.Workflows.WorkflowState.Failed = 4 -> Cronlyn.Workflows.WorkflowState
 Cronlyn.Workflows.WorkflowState.Running = 0 -> Cronlyn.Workflows.WorkflowState
 Cronlyn.Workflows.WorkflowState.Succeeded = 3 -> Cronlyn.Workflows.WorkflowState
 Cronlyn.Workflows.WorkflowState.WaitingForApproval = 1 -> Cronlyn.Workflows.WorkflowState

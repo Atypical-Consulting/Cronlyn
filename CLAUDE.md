@@ -96,6 +96,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 ## Release and generated files
 
 - release-please alone writes versions and `CHANGELOG.md`; never edit them by hand.
+- A release moves every `PublicAPI.Unshipped.txt` entry into its `PublicAPI.Shipped.txt`, so `Unshipped` only ever holds what changed since the last release.
 - Do not commit machine-specific generated files (absolute paths, local evidence), such as Archify's receipts (`*.browser-check.json`, `*.delivery.json`, `*.finalize*.json`).
 
 ## Continuous integration

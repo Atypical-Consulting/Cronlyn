@@ -1,1 +1,3 @@
 #nullable enable
+Aspire.Hosting.CronlynResourceBuilderExtensions
+static Aspire.Hosting.CronlynResourceBuilderExtensions.WithCronlynDashboard<T>(this Aspire.Hosting.ApplicationModel.IResourceBuilder<T>! builder, string! path = "/cronlyn") -> Aspire.Hosting.ApplicationModel.IResourceBuilder<T>!

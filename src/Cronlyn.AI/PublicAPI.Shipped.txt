@@ -39,7 +39,6 @@ Cronlyn.AI.LlmModelOptions.FallbackAfter.get -> int
 Cronlyn.AI.LlmModelOptions.FallbackAfter.set -> void
 Cronlyn.AI.LlmModelOptions.FallbackTo.get -> string?
 Cronlyn.AI.LlmModelOptions.FallbackTo.set -> void
-Cronlyn.AI.LlmModelOptions.LlmModelOptions(string! alias, object? chatClientKey) -> void
 Cronlyn.AI.LlmModelOptions.Price.get -> Cronlyn.AI.ModelPrice?
 Cronlyn.AI.LlmModelOptions.Price.set -> void
 Cronlyn.AI.LlmModelOptions.TokensPerMinute.get -> int?
@@ -64,16 +63,6 @@ Cronlyn.CronlynAIExtensions
 static Cronlyn.CronlynAIExtensions.AddAI(this Cronlyn.CronlynBuilder! cronlyn, System.Action<Cronlyn.AI.CronlynAIBuilder!>! configure) -> Cronlyn.CronlynBuilder!
 static Cronlyn.CronlynAIExtensions.AllowAsTool(this Cronlyn.JobBuilder! job, string! description) -> Cronlyn.JobBuilder!
 static Cronlyn.CronlynAIExtensions.AsAIFunction<TJob>(this Cronlyn.IJobScheduler! jobs) -> Microsoft.Extensions.AI.AIFunction!
-Cronlyn.CronlynAIExtensions.Keys
-const Cronlyn.CronlynAIExtensions.Keys.BatchWindow = "Cronlyn.AI.BatchWindow" -> string!
-const Cronlyn.CronlynAIExtensions.Keys.Mode = "Cronlyn.AI.Mode" -> string!
-const Cronlyn.CronlynAIExtensions.Keys.Model = "Cronlyn.AI.Model" -> string!
-const Cronlyn.CronlynAIExtensions.Keys.RateLimitKey = "Cronlyn.AI.RateLimitKey" -> string!
-const Cronlyn.CronlynAIExtensions.Keys.StructuredOutputRetries = "Cronlyn.AI.StructuredOutputRetries" -> string!
-const Cronlyn.CronlynAIExtensions.Keys.TokenBudget = "Cronlyn.AI.TokenBudget" -> string!
-const Cronlyn.CronlynAIExtensions.Keys.ToolDescription = "Cronlyn.AI.ToolDescription" -> string!
-static Cronlyn.CronlynAIExtensions.RateLimitKey<TPayload>(this Cronlyn.JobBuilder<TPayload>! job, System.Func<TPayload, string!>! key) -> Cronlyn.JobBuilder<TPayload>!
-const Cronlyn.CronlynAIExtensions.ToolNotAllowed = "CRN-LLM-TOOL-NOT-ALLOWED" -> string!
 Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!)
 Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!).AllowAsTool(string! description) -> Cronlyn.JobBuilder!
 Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!).BatchWindow.get -> System.TimeSpan
@@ -86,8 +75,6 @@ Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!).StructuredOutputRetri
 Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!).StructuredOutputRetries.set -> void
 Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!).TokenBudget.get -> int?
 Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!).TokenBudget.set -> void
-Cronlyn.CronlynAIExtensions.extension<TPayload>(Cronlyn.JobBuilder<TPayload>!)
-Cronlyn.CronlynAIExtensions.extension<TPayload>(Cronlyn.JobBuilder<TPayload>!).RateLimitKey(System.Func<TPayload, string!>! key) -> Cronlyn.JobBuilder<TPayload>!
 static Cronlyn.CronlynAIExtensions.get_BatchWindow(Cronlyn.JobBuilder! job) -> System.TimeSpan
 static Cronlyn.CronlynAIExtensions.get_Mode(Cronlyn.JobBuilder! job) -> Cronlyn.AI.LlmJobMode
 static Cronlyn.CronlynAIExtensions.get_Model(Cronlyn.JobBuilder! job) -> string?
