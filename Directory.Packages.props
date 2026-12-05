@@ -39,6 +39,12 @@
   <ItemGroup Label="Platform-independent">
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
   </ItemGroup>
+  <ItemGroup Label="Dashboard">
+    <!-- Cronlyn.Dashboard only, never src/Cronlyn: the components and their daisyUI theme, and the metric form of counts (490.2k). -->
+    <PackageVersion Include="DaisyBlazor.Components" Version="0.12.0" />
+    <PackageVersion Include="DaisyBlazor.Charts" Version="0.12.0" />
+    <PackageVersion Include="Humanizer.Core" Version="3.0.10" />
+  </ItemGroup>
   <ItemGroup Label="Scheduling">
     <PackageVersion Include="Cronos" Version="0.13.0" />
   </ItemGroup>
