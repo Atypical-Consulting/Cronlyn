@@ -74,6 +74,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Throttled attempt metadata | `cronlyn.throttled`: `rate-limit` ([rate limit](execution.md#rate-limits)), `cost-limit`, `tokens-per-minute`, `provider-rate-limit` or `batch` (LLM jobs) |
 | Skipped execution metadata | `cronlyn.skip_reason`: a holiday, or `vetoed: <message>` for an occurrence an [enqueue filter](execution.md#enqueue-filters) refused |
 | Run report (attempt metadata) | `cronlyn.summary`, `cronlyn.metric.<name>`; read them as `JobAttempt.Summary` and `JobAttempt.Metrics` |
+| Failed attempt metadata | `cronlyn.event`: `DeadLettered` or `RetryScheduled`, and `cronlyn.next_attempt_at` (UTC, ISO 8601) for a retry: the [event](api.md#event-stream) the attempt's end made, kept when the job is retried by hand |
 | Job event kinds | `Started`, `Succeeded`, `RetryScheduled`, `DeadLettered`, `Cancelled`, `Skipped`, `Expired` |
 | Health item kinds that alert | `Failing`, `Slow`, `MissedDeadline`, `NoRecentSuccess`; also the first items of `IJobScheduler.GetHealthAsync`, `get_health` and `GET /v1/health`, one per job (one per execution for `Slow`) |
 | Log events | `CostLimitReached` (warning), `JobEventHandlerFailed` (warning), `JobEventsDropped` (warning, at most once a minute), `AlertNotSent` (warning), `AlertDropped` (error), `AlertCheckFailed` (warning), `ThroughputCountsDropped` (warning, at most once a minute), `FileNotMoved` (warning), `JobChangeReadFailed` (warning, the API's event stream; retried a second later) |

@@ -884,7 +884,7 @@ internal sealed class InMemoryJobStorage : IJobStorage
 
         var attempt = list[index];
         var metadata = new Dictionary<string, string>(attempt.Metadata, StringComparer.Ordinal);
-        foreach (var (key, value) in completion.AttemptMetadata ?? new Dictionary<string, string>(StringComparer.Ordinal))
+        foreach (var (key, value) in JobChanges.MetadataOf(completion) ?? new Dictionary<string, string>(StringComparer.Ordinal))
         {
             metadata[key] = value;
         }

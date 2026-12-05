@@ -207,7 +207,7 @@ public sealed partial class EventStreamSteps(CronlynTestContext context) : IAsyn
         await RunUntilFinishedAsync((await context.FindLatestJobAsync(name)).ShouldNotBeNull().Id);
     }
 
-    [Given(@"^the job ""([^""]+)"" was enqueued and succeeded while a client followed and read the ""([^""]+)"" event$")]
+    [Given(@"^the job ""([^""]+)"" was enqueued and (?:succeeded|dead-lettered) while a client followed and read the ""([^""]+)"" event$")]
     public async Task GivenTheJobSucceededWhileAClientFollowed(string name, string kind)
     {
         context.EnsureJobRegistered(name);
@@ -215,6 +215,14 @@ public sealed partial class EventStreamSteps(CronlynTestContext context) : IAsyn
         await RunUntilFinishedAsync(await context.EnqueueAsync(name));
         await context.UntilAsync(() => Task.FromResult(client.Events.Any(e => e.Kind == kind)), $"the client read the {kind} event");
         await DisconnectAsync();
+    }
+
+    [Given(@"^the job ""([^""]+)"" is retried by hand and node ""worker"" runs it again$")]
+    public async Task GivenTheJobIsRetriedByHand(string name)
+    {
+        var job = (await context.FindLatestJobAsync(name)).ShouldNotBeNull();
+        (await context.Scheduler.RetryAsync(job.Id)).ShouldBeTrue();
+        await RunUntilFinishedAsync(job.Id);
     }
 
     // ------------------------------------------------------------ time

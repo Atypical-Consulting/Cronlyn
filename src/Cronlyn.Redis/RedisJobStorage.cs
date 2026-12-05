@@ -309,7 +309,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
             ["exdet"] = completion.ExceptionDetails,
             ["err"] = completion.ErrorCode,
             ["result"] = completion.Result,
-            ["meta"] = completion.AttemptMetadata is { Count: > 0 } meta ? JsonSerializer.Serialize(meta) : null,
+            ["meta"] = JobChanges.MetadataOf(completion) is { Count: > 0 } meta ? JsonSerializer.Serialize(meta) : null,
             ["follow"] = completion.FollowUpJobs.Select(JobArgs).ToList(),
         };
         return (int)await EvalAsync(RedisScripts.Complete, [Json(args)]) == 1;

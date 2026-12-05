@@ -1090,6 +1090,26 @@ public abstract class StorageContractTests
     }
 
     [Fact]
+    public async Task ReadChanges_keep_the_end_of_a_failed_attempt_after_a_replay()
+    {
+        // The end of a failed attempt is the one decided when it ended, whatever the job's state says once it is replayed.
+        await using var h = await CreateAsync();
+        var job = Job();
+        await h.Storage.EnqueueAsync(job, Ct);
+        var first = await AcquireAsync(h.Storage, job.Id, T0);
+        (await h.Storage.CompleteAttemptAsync(first, Completion(JobState.Scheduled, T0.AddSeconds(1)) with { NextDueAt = T0.AddSeconds(10) }, Ct)).ShouldBeTrue();
+        var second = await AcquireAsync(h.Storage, job.Id, T0.AddSeconds(10));
+        (await h.Storage.CompleteAttemptAsync(second, Completion(JobState.DeadLettered, T0.AddSeconds(11)), Ct)).ShouldBeTrue();
+        (await h.Storage.ReplayAsync(job.Id, T0.AddSeconds(20), Ct)).ShouldBeTrue();
+
+        (await ChangesAsync(h.Storage, T0)).Select(c => (c.Kind, c.Attempt, c.At, c.NextAttemptAt)).ShouldBe(
+        [
+            (JobEventKind.Started, 1, T0, null), (JobEventKind.RetryScheduled, 1, T0.AddSeconds(1), T0.AddSeconds(10)),
+            (JobEventKind.Started, 2, T0.AddSeconds(10), null), (JobEventKind.DeadLettered, 2, T0.AddSeconds(11), null),
+        ]);
+    }
+
+    [Fact]
     public async Task ReadChanges_yields_a_job_cancelled_before_it_starts_with_attempt_0()
     {
         await using var h = await CreateAsync();
