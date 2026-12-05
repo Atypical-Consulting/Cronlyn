@@ -94,6 +94,7 @@ The analyzers in the `Cronlyn` package check jobs and schedules at compile time:
 | Error | Fix |
 | --- | --- |
 | `CRN001: Duplicate job name` | Give each `[CronlynJob]` its own name |
+| `CRN002` | Give the job classes the message names different class names: each gets an `Add<ClassName>Job` method |
 | `CRN010: Invalid cron expression` | Fix the field the message names; see [Cron expressions](scheduling.md#cron-expressions) |
 | `CRN030` | Make the payload JSON-serializable: no `Stream` or similar property |
 | `CRN031` | Pass the payload type the job declares |

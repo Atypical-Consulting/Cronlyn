@@ -10,7 +10,8 @@ namespace Cronlyn.Generators;
 /// <summary>
 /// Emits one <c>Add&lt;ClassName&gt;Job(this CronlynBuilder, Action&lt;JobBuilder&lt;TPayload&gt;&gt;? configure = null)</c> per
 /// <c>[CronlynJob]</c> class, calling <c>CronlynBuilder.AddJob&lt;TJob, TPayload&gt;(name, JsonTypeInfo&lt;TPayload&gt;, configure)</c>
-/// with generated JSON metadata (see <see cref="PayloadJson"/>). Reports CRN001 (duplicate names) and CRN030 (payload not serializable).
+/// with generated JSON metadata (see <see cref="PayloadJson"/>). A job may be a class or a record class. Reports CRN001 (duplicate names),
+/// CRN002 (two classes of the same name, whose methods would clash) and CRN030 (payload not serializable).
 /// </summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class JobRegistrationGenerator : IIncrementalGenerator
@@ -22,7 +23,7 @@ public sealed class JobRegistrationGenerator : IIncrementalGenerator
     {
         var jobs = context.SyntaxProvider.ForAttributeWithMetadataName(
                 "Cronlyn.CronlynJobAttribute",
-                static (node, _) => node is ClassDeclarationSyntax,
+                static (node, _) => node is ClassDeclarationSyntax || node.IsKind(SyntaxKind.RecordDeclaration),
                 static (attributeContext, _) => Describe(attributeContext))
             .Where(static job => job is not null)
             .Collect();
@@ -85,6 +86,19 @@ public sealed class JobRegistrationGenerator : IIncrementalGenerator
         }
 
         var registered = jobs.Where(j => j.Registrable && j.Serializable).ToList();
+
+        // Add{ClassName}Job comes from the simple name: two classes of one name (in different namespaces) would declare the method twice.
+        foreach (var clash in registered.GroupBy(j => j.ClassName, System.StringComparer.Ordinal).Where(g => g.Count() > 1).ToList())
+        {
+            var names = clash.Select(j => j.TypeName.Replace("global::", "")).OrderBy(n => n, System.StringComparer.Ordinal).ToList();
+            var classes = string.Join(", ", names.Take(names.Count - 1)) + " and " + names[names.Count - 1];
+            foreach (var job in clash)
+            {
+                output.ReportDiagnostic(Diagnostic.Create(CronlynDiagnostics.DuplicateRegistrationMethod, job.Location.ToLocation(), classes, $"Add{job.ClassName}Job"));
+                registered.Remove(job);
+            }
+        }
+
         if (registered.Count == 0)
         {
             return;
