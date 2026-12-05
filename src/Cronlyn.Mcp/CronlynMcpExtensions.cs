@@ -69,6 +69,7 @@ namespace Cronlyn
                 }
 
                 RefuseUndeclaredArguments(request.MatchedPrimitive as McpServerTool, arguments);
+                RefuseInvalidTags(arguments);
 
                 if (await TargetAsync(services, tool, arguments, cancellationToken) is { } target && !authorization.RulesAllow(user, action, target))
                 {
@@ -127,6 +128,17 @@ namespace Cronlyn
             {
                 throw CronlynMcpTools.Invalid(
                     $"The tool '{tool.ProtocolTool.Name}' has no argument {string.Join(", ", unknown.Select(u => $"'{u}'"))}; it takes {string.Join(", ", declared)}.");
+            }
+        }
+
+        /// <summary>Refuses a <c>tags</c> argument that is not an object of string pairs with <c>CRN-INVALID-REQUEST</c>, before the SDK binds it.</summary>
+        private static void RefuseInvalidTags(IDictionary<string, JsonElement>? arguments)
+        {
+            if (Argument(arguments, "tags") is { } tags
+                && tags.ValueKind != JsonValueKind.Null
+                && (tags.ValueKind != JsonValueKind.Object || tags.EnumerateObject().Any(p => p.Value.ValueKind != JsonValueKind.String)))
+            {
+                throw CronlynMcpTools.Invalid("tags must be an object of string pairs, for example {\"order\": \"981\"}.");
             }
         }
 

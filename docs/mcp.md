@@ -41,7 +41,7 @@ The MCP endpoint always requires an authenticated caller, through your applicati
 | `diagnose_job` | `jobs:read` | Why a job (`jobName`) or one execution (`jobId`) has not run or does not run yet: each finding's check and a sentence; see [Why didn't a job run?](execution.md#why-didnt-a-job-run) |
 | `explain_failure` | `jobs:read` | A short explanation of why a job failed; see [Failure diagnosis](#failure-diagnosis) |
 | `list_approvals` | `jobs:read` | Approval requests, pending ones by default (`state` picks another), newest first, at most 50 per page, with a cursor for the next page; each has a link to its dashboard page; see [Human approval](#human-approval) |
-| `schedule_job` | `jobs:write` | Enqueues, delays or schedules an exposed job type, with optional tags |
+| `schedule_job` | `jobs:write` | Enqueues, delays or schedules an exposed job type, with optional tags (not with a `cron`: a recurring schedule takes no per-job options, `CRN-INVALID-REQUEST`) |
 | `retry_job` | `jobs:write` | Runs a dead-lettered, cancelled, expired or skipped job again, with a fresh retry budget; any other state (a succeeded job included) is refused with `CRN-JOB-STATE` |
 | `retry_jobs` | `jobs:write` | Runs again the jobs that match a filter (`jobName`, `queue`, `state`, `tags`, `createdAtOrAfter`, `createdBefore`; dead-lettered when `state` is left out), oldest first, at most 50 per call; the response lists the job ids and the cursor of the next call; see [Bulk calls](#bulk-calls) |
 | `pause_job` | `jobs:write` | Pauses a recurring job, or resumes it with `resume: true` |

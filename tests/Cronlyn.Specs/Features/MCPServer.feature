@@ -283,3 +283,10 @@ Feature: MCP server
     Then the stored job carries the tag "order" = "981"
     When that job is dead-lettered and the agent calls "retry_jobs" with the tags { "order": "981" }
     Then 1 job is replayed
+
+  Scenario: Refuse tags on a recurring schedule
+    Given the agent has the permission "jobs:write"
+    And the job type "charge-order" is exposed to MCP
+    When the agent calls "schedule_job" with the arguments {"jobName":"charge-order","cron":"0 * * * *","tags":{"order":"981"}}
+    Then the call is refused with code "CRN-INVALID-REQUEST" naming "tags"
+    And no job of "charge-order" is stored
