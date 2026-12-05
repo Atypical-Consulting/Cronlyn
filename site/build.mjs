@@ -192,7 +192,7 @@ ${body}
   ${tocHtml}
 </div>
 <footer class="site-foot">
-  <span>Cronlyn is MIT-licensed. Built by Atypical Consulting. <a href="${NUGET}">Version ${VERSION} on nuget.org</a>.</span>
+  <span>Cronlyn is MIT-licensed. Built by Atypical Consulting. <a href="${NUGET}">Version ${VERSION} on nuget.org</a> · <a href="${r}docs/changelog.html">Changelog</a>.</span>
   <span><a href="${r}llms.txt">llms.txt</a> · <a href="${REPO}">GitHub</a></span>
 </footer>
 </body>
@@ -235,24 +235,60 @@ const docLink = (href) => {
   return `${REPO}/blob/main/${path.posix.normalize('docs/' + p)}${h}`; // anything outside docs: the repository
 };
 const docsMd = markdown({ rewrite: docLink });
+// Icons of the docs menu: 24px line icons drawn in the stroke style of the search button. Unknown pages get a page icon.
+const ICONS = {
+  'index.md': '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+  'getting-started.md': '<circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4z"/>',
+  'jobs.md': '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  'scheduling.md': '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  'execution.md': '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+  'workflows.md': '<rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/>',
+  'storage-and-clustering.md': '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+  'observability.md': '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  'alerts.md': '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  'aspire.md': '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>',
+  'dashboard.md': '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+  'security.md': '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  'llm-jobs.md': '<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15v4M17 17h4"/>',
+  'mcp.md': '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/>',
+  'api.md': '<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5a2 2 0 0 1 2-2 2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/>',
+  'testing.md': '<path d="M9 3h6"/><path d="M10 3v6.5L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9.5V3"/><path d="M7 15h10"/>',
+  'reference.md': '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+  tutorial: '<path d="M22 10 12 5 2 10l10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>',
+  architecture: '<rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M5 16v-3h14v3M12 8v5"/>',
+  changelog: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  page: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h6"/><path d="M16 13H8M16 17H8M10 9H8"/>',
+};
+const icon = (key) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[key] ?? ICONS.page}</svg>`;
+const side = (current) => `<ol>${order.map(([g, l]) => `<li><a href="${g.replace(/\.md$/, '.html')}"${g === current ? ' aria-current="page"' : ''}>${icon(g)}${esc(l)}</a></li>`).join('')}</ol>
+    <p class="side__k">Also</p><ol><li><a href="../tutorial/index.html">${icon('tutorial')}Tutorial</a></li><li><a href="../architecture/index.html">${icon('architecture')}Architecture</a></li><li><a href="changelog.html"${current === 'changelog' ? ' aria-current="page"' : ''}>${icon('changelog')}Changelog</a></li><li><a href="llms.txt">${icon('page')}llms.txt</a></li></ol>`;
+const pager = (i) => {
+  const prev = order[i - 1], next = order[i + 1];
+  return `<nav class="pager" aria-label="Previous and next page">
+      ${prev ? `<a href="${prev[0].replace(/\.md$/, '.html')}"><span>Previous</span>${esc(prev[1])}</a>` : '<span></span>'}
+      ${next ? `<a class="pager__next" href="${next[0].replace(/\.md$/, '.html')}"><span>Next</span>${esc(next[1])}</a>` : '<span></span>'}
+    </nav>`;
+};
 const pages = [];
 order.forEach(([f, label], i) => {
   const src = read(path.join(DOCS, f));
   const title = (src.match(/^#\s+(.+)$/m)?.[1] ?? label).trim();
   const { body, toc } = docsMd.render(src);
   const file = `docs/${f.replace(/\.md$/, '.html')}`;
-  const side = `<ol>${order.map(([g, l]) => `<li><a href="${g.replace(/\.md$/, '.html')}"${g === f ? ' aria-current="page"' : ''}>${esc(l)}</a></li>`).join('')}</ol>
-    <p class="side__k">Also</p><ol><li><a href="../tutorial/index.html">Tutorial</a></li><li><a href="../architecture/index.html">Architecture</a></li><li><a href="llms.txt">llms.txt</a></li></ol>`;
-  const prev = order[i - 1], next = order[i + 1];
-  const foot = `<nav class="pager" aria-label="Previous and next page">
-      ${prev ? `<a href="${prev[0].replace(/\.md$/, '.html')}"><span>Previous</span>${esc(prev[1])}</a>` : '<span></span>'}
-      ${next ? `<a class="pager__next" href="${next[0].replace(/\.md$/, '.html')}"><span>Next</span>${esc(next[1])}</a>` : '<span></span>'}
-    </nav>
-    <p class="source">Generated from <a href="${REPO}/blob/main/docs/${f}">docs/${f}</a>. The executable specs in <code>tests/Cronlyn.Specs/Features</code> win when they disagree.</p>`;
-  write(file, page({ file, title: f === 'index.md' ? 'Documentation' : title, description: describe(src), body, active: 'docs', side, toc, foot }));
+  write(file, page({ file, title: f === 'index.md' ? 'Documentation' : title, description: describe(src), body, active: 'docs', side: side(f), toc, foot: pager(i) + `
+    <p class="source">Generated from <a href="${REPO}/blob/main/docs/${f}">docs/${f}</a>. The executable specs in <code>tests/Cronlyn.Specs/Features</code> win when they disagree.</p>` }));
   copy(path.join(DOCS, f), `docs/${f}`); // raw Markdown, for llms.txt readers
   pages.push(file);
 });
+// Changelog: CHANGELOG.md as release-please writes it, rendered on every build. Its links are already absolute.
+{
+  const src = read(path.join(ROOT, 'CHANGELOG.md'));
+  const { body, toc } = docsMd.render(src);
+  const file = 'docs/changelog.html';
+  write(file, page({ file, title: 'Changelog', description: 'Every Cronlyn release: features, bug fixes and breaking changes, newest first.', body, active: 'docs', side: side('changelog'), toc,
+    foot: `<p class="source">Generated from <a href="${REPO}/blob/main/CHANGELOG.md">CHANGELOG.md</a>, written by release-please from the commit messages.</p>` }));
+  pages.push(file);
+}
 // llms.txt: verbatim next to the raw pages, and at the root with links pointing into docs/.
 copy(path.join(DOCS, 'llms.txt'), 'docs/llms.txt');
 write('llms.txt', read(path.join(DOCS, 'llms.txt')).replace(/\]\(([\w-]+\.md(?:#[\w-]+)?)\)/g, '](docs/$1)'));
