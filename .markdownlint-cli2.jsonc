@@ -33,6 +33,8 @@
     // release-please writes it.
     "CHANGELOG.md",
     // Roslyn's analyzer release tracking format (RS2000-RS2008), parsed by Microsoft.CodeAnalysis.Analyzers: not documentation.
-    "src/Cronlyn.Generators/AnalyzerReleases.*.md"
+    "src/Cronlyn.Generators/AnalyzerReleases.*.md",
+    // BenchmarkDotNet writes its reports in its own Markdown layout; they are committed as measured, never edited.
+    "benchmarks/results/micro/**"
   ]
 }
