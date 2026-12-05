@@ -317,9 +317,9 @@ internal sealed class JobScheduler(
         {
             var outcome = await RecurringEngine.EvaluateAsync(calendars, occurrence, cache, null, null, cancellationToken);
             var job = await EnqueueFilters.ApplyToOccurrenceAsync(services, recurringEngine.CreateOccurrence(definition, recurring, occurrence, null, outcome, pending: false), cancellationToken);
-            var stored = (await storage.EnqueueAsync(job, cancellationToken)).Created;
-            engine.Throughput.CountCreated(job, stored);
-            if (stored)
+            var result = await storage.EnqueueAsync(job, cancellationToken);
+            engine.Throughput.CountCreated(job, result);
+            if (result.Created)
             {
                 created++;
             }
@@ -659,7 +659,7 @@ internal sealed class JobScheduler(
         var results = await storage.EnqueueBatchAsync(created, cancellationToken);
         for (var i = 0; i < created.Count; i++)
         {
-            engine.Throughput.CountCreated(created[i], results[i].Created);
+            engine.Throughput.CountCreated(created[i], results[i]);
         }
 
         engine.Wake();
@@ -672,7 +672,7 @@ internal sealed class JobScheduler(
             CreateJob(definition, payload, enqueue, options, timeProvider, runAt), definition, enqueue, recurringEngine.NewHolidayCache(), cancellationToken);
         job = await EnqueueFilters.ApplyAsync(services, job, cancellationToken);
         var result = await storage.EnqueueAsync(job, cancellationToken);
-        engine.Throughput.CountCreated(job, result.Created);
+        engine.Throughput.CountCreated(job, result);
         engine.Wake();
         return result.Id;
     }

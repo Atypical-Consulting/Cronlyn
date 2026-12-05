@@ -758,7 +758,7 @@ internal sealed class InMemoryJobStorage : IJobStorage
             _turns.TryAdd((job.Queue, ""), 0);
         }
 
-        var skipped = job.State != JobState.Skipped && Overlaps(job);
+        var (skipped, cancelled) = job.State != JobState.Skipped ? Overlaps(job) : (false, 0);
         _jobs[job.Id] = new StoredJob(++_sequence, job.Overlap, new JobExecution
         {
             Id = job.Id,
@@ -780,15 +780,18 @@ internal sealed class InMemoryJobStorage : IJobStorage
             Metadata = job.Metadata,
             Tags = job.Tags,
         });
-        return new EnqueueResult(job.Id, true);
+        return new EnqueueResult(job.Id, true, cancelled);
     }
 
-    /// <summary>Applies the job's overlap policy to the other jobs of its recurring job; true when the job is to be inserted Skipped.</summary>
-    private bool Overlaps(NewJob job)
+    /// <summary>
+    /// Applies the job's overlap policy to the other jobs of its recurring job: whether the job is to be inserted Skipped, and how many waiting
+    /// jobs it cancelled.
+    /// </summary>
+    private (bool Skipped, int Cancelled) Overlaps(NewJob job)
     {
         if (job.RecurringJobName is not { } name || job.Overlap is null or OverlapPolicy.Allow)
         {
-            return false;
+            return (false, 0);
         }
 
         var others = _jobs.Values.Where(s => s.Job.RecurringJobName == name).ToList();
@@ -796,21 +799,25 @@ internal sealed class InMemoryJobStorage : IJobStorage
         switch (job.Overlap)
         {
             case OverlapPolicy.Skip:
-                return running;
+                return (running, 0);
             case OverlapPolicy.BufferOne:
-                return running && others.Any(s => s.Overlap == OverlapPolicy.BufferOne && s.Job.State is JobState.Scheduled or JobState.Enqueued);
+                return (running && others.Any(s => s.Overlap == OverlapPolicy.BufferOne && s.Job.State is JobState.Scheduled or JobState.Enqueued), 0);
             default: // CancelPrevious
+                var cancelled = 0;
                 foreach (var other in others)
                 {
-                    other.Job = other.Job.State switch
+                    if (other.Job.State is JobState.Scheduled or JobState.Enqueued)
                     {
-                        JobState.Scheduled or JobState.Enqueued => other.Job with { State = JobState.Cancelled, FinishedAt = job.CreatedAt },
-                        JobState.Running => other.Job with { CancelRequested = true },
-                        _ => other.Job,
-                    };
+                        other.Job = other.Job with { State = JobState.Cancelled, FinishedAt = job.CreatedAt };
+                        cancelled++;
+                    }
+                    else if (other.Job.State == JobState.Running)
+                    {
+                        other.Job = other.Job with { CancelRequested = true };
+                    }
                 }
 
-                return false;
+                return (false, cancelled);
         }
     }
 

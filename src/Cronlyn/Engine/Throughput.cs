@@ -34,12 +34,20 @@ internal sealed partial class Throughput(SecretRedactor redactor, ILogger<Throug
     /// <summary>Counts executions that reached the final <paramref name="state"/> at <paramref name="at"/>; written at the next <see cref="FlushAsync"/>.</summary>
     public void Count(JobState state, DateTimeOffset at, long delta = 1) => Add(state.ToString(), at, delta);
 
-    /// <summary>Counts a job the storage just created already <see cref="JobState.Skipped"/> (a skipped occurrence), at its creation time.</summary>
-    public void CountCreated(NewJob job, bool created)
+    /// <summary>
+    /// Counts, at the job's creation time, a job the storage just created already <see cref="JobState.Skipped"/> (a skipped occurrence) and the
+    /// waiting jobs its insert cancelled (<see cref="OverlapPolicy.CancelPrevious"/>).
+    /// </summary>
+    public void CountCreated(NewJob job, EnqueueResult result)
     {
-        if (created && job.State == JobState.Skipped)
+        if (result.Created && job.State == JobState.Skipped)
         {
             Count(JobState.Skipped, job.CreatedAt);
+        }
+
+        if (result.Cancelled > 0)
+        {
+            Count(JobState.Cancelled, job.CreatedAt, result.Cancelled);
         }
     }
 

@@ -92,7 +92,8 @@ internal sealed record QueueBacklog(string JobName, string Queue, long Count, Da
 /// <summary>The outcome of <see cref="IJobStorage.EnqueueAsync"/>.</summary>
 /// <param name="Id">The id of the inserted job, or of the existing job that deduplicated it.</param>
 /// <param name="Created">False when an idempotency or occurrence key matched an existing job and nothing was inserted.</param>
-internal sealed record EnqueueResult(JobId Id, bool Created);
+/// <param name="Cancelled">How many waiting jobs of the same recurring job the insert cancelled (<see cref="OverlapPolicy.CancelPrevious"/>).</param>
+internal sealed record EnqueueResult(JobId Id, bool Created, int Cancelled = 0);
 
 /// <summary>What a node asks for when it claims the next job through <see cref="IJobStorage.TryAcquireAsync"/>.</summary>
 internal sealed record AcquireRequest
