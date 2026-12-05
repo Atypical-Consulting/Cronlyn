@@ -57,6 +57,8 @@ public sealed partial class Snippet
     private readonly (int Rows, int Skipped) result = default;
     private readonly JobId reminderId;
     private readonly DateTimeOffset meetingStart;
+    private readonly WebApplication app = null!;
+    private readonly WebhookOptions<PushEvent> hook = null!;
 }
 
 // Application types
@@ -286,6 +288,70 @@ public sealed class ClassifyReview : LlmJob<ReviewPayload, ReviewClassification>
     protected override IEnumerable<ChatMessage> BuildPrompt(ReviewPayload payload) => [new(ChatRole.User, payload.Text)];
 }
 
+// Integrations (docs/integrations.md): webhook and poll triggers, result delivery
+
+public sealed record ShopifyOrder(long Id);
+public sealed record ErpOrder(long OrderId, decimal Total);
+
+[CronlynJob("import-order")]
+public sealed class ImportOrder : IJob<ShopifyOrder, ErpOrder>
+{
+    public Task<ErpOrder> ExecuteAsync(ShopifyOrder payload, JobContext context, CancellationToken cancellationToken)
+        => Task.FromResult(new ErpOrder(payload.Id, 0));
+}
+
+public sealed record PushEvent(string Event, string Repository);
+
+[CronlynJob("on-push")]
+public sealed class OnPush : IJob<PushEvent>
+{
+    public Task ExecuteAsync(PushEvent payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+public sealed record UserChanged(string Id);
+
+[CronlynJob("sync-user")]
+public sealed class SyncUser : IJob<UserChanged>
+{
+    public Task ExecuteAsync(UserChanged payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+public sealed record ChargeEvent(string Id);
+
+[CronlynJob("charge-sync")]
+public sealed class ChargeSync : IJob<ChargeEvent>
+{
+    public Task ExecuteAsync(ChargeEvent payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+public sealed record Ticket(string Id, int Version, DateTimeOffset UpdatedAt);
+
+public interface IHelpdesk
+{
+    Task<IReadOnlyList<Ticket>> UpdatedSinceAsync(string? cursor, CancellationToken cancellationToken);
+}
+
+[CronlynJob("sync-ticket")]
+public sealed class SyncTicket : IJob<Ticket>
+{
+    public Task ExecuteAsync(Ticket payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+public sealed record ShopOrder(int Id, DateTimeOffset UpdatedAt);
+
+public sealed class ShopDbContext(DbContextOptions<ShopDbContext> options) : DbContext(options)
+{
+    public DbSet<ShopOrder> Orders => Set<ShopOrder>();
+}
+
+public sealed record OrderChanged(int OrderId);
+
+[CronlynJob("sync-order")]
+public sealed class SyncOrder : IJob<OrderChanged>
+{
+    public Task ExecuteAsync(OrderChanged payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
 // v2: fan-out and durable workflows
 
 public sealed record CatalogBatch(int Number);
@@ -336,4 +402,15 @@ namespace Projects
     {
         public string ProjectPath => "../Worker/Worker.csproj";
     }
+}
+
+// The two members of Stripe.net the Stripe webhook sample calls (docs/integrations.md).
+namespace Stripe
+{
+    public static class EventUtility
+    {
+        public static object ValidateSignature(string json, string? stripeSignatureHeader, string secret) => new();
+    }
+
+    public sealed class StripeException : Exception;
 }

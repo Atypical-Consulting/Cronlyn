@@ -112,6 +112,9 @@ public class JobBuilder
 
     /// <summary>The webhook that enqueues the job (<c>job.RunOnWebhook</c>); null: none.</summary>
     internal WebhookTrigger? Webhook { get; set; }
+
+    /// <summary>The poll that enqueues the job (<c>job.RunOnPoll</c>); null: none.</summary>
+    internal PollTrigger? Poll { get; set; }
 }
 
 /// <summary>
@@ -293,6 +296,18 @@ public sealed class JobBuilder<TPayload> : JobBuilder
         var options = new WebhookOptions<TPayload>(name);
         configure(options);
         Webhook = options.Trigger;
+        return this;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="poll"/> every <paramref name="every"/> (at least 1 second) as the recurring job <c>&lt;job&gt;:poll</c>, and enqueues the
+    /// job once per item it returns, the item's key as idempotency key; the cursor it sets is saved once every item is enqueued.
+    /// </summary>
+    public JobBuilder<TPayload> RunOnPoll(TimeSpan every, Func<PollContext, CancellationToken, Task<IEnumerable<PollItem<TPayload>>>> poll)
+    {
+        ArgumentNullException.ThrowIfNull(poll);
+        Poll = new PollTrigger(every, async (context, cancellationToken) =>
+            [.. (await poll(context, cancellationToken)).Select(item => (item.Key, (object?)item.Payload))]);
         return this;
     }
 

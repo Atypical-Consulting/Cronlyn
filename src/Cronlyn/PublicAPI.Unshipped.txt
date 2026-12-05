@@ -930,3 +930,22 @@ Cronlyn.WebhookOptions<TPayload>.VerifyStandardWebhooks(string! secret) -> void
 Cronlyn.JobBuilder<TPayload>.RunOnWebhook(string! name, System.Action<Cronlyn.WebhookOptions<TPayload>!>! configure) -> Cronlyn.JobBuilder<TPayload>!
 const Cronlyn.CronlynErrorCodes.WebhookSignature = "CRN-WEBHOOK-SIGNATURE" -> string!
 const Cronlyn.CronlynErrorCodes.WebhookTooLarge = "CRN-WEBHOOK-TOO-LARGE" -> string!
+Cronlyn.JobBuilder<TPayload>.RunOnPoll(System.TimeSpan every, System.Func<Cronlyn.PollContext!, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Collections.Generic.IEnumerable<Cronlyn.PollItem<TPayload>!>!>!>! poll) -> Cronlyn.JobBuilder<TPayload>!
+Cronlyn.PollContext
+Cronlyn.PollContext.Cursor.get -> string?
+Cronlyn.PollContext.Cursor.set -> void
+Cronlyn.PollContext.Services.get -> System.IServiceProvider!
+Cronlyn.PollItem<TPayload>
+Cronlyn.PollItem<TPayload>.<Clone>$() -> Cronlyn.PollItem<TPayload>!
+Cronlyn.PollItem<TPayload>.Deconstruct(out string! Key, out TPayload Payload) -> void
+Cronlyn.PollItem<TPayload>.Equals(Cronlyn.PollItem<TPayload>? other) -> bool
+Cronlyn.PollItem<TPayload>.Key.get -> string!
+Cronlyn.PollItem<TPayload>.Key.init -> void
+Cronlyn.PollItem<TPayload>.Payload.get -> TPayload
+Cronlyn.PollItem<TPayload>.Payload.init -> void
+Cronlyn.PollItem<TPayload>.PollItem(string! Key, TPayload Payload) -> void
+override Cronlyn.PollItem<TPayload>.Equals(object? obj) -> bool
+override Cronlyn.PollItem<TPayload>.GetHashCode() -> int
+override Cronlyn.PollItem<TPayload>.ToString() -> string!
+static Cronlyn.PollItem<TPayload>.operator !=(Cronlyn.PollItem<TPayload>? left, Cronlyn.PollItem<TPayload>? right) -> bool
+static Cronlyn.PollItem<TPayload>.operator ==(Cronlyn.PollItem<TPayload>? left, Cronlyn.PollItem<TPayload>? right) -> bool
