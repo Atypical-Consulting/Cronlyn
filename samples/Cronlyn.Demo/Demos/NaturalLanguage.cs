@@ -1,7 +1,7 @@
 namespace Cronlyn.Demo.Demos;
 
 // Shows: IScheduleParser at startup. "every weekday at 9am Brussels time" is parsed by local rules (no LLM) and applied to
-// "weekday-digest" with ScheduleRecurringAsync. "every morning before the stand-up" is unknown to the rules, so it falls back to the
+// "weekday-digest" with AddOrUpdateRecurringAsync. "every morning before the stand-up" is unknown to the rules, so it falls back to the
 // default model (the scripted one unless you configure a real LLM). "twice a month" is ambiguous: CRN-SCHED-AMBIGUOUS with alternatives.
 // Visible: the home page (each phrase, its cron, time zone and next occurrences) and /cronlyn/jobs/weekday-digest.
 
