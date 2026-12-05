@@ -32,6 +32,7 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | [Storage and clustering](storage-and-clustering.md) | Providers, migrations, transactions, retention, multi-node, roles, client mode |
 | [Observability](observability.md) | Traces, metrics, scheduling lag, storage spans, logs, health checks |
 | [Alerts](alerts.md) | Slack, Teams and webhook messages when a job fails, misses its deadline or runs too long, and when it recovers |
+| [Integrations](integrations.md) | Sending a job's result to another system's HTTP endpoint: named `HttpClient`, idempotency key, retries and `Retry-After`, Standard Webhooks signatures, replay |
 | [Aspire](aspire.md) | Dashboard link in the AppHost, Cronlyn telemetry in the Aspire dashboard |
 | [Dashboard](dashboard.md) | Mapping, authorization, live activity, logs and progress |
 | [Security](security.md) | One permission model for the dashboard, the MCP server and the HTTP API: roles, scopes, claims, API keys, OIDC sign-in, rules per job, exposed job types, approvals |
@@ -45,7 +46,7 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 
 | Package | Contains |
 | --- | --- |
-| `Cronlyn` | Core scheduler, source generator, Roslyn analyzers, rule-based natural-language schedules, OpenTelemetry instrumentation, health checks, alerts to Slack, Teams and webhooks |
+| `Cronlyn` | Core scheduler, source generator, Roslyn analyzers, rule-based natural-language schedules, OpenTelemetry instrumentation, health checks, alerts to Slack, Teams and webhooks, result delivery to HTTP endpoints |
 | `Cronlyn.EntityFrameworkCore` | Storage in your DbContext: PostgreSQL, SQL Server, SQLite, MySQL |
 | `Cronlyn.Redis` | Storage in Redis: one server, Sentinel or Cluster, TLS |
 | `Cronlyn.Dashboard` | Real-time Blazor dashboard |

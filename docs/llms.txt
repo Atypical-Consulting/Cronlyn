@@ -16,6 +16,7 @@
 - [Storage and clustering](storage-and-clustering.md): storage providers, migrations, transactions, retention and multi-node coordination
 - [Observability](observability.md): traces, metrics, scheduling lag, storage spans, logs and health checks
 - [Alerts](alerts.md): Slack, Teams and webhook messages when a job keeps failing, misses its daily deadline or runs too long, and when it recovers
+- [Integrations](integrations.md): sending a job's result to another system's HTTP endpoint through a named HttpClient, as a delivery job with retries, Retry-After, an idempotency key, Standard Webhooks signatures, replay and alerts
 - [Aspire](aspire.md): linking the Cronlyn dashboard from an Aspire AppHost and sending Cronlyn telemetry to the Aspire dashboard
 - [Dashboard](dashboard.md): the real-time web dashboard and its authorization
 - [Security](security.md): permissions shared by the dashboard, the MCP server and the HTTP API, API keys, OpenID Connect sign-in, rules per job, exposed job types and approvals
