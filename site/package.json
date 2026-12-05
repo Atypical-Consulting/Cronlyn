@@ -9,7 +9,7 @@
     "serve": "node build.mjs && node serve.mjs"
   },
   "devDependencies": {
-    "markdown-it": "^14.1.0",
-    "shiki": "^3.0.0"
+    "markdown-it": "^15.0.0",
+    "shiki": "^4.0.0"
   }
 }
