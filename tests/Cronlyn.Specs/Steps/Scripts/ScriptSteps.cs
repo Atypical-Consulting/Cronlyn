@@ -311,7 +311,19 @@ public sealed class ScriptSteps(CronlynTestContext context, IUnitTestRuntimeProv
     }
 
     [Then(@"^the script receives SIGTERM$")]
-    public Task ThenTheScriptReceivesSigterm() => _logs.WaitForAsync(e => e.Message == "stopping", "the script printed \"stopping\" on SIGTERM");
+    public async Task ThenTheScriptReceivesSigterm()
+    {
+        try
+        {
+            await _logs.WaitForAsync(e => e.Message == "stopping", "the script printed \"stopping\" on SIGTERM");
+        }
+        catch (ShouldAssertException exception) when (_pids is var (script, _) && File.Exists($"/proc/{script}/status"))
+        {
+            // Linux: whether the signal is pending, blocked or caught, which tells a signal never sent from one never handled.
+            var status = File.ReadLines($"/proc/{script}/status").Where(l => l.StartsWith("State", StringComparison.Ordinal) || l.StartsWith("Sig", StringComparison.Ordinal) || l.StartsWith("ShdPnd", StringComparison.Ordinal));
+            throw new ShouldAssertException($"{exception.Message}\nProcess {script}: {string.Join(", ", status)}", exception);
+        }
+    }
 
     [Then(@"^the script's process and its child processes are killed$")]
     [Then(@"^no process of the job is left running$")]
