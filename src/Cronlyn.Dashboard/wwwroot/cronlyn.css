@@ -324,7 +324,8 @@ select.input {
 
 /* ---------------------------------------------------------------- tables */
 .table-wrap { overflow-x: auto; margin-inline: -20px; padding-inline: 20px; }
-.table { width: 100%; border-collapse: collapse; font-size: var(--cr-text-sm); }
+/* Separate borders (none between cells), so a hovered row's end cells can be rounded. */
+.table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--cr-text-sm); }
 .table th {
   padding: var(--cr-space-2) var(--cr-space-3); text-align: left; white-space: nowrap;
   border-bottom: 1px solid var(--cr-color-border);
@@ -335,7 +336,13 @@ select.input {
 .table th:first-child, .table td:first-child { padding-left: 0; }
 .table th:last-child, .table td:last-child { padding-right: 0; }
 .table tbody tr:last-child td { border-bottom: 0; }
-.table tbody tr:hover td { background: color-mix(in srgb, var(--cr-color-surface-sunken) 60%, transparent); }
+/* The hovered row: a faint tint of the text colour (lighter than the panel in dark, darker in light), its ends rounded and carried
+   a little past the first and last cells by a shadow, so it reads as a highlight, not a box; nothing moves. */
+.table tbody tr { --row-hover: color-mix(in srgb, var(--cr-color-text) 4%, transparent); }
+.table tbody tr:hover td { background: var(--row-hover); border-bottom-color: transparent; }
+.table tbody tr:hover td:first-child { border-radius: var(--cr-radius-md) 0 0 var(--cr-radius-md); box-shadow: calc(-1 * var(--cr-space-2)) 0 0 var(--row-hover); }
+.table tbody tr:hover td:last-child { border-radius: 0 var(--cr-radius-md) var(--cr-radius-md) 0; box-shadow: var(--cr-space-2) 0 0 var(--row-hover); }
+.table tbody tr:hover td:only-child { border-radius: var(--cr-radius-md); box-shadow: calc(-1 * var(--cr-space-2)) 0 0 var(--row-hover), var(--cr-space-2) 0 0 var(--row-hover); }
 .table .n { text-align: right; white-space: nowrap; }
 .table td a { text-decoration: none; }
 .table td a:hover { text-decoration: underline; }
@@ -619,7 +626,7 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
   .table, .table tbody { display: block; }
   .table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--cr-space-2) var(--cr-space-4); padding-block: var(--cr-space-3); border-bottom: 1px solid var(--cr-color-border); }
   .table tbody tr:last-child { border-bottom: 0; }
-  .table tbody tr:hover td { background: none; }
+  .table tbody tr:hover td { background: none; box-shadow: none; }
   .table td, .table td:first-child, .table td:last-child { display: block; padding: 0; border: 0; text-align: left; min-width: 0; }
   .table td[data-label]::before {
     content: attr(data-label); display: block; margin-bottom: 0.125rem;
