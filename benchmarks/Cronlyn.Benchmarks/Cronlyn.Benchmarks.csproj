@@ -17,6 +17,11 @@
     <PackageReference Include="Testcontainers.MsSql" />
     <PackageReference Include="Testcontainers.MySql" />
     <PackageReference Include="Testcontainers.Redis" />
+    <!-- The schedulers of the comparison (compare mode, CompareHarness.cs). TickerQ is not referenced: see benchmarks/README.md. -->
+    <PackageReference Include="Hangfire.Core" />
+    <PackageReference Include="Hangfire.PostgreSql" />
+    <PackageReference Include="Newtonsoft.Json" />
+    <PackageReference Include="Quartz" />
   </ItemGroup>
 
   <ItemGroup>

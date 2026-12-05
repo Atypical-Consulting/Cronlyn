@@ -68,5 +68,11 @@
   </ItemGroup>
   <ItemGroup Label="Benchmarks">
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+    <!-- The schedulers Cronlyn is compared with (benchmarks/Cronlyn.Benchmarks only, never src/). -->
+    <PackageVersion Include="Hangfire.Core" Version="1.8.25" />
+    <PackageVersion Include="Hangfire.PostgreSql" Version="1.21.1" />
+    <!-- Hangfire.Core asks for Newtonsoft.Json 11.0.1, which has a known vulnerability (NU1903): the benchmarks pin the patched version. -->
+    <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageVersion Include="Quartz" Version="4.9.2" />
   </ItemGroup>
 </Project>
