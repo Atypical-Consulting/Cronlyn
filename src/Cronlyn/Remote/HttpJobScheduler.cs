@@ -65,6 +65,8 @@ internal sealed class HttpJobScheduler(HttpClient http, Uri api, string? apiKey,
             body["debounce"] = true;
         }
 
+        Add(body, "tags", Tags(options?.Tags));
+
         var result = await SendAsync(HttpMethod.Post, "jobs", body, Json.ScheduleJobResult, cancellationToken);
         return Id(result!.JobId!);
     }
@@ -181,6 +183,7 @@ internal sealed class HttpJobScheduler(HttpClient http, Uri api, string? apiKey,
         Result = job.Result,
         RecurringJobName = job.RecurringJobName,
         NodeId = job.NodeId,
+        Tags = job.Tags,
     };
 
     // ---------------------------------------------------------------- many jobs
@@ -227,6 +230,11 @@ internal sealed class HttpJobScheduler(HttpClient http, Uri api, string? apiKey,
         Add("recurringJobName", filter.RecurringJobName);
         Add("createdAtOrAfter", filter.CreatedAtOrAfter?.ToString("O", CultureInfo.InvariantCulture));
         Add("createdBefore", filter.CreatedBefore?.ToString("O", CultureInfo.InvariantCulture));
+        foreach (var (key, value) in filter.Tags ?? new Dictionary<string, string>(StringComparer.Ordinal))
+        {
+            Add("tag", $"{key}:{value}");
+        }
+
         Add("cursor", cursor);
 
         var page = (await SendAsync(HttpMethod.Get, query.ToString(), null, Json.JobListPage, cancellationToken))!;
@@ -253,6 +261,23 @@ internal sealed class HttpJobScheduler(HttpClient http, Uri api, string? apiKey,
         Add(body, "recurringJobName", filter.RecurringJobName);
         Add(body, "createdAtOrAfter", filter.CreatedAtOrAfter);
         Add(body, "createdBefore", filter.CreatedBefore);
+        Add(body, "tags", Tags(filter.Tags));
+        return body;
+    }
+
+    private static JsonObject? Tags(IReadOnlyDictionary<string, string>? tags)
+    {
+        if (tags is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        JsonObject body = [];
+        foreach (var (key, value) in tags)
+        {
+            body[key] = value;
+        }
+
         return body;
     }
 

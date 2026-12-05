@@ -198,7 +198,11 @@ namespace Cronlyn.Api
             {
                 foreach (var (name, values) in http.Request.Query)
                 {
-                    if (declared.TryGetValue(name, out var type))
+                    if (name == TagParameter && declared.GetValueOrDefault("tags") == ArgumentType.Tags)
+                    {
+                        arguments["tags"] = TagsFromQuery(values);
+                    }
+                    else if (declared.TryGetValue(name, out var type) && type != ArgumentType.Tags)
                     {
                         arguments[name] = FromQuery(name, values.ToString(), type);
                     }
@@ -211,8 +215,9 @@ namespace Cronlyn.Api
 
             if (unknown.Count > 0)
             {
+                var names = declared.Select(d => d.Value == ArgumentType.Tags && !route.HasBody ? TagParameter : d.Key);
                 throw RemoteOperations.Invalid(
-                    $"{route.OperationId} has no argument {string.Join(", ", unknown.Select(u => $"'{u}'"))}; it takes {(declared.Count == 0 ? "none" : string.Join(", ", declared.Keys))}.");
+                    $"{route.OperationId} has no argument {string.Join(", ", unknown.Select(u => $"'{u}'"))}; it takes {(declared.Count == 0 ? "none" : string.Join(", ", names))}.");
             }
 
             if (route.RouteArgument is { } argument && http.Request.RouteValues.TryGetValue(route.Path.Contains("{id}", StringComparison.Ordinal) ? "id" : "name", out var value) && value is string text)
@@ -221,6 +226,25 @@ namespace Cronlyn.Api
                     ? JsonSerializer.SerializeToElement(id, RemoteJson.Default.Int64)
                     : JsonSerializer.SerializeToElement(text, RemoteJson.Default.String);
             }
+        }
+
+        /// <summary>The query parameter of a tag filter, repeatable: <c>?tag=order:981&amp;tag=region:eu</c>.</summary>
+        internal const string TagParameter = "tag";
+
+        /// <summary>The <c>tag=key:value</c> parameters as the <c>tags</c> object a body carries.</summary>
+        private static JsonElement TagsFromQuery(Microsoft.Extensions.Primitives.StringValues values)
+        {
+            var tags = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var value in values)
+            {
+                var colon = value?.IndexOf(':', StringComparison.Ordinal) ?? -1;
+                if (colon <= 0 || !tags.TryAdd(value![..colon], value[(colon + 1)..]))
+                {
+                    throw RemoteOperations.Invalid($"'{TagParameter}' must be key:value, once per key, for example ?tag=order:981; got '{value}'.");
+                }
+            }
+
+            return JsonSerializer.SerializeToElement(tags, RemoteJson.Default.SortedDictionaryStringString);
         }
 
         private static JsonElement FromQuery(string name, string text, ArgumentType type) => type switch

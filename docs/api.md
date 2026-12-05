@@ -42,8 +42,8 @@ Routes live under the API's path and a version, `/cronlyn/api/v1`. Each route ha
 | Route | Operation id | Permission | Does |
 | --- | --- | --- | --- |
 | `GET /v1/jobs` | `list_jobs` | `jobs:read` | Lists jobs, newest first; see [Filters](#filters) |
-| `POST /v1/jobs` | `schedule_job` | `jobs:write` | Enqueues an [exposed](#exposed-job-types) job type now, at `runAt` or after `delaySeconds`, with its payload and `idempotencyKey`, `queue`, `tenant`, `timeToLive`, `debounce` |
-| `GET /v1/jobs/{id}` | `get_job` | `jobs:read` | One job in full; `?wait=` (seconds, at most 60) answers once it is finished or when the wait is over |
+| `POST /v1/jobs` | `schedule_job` | `jobs:write` | Enqueues an [exposed](#exposed-job-types) job type now, at `runAt` or after `delaySeconds`, with its payload and `idempotencyKey`, `queue`, `tenant`, `timeToLive`, `debounce` and [`tags`](jobs.md#tags) (`"tags": { "order": "981" }`) |
+| `GET /v1/jobs/{id}` | `get_job` | `jobs:read` | One job in full: state, tags, attempts (each with its [run report](jobs.md#run-report): summary and metrics), schedule, result; `?wait=` (seconds, at most 60) answers once it is finished or when the wait is over |
 | `PATCH /v1/jobs/{id}` | `update_job` | `jobs:write` | Moves a job that has not started (`runAt`) and/or replaces its payload |
 | `DELETE /v1/jobs/{id}` | `delete_job` | `jobs:delete` | Deletes a job |
 | `POST /v1/jobs/{id}/retry` | `retry_job` | `jobs:write` | Runs a finished job again |
@@ -64,7 +64,7 @@ Routes live under the API's path and a version, `/cronlyn/api/v1`. Each route ha
 | `POST /v1/queues/{name}/pause` | `pause_queue` | `jobs:write` | Pauses a queue, with an optional `reason` |
 | `POST /v1/queues/{name}/resume` | `resume_queue` | `jobs:write` | Resumes it |
 | `GET /v1/nodes` | `list_nodes` | `jobs:read` | The nodes, their roles, queues and running jobs |
-| `GET /v1/health` | `get_health` | `jobs:read` | What needs attention ([health](mcp.md#health)) |
+| `GET /v1/health` | `get_health` | `jobs:read` | What needs attention, most serious first: the jobs whose [alert rules](alerts.md#what-alerts) are broken (failing, slow, a missed deadline, no recent success), then the rest of [health](mcp.md#health) |
 | `GET /v1/approvals` | `list_approvals` | `jobs:read` | Approval requests |
 | `POST /v1/approvals/{id}/approve` | `approve` | `approvals:decide` | Approves a request ([four-eyes](security.md#four-eyes-approvals) holds) |
 | `POST /v1/approvals/{id}/reject` | `reject` | `approvals:decide` | Rejects a request |
@@ -79,7 +79,9 @@ The version is part of the path. Until Cronlyn 1.0, `/v1` can still change in a 
 
 ## Filters
 
-Every route that selects jobs (`GET /v1/jobs` and the [bulk routes](#bulk-routes)) takes the same filter, with the names of `JobFilter` in camelCase: `jobName`, `state`, `queue`, `nodeId`, `recurringJobName`, `createdAtOrAfter` (included) and `createdBefore` (excluded). In a query string: `GET /v1/jobs?jobName=import-catalog&state=Succeeded&createdAtOrAfter=2026-12-04T00:00:00Z`; in a body, the same names as JSON members. Names and queues match exactly, and the criteria combine.
+Every route that selects jobs (`GET /v1/jobs` and the [bulk routes](#bulk-routes)) takes the same filter, with the names of `JobFilter` in camelCase: `jobName`, `state`, `queue`, `nodeId`, `recurringJobName`, `tags`, `createdAtOrAfter` (included) and `createdBefore` (excluded). In a query string: `GET /v1/jobs?jobName=import-catalog&state=Succeeded&createdAtOrAfter=2026-12-04T00:00:00Z`; in a body, the same names as JSON members. Names and queues match exactly, and the criteria combine.
+
+[Tags](jobs.md#tags) are `tag=key:value` in a query string, once per tag (`GET /v1/jobs?tag=order:981&tag=region:eu`), and an object of string pairs in a body (`{"tags": {"order": "981"}}`). A job matches when it carries every one of them, key and value matching exactly, case included. A `tag` without a `:` is refused with `CRN-INVALID-REQUEST`.
 
 ## Pages
 

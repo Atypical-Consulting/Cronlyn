@@ -90,7 +90,7 @@ The analyzers ship inside the `Cronlyn` package.
 | `QueryJobsAsync` and API pages | 50 jobs, at most 500, newest first |
 | Tenant claims | Round-robin between the tenants of a queue once it held a job with a tenant; jobs without a tenant share one turn |
 | Cron time zone | UTC |
-| Tags | None; at most 20 a job, keys of 1 to 64 letters, digits, `.`, `_`, `-` (`cronlyn.` reserved), values of 1 to 200 characters, no control characters; a tag the secret redactor would hide is refused; every violation is `CRN-INVALID-REQUEST`; set at enqueue only; inherited by continuations and compensations |
+| Tags | None; at most 20 a job, keys of 1 to 64 letters, digits, `.`, `_`, `-` (`cronlyn.` reserved), values of 1 to 200 characters, no control characters; a tag the secret redactor would hide is refused; every violation is `CRN-INVALID-REQUEST`; set at enqueue only; inherited by continuations and compensations; filter with `JobFilter.Tags`, `tags` in MCP arguments and API bodies, `tag=key:value` (repeatable) in API query strings |
 | Run report | None; summary redacted then cut to 1000 characters when saved, at most 20 metrics an attempt |
 | Job events | In process, after the storage recorded the change, at most once; up to 10,000 waiting events, then dropped |
 | Alerts | None until a channel is registered; `job.FailingAfter` 1 (the first dead letter), no `SlowAfter`, `AlertChannels` = `alerts.DefaultChannels` (none) |

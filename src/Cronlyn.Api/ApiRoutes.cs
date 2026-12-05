@@ -13,6 +13,9 @@ internal enum ArgumentType
     Boolean,
     DateTime,
     Json,
+
+    /// <summary>Tags, key and value: an object of string pairs in a body, <c>tag=key:value</c> (repeatable) in a query string.</summary>
+    Tags,
 }
 
 /// <summary>An answer of a route: the value and its source-generated JSON contract.</summary>
@@ -69,6 +72,23 @@ internal sealed class ApiCall(RemoteOperations operations, IReadOnlyDictionary<s
 
     public JsonElement? Json(string name) => Value(name);
 
+    /// <summary>The <c>tags</c> argument, an object of string pairs; null when absent or empty.</summary>
+    public Dictionary<string, string>? Tags()
+    {
+        if (Value("tags") is not { } value)
+        {
+            return null;
+        }
+
+        if (value.ValueKind != JsonValueKind.Object || value.EnumerateObject().Any(p => p.Value.ValueKind != JsonValueKind.String))
+        {
+            throw Wrong("tags", "an object of string pairs, for example {\"order\": \"981\"}");
+        }
+
+        var tags = value.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!, StringComparer.Ordinal);
+        return tags.Count > 0 ? tags : null;
+    }
+
     public JobFilter Filter() => new()
     {
         JobName = String("jobName"),
@@ -76,6 +96,7 @@ internal sealed class ApiCall(RemoteOperations operations, IReadOnlyDictionary<s
         Queue = String("queue"),
         NodeId = String("nodeId"),
         RecurringJobName = String("recurringJobName"),
+        Tags = Tags(),
         CreatedAtOrAfter = DateTime("createdAtOrAfter"),
         CreatedBefore = DateTime("createdBefore"),
     };
@@ -96,9 +117,10 @@ internal static class ApiRoutes
     private const ArgumentType B = ArgumentType.Boolean;
     private const ArgumentType D = ArgumentType.DateTime;
     private const ArgumentType J = ArgumentType.Json;
+    private const ArgumentType T = ArgumentType.Tags;
 
     private static readonly (string, ArgumentType)[] Filter =
-        [("jobName", S), ("state", S), ("queue", S), ("nodeId", S), ("recurringJobName", S), ("createdAtOrAfter", D), ("createdBefore", D)];
+        [("jobName", S), ("state", S), ("queue", S), ("nodeId", S), ("recurringJobName", S), ("tags", T), ("createdAtOrAfter", D), ("createdBefore", D)];
 
     private static readonly (string, ArgumentType)[] Change = [("dryRun", B), ("approvalRequestId", I)];
 
@@ -112,10 +134,14 @@ internal static class ApiRoutes
             [.. Filter, ("cursor", S), ("limit", I)],
             async (c, ct) => new(await c.Operations.ListJobsAsync(c.Filter(), c.String("cursor"), c.Integer("limit") ?? RemoteOperations.PageSize, MaxPage, ct), Json.JobListPage)),
         new("POST", "/jobs", OperationIds.ScheduleJob, "Enqueues an exposed job type now, at runAt or after delaySeconds.", null,
-            [("jobName", S), ("payload", J), ("runAt", D), ("delaySeconds", I), ("idempotencyKey", S), ("queue", S), ("tenant", S), ("timeToLive", S), ("debounce", B), .. Change],
+            [("jobName", S), ("payload", J), ("runAt", D), ("delaySeconds", I), ("idempotencyKey", S), ("queue", S), ("tenant", S), ("timeToLive", S), ("debounce", B), ("tags", T), .. Change],
             async (c, ct) => new(await c.Operations.ScheduleJobAsync(
                 c.Required("jobName"), c.Json("payload"), null, null, c.DateTime("runAt"), c.Integer("delaySeconds"), c.Boolean("dryRun"),
-                new EnqueueOptions { IdempotencyKey = c.String("idempotencyKey"), Queue = c.String("queue"), Tenant = c.String("tenant"), TimeToLive = c.Duration("timeToLive"), Debounce = c.Boolean("debounce") },
+                new EnqueueOptions
+                {
+                    IdempotencyKey = c.String("idempotencyKey"), Queue = c.String("queue"), Tenant = c.String("tenant"), TimeToLive = c.Duration("timeToLive"),
+                    Debounce = c.Boolean("debounce"), Tags = c.Tags(),
+                },
                 ct), Json.ScheduleJobResult)),
         new("GET", "/jobs/{id}", OperationIds.GetJob, "One job in full; ?wait= (seconds, at most 60) answers once it is finished or when the wait is over.", "jobId",
             [("wait", I)],

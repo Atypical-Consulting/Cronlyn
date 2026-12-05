@@ -95,6 +95,44 @@ Feature: HTTP API
     When the client follows the cursor to the last page
     Then it has read the 120 executions once each, newest first
 
+  Scenario: Find jobs by tag over HTTP
+    Given these jobs:
+      | job          | tags      |
+      | charge-order | order=981 |
+      | charge-order | order=982 |
+    When a client sends GET "/cronlyn/api/v1/jobs?tag=order:981"
+    Then exactly 1 item is returned, the "charge-order" job tagged "order" = "981"
+
+  Scenario: Refuse a tag filter that is not key:value
+    When a client sends GET "/cronlyn/api/v1/jobs?tag=order"
+    Then the response is HTTP 400 and the problem has the code "CRN-INVALID-REQUEST"
+
+  Scenario: Enqueue a tagged job and replay it by tag
+    Given the agent has "jobs:read" and "jobs:write"
+    And the job type "charge-order" is exposed to the HTTP API
+    When a client sends POST "/cronlyn/api/v1/jobs" with the body {"jobName":"charge-order","tags":{"order":"981"}}
+    Then the stored job carries the tag "order" = "981"
+    When that job is dead-lettered
+    And a client sends POST "/cronlyn/api/v1/jobs/retry" with the body {"tags":{"order":"981"}}
+    Then 1 job is replayed
+
+  Scenario: Read a job's tags and run report over HTTP
+    Given an execution of "import-catalog" tagged "batch" = "2026-12-04" whose attempt 1 reported the summary "Imported 1200 rows, skipped 3" and the metrics "rows" = 1200 and "skipped" = 3
+    When a client sends GET "/cronlyn/api/v1/jobs/{id}" for "import-catalog"
+    Then the result has the tags { "batch": "2026-12-04" }
+    And its attempt 1 has the summary "Imported 1200 rows, skipped 3" and the metrics { "rows": 1200, "skipped": 3 }
+
+  Scenario: Read what needs attention, failing jobs first
+    Given "sync-invoices" has 2 dead-lettered jobs
+    And the queue "emails" is paused with the reason "Mail provider outage"
+    When a client sends GET "/cronlyn/api/v1/health"
+    Then the status is "Unhealthy"
+    And the items are, in this order:
+      | kind         | target        | message contains           |
+      | Failing      | sync-invoices | sync-invoices is failing   |
+      | DeadLettered | sync-invoices | 2 dead-lettered jobs       |
+      | QueuePaused  | emails        | Mail provider outage       |
+
   Scenario: Wait for a job's outcome
     Given "generate-report" is enqueued and takes 10 seconds
     When a client sends GET "/cronlyn/api/v1/jobs/{id}?wait=30" for "generate-report"
@@ -132,3 +170,10 @@ Feature: HTTP API
     Given a client application configured with AddCronlynClient and UseApi, holding an API key with "jobs:write"
     When the client enqueues "charge-order", which the server does not expose
     Then a CronlynException is thrown with code "CRN-JOB-NOT-EXPOSED"
+
+  Scenario: The remote client sends tags and filters by them
+    Given a worker application with the HTTP API, exposing "charge-order"
+    And a client application configured with AddCronlynClient and UseApi, holding an API key with "jobs:read, jobs:write"
+    When the client enqueues "charge-order" tagged "order" = "981" with IJobScheduler
+    And the client queries the jobs tagged "order" = "981" with IJobScheduler
+    Then the client finds that job only, tagged "order" = "981"

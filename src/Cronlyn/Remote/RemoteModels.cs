@@ -145,4 +145,5 @@ internal sealed record CronlynProblem(string Type, string Title, int Status, str
 [JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(Dictionary<string, JsonElement>))]
 [JsonSerializable(typeof(SortedDictionary<string, JsonElement>))]
+[JsonSerializable(typeof(SortedDictionary<string, string>), TypeInfoPropertyName = "SortedDictionaryStringString")]
 internal sealed partial class RemoteJson : JsonSerializerContext;

@@ -340,6 +340,24 @@ public sealed partial class HttpApiSteps(CronlynTestContext context, OpsState op
     public async Task WhenTheClientEnqueues(string name)
         => context.LastJobId = await (await ClientSchedulerAsync()).EnqueueAsync(name);
 
+    [When(@"^the client enqueues ""([^""]+)"" tagged ""([^""]+)"" = ""([^""]+)"" with IJobScheduler$")]
+    public async Task WhenTheClientEnqueuesTagged(string name, string key, string value)
+        => context.LastJobId = await (await ClientSchedulerAsync()).EnqueueAsync(
+            name, options: new EnqueueOptions { Tags = new Dictionary<string, string>(StringComparer.Ordinal) { [key] = value } });
+
+    [When(@"^the client queries the jobs tagged ""([^""]+)"" = ""([^""]+)"" with IJobScheduler$")]
+    public async Task WhenTheClientQueriesByTag(string key, string value)
+        => context.LastResult = await (await ClientSchedulerAsync()).QueryJobsAsync(
+            new JobFilter { Tags = new Dictionary<string, string>(StringComparer.Ordinal) { [key] = value } });
+
+    [Then(@"^the client finds that job only, tagged ""([^""]+)"" = ""([^""]+)""$")]
+    public void ThenTheClientFindsThatJob(string key, string value)
+    {
+        var job = context.ResultAs<Page<JobExecution>>().Items.ShouldHaveSingleItem();
+        job.Id.ShouldBe(context.LastJobId!.Value);
+        job.Tags.ShouldContainKeyAndValue(key, value);
+    }
+
     [When(@"^the client enqueues ""([^""]+)"", which the server does not expose$")]
     public async Task WhenTheClientEnqueuesANotExposedJob(string name)
     {
@@ -442,6 +460,10 @@ public sealed partial class HttpApiSteps(CronlynTestContext context, OpsState op
         context.LastResult = response;
         var text = await response.Content.ReadAsStringAsync();
         _body = text.Length > 0 && response.Content.Headers.ContentType?.MediaType?.Contains("json", StringComparison.Ordinal) == true ? JsonNode.Parse(text) : null;
+        if (_body is JsonObject { } answer && answer["jobId"] is JsonValue jobId && jobId.TryGetValue<string>(out var id))
+        {
+            context.LastJobId = JobId.Parse(id, CultureInfo.InvariantCulture); // the job a schedule_job request created
+        }
     }
 
     private int Status() => (int)_response.ShouldNotBeNull().StatusCode;

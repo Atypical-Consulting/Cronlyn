@@ -63,7 +63,7 @@ internal static class ApiDocument
         {
             foreach (var (name, type) in route.Arguments)
             {
-                WriteParameter(json, name, "query", type, required: false);
+                WriteParameter(json, type == ArgumentType.Tags ? ApiPipeline.TagParameter : name, "query", type, required: false);
             }
         }
 
@@ -115,7 +115,23 @@ internal static class ApiDocument
         json.WriteString("in", where);
         json.WriteBoolean("required", required);
         json.WritePropertyName("schema");
-        WriteSchema(json, type);
+        if (type == ArgumentType.Tags)
+        {
+            // Repeatable, one key:value pair each.
+            json.WriteStartObject();
+            json.WriteString("type", "array");
+            json.WriteStartObject("items");
+            json.WriteString("type", "string");
+            json.WriteString("pattern", "^[^:]+:.+$");
+            json.WriteEndObject();
+            json.WriteEndObject();
+            json.WriteBoolean("explode", true);
+        }
+        else
+        {
+            WriteSchema(json, type);
+        }
+
         json.WriteEndObject();
     }
 
@@ -136,6 +152,12 @@ internal static class ApiDocument
                 break;
             case ArgumentType.String:
                 json.WriteString("type", "string");
+                break;
+            case ArgumentType.Tags:
+                json.WriteString("type", "object");
+                json.WriteStartObject("additionalProperties");
+                json.WriteString("type", "string");
+                json.WriteEndObject();
                 break;
             case ArgumentType.Json:
             default:
