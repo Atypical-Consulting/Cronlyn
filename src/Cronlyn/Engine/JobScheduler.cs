@@ -585,8 +585,8 @@ internal sealed class JobScheduler(
         };
     }
 
-    /// <summary>Stores several jobs atomically (all or none) through <see cref="IJobStorage.EnqueueBatchAsync"/>; returns their ids, in order.</summary>
-    internal async Task<IReadOnlyList<JobId>> EnqueueBatchAsync(
+    /// <summary>Stores several jobs atomically (all or none) through <see cref="IJobStorage.EnqueueBatchAsync"/>; returns their results (id, and whether it is new), in order.</summary>
+    internal async Task<IReadOnlyList<EnqueueResult>> EnqueueBatchAsync(
         IReadOnlyList<(JobDefinition Definition, string? Payload, EnqueueOptions? Options)> jobs, CancellationToken cancellationToken)
     {
         var cache = recurringEngine.NewHolidayCache();
@@ -604,7 +604,7 @@ internal sealed class JobScheduler(
         }
 
         engine.Wake();
-        return [.. results.Select(r => r.Id)];
+        return results;
     }
 
     private async Task<JobId> StoreAsync(JobDefinition definition, string? payload, EnqueueOptions? enqueue, DateTimeOffset? runAt, CancellationToken cancellationToken)

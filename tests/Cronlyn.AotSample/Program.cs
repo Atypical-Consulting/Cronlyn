@@ -12,6 +12,7 @@ builder.Services.AddCronlyn(cronlyn =>
     {
         job.Timeout = TimeSpan.FromSeconds(30);
         job.RunOnWebhook("welcome", hook => hook.VerifyHmac("X-Signature", "aot-sample-secret", HmacEncoding.Hex)); // trimmed and AOT-compiled too
+        job.RunOnPoll(TimeSpan.FromHours(1), (poll, ct) => Task.FromResult(Enumerable.Empty<PollItem<WelcomeEmailPayload>>())); // never due while the sample runs
     });
     cronlyn.AddPython();
     cronlyn.AddPythonJob("python-report", Path.Combine(AppContext.BaseDirectory, "report.py"));

@@ -122,7 +122,7 @@ public sealed class FanOutScheduler
 
         var id = Guid.CreateVersion7(_clock.GetUtcNow());
         var batch = payloads.Select((p, i) => (branch, branch.SerializePayload(p), (EnqueueOptions?)new EnqueueOptions { IdempotencyKey = $"{KeyPrefix}{id:N}:{i}" })).ToList();
-        var branches = await Scheduler.EnqueueBatchAsync(batch, cancellationToken);
+        var branches = (await Scheduler.EnqueueBatchAsync(batch, cancellationToken)).Select(r => r.Id).ToList();
         await SaveAsync(new FanOutStatus { Id = id, State = FanOutState.Running, Policy = policy, MergeJobName = merge.Name, Branches = branches }, cancellationToken);
         return id;
     }

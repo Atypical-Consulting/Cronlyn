@@ -221,3 +221,27 @@ internal sealed class WebhookTrigger(string name)
             ? DateTimeOffset.FromUnixTimeSeconds(seconds)
             : null;
 }
+
+/// <summary>What a poll function of <c>job.RunOnPoll</c> gets: the cursor the previous poll saved, and the poll execution's services.</summary>
+public sealed class PollContext
+{
+    internal PollContext(string? cursor, IServiceProvider services)
+    {
+        Cursor = cursor;
+        Services = services;
+    }
+
+    /// <summary>The cursor the previous poll saved, null on the first poll; set it to where the next poll starts reading, saved once every item is enqueued.</summary>
+    public string? Cursor { get; set; }
+
+    /// <summary>The poll execution's own scope, disposed after the poll.</summary>
+    public IServiceProvider Services { get; }
+}
+
+/// <summary>An item a poll found: <paramref name="Key"/> becomes the idempotency key of the job enqueued with <paramref name="Payload"/>.</summary>
+/// <param name="Key">What makes the item new, such as its id and version; the job's idempotency key, never empty.</param>
+/// <param name="Payload">The payload of the job enqueued for the item.</param>
+public sealed record PollItem<TPayload>(string Key, TPayload Payload);
+
+/// <summary>The poll a job runs on, as <c>job.RunOnPoll</c> declared it, run by the job <c>&lt;job&gt;:poll</c>.</summary>
+internal sealed record PollTrigger(TimeSpan Every, Func<PollContext, CancellationToken, Task<IReadOnlyList<(string Key, object? Payload)>>> Poll);
