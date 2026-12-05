@@ -32,6 +32,9 @@ internal sealed record ApiRoute(
 {
     /// <summary>True for a route that takes a JSON body (every change but <c>DELETE</c>, which reads its query, and the preview).</summary>
     public bool HasBody => Method is "POST" or "PATCH" or "PUT";
+
+    /// <summary>Set for a route that streams Server-Sent Events instead of answering once; <see cref="RunAsync"/> is then not called.</summary>
+    public Func<Microsoft.AspNetCore.Http.HttpContext, ApiCall, Task>? StreamAsync { get; init; }
 }
 
 /// <summary>The arguments of one call, read by name, and the operations to run.</summary>
@@ -137,6 +140,12 @@ internal static class ApiRoutes
         new("GET", "/jobs", OperationIds.ListJobs, "Lists jobs, newest first, a page at a time, with filters.", null,
             [.. Filter, ("cursor", S), ("limit", I)],
             async (c, ct) => new(await c.Operations.ListJobsAsync(c.Filter(), c.String("cursor"), c.Integer("limit") ?? RemoteOperations.PageSize, MaxPage, ct), Json.JobListPage)),
+        new("GET", "/events", OperationIds.StreamEvents, "Streams the job changes of the cluster as Server-Sent Events, from now or after Last-Event-ID, with filters.", null,
+            [("jobId", S), ("jobName", S), ("queue", S), ("tenant", S), ("tags", T), ("after", S)],
+            (_, _) => throw new System.Diagnostics.UnreachableException())
+        {
+            StreamAsync = EventStream.WriteAsync,
+        },
         new("POST", "/jobs", OperationIds.ScheduleJob, "Enqueues an exposed job type now, at runAt or after delaySeconds.", null,
             [.. Job, .. Change],
             async (c, ct) => new(await c.Operations.ScheduleJobAsync(

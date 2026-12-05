@@ -693,6 +693,8 @@ Cronlyn.JobTarget.Queue.get -> string?
 Cronlyn.JobTarget.Queue.init -> void
 Cronlyn.JobTarget.RecurringJobName.get -> string?
 Cronlyn.JobTarget.RecurringJobName.init -> void
+Cronlyn.JobTarget.Tenant.get -> string?
+Cronlyn.JobTarget.Tenant.init -> void
 Cronlyn.NewApprovalRequest.Arguments.get -> string?
 Cronlyn.NewApprovalRequest.Arguments.init -> void
 Cronlyn.NodeInfo.Queues.get -> System.Collections.Generic.IReadOnlyList<string!>?

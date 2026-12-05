@@ -26,6 +26,7 @@ namespace Cronlyn
         {
             ArgumentNullException.ThrowIfNull(cronlyn);
             cronlyn.Services.TryAddSingleton<ApiRegistration>();
+            cronlyn.Services.TryAddSingleton<JobChangeReader>();
             cronlyn.Services.AddAuthorization();
             return cronlyn;
         }
@@ -128,6 +129,12 @@ namespace Cronlyn.Api
                     audited = JsonSerializer.Serialize(held, RemoteJson.Default.ApprovalRequired);
                     http.Response.StatusCode = StatusCodes.Status202Accepted;
                     await http.Response.WriteAsJsonAsync(held, RemoteJson.Default.ApprovalRequired, cancellationToken: cancellationToken);
+                    return;
+                }
+
+                if (route.StreamAsync is { } stream)
+                {
+                    await stream(http, new ApiCall(services.GetRequiredService<RemoteOperations>(), arguments));
                     return;
                 }
 

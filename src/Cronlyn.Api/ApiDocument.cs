@@ -93,7 +93,15 @@ internal static class ApiDocument
         }
 
         json.WriteStartObject("responses");
-        WriteResponse(json, "200", "The answer.", "application/json", null);
+        if (route.StreamAsync is not null)
+        {
+            WriteResponse(json, "200", "Server-Sent Events: one 'job' event per change, its id a resume cursor, its data a job event in JSON; ': ping' every 15 seconds.", "text/event-stream", null);
+        }
+        else
+        {
+            WriteResponse(json, "200", "The answer.", "application/json", null);
+        }
+
         if (route.Method == "PUT" || route.OperationId == Cronlyn.Remote.OperationIds.ScheduleJobs)
         {
             WriteResponse(json, "201", "Created: the answer.", "application/json", null);

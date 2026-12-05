@@ -86,7 +86,7 @@ internal static class RemoteGate
     {
         if (operation is OperationIds.ListJobs or OperationIds.ListApprovals or OperationIds.ListJobTypes or OperationIds.ListQueues or OperationIds.ListNodes
             or OperationIds.GetHealth or OperationIds.ListAudit or OperationIds.Approve or OperationIds.Reject or OperationIds.ListRecurringJobs
-            || OperationIds.IsBulk(operation))
+            or OperationIds.StreamEvents || OperationIds.IsBulk(operation))
         {
             return null;
         }
