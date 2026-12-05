@@ -14,6 +14,14 @@
     <DaisyBlazorCssOutput>wwwroot/css/daisy.css</DaisyBlazorCssOutput>
   </PropertyGroup>
 
+  <!-- DaisyBlazor's targets run in each TFM's build, and both download the CLI to the same per-user path and write the same daisy.css:
+       built in parallel, they race (one fails with "being used by another process"). The outer build compiles the CSS once in the first
+       TFM before the TFMs fan out; MSBuild runs a target once per project instance, so that TFM's own build then skips it, and the other
+       TFM finds the CLI downloaded and daisy.css up to date. -->
+  <Target Name="CompileDaisyCssOnce" BeforeTargets="DispatchToInnerBuilds">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="DaisyBlazorCopyStyles" Properties="TargetFramework=$(TargetFrameworks.Split(';')[0])" />
+  </Target>
+
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
