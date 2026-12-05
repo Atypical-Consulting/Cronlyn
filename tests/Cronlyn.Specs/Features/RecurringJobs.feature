@@ -76,18 +76,6 @@ Feature: Recurring jobs
     And the application restarts
     Then the recurring job "nightly-report" has the cron "0 3 * * *" in time zone "UTC"
 
-  Scenario Outline: The upgrade from 0.1 keeps a runtime change while the declaration is unchanged
-    Given the current time is 2026-12-04T10:00:00Z
-    And 0.1 stored the recurring job "nightly-report" with cron "0 3 * * *", changed at runtime from the declared cron "0 2 * * *"
-    And "nightly-report" runs with cron "<declared>"
-    When the application starts
-    Then the recurring job "nightly-report" has the cron "<kept>" in time zone "UTC"
-
-    Examples:
-      | declared  | kept      |
-      | 0 2 * * * | 0 3 * * * |
-      | 0 4 * * * | 0 4 * * * |
-
   Scenario: A recurring job name cannot move to another job type
     Given "sync-customer" and "charge-order" are registered
     And the recurring job "customer-42" runs "sync-customer" with cron "0 6 * * *"

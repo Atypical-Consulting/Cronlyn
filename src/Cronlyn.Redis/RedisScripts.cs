@@ -563,21 +563,7 @@ internal static class RedisScripts
         return 0
         """;
 
-    /// <summary>
-    /// The 0.1 upgrade shim (remove in 0.3). ARGV: job ids. Puts each one that is still waiting (scheduled or enqueued) and has a recurring
-    /// job in <c>recwait:{rec}</c>, as the enqueue script does: 0.1 did not keep that set, so a CancelPrevious insert would miss its jobs.
-    /// </summary>
-    public const string IndexWaiting = """
-        local P = KEYS[1]
-        for _, id in ipairs(ARGV) do
-          local f = redis.call('HMGET', P .. 'job:' .. id, 'state', 'rec')
-          if (f[1] == '0' or f[1] == '1') and f[2] then redis.call('SADD', P .. 'recwait:' .. f[2], id) end
-        end
-        return 0
-        """;
-
-    // Recurring jobs: a hash per name and its indexes. A 0.1 hash (no 'sched', no 'rev') is read as revision 1 and indexed by its next write;
-    // the 0.1 set of names, 'recs', is moved into 'recnames' by the first query.
+    // Recurring jobs: a hash per name and its indexes.
     private const string RecurringPrelude = """
         local P = KEYS[1]
         local function rload(name)
@@ -587,19 +573,18 @@ internal static class RedisScripts
           for i = 1, #flat, 2 do h[flat[i]] = flat[i + 1] end
           return h
         end
-        local function rev(h) return tonumber(h.rev or '1') end
+        local function rev(h) return tonumber(h.rev) end
         local function recindex(name, h)
           redis.call('ZADD', P .. 'recnames', 0, name)
-          redis.call('ZADD', P .. 'recnames:' .. (h.job or name), 0, name)
-          if h.paused ~= '1' and h.next then redis.call('ZADD', P .. 'recdue:' .. (h.job or name), h.next, name) end
+          redis.call('ZADD', P .. 'recnames:' .. h.job, 0, name)
+          if h.paused ~= '1' and h.next then redis.call('ZADD', P .. 'recdue:' .. h.job, h.next, name) end
           if h.psince then redis.call('ZADD', P .. 'recpending', h.psince, name) end
         end
         local function recunindex(name, h)
           redis.call('ZREM', P .. 'recnames', name)
-          redis.call('ZREM', P .. 'recnames:' .. (h.job or name), name)
-          redis.call('ZREM', P .. 'recdue:' .. (h.job or name), name)
+          redis.call('ZREM', P .. 'recnames:' .. h.job, name)
+          redis.call('ZREM', P .. 'recdue:' .. h.job, name)
           redis.call('ZREM', P .. 'recpending', name)
-          redis.call('SREM', P .. 'recs', name)
         end
         local function rsave(name, h)
           local key = P .. 'rec:' .. name
@@ -614,13 +599,6 @@ internal static class RedisScripts
 
     /// <summary>ARGV: job name ('' for every one), cursor (the last name returned, '' for none), limit. Returns the hashes of the next limit + 1 names.</summary>
     public const string QueryRecurring = RecurringPrelude + """
-        for _, name in ipairs(redis.call('SMEMBERS', P .. 'recs')) do
-          if redis.call('EXISTS', P .. 'rec:' .. name) == 1 then
-            redis.call('ZADD', P .. 'recnames', 0, name)
-            redis.call('ZADD', P .. 'recnames:' .. (redis.call('HGET', P .. 'rec:' .. name, 'job') or name), 0, name)
-          end
-        end
-        redis.call('DEL', P .. 'recs')
         local key = ARGV[1] == '' and P .. 'recnames' or P .. 'recnames:' .. ARGV[1]
         local from = ARGV[2] == '' and '-' or '(' .. ARGV[2]
         local out = {}
@@ -649,7 +627,7 @@ internal static class RedisScripts
         end
         -- ponytail: every stale marker is read; there are only as many as occurrences claimed by nodes that stopped before storing them.
         for _, name in ipairs(redis.call('ZRANGEBYSCORE', P .. 'recpending', '-inf', r.stale)) do
-          if wanted[redis.call('HGET', P .. 'rec:' .. name, 'job') or name] then add(name) end
+          if wanted[redis.call('HGET', P .. 'rec:' .. name, 'job')] then add(name) end
         end
         return out
         """;

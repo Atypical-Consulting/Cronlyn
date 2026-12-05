@@ -283,9 +283,6 @@ internal static partial class ScheduleMath
     public static string Fingerprint(RecurringSchedule schedule, string? payload)
         => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{ToJson(schedule)}\n{payload}")));
 
-    /// <summary>The fingerprint 0.1 rows carry after the migration: <c>0.1:{CodeCron}|{CodeTimeZone}</c>. Remove in 0.3.</summary>
-    public static string LegacyFingerprint(string? cron, string? timeZone) => $"0.1:{cron}|{timeZone}";
-
     /// <summary>The occurrence key of an execution: one execution per occurrence across nodes.</summary>
     public static string OccurrenceKey(string recurringJobName, DateTimeOffset occurrence) => $"{recurringJobName}@{occurrence.UtcDateTime:O}";
 

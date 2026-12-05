@@ -1188,7 +1188,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         var query = Db.Set<RecurringJobRow>().AsNoTracking();
         if (jobName is not null)
         {
-            query = query.Where(r => r.JobName == jobName || (r.JobName == null && r.Name == jobName)); // a 0.1 row is of the job type it is named after
+            query = query.Where(r => r.JobName == jobName);
         }
 
         if (cursor is not null)
@@ -1224,11 +1224,11 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             return InTransactionAsync(() => TryInsertAsync(row, cancellationToken), cancellationToken);
         }
 
-        var (expected, legacy, last) = (write.ExpectedRevision, Legacy(write.ExpectedRevision), Ticks(write.ExpectedLastOccurrence));
+        var (expected, last) = (write.ExpectedRevision, Ticks(write.ExpectedLastOccurrence));
         var v = new RecurringJobRow();
         Write(v, job);
         return UpdatedAsync(Db.Set<RecurringJobRow>()
-            .Where(r => r.Name == job.Name && (r.Revision == expected || r.Revision == legacy) && r.LastOccurrence == last)
+            .Where(r => r.Name == job.Name && r.Revision == expected && r.LastOccurrence == last)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(r => r.JobName, v.JobName)
                 .SetProperty(r => r.Schedule, v.Schedule)
@@ -1245,20 +1245,16 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
                 .SetProperty(r => r.OccurrenceCount, v.OccurrenceCount)
                 .SetProperty(r => r.Revision, expected + 1)
                 .SetProperty(r => r.UpdatedAt, v.UpdatedAt)
-                .SetProperty(r => r.UpdatedBy, v.UpdatedBy)
-                .SetProperty(r => r.Cron, (string?)null)
-                .SetProperty(r => r.TimeZone, (string?)null)
-                .SetProperty(r => r.CodeCron, (string?)null)
-                .SetProperty(r => r.CodeTimeZone, (string?)null), cancellationToken));
+                .SetProperty(r => r.UpdatedBy, v.UpdatedBy), cancellationToken));
     }
 
     public Task<bool> TryAdvanceRecurringJobAsync(RecurringJobAdvance advance, CancellationToken cancellationToken)
     {
-        var (name, expected, legacy) = (advance.Name, advance.ExpectedRevision, Legacy(advance.ExpectedRevision));
+        var (name, expected) = (advance.Name, advance.ExpectedRevision);
         var (expectedLast, expectedSince) = (Ticks(advance.ExpectedLastOccurrence), Ticks(advance.ExpectedPendingSince));
         var (last, next, pending, since, added) = (Ticks(advance.LastOccurrence), Ticks(advance.NextDueAt), Ticks(advance.PendingOccurrence), Ticks(advance.PendingSince), advance.OccurrencesAdded);
         return UpdatedAsync(Db.Set<RecurringJobRow>()
-            .Where(r => r.Name == name && (r.Revision == expected || r.Revision == legacy) && r.LastOccurrence == expectedLast && r.PendingSince == expectedSince)
+            .Where(r => r.Name == name && r.Revision == expected && r.LastOccurrence == expectedLast && r.PendingSince == expectedSince)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(r => r.LastOccurrence, last)
                 .SetProperty(r => r.NextDueAt, next)
@@ -1272,8 +1268,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         var rows = Db.Set<RecurringJobRow>().Where(r => r.Name == name);
         if (expectedRevision is { } expected)
         {
-            var legacy = Legacy(expected);
-            rows = rows.Where(r => r.Revision == expected || r.Revision == legacy);
+            rows = rows.Where(r => r.Revision == expected);
         }
 
         return UpdatedAsync(rows.ExecuteDeleteAsync(cancellationToken));
@@ -1281,10 +1276,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
 
     private static async Task<bool> UpdatedAsync(Task<int> rows) => await rows == 1;
 
-    /// <summary>The stored revision that also matches <paramref name="expected"/>: 0 for 1 (a 0.1 row, read as revision 1), else itself.</summary>
-    private static long Legacy(long expected) => expected == 1 ? 0 : expected;
-
-    /// <summary>Copies a recurring job's definition into a row (not its name, revision or pending marker); the 0.1 columns stay null.</summary>
+    /// <summary>Copies a recurring job's definition into a row (not its name, revision or pending marker).</summary>
     private static void Write(RecurringJobRow row, RecurringJob job)
     {
         row.JobName = job.JobName;
@@ -1774,18 +1766,17 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         Metadata = JsonSerializer.Deserialize<Dictionary<string, string>>(a.Metadata)!,
     };
 
-    /// <summary>A recurring job from its row; a 0.1 row (no schedule) is read from its legacy columns, as the 0.2 migration describes.</summary>
+    /// <summary>A recurring job from its row.</summary>
     private static RecurringJob ToModel(RecurringJobRow r)
     {
-        var legacy = r.Schedule is null;
         return new RecurringJob
         {
             Name = r.Name,
-            JobName = legacy ? r.Name : r.JobName ?? r.Name,
-            Schedule = legacy ? new RecurringSchedule { Cron = r.Cron, TimeZone = r.TimeZone } : Engine.ScheduleMath.FromJson(r.Schedule!),
+            JobName = r.JobName!,
+            Schedule = Engine.ScheduleMath.FromJson(r.Schedule!),
             Payload = r.Payload,
-            Source = legacy ? r.CodeCron is null ? RecurringJobSource.Runtime : RecurringJobSource.Code : r.Source,
-            SeedFingerprint = legacy ? Engine.ScheduleMath.LegacyFingerprint(r.CodeCron, r.CodeTimeZone) : r.SeedFingerprint,
+            Source = r.Source,
+            SeedFingerprint = r.SeedFingerprint,
             IsPaused = r.IsPaused,
             PauseReason = r.PauseReason,
             PausedBy = r.PausedBy,
@@ -1796,7 +1787,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             PendingOccurrence = Time(r.PendingOccurrence),
             PendingSince = Time(r.PendingSince),
             OccurrenceCount = r.OccurrenceCount,
-            Revision = r.Revision == 0 ? 1 : r.Revision,
+            Revision = r.Revision,
             UpdatedAt = Time(r.UpdatedAt),
             UpdatedBy = r.UpdatedBy,
         };

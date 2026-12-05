@@ -88,10 +88,7 @@ internal sealed class NodeRow
     public long LastHeartbeatAt { get; set; }
 }
 
-/// <summary>
-/// A recurring job. A row written by 0.1 has no <see cref="Schedule"/> (nor <see cref="JobName"/>): it is read from the legacy columns
-/// <see cref="Cron"/>, <see cref="TimeZone"/>, <see cref="CodeCron"/> and <see cref="CodeTimeZone"/>, and converted by its next write.
-/// </summary>
+/// <summary>A recurring job.</summary>
 internal sealed class RecurringJobRow
 {
     public string Name { get; set; } = "";
@@ -113,16 +110,9 @@ internal sealed class RecurringJobRow
     public long? PendingSince { get; set; }
     public int OccurrenceCount { get; set; }
 
-    /// <summary>0 on a 0.1 row, read as 1.</summary>
     public long Revision { get; set; }
     public long UpdatedAt { get; set; }
     public string? UpdatedBy { get; set; }
-
-    // ponytail: the 0.1 columns, read when Schedule is null and nulled by every write; drop them in 0.3.
-    public string? Cron { get; set; }
-    public string? TimeZone { get; set; }
-    public string? CodeCron { get; set; }
-    public string? CodeTimeZone { get; set; }
 }
 
 internal sealed class LogRow

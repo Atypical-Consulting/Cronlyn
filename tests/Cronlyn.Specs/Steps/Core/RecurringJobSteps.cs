@@ -321,11 +321,6 @@ public sealed class RecurringJobSteps(CronlynTestContext context, RecurringState
 
     // ------------------------------------------------------------ stored rows, startup and upgrades
 
-    [Given(@"^0\.1 stored the recurring job ""([^""]+)"" with cron ""([^""]+)"", changed at runtime from the declared cron ""([^""]+)""$")]
-    public Task GivenStoredBy01(string name, string cron, string declared)
-        => context.SharedInMemoryStorage.StoreRecurringJobAsync(
-            name, name, new RecurringSchedule { Cron = cron }, RecurringJobSource.Code, context.Clock.GetUtcNow(), ScheduleMath.LegacyFingerprint(declared, null));
-
     [Given(@"^""([^""]+)"" is stored as a recurring job declared in (code|configuration)$")]
     public Task GivenStoredAsDeclared(string name, string source)
         => context.SharedInMemoryStorage.StoreRecurringJobAsync(

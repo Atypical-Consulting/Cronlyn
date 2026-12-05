@@ -525,7 +525,7 @@ internal sealed partial class RecurringEngine(
     /// <summary>
     /// Seeds the declarations (insert, or overwrite when the fingerprint changed, else keep the runtime state), removes the declared rows no
     /// longer declared (code rows of job types registered here, configuration rows when every section exists; runtime rows never), and
-    /// computes a due time for rows that have none (rows migrated from 0.1).
+    /// computes a due time for the rows that have none.
     /// </summary>
     public async Task SeedAsync(IJobStorage storage, CancellationToken cancellationToken)
     {
@@ -606,11 +606,6 @@ internal sealed partial class RecurringEngine(
             else if (existing.SeedFingerprint == fingerprint)
             {
                 return; // unchanged declaration: the runtime state (a runtime change, the pause) is kept
-            }
-            else if (existing.SeedFingerprint == ScheduleMath.LegacyFingerprint(declaration.Schedule.Cron, declaration.Schedule.TimeZone))
-            {
-                // Migrated from 0.1 with the same declared cron: an operator's 0.1 runtime change survives.
-                row = existing with { SeedFingerprint = fingerprint, Payload = declaration.Payload, Source = declaration.Source };
             }
             else
             {
