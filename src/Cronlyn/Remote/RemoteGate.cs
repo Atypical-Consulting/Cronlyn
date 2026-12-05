@@ -259,9 +259,9 @@ internal static class RemoteGate
             Succeeded = succeeded,
         }, cancellationToken);
 
-    /// <summary>An argument by name, whatever its case.</summary>
+    /// <summary>An argument by its exact name: the checks must read the argument the operation binds, and both surfaces refuse a name in another case.</summary>
     public static JsonElement? Argument(IReadOnlyDictionary<string, JsonElement> arguments, string name)
-        => arguments.FirstOrDefault(a => string.Equals(a.Key, name, StringComparison.OrdinalIgnoreCase)) is { Key: not null } found ? found.Value : null;
+        => arguments.TryGetValue(name, out var value) ? value : null;
 
     public static string? String(IReadOnlyDictionary<string, JsonElement> arguments, string key)
         => Argument(arguments, key) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;

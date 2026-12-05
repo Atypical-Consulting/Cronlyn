@@ -59,7 +59,7 @@ The MCP endpoint always requires an authenticated caller, through your applicati
 | `remove_recurring_job` | `jobs:write` | Removes a recurring job added at runtime (the action `Unschedule`); its executions stay. One declared in code or configuration is refused with `CRN-RECURRING-DECLARED`: pause it instead; see [Code, configuration and runtime](scheduling.md#code-configuration-and-runtime) |
 | `delete_job` | `jobs:delete` | Deletes a job |
 
-Each tool has a JSON schema for its input and its output. Every tool that changes something accepts `dryRun` and `approvalRequestId`. A call with an argument the tool does not declare is refused with `CRN-INVALID-REQUEST`, naming it: a typo such as `jobNmae` must not widen a filter to every job.
+Each tool has a JSON schema for its input and its output. Every tool that changes something accepts `dryRun` and `approvalRequestId`. A call with an argument the tool does not declare is refused with `CRN-INVALID-REQUEST`, naming it: a typo such as `jobNmae` must not widen a filter to every job. Names are compared by exact case, as the tools bind them, so `DryRun`, `Resume` or a second `QUEUE` is refused the same way rather than read by the security checks and ignored by the tool.
 
 Fewer tools that do more is a choice: an agent picks a tool from its description, and two tools that overlap make it pick the wrong one. There is no separate tool for running jobs (`list_jobs` with `state: Running`), for history (`list_jobs` with a time range), for recurring schedules (`list_job_types`) or for "trigger and wait" (`trigger_job`, then `get_job` with `waitSeconds`). Deleting many jobs and reading the audit log are left to people, in the dashboard and the [HTTP API](api.md).
 
@@ -152,11 +152,11 @@ cronlyn.AddSecurity(s =>
 A user with `approvals:decide` approves or rejects the request in the dashboard (or in code with `ApprovalService`; see [Wait for human approval](workflows.md#wait-for-human-approval)). Once it is approved, the agent calls the tool again with the same arguments and `approvalRequestId`. The request stores the arguments of the call that created it, and the second call goes ahead only if:
 
 - the request is approved and came from MCP (an approval asked through the HTTP API is redeemed through the HTTP API),
-- it is for the same tool, with exactly the same arguments (argument names are compared case-insensitively, in any order; `approvalRequestId` and `dryRun` are left out), so an approval to pause `nightly-report` cannot resume it or pause another job,
+- it is for the same tool, with exactly the same arguments (in any order; `approvalRequestId` and `dryRun` are left out), so an approval to pause `nightly-report` cannot resume it or pause another job,
 - it was created by the same caller (the same agent identity or `api-key:<name>`),
 - it was not used yet: an approval is good for one call.
 
-Any other call with that `approvalRequestId` is refused with `CRN-APPROVAL-INVALID` and changes nothing, even a call whose action is not held, such as a resume with the approval of a pause. A call that names an argument twice in different cases (`jobId` and `JobId`) is refused the same way.
+Any other call with that `approvalRequestId` is refused with `CRN-APPROVAL-INVALID` and changes nothing, even a call whose action is not held, such as a resume with the approval of a pause.
 
 The agent never approves its own request, even when its identity has `approvals:decide`: see [Four-eyes approvals](security.md#four-eyes-approvals). The agent can follow its requests with `list_approvals`. Both calls are in the audit log.
 

@@ -308,6 +308,28 @@ Feature: MCP server
     Then the call is refused with code "CRN-INVALID-REQUEST" naming "jobNmae"
     And no job is replayed
 
+  Scenario: An argument named in another case cannot pass a change off as a dry run
+    Given 2 "sync-invoices" jobs are dead-lettered
+    And the security requires approval for the action "Retry"
+    And the agent has the permission "jobs:write"
+    When the agent calls "retry_jobs" with the arguments {"jobName":"sync-invoices","DryRun":true}
+    Then the call is refused with code "CRN-INVALID-REQUEST" naming "DryRun"
+    And no job is replayed
+
+  Scenario: An argument named in another case cannot hide the target from an Authorize rule
+    Given the security maps the role "ops" to all permissions
+    And an Authorize rule refuses jobs in the queue "billing" to users outside the role "finance"
+    When an agent in the role "ops" calls "pause_queue" with the arguments {"QUEUE":"default","queue":"billing"}
+    Then the call is refused with code "CRN-INVALID-REQUEST" naming "QUEUE"
+    And the queue "billing" is not paused
+
+  Scenario: An argument named in another case cannot pass a pause off as a resume
+    Given the security requires approval for the action "Pause"
+    And the agent has the permission "jobs:write"
+    When the agent calls "pause_queue" with the arguments {"queue":"emails","Resume":true}
+    Then the call is refused with code "CRN-INVALID-REQUEST" naming "Resume"
+    And the queue "emails" is not paused
+
   Scenario: An unknown job id is reported as not found
     When the agent calls "get_job" for an id that no job has
     Then the call is refused with code "CRN-NOT-FOUND"
