@@ -9,7 +9,7 @@ namespace Cronlyn.Redis;
 /// Layout: <c>job:{id}</c> hash; indexes <c>jobs</c>, <c>jobs:name:{name}</c>, <c>state:{state}</c> (by creation, scored with <c>cs</c>, see <c>RedisJobStorage.CreatedScore</c>), <c>ready:{queue}</c> (<c>ready:{queue}\n{tenant}</c> for a job with a tenant, likewise for <c>sched:</c>; <c>tenants:{queue}</c> scores each tenant with the claim turn that served it last),
 /// <c>sched:{queue}</c>, <c>sched</c> (by due time), <c>backlog:{name}\n{queue}</c> (the Enqueued jobs of a name in a queue, by due time) with
 /// <c>backlogs</c> (the set of those that are not empty), <c>jobs:tag:{key}:{value}</c> (by creation, like <c>jobs</c>), <c>held:{name}\n{key}</c> (enqueued jobs taken out of <c>ready:{queue}</c> while their
-/// concurrency key is at its limit, put back when a job of that key stops running), <c>expiring</c>, <c>finished</c>; running sets per name, per name and key, per recurring job
+/// concurrency key is at its limit, put back when a job of that key stops running), <c>expiring</c>, <c>finished</c>, <c>changes</c> (one member per job change, by its time in milliseconds); running sets per name, per name and key, per recurring job
 /// and per node; <c>recwait:{name}</c>, the waiting (scheduled or enqueued) jobs of a recurring job; <c>occ:{key}</c>, <c>idem:{name}\n{key}</c>;
 /// <c>attempt:{id}:{n}</c> hashes; <c>logs:{id}</c> lists; <c>node:{id}</c> hashes. Recurring jobs: <c>rec:{name}</c> hashes, indexed by
 /// <c>recnames</c> and <c>recnames:{jobName}</c> (lexicographic sorted sets of names), <c>recdue:{jobName}</c> (the ones not paused, by next due
@@ -32,6 +32,9 @@ internal static class RedisScripts
           return j
         end
         local function final(s) return s == '3' or s == '4' or s == '5' or s == '6' or s == '7' end
+        -- The change index ReadChangesAsync reads: a member per change (attempt start '<id>:<n>:s', attempt end '<id>:<n>:e', job finished
+        -- without an attempt ending '<id>:f'), scored with its time in milliseconds (the ticks without their last 4 digits, exact as a Lua number).
+        local function changed(member, ticks) redis.call('ZADD', P .. 'changes', string.sub(ticks, 1, -5), member) end
         -- The suffix of a job's ready:/sched: sets: its queue, and its tenant when it has one (each tenant waits in sets of its own).
         local function lane(queue, tenant) if tenant then return queue .. '\n' .. tenant end return queue end
         local function runningSets(j)
@@ -106,6 +109,7 @@ internal static class RedisScripts
         end
         -- Applies field changes (false deletes a field) and moves the job between indexes.
         local function update(id, j, changes)
+          if changes.finished and j.state ~= '2' then changed(id .. ':f', changes.finished) end
           unindex(id, j)
           local set, del = {}, {}
           for k, v in pairs(changes) do
@@ -176,7 +180,7 @@ internal static class RedisScripts
             redis.call('ZADD', P .. 'tenants:' .. j.queue, 'NX', 0, '')
           end
           if j.state ~= '4' and overlaps(j.rec, j.ov, j.created) then j.state = '4' end
-          if j.state == '4' then j.finished = j.created end
+          if j.state == '4' then j.finished = j.created; changed(j.id .. ':f', j.created) end
           local fields = {}
           for k, v in pairs(j) do fields[#fields + 1] = k; fields[#fields + 1] = v end
           redis.call('HSET', P .. 'job:' .. j.id, unpack(fields))
@@ -199,7 +203,11 @@ internal static class RedisScripts
             local key = P .. 'idem:' .. j.name .. '\n' .. j.idem
             if redis.call('HGET', key, 'id') == id then redis.call('DEL', key) end
           end
-          for n = 1, tonumber(j.attempt) do redis.call('DEL', P .. 'attempt:' .. id .. ':' .. n) end
+          for n = 1, tonumber(j.attempt) do
+            redis.call('DEL', P .. 'attempt:' .. id .. ':' .. n)
+            redis.call('ZREM', P .. 'changes', id .. ':' .. n .. ':s', id .. ':' .. n .. ':e')
+          end
+          redis.call('ZREM', P .. 'changes', id .. ':f')
           redis.call('DEL', P .. 'logs:' .. id, P .. 'val:job:' .. id, P .. 'job:' .. id)
           return 1
         end
@@ -300,6 +308,7 @@ internal static class RedisScripts
               local attempt = tostring(tonumber(j.attempt) + 1)
               update(id, j, { state = '2', node = r.node, started = r.now, finished = false, attempt = attempt })
               redis.call('HSET', P .. 'attempt:' .. id .. ':' .. attempt, 'number', attempt, 'node', r.node, 'started', r.now, 'counts', '1', 'meta', '{}')
+              changed(id .. ':' .. attempt .. ':s', r.now)
               claimed[#claimed + 1] = redis.call('HGETALL', P .. 'job:' .. id)
               n = n + 1
             elseif byKey and from == L.ready then
@@ -361,6 +370,7 @@ internal static class RedisScripts
           fields[#fields + 1] = 'meta'; fields[#fields + 1] = cjson.encode(meta)
         end
         redis.call('HSET', ak, unpack(fields))
+        changed(c.id .. ':' .. c.attempt .. ':e', c.finished)
         for _, f in ipairs(c.follow) do enqueue(f) end
         return 1
         """;

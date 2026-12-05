@@ -2,19 +2,22 @@ using System.Net;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Cronlyn.Api;
+using Cronlyn.Specs.Steps.Storage;
 using Cronlyn.Storage;
 using Cronlyn.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using StackExchange.Redis;
 
 namespace Cronlyn.Specs.Steps.Api;
 
 /// <summary>
 /// EventStream.feature: <c>GET /v1/events</c> on the MCP host (node "api"), the jobs run by the scenario's node (node "worker"), both over the
-/// shared in-memory storage. Time moves one second at a time; each second waits for the node to be idle and for the API's change reader to
+/// shared in-memory storage; EventStreamOnRedis.feature: the same over a Testcontainers Redis. Time moves one second at a time; each second waits for the node to be idle and for the API's change reader to
 /// have read the storage once. A "then the stream has received" step waits for the events it names, then checks there are no others.
 /// </summary>
 [Binding]
 [Scope(Feature = "Event stream")]
+[Scope(Feature = "Event stream on Redis storage")]
 public sealed partial class EventStreamSteps(CronlynTestContext context) : IAsyncDisposable
 {
     private static readonly DateTimeOffset Start = new(2026, 12, 5, 9, 0, 0, TimeSpan.Zero);
@@ -22,10 +25,12 @@ public sealed partial class EventStreamSteps(CronlynTestContext context) : IAsyn
     private readonly List<(string Name, string Queue, string? Tenant, Dictionary<string, string>? Tags)> _planned = [];
     private HttpResponseMessage? _refused;
     private long _readsBefore;
+    private string? _redis;
+    private JobId _seeded;
 
     private SseClient Stream => _clients.Count > 0 ? _clients[^1] : throw new InvalidOperationException("No client follows the stream.");
 
-    private InMemoryJobStorage Storage => context.SharedInMemoryStorage;
+    private IJobStorage Storage => _redis is null ? context.SharedInMemoryStorage : context.JobStorage;
 
     // ------------------------------------------------------------ the hosts
 
@@ -34,6 +39,13 @@ public sealed partial class EventStreamSteps(CronlynTestContext context) : IAsyn
     {
         context.ApiPattern = path;
         context.SetCurrentTime(Start);
+    }
+
+    [Given(@"^the storage of nodes ""api"" and ""worker"" is the same Redis$")]
+    public async Task GivenTheStorageIsTheSameRedis()
+    {
+        var redis = _redis = await TestDatabases.RedisAsync();
+        context.Storage = c => c.UseRedis(redis);
     }
 
     [Given(@"^node ""worker"" shares the storage of node ""api""$")]
@@ -81,6 +93,12 @@ public sealed partial class EventStreamSteps(CronlynTestContext context) : IAsyn
     [Given(@"^the job ""([^""]+)"" succeeded at ""([^""]+)""$")]
     public async Task GivenTheJobSucceededAt(string name, string text)
     {
+        if (_redis is not null)
+        {
+            // The Redis storage comes with the nodes; their first cycle (and its retention purge) is over before the job is stored.
+            await context.WaitUntilIdleAsync();
+        }
+
         var at = CronlynTestContext.ParseTime(text);
         var job = new NewJob { Id = new JobId(Guid.CreateVersion7(at)), JobName = name, State = JobState.Enqueued, CreatedAt = at, DueAt = at };
         await Storage.EnqueueAsync(job);
@@ -89,6 +107,33 @@ public sealed partial class EventStreamSteps(CronlynTestContext context) : IAsyn
             NodeId = "node-1", Now = at, Queues = ["default"], JobNames = [name], Roles = [], Limits = new Dictionary<string, ConcurrencyLimit>(),
         })).ShouldNotBeNull();
         (await Storage.CompleteAttemptAsync(lease, new AttemptCompletion { Outcome = AttemptOutcome.Succeeded, NewState = JobState.Succeeded, FinishedAt = at })).ShouldBeTrue();
+        _seeded = job.Id;
+    }
+
+    // ------------------------------------------------------------ retention
+
+    [Given(@"^the job retention is (\d+) days?$")]
+    public void GivenTheJobRetentionIs(int days) => context.CronlynConfiguration.Add(c => c.Retention = TimeSpan.FromDays(days));
+
+    /// <summary>The engine purges once a day: a day of (fake) time passes. The seeded job's changes are in the index before it.</summary>
+    [When(@"^the retention cleanup runs$")]
+    public async Task WhenTheRetentionCleanupRuns()
+    {
+        (await ChangeIndexAsync()).ShouldContain(m => m.StartsWith($"{_seeded}:", StringComparison.Ordinal));
+        await context.AdvanceAsync(TimeSpan.FromDays(1));
+    }
+
+    [Then(@"^the Redis change index holds no entry for that job$")]
+    public async Task ThenTheChangeIndexHoldsNoEntryForTheJob()
+    {
+        (await Storage.GetJobAsync(_seeded)).ShouldBeNull();
+        (await ChangeIndexAsync()).ShouldNotContain(m => m.StartsWith($"{_seeded}:", StringComparison.Ordinal));
+    }
+
+    private async Task<string[]> ChangeIndexAsync()
+    {
+        await using var redis = await ConnectionMultiplexer.ConnectAsync(_redis.ShouldNotBeNull());
+        return [.. (await redis.GetDatabase().SortedSetRangeByRankAsync("{cronlyn}:changes")).Select(m => (string)m!)];
     }
 
     [Given(@"^the jobs ""([^""]+)"" in the queue ""([^""]+)"" with the tag ""([^""]+)"" ""([^""]+)"" for the tenant ""([^""]+)"", and ""([^""]+)"" in the queue ""([^""]+)"" for the tenant ""([^""]+)"", both succeed$")]

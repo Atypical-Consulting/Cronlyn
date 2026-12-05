@@ -125,7 +125,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Throughput counters | Written by each node at its next cycle (every second); minute counters kept 2 hours, hour counters 2 days, day counters 8 days (then collected by the daily cleanup); a bucket that ended more than 1 minute ago is kept in memory by the reading process |
 | Queue gauges | Read from the storage every 15 seconds, per job name and actual queue |
 | Idempotency window | 24 hours |
-| Redis keys | Prefixed `{cronlyn}:`, one hash slot of a Redis Cluster; every Lua script declares the prefix as its key |
+| Redis keys | Prefixed `{cronlyn}:`, one hash slot of a Redis Cluster; every Lua script declares the prefix as its key; `{cronlyn}:changes` is the event stream's index (members `<job id>:<attempt>:s`, `<job id>:<attempt>:e`, `<job id>:f`, scored by the change time in milliseconds since 0001-01-01 UTC) |
 | Finished execution retention | 30 days, every final state except `DeadLettered` |
 | Dead node delay | 60 seconds without a heartbeat |
 | Lost-claim check | Every half `NodeTimeout` (30 seconds): a node releases the jobs `Running` under its name that it is not running |
@@ -145,7 +145,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Changes per caller (`s.MaxChangesPerMinute`) | No cap; with one, per authenticated caller and UTC minute, MCP and API together, dry runs not counted |
 | MCP page size | 50 items (every list and bulk tool) |
 | Waiting for a job over MCP and the API (`waitSeconds`, `?wait=`) | At most 60 seconds |
-| Event stream (`GET /v1/events`, operation id `stream_events`) | `jobs:read`; from now, or after `Last-Event-ID` or `?after=`; one storage read a second per node shared by every stream, 1000 changes a read, each read starting 5 seconds before the previous one; a `: ping` comment every 15 seconds; a stream more than 10,000 changes behind is closed; in-memory and EF Core storage |
+| Event stream (`GET /v1/events`, operation id `stream_events`) | `jobs:read`; from now, or after `Last-Event-ID` or `?after=`; one storage read a second per node shared by every stream, 1000 changes a read, each read starting 5 seconds before the previous one; a `: ping` comment every 15 seconds; a stream more than 10,000 changes behind is closed; in-memory, EF Core and Redis storage |
 | Dashboard page size | 50 items (executions list, audit log) |
 | Dashboard counts | As is below 1 000, then in metric form with one decimal (`490.2k`, any server culture), the exact value on hover |
 | Dashboard toast | 6 seconds on screen |
