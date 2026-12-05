@@ -114,9 +114,11 @@ public sealed class ChaosTests
     public async Task Each_cron_occurrence_runs_exactly_once_on_several_nodes(string provider)
     {
         await using var cluster = await Cluster.CreateAsync(provider);
+        var running = System.Diagnostics.Stopwatch.StartNew();
         await Task.WhenAll(Enumerable.Range(0, 3).Select(i => cluster.StartAsync($"c{i}", null, "recurring=1")));
         await Task.Delay(15_000, TestContext.Current.CancellationToken);
         var stats = await cluster.StopAllAsync();
+        var seconds = (int)Math.Ceiling(running.Elapsed.TotalSeconds);
 
         var report = await cluster.ReportAsync();
         var ticks = report.Jobs.Where(j => j.Name == "chaos-tick").ToList();
@@ -124,9 +126,10 @@ public sealed class ChaosTests
         var gaps = occurrences.Zip(occurrences.Skip(1)).Where(p => p.Second - p.First != TimeSpan.FromSeconds(1)).Select(p => $"{p.First:HH:mm:ss}->{p.Second:HH:mm:ss}").ToList();
         var executions = cluster.Ledger().Where(e => e.Kind == 'S' && e.JobName == "chaos-tick").GroupBy(e => e.JobId).ToDictionary(g => g.Key, g => g.Count());
         var twice = executions.Where(e => e.Value > 1).ToList();
-        Record(provider, "c.cron", $"occurrences={occurrences.Count} distinct={occurrences.Distinct().Count()} gaps={gaps.Count} executions={executions.Values.Sum()} twice={twice.Count} nodes={string.Join(",", cluster.Ledger().Where(e => e.JobName == "chaos-tick").Select(e => e.Node).Distinct().Order())}", stats);
+        Record(provider, "c.cron", $"occurrences={occurrences.Count} in {seconds}s distinct={occurrences.Distinct().Count()} gaps={gaps.Count} executions={executions.Values.Sum()} twice={twice.Count} nodes={string.Join(",", cluster.Ledger().Where(e => e.JobName == "chaos-tick").Select(e => e.Node).Distinct().Order())}", stats);
 
-        occurrences.Count.ShouldBeInRange(10, 20);
+        // One occurrence per second while a node runs: the 15 s, plus however long the nodes took to start and stop on a loaded machine.
+        occurrences.Count.ShouldBeInRange(10, seconds + 1);
         occurrences.ShouldBeUnique();
         gaps.ShouldBeEmpty();
         twice.ShouldBeEmpty();
@@ -279,9 +282,11 @@ public sealed class ChaosTests
     {
         const int jobs = 40;
         await using var cluster = await Cluster.CreateAsync(provider);
+        // Both nodes wait for work before it exists, so each claims 10 jobs at once. Started one after the other with the jobs already
+        // waiting, the first node would end a 6 s job and start an 11th before a second node slow to start (a loaded machine) took its 10.
+        var started = await Task.WhenAll(cluster.StartAsync("g0", null, "shutdown=1", "workers=10"), cluster.StartAsync("g1", null, "shutdown=20", "workers=10"));
+        var (quick, patient) = (started[0], started[1]);
         (await cluster.EnqueueAsync($"count={jobs}", "ms=6000", "parallel=8")).Errors.ShouldBe(0);
-        var quick = await cluster.StartAsync("g0", null, "shutdown=1", "workers=10");
-        var patient = await cluster.StartAsync("g1", null, "shutdown=20", "workers=10");
         await Cluster.WaitForAsync(
             () => cluster.Ledger().Count(e => e.Kind == 'S' && e.Node == "g0") == 10 && cluster.Ledger().Count(e => e.Kind == 'S' && e.Node == "g1") == 10,
             TimeSpan.FromSeconds(30), () => "g0 and g1 running 10 jobs each");

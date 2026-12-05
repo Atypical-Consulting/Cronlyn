@@ -103,7 +103,7 @@ public sealed class LlmProviderChaosTests(DevProxy proxy)
     public async Task Jobs_sharing_a_rate_limited_chat_client_never_call_before_Retry_After_and_never_spend_a_retry()
     {
         DevProxy.SkipUnlessInstalled();
-        var wire = new Wire();
+        var wire = new Wire(together: 4); // the first calls of the 4 jobs in one 2-second window: 1 goes through, 3 are throttled
         await using var app = await App.StartAsync(
             services => services.AddKeyedChatClient("primary", proxy.ChatClient("rate-limiting.llm.test", wire)),
             cronlyn =>
