@@ -47,6 +47,15 @@ public sealed class ObservabilitySteps(CronlynTestContext context, CoreState sta
         span.TraceId.ToHexString().ShouldNotBe(traceId); // a link, not a parent
     }
 
+    [Then(@"^the job span is named ""([^""]+)"", with ""cronlyn\.job\.attempt"" (\d+) and ""cronlyn\.job\.outcome"" ""([^""]+)""$")]
+    public void ThenTheJobSpanIsNamed(string name, int attempt, string outcome)
+    {
+        var span = state.Activities.Where(a => a.GetTagItem("cronlyn.job.id") as string == context.LastJobId.ToString()).ShouldHaveSingleItem();
+        span.OperationName.ShouldBe(name);
+        span.GetTagItem("cronlyn.job.attempt").ShouldBe(attempt);
+        span.GetTagItem("cronlyn.job.outcome").ShouldBe(outcome);
+    }
+
     [When(@"^jobs run$")]
     public async Task WhenJobsRun()
     {

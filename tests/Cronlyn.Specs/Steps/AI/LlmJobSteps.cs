@@ -516,6 +516,15 @@ public sealed class LlmJobSteps(CronlynTestContext context)
         Convert.ToInt64(span.GetTagItem("gen_ai.usage.output_tokens"), System.Globalization.CultureInfo.InvariantCulture).ShouldBe(10L);
     }
 
+    [Then(@"^the span is named ""([^""]+)"", with ""gen_ai\.operation\.name"" ""([^""]+)"" and the job id in ""cronlyn\.job\.id""$")]
+    public void ThenTheSpanIsNamed(string name, string operation)
+    {
+        var span = LlmSpan(context.LastJobId!.Value);
+        span.OperationName.ShouldBe(name);
+        span.GetTagItem("gen_ai.operation.name").ShouldBe(operation);
+        span.GetTagItem("cronlyn.job.id").ShouldBe(context.LastJobId.Value.ToString());
+    }
+
     [Then(@"^prompt and response content are not recorded unless RecordContent is enabled$")]
     public async Task ThenContentIsNotRecordedByDefault()
     {

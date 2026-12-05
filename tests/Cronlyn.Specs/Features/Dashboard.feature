@@ -176,6 +176,7 @@ Feature: Dashboard
     When an operator opens the audit page
     Then the MCP pause is listed first, then the dashboard retry
     And each entry shows its time, actor identity, source, action, target and result
+    And the source filter offers "code", "dashboard", "mcp", "api" and "webhook"
 
   Scenario: Filter and page through the audit log
     Given the audit log holds 120 entries by "alice@example.com" from the dashboard and 5 by "test-agent" from MCP
