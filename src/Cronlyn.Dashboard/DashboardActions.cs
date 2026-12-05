@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Cronlyn.Engine;
 using Cronlyn.Storage;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cronlyn.Dashboard;
 
@@ -136,6 +137,14 @@ internal sealed class DashboardActions(
 
     public async Task ChangeScheduleAsync(string name, string cron, string? timeZone)
         => await ActAsync(CronlynAction.ChangeSchedule, await TargetAsync(name), "update-schedule", () => scheduler.UpdateRecurringAsync(name, cron, timeZone));
+
+    /// <summary>The alert channels by name and type (Slack, Teams, Webhook), in registration order, never their URLs; empty without alerts.</summary>
+    public IReadOnlyList<(string Name, string Type)> AlertChannels
+        => services.GetService<CronlynBuilder>() is { } options ? [.. options.Alerts.Channels.Select(c => (c.Name, c.Type.ToString()))] : [];
+
+    /// <summary>Posts a test message to an alert channel; needs <c>jobs:write</c>. <see cref="AlertService"/> audits it with the operator as actor.</summary>
+    public Task SendTestAlertAsync(string channel)
+        => ActAsync(CronlynAction.Trigger, null, "send-test-alert", () => services.GetRequiredService<AlertService>().SendTestAsync(channel));
 
     /// <summary>"Retry all": replays every dead-lettered job that matches the filter and that the rules let the user retry; returns how many.</summary>
     public async Task<int> RetryManyAsync(JobFilter filter)

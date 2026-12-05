@@ -22,31 +22,38 @@ public sealed partial class DashboardSearchSteps(CronlynTestContext context, Das
 {
     private const string Viewer = "viewer@example.com;viewer";
 
-    private readonly Dictionary<JobId, (string Name, DateTimeOffset CreatedAt)> _executions = [];
+    private readonly Dictionary<JobId, (string Name, DateTimeOffset CreatedAt, IReadOnlyDictionary<string, string> Tags)> _executions = [];
     private readonly List<string> _seenTargets = [];
     private string? _address;
     private string? _nextPage;
 
     // ---------------------------------------------------------------- executions
 
-    /// <summary>Written through the storage SPI: no node registers these job names, so they stay as written.</summary>
+    /// <summary>
+    /// Written through the storage SPI: no node registers these job names, so they stay as written. Optional columns: <c>queue</c>
+    /// (<c>default</c>), <c>created at</c> (one second apart from now) and <c>tags</c> (<c>key=value, key=value</c>).
+    /// </summary>
     [Given(@"^these executions:$")]
     public async Task GivenTheseExecutions(DataTable table)
     {
-        foreach (var row in table.Rows)
+        foreach (var (row, i) in table.Rows.Select((r, i) => (r, i)))
         {
-            var createdAt = CronlynTestContext.ParseTime(row["created at"]);
+            var createdAt = row.TryGetValue("created at", out var created) ? CronlynTestContext.ParseTime(created) : context.Clock.GetUtcNow().AddSeconds(i);
+            var tags = row.TryGetValue("tags", out var text)
+                ? text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(t => t.Split('=', 2)).ToDictionary(t => t[0], t => t[1], StringComparer.Ordinal)
+                : [];
             var id = JobId.New(context.Clock);
             await context.SharedInMemoryStorage.EnqueueAsync(new NewJob
             {
                 Id = id,
                 JobName = row["job"],
                 State = Enum.Parse<JobState>(row["state"]),
-                Queue = row["queue"],
+                Queue = row.TryGetValue("queue", out var queue) ? queue : "default",
                 CreatedAt = createdAt,
                 DueAt = createdAt.AddYears(1),
+                Tags = tags,
             });
-            _executions[id] = (row["job"], createdAt);
+            _executions[id] = (row["job"], createdAt, tags);
         }
     }
 
@@ -58,6 +65,7 @@ public sealed partial class DashboardSearchSteps(CronlynTestContext context, Das
         Fill(page.Find, "input[name=name]", name);
         Fill(page.Find, "select[name=state]", Part(text, QuotedState()));
         Fill(page.Find, "input[name=queue]", Part(text, QuotedQueue()));
+        Fill(page.Find, "input[name=tag]", Part(text, QuotedTag()));
         if (BetweenPattern().Match(text) is { Success: true } between)
         {
             var (from, to) = (BulkRetryState.Today(context, between.Groups[1].Value), BulkRetryState.Today(context, between.Groups[2].Value));
@@ -86,6 +94,53 @@ public sealed partial class DashboardSearchSteps(CronlynTestContext context, Das
         (query["name"], query["state"], query["queue"], query["from"], query["to"])
             .ShouldBe(("import-catalog", "Enqueued", "bulk", "2026-12-04T09:00", "2026-12-04T10:00"));
         _address = "/cronlyn" + uri.Query;
+    }
+
+    [Then(@"^exactly the executions of ""([^""]+)"" and ""([^""]+)"" tagged ""([^""]+)"" = ""([^""]+)"" are listed, each showing its tags$")]
+    public void ThenExactlyTheTaggedExecutionsAreListed(string first, string second, string key, string value)
+    {
+        var expected = _executions.Where(e => e.Value.Tags.GetValueOrDefault(key) == value).ToList();
+        expected.Select(e => e.Value.Name).ShouldBe([first, second], ignoreOrder: true);
+        var page = dashboard.Page!;
+        page.WaitForAssertion(() =>
+            page.FindAll("tr[data-job-id]").Select(r => r.GetAttribute("data-job-id")).ShouldBe(expected.Select(e => e.Key.ToString()), ignoreOrder: true));
+        foreach (var (id, execution) in expected)
+        {
+            page.FindAll($"tr[data-job-id='{id}'] a.tag[data-tag]").Select(a => (a.GetAttribute("data-tag"), a.TextContent.Trim()))
+                .ShouldBe(execution.Tags.Select(t => ((string?)$"{t.Key}:{t.Value}", $"{t.Key}: {t.Value}")), ignoreOrder: true);
+        }
+    }
+
+    [Then(@"^the page's address carries the filter as ""([^""]+)""$")]
+    public async Task ThenTheAddressCarriesTheFilterAs(string expected)
+    {
+        var uri = new Uri((await dashboard.BunitAsync()).Services.GetRequiredService<NavigationManager>().Uri);
+        HttpUtility.UrlDecode(uri.Query).ShouldBe("?" + expected);
+    }
+
+    [When(@"^the operator clicks the tag ""([^""]+)"" of the ""([^""]+)"" execution$")]
+    public async Task WhenTheOperatorClicksTheTag(string tag, string name)
+    {
+        var page = dashboard.Page!;
+        var link = page.FindAll("tr[data-job-id]")
+            .Where(r => _executions[JobId.Parse(r.GetAttribute("data-job-id")!, System.Globalization.CultureInfo.InvariantCulture)].Name == name)
+            .ShouldHaveSingleItem()
+            .QuerySelector($"a.tag[data-tag='{tag}']")
+            .ShouldNotBeNull();
+
+        // bUnit does not follow links: go where the link points, as the browser would.
+        (await dashboard.BunitAsync()).Services.GetRequiredService<NavigationManager>().NavigateTo(link.GetAttribute("href")!);
+    }
+
+    [Then(@"^the list is filtered by the tags ""([^""]+)"" and ""([^""]+)"" and shows only that execution$")]
+    public async Task ThenTheListIsFilteredByTheTags(string first, string second)
+    {
+        var uri = new Uri((await dashboard.BunitAsync()).Services.GetRequiredService<NavigationManager>().Uri);
+        HttpUtility.ParseQueryString(uri.Query).GetValues("tag").ShouldBe([first, second]);
+        var tags = new[] { first, second }.Select(t => t.Split(':', 2)).ToList();
+        var expected = _executions.Where(e => tags.All(t => e.Value.Tags.GetValueOrDefault(t[0]) == t[1])).ShouldHaveSingleItem().Key;
+        var page = dashboard.Page!;
+        page.WaitForAssertion(() => page.FindAll("tr[data-job-id]").Select(r => r.GetAttribute("data-job-id")).ShouldBe([expected.ToString()]));
     }
 
     [Then(@"^a viewer who opens that address sees the same execution only$")]
@@ -260,6 +315,9 @@ public sealed partial class DashboardSearchSteps(CronlynTestContext context, Das
 
     [GeneratedRegex(@"queue ""([^""]+)""")]
     private static partial Regex QuotedQueue();
+
+    [GeneratedRegex(@"tag ""([^""]+)""")]
+    private static partial Regex QuotedTag();
 
     [GeneratedRegex(@"created between (\d\d:\d\d) and (\d\d:\d\d)")]
     private static partial Regex BetweenPattern();

@@ -97,6 +97,10 @@ public abstract class LivePage : ComponentBase, IDisposable
     private protected string? Query(string key)
         => HttpUtility.ParseQueryString(new Uri(Navigator.Uri).Query)[key] is { Length: > 0 } value ? value : null;
 
+    /// <summary>Every non-empty value of a repeatable query string key (<c>?tag=a&amp;tag=b</c>), in the order of the address.</summary>
+    private protected string[] QueryValues(string key)
+        => [.. (HttpUtility.ParseQueryString(new Uri(Navigator.Uri).Query).GetValues(key) ?? []).Where(v => v.Length > 0)];
+
     /// <summary>An instant of the query string: ISO 8601, or a <c>datetime-local</c> value read as UTC.</summary>
     private protected DateTimeOffset? QueryTime(string key)
         => DateTimeOffset.TryParse(Query(key), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) ? time : null;

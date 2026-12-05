@@ -68,6 +68,18 @@ else
             {
                 <div><dt>Error code</dt><dd><code class="code-error">@errorCode</code></dd></div>
             }
+            @if (job.Tags.Count > 0)
+            {
+                <div class="facts-wide">
+                    <dt>Tags</dt>
+                    <dd class="tags">
+                        @foreach (var (key, value) in job.Tags.OrderBy(t => t.Key, StringComparer.Ordinal))
+                        {
+                            <a class="tag" data-tag="@($"{key}:{value}")" href="@($"./?tag={Uri.EscapeDataString($"{key}:{value}")}")" title="Executions with this tag">@key: @value</a>
+                        }
+                    </dd>
+                </div>
+            }
         </dl>
 
         @if (job.Progress is { } progress)
@@ -160,16 +172,34 @@ else
         {
             <div class="table-wrap">
                 <table class="table">
-                    <thead><tr><th scope="col" class="n">#</th><th scope="col">Outcome</th><th scope="col">Started</th><th scope="col" class="n">Duration</th><th scope="col">Node</th><th scope="col">Error</th></tr></thead>
+                    <thead><tr><th scope="col" class="n">#</th><th scope="col">Outcome</th><th scope="col">Started</th><th scope="col" class="n">Duration</th><th scope="col">Node</th>@if (HasReports) { <th scope="col">Report</th> }<th scope="col">Error</th></tr></thead>
                     <tbody>
                         @foreach (var attempt in _attempts)
                         {
-                            <tr @key="attempt.Number">
+                            <tr @key="attempt.Number" data-attempt="@attempt.Number">
                                 <td data-label="#" class="n">@attempt.Number</td>
                                 <td data-label="Outcome"><span class="outcome o-@(attempt.Outcome?.ToString().ToLowerInvariant() ?? "running")">@(attempt.Outcome?.ToString() ?? "Running")</span></td>
                                 <td data-label="Started">@Ui.When(attempt.StartedAt, Now)</td>
                                 <td data-label="Duration" class="n">@Ui.Duration(attempt.StartedAt, attempt.FinishedAt, Now)</td>
                                 <td data-label="Node" class="mono">@attempt.NodeId</td>
+                                @if (HasReports)
+                                {
+                                    <td data-label="Report" class="report-cell">
+                                        @if (attempt.Summary is { } summary)
+                                        {
+                                            <span class="run-summary" data-run-summary>@Redact(summary)</span>
+                                        }
+                                        @if (attempt.Metrics.Count > 0)
+                                        {
+                                            <span class="metrics">
+                                                @foreach (var (name, value) in attempt.Metrics.OrderBy(m => m.Key, StringComparer.Ordinal))
+                                                {
+                                                    <span class="metric" data-metric="@name">@name <b class="num">@value.ToString(CultureInfo.InvariantCulture)</b></span>
+                                                }
+                                            </span>
+                                        }
+                                    </td>
+                                }
                                 <td data-label="Error" class="error-cell">
                                     @if (attempt.ErrorCode is { } attemptCode)
                                     {
@@ -230,6 +260,9 @@ else
 
     /// <summary>What the attempts' metadata says about LLM calls (Cronlyn.AI): model, tokens and estimated cost, summed over the attempts.</summary>
     private sealed record LlmUsage(string Model, long Input, long Output, string? Cost, string? Fallback);
+
+    /// <summary>True when an attempt has a run report (summary or metrics): only then does the attempts table show the Report column.</summary>
+    private bool HasReports => _attempts.Any(a => a.Summary is not null || a.Metrics.Count > 0);
 
     private bool HasFailed => _job?.State == JobState.DeadLettered
         || _attempts.Any(a => a.Outcome is AttemptOutcome.Failed or AttemptOutcome.TimedOut);
