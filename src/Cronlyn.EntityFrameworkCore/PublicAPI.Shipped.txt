@@ -1,0 +1,5 @@
+#nullable enable
+Cronlyn.CronlynEntityFrameworkCoreExtensions
+static Cronlyn.CronlynEntityFrameworkCoreExtensions.UseEntityFrameworkCore<TContext>(this Cronlyn.CronlynBuilder! cronlyn) -> Cronlyn.CronlynBuilder!
+Microsoft.EntityFrameworkCore.CronlynModelBuilderExtensions
+static Microsoft.EntityFrameworkCore.CronlynModelBuilderExtensions.ApplyCronlynConfiguration(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> Microsoft.EntityFrameworkCore.ModelBuilder!

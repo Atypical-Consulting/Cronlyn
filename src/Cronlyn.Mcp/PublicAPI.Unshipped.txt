@@ -1,0 +1,31 @@
+#nullable enable
+const Cronlyn.Mcp.McpToolNames.RetryJobs = "retry_jobs" -> string!
+*REMOVED*Cronlyn.Mcp.CronlynMcpOptions.ApproverRole.get -> string!
+*REMOVED*Cronlyn.Mcp.CronlynMcpOptions.ApproverRole.set -> void
+*REMOVED*Cronlyn.Mcp.CronlynMcpOptions.GrantDelete(string! policy) -> Cronlyn.Mcp.CronlynMcpOptions!
+*REMOVED*Cronlyn.Mcp.CronlynMcpOptions.GrantWrite(string! policy) -> Cronlyn.Mcp.CronlynMcpOptions!
+*REMOVED*Cronlyn.Mcp.McpPermissions
+*REMOVED*const Cronlyn.Mcp.McpPermissions.Delete = "jobs:delete" -> string!
+*REMOVED*const Cronlyn.Mcp.McpPermissions.Read = "jobs:read" -> string!
+*REMOVED*const Cronlyn.Mcp.McpPermissions.Write = "jobs:write" -> string!
+const Cronlyn.Mcp.McpToolNames.PauseQueue = "pause_queue" -> string!
+const Cronlyn.Mcp.McpToolNames.BackfillJob = "backfill_job" -> string!
+const Cronlyn.Mcp.McpToolNames.DiagnoseJob = "diagnose_job" -> string!
+*REMOVED*Cronlyn.Mcp.CronlynMcpOptions.ExposeJobs(params string![]! jobNames) -> Cronlyn.Mcp.CronlynMcpOptions!
+*REMOVED*Cronlyn.Mcp.CronlynMcpOptions.CronlynMcpOptions() -> void
+*REMOVED*static Microsoft.AspNetCore.Builder.CronlynMcpEndpointExtensions.MapCronlynMcp(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern = "/cronlyn/mcp") -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+*REMOVED*Cronlyn.Mcp.CronlynMcpOptions.RequireApproval(params string![]! tools) -> Cronlyn.Mcp.CronlynMcpOptions!
+*REMOVED*static Cronlyn.CronlynMcpExtensions.AddMcp(this Cronlyn.CronlynBuilder! cronlyn, System.Action<Cronlyn.Mcp.CronlynMcpOptions!>? configure = null) -> Cronlyn.CronlynBuilder!
+*REMOVED*Cronlyn.Mcp.CronlynMcpOptions
+static Cronlyn.CronlynMcpExtensions.AddMcp(this Cronlyn.CronlynBuilder! cronlyn) -> Cronlyn.CronlynBuilder!
+static Microsoft.AspNetCore.Builder.CronlynMcpEndpointExtensions.MapCronlynMcp(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! path = "/cronlyn/mcp") -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+const Cronlyn.Mcp.McpToolNames.ListNodes = "list_nodes" -> string!
+const Cronlyn.Mcp.McpToolNames.TriggerJob = "trigger_job" -> string!
+const Cronlyn.Mcp.McpToolNames.CancelJob = "cancel_job" -> string!
+const Cronlyn.Mcp.McpToolNames.ListJobTypes = "list_job_types" -> string!
+const Cronlyn.Mcp.McpToolNames.ListQueues = "list_queues" -> string!
+const Cronlyn.Mcp.McpToolNames.CancelJobs = "cancel_jobs" -> string!
+const Cronlyn.Mcp.McpToolNames.GetHealth = "get_health" -> string!
+const Cronlyn.Mcp.McpToolNames.UpdateJob = "update_job" -> string!
+const Cronlyn.Mcp.McpToolNames.ListRecurringJobs = "list_recurring_jobs" -> string!
+const Cronlyn.Mcp.McpToolNames.RemoveRecurringJob = "remove_recurring_job" -> string!

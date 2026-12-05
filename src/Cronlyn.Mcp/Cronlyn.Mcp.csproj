@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Cronlyn MCP server: AI agents list, schedule, retry and diagnose jobs, with permissions, dry runs and an audit log.</Description>
+    <PackageTags>$(PackageTags);mcp;model-context-protocol;ai-agents</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <PackageReference Include="Cronos" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cronlyn\Cronlyn.csproj" />
+    <!-- The API keys (s.AddApiKeys) live in Cronlyn.Api: the MCP endpoint and the HTTP API accept the same keys. -->
+    <ProjectReference Include="..\Cronlyn.Api\Cronlyn.Api.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>

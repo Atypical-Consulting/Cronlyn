@@ -1,0 +1,27 @@
+#nullable enable
+Cronlyn.CronlynMcpExtensions
+static Cronlyn.CronlynMcpExtensions.AddMcp(this Cronlyn.CronlynBuilder! cronlyn, System.Action<Cronlyn.Mcp.CronlynMcpOptions!>? configure = null) -> Cronlyn.CronlynBuilder!
+Cronlyn.Mcp.CronlynMcpOptions
+Cronlyn.Mcp.CronlynMcpOptions.ApproverRole.get -> string!
+Cronlyn.Mcp.CronlynMcpOptions.ApproverRole.set -> void
+Cronlyn.Mcp.CronlynMcpOptions.CronlynMcpOptions() -> void
+Cronlyn.Mcp.CronlynMcpOptions.ExposeJobs(params string![]! jobNames) -> Cronlyn.Mcp.CronlynMcpOptions!
+Cronlyn.Mcp.CronlynMcpOptions.GrantDelete(string! policy) -> Cronlyn.Mcp.CronlynMcpOptions!
+Cronlyn.Mcp.CronlynMcpOptions.GrantWrite(string! policy) -> Cronlyn.Mcp.CronlynMcpOptions!
+Cronlyn.Mcp.CronlynMcpOptions.RequireApproval(params string![]! tools) -> Cronlyn.Mcp.CronlynMcpOptions!
+Cronlyn.Mcp.McpPermissions
+const Cronlyn.Mcp.McpPermissions.Delete = "jobs:delete" -> string!
+const Cronlyn.Mcp.McpPermissions.Read = "jobs:read" -> string!
+const Cronlyn.Mcp.McpPermissions.Write = "jobs:write" -> string!
+Cronlyn.Mcp.McpToolNames
+const Cronlyn.Mcp.McpToolNames.DeleteJob = "delete_job" -> string!
+const Cronlyn.Mcp.McpToolNames.ExplainFailure = "explain_failure" -> string!
+const Cronlyn.Mcp.McpToolNames.GetExecutionLogs = "get_execution_logs" -> string!
+const Cronlyn.Mcp.McpToolNames.GetJob = "get_job" -> string!
+const Cronlyn.Mcp.McpToolNames.ListApprovals = "list_approvals" -> string!
+const Cronlyn.Mcp.McpToolNames.ListJobs = "list_jobs" -> string!
+const Cronlyn.Mcp.McpToolNames.PauseJob = "pause_job" -> string!
+const Cronlyn.Mcp.McpToolNames.RetryJob = "retry_job" -> string!
+const Cronlyn.Mcp.McpToolNames.ScheduleJob = "schedule_job" -> string!
+Microsoft.AspNetCore.Builder.CronlynMcpEndpointExtensions
+static Microsoft.AspNetCore.Builder.CronlynMcpEndpointExtensions.MapCronlynMcp(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern = "/cronlyn/mcp") -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!

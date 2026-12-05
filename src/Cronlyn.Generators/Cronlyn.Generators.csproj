@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Roslyn source generator, analyzers and code fixes. Shipped inside the Cronlyn package (analyzers/dotnet/cs), never on its own. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsPackable>false</IsPackable>
+    <!-- Loaded by the compiler, never referenced by user code: no IntelliSense to document (CS1591 off). The XML file is still
+         generated because IDE0005 (unused usings) only runs in the build when doc comments are parsed. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- ponytail: code fixes live in the same assembly as the analyzers (RS1038). Split into Cronlyn.Generators.CodeFixes if IDE loading ever breaks. -->
+    <NoWarn>$(NoWarn);RS1038</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+
+</Project>

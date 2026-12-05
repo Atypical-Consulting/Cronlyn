@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <RootNamespace>Cronlyn</RootNamespace>
+    <Description>Cronlyn script jobs: run a Python script as a job, one supervised process per execution, with the payload on standard input, output in the execution logs, the exit code as the outcome and a run report.</Description>
+    <PackageTags>$(PackageTags);python;uv;scripts</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- LibraryImport of libc kill (SIGTERM on Unix): its generated marshalling code is unsafe. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cronlyn\Cronlyn.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>

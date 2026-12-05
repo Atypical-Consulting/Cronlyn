@@ -1,0 +1,100 @@
+#nullable enable
+Cronlyn.AI.ChatBatchRequest
+Cronlyn.AI.ChatBatchRequest.<Clone>$() -> Cronlyn.AI.ChatBatchRequest!
+Cronlyn.AI.ChatBatchRequest.ChatBatchRequest(string! Id, System.Collections.Generic.IReadOnlyList<Microsoft.Extensions.AI.ChatMessage!>! Messages, Microsoft.Extensions.AI.ChatOptions! Options) -> void
+Cronlyn.AI.ChatBatchRequest.Deconstruct(out string! Id, out System.Collections.Generic.IReadOnlyList<Microsoft.Extensions.AI.ChatMessage!>! Messages, out Microsoft.Extensions.AI.ChatOptions! Options) -> void
+Cronlyn.AI.ChatBatchRequest.Equals(Cronlyn.AI.ChatBatchRequest? other) -> bool
+override Cronlyn.AI.ChatBatchRequest.Equals(object? obj) -> bool
+override Cronlyn.AI.ChatBatchRequest.GetHashCode() -> int
+Cronlyn.AI.ChatBatchRequest.Id.get -> string!
+Cronlyn.AI.ChatBatchRequest.Id.init -> void
+Cronlyn.AI.ChatBatchRequest.Messages.get -> System.Collections.Generic.IReadOnlyList<Microsoft.Extensions.AI.ChatMessage!>!
+Cronlyn.AI.ChatBatchRequest.Messages.init -> void
+Cronlyn.AI.ChatBatchRequest.Options.get -> Microsoft.Extensions.AI.ChatOptions!
+Cronlyn.AI.ChatBatchRequest.Options.init -> void
+override Cronlyn.AI.ChatBatchRequest.ToString() -> string!
+static Cronlyn.AI.ChatBatchRequest.operator !=(Cronlyn.AI.ChatBatchRequest? left, Cronlyn.AI.ChatBatchRequest? right) -> bool
+static Cronlyn.AI.ChatBatchRequest.operator ==(Cronlyn.AI.ChatBatchRequest? left, Cronlyn.AI.ChatBatchRequest? right) -> bool
+Cronlyn.AI.CronlynAIBuilder
+Cronlyn.AI.CronlynAIBuilder.AddModel(string! alias, object? chatClientKey = null, System.Action<Cronlyn.AI.LlmModelOptions!>? configure = null) -> Cronlyn.AI.CronlynAIBuilder!
+Cronlyn.AI.CronlynAIBuilder.CostLimit(string! queue, decimal perUtcDay, string! currency) -> Cronlyn.AI.CronlynAIBuilder!
+Cronlyn.AI.CronlynAIBuilder.Models.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Cronlyn.AI.LlmModelOptions!>!
+Cronlyn.AI.CronlynAIBuilder.RecordContent.get -> bool
+Cronlyn.AI.CronlynAIBuilder.RecordContent.set -> void
+Cronlyn.AI.IChatBatchClient
+Cronlyn.AI.IChatBatchClient.GetBatchResultsAsync(string! batchId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyDictionary<string!, Microsoft.Extensions.AI.ChatResponse!>?>!
+Cronlyn.AI.IChatBatchClient.SubmitBatchAsync(System.Collections.Generic.IReadOnlyList<Cronlyn.AI.ChatBatchRequest!>! requests, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Cronlyn.AI.LlmJob<TPayload, TOutput>
+abstract Cronlyn.AI.LlmJob<TPayload, TOutput>.BuildPrompt(TPayload payload) -> System.Collections.Generic.IEnumerable<Microsoft.Extensions.AI.ChatMessage!>!
+Cronlyn.AI.LlmJob<TPayload, TOutput>.ExecuteAsync(TPayload payload, Cronlyn.JobContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<TOutput>!
+virtual Cronlyn.AI.LlmJob<TPayload, TOutput>.HandleOutputAsync(TPayload payload, TOutput output, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Cronlyn.AI.LlmJob<TPayload, TOutput>.LlmJob() -> void
+Cronlyn.AI.LlmJobMode
+Cronlyn.AI.LlmJobMode.Batch = 1 -> Cronlyn.AI.LlmJobMode
+Cronlyn.AI.LlmJobMode.Realtime = 0 -> Cronlyn.AI.LlmJobMode
+Cronlyn.AI.LlmModelOptions
+Cronlyn.AI.LlmModelOptions.Alias.get -> string!
+Cronlyn.AI.LlmModelOptions.ChatClientKey.get -> object?
+Cronlyn.AI.LlmModelOptions.FallbackAfter.get -> int
+Cronlyn.AI.LlmModelOptions.FallbackAfter.set -> void
+Cronlyn.AI.LlmModelOptions.FallbackTo.get -> string?
+Cronlyn.AI.LlmModelOptions.FallbackTo.set -> void
+Cronlyn.AI.LlmModelOptions.LlmModelOptions(string! alias, object? chatClientKey) -> void
+Cronlyn.AI.LlmModelOptions.Price.get -> Cronlyn.AI.ModelPrice?
+Cronlyn.AI.LlmModelOptions.Price.set -> void
+Cronlyn.AI.LlmModelOptions.TokensPerMinute.get -> int?
+Cronlyn.AI.LlmModelOptions.TokensPerMinute.set -> void
+Cronlyn.AI.ModelPrice
+Cronlyn.AI.ModelPrice.<Clone>$() -> Cronlyn.AI.ModelPrice!
+Cronlyn.AI.ModelPrice.Currency.get -> string!
+Cronlyn.AI.ModelPrice.Currency.init -> void
+Cronlyn.AI.ModelPrice.Deconstruct(out decimal InputPerMillionTokens, out decimal OutputPerMillionTokens, out string! Currency) -> void
+Cronlyn.AI.ModelPrice.Equals(Cronlyn.AI.ModelPrice? other) -> bool
+override Cronlyn.AI.ModelPrice.Equals(object? obj) -> bool
+override Cronlyn.AI.ModelPrice.GetHashCode() -> int
+Cronlyn.AI.ModelPrice.InputPerMillionTokens.get -> decimal
+Cronlyn.AI.ModelPrice.InputPerMillionTokens.init -> void
+Cronlyn.AI.ModelPrice.ModelPrice(decimal InputPerMillionTokens, decimal OutputPerMillionTokens, string! Currency) -> void
+Cronlyn.AI.ModelPrice.OutputPerMillionTokens.get -> decimal
+Cronlyn.AI.ModelPrice.OutputPerMillionTokens.init -> void
+override Cronlyn.AI.ModelPrice.ToString() -> string!
+static Cronlyn.AI.ModelPrice.operator !=(Cronlyn.AI.ModelPrice? left, Cronlyn.AI.ModelPrice? right) -> bool
+static Cronlyn.AI.ModelPrice.operator ==(Cronlyn.AI.ModelPrice? left, Cronlyn.AI.ModelPrice? right) -> bool
+Cronlyn.CronlynAIExtensions
+static Cronlyn.CronlynAIExtensions.AddAI(this Cronlyn.CronlynBuilder! cronlyn, System.Action<Cronlyn.AI.CronlynAIBuilder!>! configure) -> Cronlyn.CronlynBuilder!
+static Cronlyn.CronlynAIExtensions.AllowAsTool(this Cronlyn.JobBuilder! job, string! description) -> Cronlyn.JobBuilder!
+static Cronlyn.CronlynAIExtensions.AsAIFunction<TJob>(this Cronlyn.IJobScheduler! jobs) -> Microsoft.Extensions.AI.AIFunction!
+Cronlyn.CronlynAIExtensions.Keys
+const Cronlyn.CronlynAIExtensions.Keys.BatchWindow = "Cronlyn.AI.BatchWindow" -> string!
+const Cronlyn.CronlynAIExtensions.Keys.Mode = "Cronlyn.AI.Mode" -> string!
+const Cronlyn.CronlynAIExtensions.Keys.Model = "Cronlyn.AI.Model" -> string!
+const Cronlyn.CronlynAIExtensions.Keys.RateLimitKey = "Cronlyn.AI.RateLimitKey" -> string!
+const Cronlyn.CronlynAIExtensions.Keys.StructuredOutputRetries = "Cronlyn.AI.StructuredOutputRetries" -> string!
+const Cronlyn.CronlynAIExtensions.Keys.TokenBudget = "Cronlyn.AI.TokenBudget" -> string!
+const Cronlyn.CronlynAIExtensions.Keys.ToolDescription = "Cronlyn.AI.ToolDescription" -> string!
+static Cronlyn.CronlynAIExtensions.RateLimitKey<TPayload>(this Cronlyn.JobBuilder<TPayload>! job, System.Func<TPayload, string!>! key) -> Cronlyn.JobBuilder<TPayload>!
+const Cronlyn.CronlynAIExtensions.ToolNotAllowed = "CRN-LLM-TOOL-NOT-ALLOWED" -> string!
+Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!)
+Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!).AllowAsTool(string! description) -> Cronlyn.JobBuilder!
+Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!).BatchWindow.get -> System.TimeSpan
+Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!).BatchWindow.set -> void
+Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!).Mode.get -> Cronlyn.AI.LlmJobMode
+Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!).Mode.set -> void
+Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!).Model.get -> string?
+Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!).Model.set -> void
+Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!).StructuredOutputRetries.get -> int
+Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!).StructuredOutputRetries.set -> void
+Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!).TokenBudget.get -> int?
+Cronlyn.CronlynAIExtensions.extension(Cronlyn.JobBuilder!).TokenBudget.set -> void
+Cronlyn.CronlynAIExtensions.extension<TPayload>(Cronlyn.JobBuilder<TPayload>!)
+Cronlyn.CronlynAIExtensions.extension<TPayload>(Cronlyn.JobBuilder<TPayload>!).RateLimitKey(System.Func<TPayload, string!>! key) -> Cronlyn.JobBuilder<TPayload>!
+static Cronlyn.CronlynAIExtensions.get_BatchWindow(Cronlyn.JobBuilder! job) -> System.TimeSpan
+static Cronlyn.CronlynAIExtensions.get_Mode(Cronlyn.JobBuilder! job) -> Cronlyn.AI.LlmJobMode
+static Cronlyn.CronlynAIExtensions.get_Model(Cronlyn.JobBuilder! job) -> string?
+static Cronlyn.CronlynAIExtensions.get_StructuredOutputRetries(Cronlyn.JobBuilder! job) -> int
+static Cronlyn.CronlynAIExtensions.get_TokenBudget(Cronlyn.JobBuilder! job) -> int?
+static Cronlyn.CronlynAIExtensions.set_BatchWindow(Cronlyn.JobBuilder! job, System.TimeSpan value) -> void
+static Cronlyn.CronlynAIExtensions.set_Mode(Cronlyn.JobBuilder! job, Cronlyn.AI.LlmJobMode value) -> void
+static Cronlyn.CronlynAIExtensions.set_Model(Cronlyn.JobBuilder! job, string? value) -> void
+static Cronlyn.CronlynAIExtensions.set_StructuredOutputRetries(Cronlyn.JobBuilder! job, int value) -> void
+static Cronlyn.CronlynAIExtensions.set_TokenBudget(Cronlyn.JobBuilder! job, int? value) -> void
