@@ -6,8 +6,10 @@ Each release with breaking changes gets a section here: what to do before the up
 
 ### Before you deploy 0.3
 
-1. EF Core: add a migration (`dotnet ef migrations add CronlynV03`) and apply it. It adds three indexes, on `jobs (FinishedAt)`, `attempts (StartedAt)` and `attempts (FinishedAt)`, which the API's [event stream](api.md#event-stream) reads every second; see [EF Core migrations](storage-and-clustering.md#ef-core-migrations). It changes no column. Without these indexes the stream still works, but each read scans the tables.
+1. EF Core: add a migration (`dotnet ef migrations add CronlynV03`) and apply it. It adds three indexes, on `jobs (FinishedAt)`, `attempts (StartedAt)` and `attempts (FinishedAt)`, which the API's [event stream](api.md#event-stream) reads every second; see [EF Core migrations](storage-and-clustering.md#ef-core-migrations). It changes no column. Without these indexes the stream still works, but each read scans the tables. The stream reads the changes 0.2 wrote too, from the same tables: a stream resumed from a cursor older than the upgrade gets them.
 2. Redis has no schema: there is nothing to run. 0.3 indexes each job change it writes in `{cronlyn}:changes` for the event stream; the changes written before the upgrade are not in it, so a stream resumed from a cursor older than the upgrade does not get them.
+3. The [throughput](observability.md#throughput) series (`GetThroughputAsync`, the dashboard's overview chart) is new in 0.3. 0.2 counted nothing, so the series starts at 0 when the first 0.3 node starts, whatever ran before.
+4. Nothing in 0.3 promises that 0.2 and 0.3 nodes can share a storage: a 0.2 node writes neither the throughput counts nor, on Redis, the event stream's index. Stop every 0.2 node, apply the migration, then start the 0.3 nodes. The jobs a node was running when it stopped are released as usual: those of a node that stopped gracefully at once, those of a node that crashed once the 0.3 nodes see it dead.
 
 ## From 0.1 to 0.2
 
