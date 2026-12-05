@@ -150,6 +150,14 @@ Feature: Scheduling
       | BufferOne      |
       | CancelPrevious |
 
+  Scenario: Skip sees a run on another node
+    Given 2 nodes are running
+    And "hourly-sync" runs with cron "0 * * * *"
+    And "hourly-sync" has the overlap policy "Skip"
+    And the 10:00 run is still running at 11:00 on the other node
+    When the 11:00 occurrence is due
+    Then the 11:00 occurrence is recorded as "Skipped"
+
   Scenario: A manual trigger runs whatever the overlap policy
     Given "hourly-sync" runs with cron "0 * * * *"
     And "hourly-sync" has the overlap policy "BufferOne"
