@@ -21,6 +21,6 @@ var app = builder.Build();
 app.MapCronlynDashboard();
 ```
 
-The dashboard answers at `/cronlyn`. A project with no `.razor` file of its own needs `<RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>` in its project file.
+The dashboard answers at `/cronlyn`; its factory floor (`/cronlyn/floor`) draws the queues, workers, shipped jobs and dead letters in 3D with [three.js](https://threejs.org) 0.160.0, which ships inside the package under its MIT licence (`wwwroot/vendor/three/LICENSE`), or as a 2D plan without WebGL. A project with no `.razor` file of its own needs `<RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>` in its project file.
 
 Docs: [Dashboard](https://atypical-consulting.github.io/Cronlyn/docs/dashboard.html), [Security](https://atypical-consulting.github.io/Cronlyn/docs/security.html). Source and issues: [github.com/Atypical-Consulting/Cronlyn](https://github.com/Atypical-Consulting/Cronlyn). MIT.

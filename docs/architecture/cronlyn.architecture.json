@@ -102,7 +102,7 @@
       "sublabel": "Blazor, /cronlyn",
       "row": 2,
       "col": 1,
-      "explanation": "Real-time dashboard: search and filters, retry and bulk replay, pause, trigger, audit log, approvals. Permissions come from cronlyn.Security, checked on the server for every action; local requests only until Security is configured (loopback address and Host, no forwarding headers). An open dashboard revalidates its user every minute and on every action. Secrets are redacted server-side for every user, refusals are audited, and LLM spend is shown per execution and per day.",
+      "explanation": "Real-time dashboard: search and filters, retry and bulk replay, pause, trigger, audit log, approvals. Permissions come from cronlyn.Security, checked on the server for every action; local requests only until Security is configured (loopback address and Host, no forwarding headers). An open dashboard revalidates its user every minute and on every action. Secrets are redacted server-side for every user, refusals are audited, and LLM spend is shown per execution and per day. The factory floor draws queues, workers, shipped jobs and dead letters from a one-second storage read, in 3D with three.js 0.160.0 vendored in the package (no CDN), or as a 2D SVG plan without WebGL.",
       "size": [
         180,
         64

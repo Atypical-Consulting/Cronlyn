@@ -150,7 +150,11 @@ The analyzers ship inside the `Cronlyn` package.
 | Dashboard counts | As is below 1 000, then in metric form with one decimal (`490.2k`, any server culture), the exact value on hover |
 | Dashboard toast | 6 seconds on screen |
 | Dashboard job page | The last 48 executions (tiles and bars), the 10 newest in Recent runs, the next 12 occurrences, the first 100 recurring jobs of a job type; Run now audited as `run-now` |
-| Dashboard overview | 6 Needs attention rows, 6 next runs, 12 queues in the Queues panel; Throughput over the last 60 minutes per minute (`range=1h`), the last 24 hours or 7 days read at most once a minute |
+| Dashboard overview | 6 Needs attention rows, 6 next runs, the factory floor in the Queues panel (12 queues listed on a phone); Throughput over the last 60 minutes per minute (`range=1h`), the last 24 hours or 7 days read at most once a minute |
+| Dashboard factory floor | At `/cronlyn/floor`; 5 belts, 4 machines and 3 pallets on the Overview and the Queues page, 12, 12 and 9 on the floor page; more than 3 machines share one label |
+| Factory floor pallets | One per error code (else the short exception type of the last attempt, else `Unknown`), grouped from the newest 1 000 dead letters; 50 per pallet, 3 wrapped pallets high at most |
+| Factory floor crates | One per execution that succeeded or was dead-lettered since the last read, at most 2 per belt per second, dead letters first; none on the first read, under `prefers-reduced-motion` or while the connection is down |
+| Factory floor drawing | three.js 0.160.0 and OrbitControls (MIT), vendored in `Cronlyn.Dashboard` (`wwwroot/vendor/three/`, about 702 KB) and loaded only when a scene is on screen; a 2D SVG plan without WebGL |
 | Dashboard command palette | ⌘K or Ctrl+K; 8 results at most, pages first |
 | Dashboard theme | Follows the system's light or dark setting; the toggle in the top bar overrides it, stored in the browser (`localStorage`) |
 | Approver role without `cronlyn.AddSecurity` | `CronlynApprover` |
