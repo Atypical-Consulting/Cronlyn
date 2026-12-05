@@ -46,6 +46,7 @@ public class SendWelcomeEmailJob(IEmailSender email) : IJob
 ```
 
 ```csharp
+// A typed payload replaces the JobDataMap: the build checks it, no string keys to read back.
 public sealed record WelcomeEmailPayload(int UserId);
 
 [CronlynJob("send-welcome-email")]
@@ -76,8 +77,8 @@ await scheduler.ScheduleJob(job, trigger, cancellationToken: cancellationToken);
 ```
 
 ```csharp
-await jobs.EnqueueAsync<SendWelcomeEmail>(new WelcomeEmailPayload(42));
-await jobs.ScheduleAsync<SendReminder>(new ReminderPayload(42), TimeSpan.FromHours(2));
+await jobs.EnqueueAsync<SendWelcomeEmail>(new WelcomeEmailPayload(42));                // now
+await jobs.ScheduleAsync<SendReminder>(new ReminderPayload(42), TimeSpan.FromHours(2)); // in 2 hours, no trigger to build
 ```
 
 Each call stores one execution with its own payload ([Run now](scheduling.md#run-now), [Run later](scheduling.md#run-later)). There is no trigger to name or clean up.
@@ -96,6 +97,7 @@ builder.Services.AddQuartz(q =>
 ```
 
 ```csharp
+// 5 fields, no seconds and no "?": Quartz's "0 0 2 * * ?" becomes "0 2 * * *".
 cronlyn.AddNightlyReportJob(job => job.RunOn("0 2 * * *", timeZone: "Europe/Brussels"));
 ```
 
@@ -124,7 +126,7 @@ q.AddTrigger<CustomerProcessJob>(t => t
 
 ```csharp
 cronlyn.AddSyncCustomerJob(job => job
-    .RunOn("0 2 * * *", "Europe/Brussels", new SyncCustomerPayload(1))
+    .RunOn("0 2 * * *", "Europe/Brussels", new SyncCustomerPayload(1)) // recurring job "sync-customer"
     .RunOn(new RecurringSchedule { Cron = "0 8 * * *", TimeZone = "America/New_York" }, "sync-customer-us", new SyncCustomerPayload(2)));
 ```
 
@@ -147,8 +149,8 @@ q.AddTrigger<ImportJob>(t => t
 
 ```csharp
 cronlyn.AddSyncInvoicesJob(job => job.Retry = RetryPolicy
-    .Exponential(attempts: 5, initialDelay: TimeSpan.FromSeconds(2), jitter: 0.2)
-    .DoNotRetry<ValidationException>());
+    .Exponential(attempts: 5, initialDelay: TimeSpan.FromSeconds(2), jitter: 0.2) // 5 runs in all, the first included
+    .DoNotRetry<ValidationException>());                                         // dead-lettered at once, never retried
 ```
 
 Both run a job that keeps failing 5 times: Quartz's `maxAttempts` counts the retries after the first failure ([Quartz docs](https://www.quartz-scheduler.net/documentation/quartz-4.x/how-tos/retrying-failed-jobs.html)), Cronlyn's `attempts` counts every attempt, the first included ([Retries](execution.md#retries)). In Cronlyn the policy belongs to the job, and `DoNotRetry` sends an exception straight to `DeadLettered`.
@@ -170,9 +172,9 @@ q.AddTrigger(t => t
 ```
 
 ```csharp
-cronlyn.AddHourlySyncJob(job => job.MaxConcurrency = 1);
-cronlyn.AddSyncCustomerJob(job => job.LimitConcurrency(1, perKey: p => p.CustomerId.ToString()));
-cronlyn.AddNightlyReportJob(job => job.Overlap = OverlapPolicy.BufferOne);
+cronlyn.AddHourlySyncJob(job => job.MaxConcurrency = 1);                                          // [DisallowConcurrentExecution], across all nodes
+cronlyn.AddSyncCustomerJob(job => job.LimitConcurrency(1, perKey: p => p.CustomerId.ToString())); // one at a time per customer
+cronlyn.AddNightlyReportJob(job => job.Overlap = OverlapPolicy.BufferOne);                       // a run due mid-run waits for it to end
 ```
 
 `MaxConcurrency = 1` keeps the whole job to one run at a time across nodes, like `[DisallowConcurrentExecution]` ([Quartz docs](https://www.quartz-scheduler.net/documentation/quartz-4.x/tutorial/more-about-jobs.html)); a per-key limit replaces one JobDetail per customer ([Concurrency limits](execution.md#concurrency-limits)). The overlap policy acts per recurring job ([Overlapping runs](scheduling.md#overlapping-runs)).
@@ -199,7 +201,7 @@ builder.Services.AddDbContextPool<AppDbContext>(o =>
 
 builder.Services.AddCronlyn(cronlyn =>
 {
-    cronlyn.UseEntityFrameworkCore<AppDbContext>();
+    cronlyn.UseEntityFrameworkCore<AppDbContext>(); // every node on this database shares the work: no clustering switch
     cronlyn.AddNightlyReportJob(job => job.RunOn("0 2 * * *", timeZone: "Europe/Brussels"));
     cronlyn.AddDashboard();
 });

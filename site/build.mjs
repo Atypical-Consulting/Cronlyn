@@ -85,7 +85,8 @@ function markdown({ html = false, rewrite = (h) => h } = {}) {
       const text = t[i + 1].children.map((c) => c.content).join('');
       const id = slug(text);
       t[i].attrSet('id', id);
-      if (t[i].tag === 'h2') toc.push({ id, text });
+      if (t[i].tag === 'h2') toc.push({ id, text, sub: [] });
+      else if (t[i].tag === 'h3' && toc.length) toc.at(-1).sub.push({ id, text });
     }
   });
   const link = md.renderer.rules.link_open || ((t, i, o, e, s) => s.renderToken(t, i, o));
@@ -94,6 +95,9 @@ function markdown({ html = false, rewrite = (h) => h } = {}) {
     if (href) t[i].attrSet('href', rewrite(href));
     return link(t, i, o, e, s);
   };
+  // A number and its unit stay on one line (30 s, 1 h, 500 ms, 64 KB).
+  const text = md.renderer.rules.text;
+  md.renderer.rules.text = (t, i, o, e, s) => text(t, i, o, e, s).replace(/(\d) (ms|s|min|h|d|days?|hours?|minutes?|seconds?|[KMG]B|%)(?![\p{L}\d])/gu, '$1\u00a0$2');
   md.renderer.rules.table_open = () => '<div class="table"><table>\n';
   md.renderer.rules.table_close = () => '</table></div>\n';
   return { render: (src) => { const body = md.render(src); return { body, toc }; } };
@@ -114,8 +118,22 @@ const TOP = [
   ['benchmarks/index.html', 'Benchmarks', 'benchmarks'],
   ['architecture/index.html', 'Architecture', 'architecture'],
 ];
-// Heading permalinks, and break opportunities after dots in inline code (Cronlyn.<wbr>EntityFrameworkCore).
-// Markdown tables get column scopes and are named by the heading above them.
+// Heading permalinks. Inline code of up to 30 characters never splits (job.RateLimit, CRN-INVALID-REQUEST); a longer
+// token may break after its dots and slashes (Cronlyn.<wbr>EntityFrameworkCore), never in the middle of a name.
+// Markdown tables get column scopes, are named by the heading above them, and every cell carries its column's name
+// (data-label) so a table of three or more columns can stack on a phone. A "<them> | Cronlyn | Note" table (the
+// coming-from pages) becomes a mapping: each row a them-to-Cronlyn pair with its note under it.
+function cells(table) {
+  const heads = [...(table.match(/<thead>[\s\S]*?<\/thead>/)?.[0] ?? '').matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((m) => text(m[1]));
+  const map = heads.length === 3 && heads[1] === 'Cronlyn' && heads[2] === 'Note';
+  let col = 0;
+  return table
+    .replace(/<tr>|<td( style="[^"]*")?>/g, (m, st) => {
+      if (m === '<tr>') { col = 0; return m; }
+      return `<td${st ?? ''} data-label="${esc(heads[col++] ?? '')}">`;
+    })
+    .replace('<div class="table">', `<div class="table${map ? ' table--map' : heads.length >= 3 ? ' table--stack' : ''}">`);
+}
 function enhance(html) {
   let last = '';
   return html
@@ -123,7 +141,8 @@ function enhance(html) {
     .replace(/<h[1-6] id="([^"]+)"|<div class="table"><table>/g, (m, id) => { if (id) { last = id; return m; } return `<div class="table"><table${last ? ` aria-labelledby="${last}"` : ''}>`; })
     .replace(/<th>|<th style=/g, (m) => (m === '<th>' ? '<th scope="col">' : '<th scope="col" style='))
     .replace(/<td><code>(Scheduled|Enqueued|Running|Succeeded|Skipped|Expired|Cancelled|DeadLettered)<\/code><\/td>/g, (_, st) => `<td><code class="st st--${st.toLowerCase()}">${st}</code></td>`)
-    .replace(/<code>([^<]*)<\/code>/g, (_, c) => `<code>${c.replace(/([./])(?=[A-Za-z])/g, '$1<wbr>')}</code>`);
+    .replace(/<code>([^<]*)<\/code>/g, (_, c) => (unesc(c).length <= 30 ? `<code class="nw">${c}</code>` : `<code>${c.replace(/([./])(?=[A-Za-z])/g, '$1<wbr>')}</code>`))
+    .replace(/<div class="table"><table(?: aria-labelledby="[^"]*")?>[\s\S]*?<\/table><\/div>/g, cells);
 }
 // Static search: one entry per section of every content page, written to search.json.
 const SEARCH = [];
@@ -137,7 +156,7 @@ function index(file, title, body) {
   }
 }
 // root: an absolute base for a page served at any depth (404.html), which is also kept out of the index and the search.
-function page({ file, title, description, body, active, side = '', toc = [], foot = '', wide = false, root, search = true }) {
+function page({ file, title, description, body, active, side = '', toc = [], foot = '', wide = false, root, search = true, cls = '' }) {
   const depth = file.split('/').length - 1;
   const r = root ?? (depth ? '../'.repeat(depth) : './');
   // Search titles carry what Cronlyn is, unless the page title already names it.
@@ -145,7 +164,9 @@ function page({ file, title, description, body, active, side = '', toc = [], foo
   const canonical = BASE_URL + file.replace(/index\.html$/, '');
   const nav = TOP.map(([href, label, key]) =>
     `<a href="${r}${href}"${key === active ? ' aria-current="page"' : ''}>${label}</a>`).join('');
-  const tocList = `<ol>${toc.map((h) => `<li><a href="#${h.id}">${esc(plain(h.text))}</a></li>`).join('')}</ol>`;
+  // H3 sit under their H2; on wide screens docs.js shows only those of the section being read.
+  const items = (hs) => `<ol>${hs.map((h) => `<li><a href="#${h.id}">${esc(plain(h.text))}</a>${h.sub?.length ? items(h.sub) : ''}</li>`).join('')}</ol>`;
+  const tocList = items(toc);
   const hasToc = toc.length > 1 && !wide;
   const tocHtml = hasToc ? `<nav class="toc" aria-label="On this page"><p class="toc__k">On this page</p>${tocList}</nav>` : '';
   // Phones and tablets: the docs menu and the on-page contents open from the top of the page, not after the article.
@@ -188,7 +209,7 @@ ${root ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href=
   ${side ? `<nav class="side" aria-label="Documentation">${side}</nav>` : ''}
   <main id="content" class="content">
     ${mbar}
-    <article class="prose">
+    <article class="prose${cls ? ` ${cls}` : ''}">
 ${body}
     </article>
     ${foot}
@@ -287,15 +308,24 @@ const ICONS = {
   'upgrading.md': '<circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/>',
   'reference.md': '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
   apiref: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
-  tutorial: '<path d="M22 10 12 5 2 10l10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>',
-  architecture: '<rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M5 16v-3h14v3M12 8v5"/>',
   changelog: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
   page: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h6"/><path d="M16 13H8M16 17H8M10 9H8"/>',
 };
 const icon = (key) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[key] ?? ICONS.page}</svg>`;
+// The docs menu: a search field, then one collapsible group per section. Only the group of the current page is open;
+// docs.js remembers the groups a reader opens or closes. Tutorial and Architecture are in the top bar, not repeated here.
+const sideSearch = (up = '') => `<button class="side__search" type="button" data-search hidden aria-haspopup="dialog" aria-keyshortcuts="/"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.75"/><path d="m10.5 10.5 3.25 3.25"/></svg><span>Search the docs</span><kbd>/</kbd></button>${up}`;
 const sections = [...new Set(order.map(([, , sec]) => sec))];
-const side = (current) => sections.map((sec) => `<p class="side__k">${esc(sec)}</p><ol>${order.filter(([, , s]) => s === sec).map(([g, l]) => `<li><a href="${g.replace(/\.md$/, '.html')}"${g === current ? ' aria-current="page"' : ''}>${icon(g)}${esc(l)}</a></li>`).join('')}${sec === 'Reference' ? `<li><a href="../api/index.html">${icon('apiref')}API reference</a></li>` : ''}</ol>`).join('') + `
-    <p class="side__k">Also</p><ol><li><a href="../tutorial/index.html">${icon('tutorial')}Tutorial</a></li><li><a href="../architecture/index.html">${icon('architecture')}Architecture</a></li><li><a href="changelog.html"${current === 'changelog' ? ' aria-current="page"' : ''}>${icon('changelog')}Changelog</a></li><li><a href="llms.txt">${icon('page')}llms.txt</a></li></ol>`;
+const sideItems = (sec) => [
+  ...order.filter(([, , s]) => s === sec).map(([g, l]) => [g, g.replace(/\.md$/, '.html'), l, g]),
+  ...(sec === 'Reference' ? [['apiref', '../api/index.html', 'API reference', 'apiref'], ['changelog', 'changelog.html', 'Changelog', 'changelog'], ['llms', 'llms.txt', 'llms.txt', 'page']] : []),
+];
+const side = (current) => sideSearch() + sections.map((sec) => {
+  const list = sideItems(sec);
+  const open = list.some(([key]) => key === current);
+  return `<details class="side__g" data-sec="${esc(sec)}"${open ? ' open' : ''}><summary>${esc(sec)}<span class="side__n">${list.length}<span class="vh"> pages</span></span></summary><ol>${list.map(([key, href, l, ic]) =>
+    `<li><a href="${href}"${key === current ? ' aria-current="page"' : ''}>${icon(ic)}${esc(l)}</a></li>`).join('')}</ol></details>`;
+}).join('');
 const pager = (i) => {
   const prev = order[i - 1], next = order[i + 1];
   return `<nav class="pager" aria-label="Previous and next page">
@@ -319,7 +349,7 @@ order.forEach(([f, label], i) => {
   const src = read(path.join(ROOT, 'CHANGELOG.md'));
   const { body, toc } = docsMd.render(src);
   const file = 'docs/changelog.html';
-  write(file, page({ file, title: 'Changelog', description: 'Every Cronlyn release: features, bug fixes and breaking changes, newest first.', body, active: 'docs', side: side('changelog'), toc,
+  write(file, page({ file, title: 'Changelog', description: 'Every Cronlyn release: features, bug fixes and breaking changes, newest first.', body, active: 'docs', side: side('changelog'), cls: 'prose--log', toc: toc.map((h) => ({ ...h, sub: [] })), // releases only, not their Features and Bug fixes
     foot: `<p class="source">Generated from <a href="${REPO}/blob/main/CHANGELOG.md">CHANGELOG.md</a>, written by release-please from the commit messages.</p>` }));
   pages.push(file);
 }
@@ -404,6 +434,8 @@ pages.push('architecture/index.html');
     return bare(`${mods}${m.ret} ${m.name}`);
   };
   const simple = (t) => (t.nested ? t.name.slice(t.nested.length + 1) : t.name.slice(t.name.lastIndexOf('.') + 1));
+  // Long type and namespace names in headings break between words on a phone: CronlynDashboard<wbr>Service..., Microsoft.<wbr>Extensions.
+  const breakable = (s) => s.replace(/([a-z])(?=[A-Z])|(\.)(?=[A-Za-z])/g, '$1$2<wbr>');
   const namespaceOf = (t) => { let top = t; while (top.nested) top = types.get(top.nested); return top.name.slice(0, top.name.lastIndexOf('.')); };
   const types = new Map(api.flatMap((p) => p.types).map((t) => [t.name, t]));
   const label = (t) => (t.members.some((m) => m.kind === 'value') ? 'Enum' : /^I[A-Z]/.test(simple(t)) ? 'Interface' : 'Type');
@@ -417,7 +449,7 @@ pages.push('architecture/index.html');
       fileOf.set(t, `api/${p.package}/${n}.html`);
     }
   }
-  const sideApi = (up, current) => `<p class="side__k">API reference</p><ol><li><a href="${up}index.html"${current === '' ? ' aria-current="page"' : ''}>${icon('apiref')}All packages</a></li>${api.map((p) => `<li><a href="${up}${p.package}/index.html"${p.package === current ? ' aria-current="page"' : ''}>${icon('jobs.md')}${esc(p.package)}</a></li>`).join('')}</ol>
+  const sideApi = (up, current) => `${sideSearch()}<p class="side__k">API reference</p><ol><li><a href="${up}index.html"${current === '' ? ' aria-current="page"' : ''}>${icon('apiref')}All packages</a></li>${api.map((p) => `<li><a href="${up}${p.package}/index.html"${p.package === current ? ' aria-current="page"' : ''}>${icon('jobs.md')}${esc(p.package)}</a></li>`).join('')}</ol>
     <p class="side__k">Also</p><ol><li><a href="${up}../docs/reference.html">${icon('reference.md')}Reference</a></li></ol>`;
   const source = (p) => `<p class="source">Generated from <a href="${REPO}/blob/main/src/${p.package}/PublicAPI.Shipped.txt">src/${p.package}/PublicAPI.Shipped.txt</a> and the XML documentation of <a href="https://www.nuget.org/packages/${p.package}/${VERSION}">${p.package} ${VERSION}</a> on nuget.org. A member without a summary was not documented in that release.</p>`;
   const cell = (s) => (s || '<span class="api-none">No summary in the released package.</span>');
@@ -429,7 +461,7 @@ pages.push('architecture/index.html');
       const file = fileOf.get(t);
       const ids = new Map();
       const toc = [];
-      let body = `<h1>${esc(simple(t))}</h1>
+      let body = `<h1>${breakable(esc(simple(t)))}</h1>
 <p class="api-meta">${label(t)} in <code>${esc(namespaceOf(t))}</code> · package <a href="index.html">${esc(p.package)}</a>${t.nested ? ` · nested in <a href="${path.basename(fileOf.get(types.get(t.nested)))}">${esc(simple(types.get(t.nested)))}</a>` : ''}</p>
 <p>${cell(t.summary)}</p>
 `;
@@ -462,7 +494,7 @@ pages.push('architecture/index.html');
     const file = `api/${p.package}/index.html`;
     write(file, page({ file, title: `${p.package} API reference`, description: `Every public type of the ${p.package} package, ${VERSION}: signatures and summaries.`, active: 'docs', side: sideApi('../', p.package), toc, search: false,
       body: `<h1>${esc(p.package)}</h1>\n<p class="api-meta">${p.types.length} public types · <a href="https://www.nuget.org/packages/${p.package}/${VERSION}">version ${VERSION}</a></p>\n` + toc.map(({ id, text }) =>
-        `<h2 id="${id}">${esc(text)}</h2>\n<div class="table"><table><thead><tr><th>Type</th><th>Summary</th></tr></thead><tbody>\n${byNs.get(text).map((t) => `<tr><td><a href="${path.basename(fileOf.get(t))}"><code>${esc(simple(t))}</code></a></td><td>${t.summary || ''}</td></tr>`).join('\n')}\n</tbody></table></div>`).join('\n'),
+        `<h2 id="${id}">${breakable(esc(text))}</h2>\n<div class="table"><table><thead><tr><th>Type</th><th>Summary</th></tr></thead><tbody>\n${byNs.get(text).map((t) => `<tr><td><a href="${path.basename(fileOf.get(t))}"><code>${esc(simple(t))}</code></a></td><td>${t.summary || ''}</td></tr>`).join('\n')}\n</tbody></table></div>`).join('\n'),
       foot: source(p) }));
     pages.push(file);
   }

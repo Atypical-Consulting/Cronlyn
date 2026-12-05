@@ -34,7 +34,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 {
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.ApplyCronlynConfiguration();
+        modelBuilder.ApplyCronlynConfiguration(); // Cronlyn's tables, in the cronlyn schema
     }
 }
 ```
@@ -53,7 +53,7 @@ A job is a class with the `[CronlynJob]` attribute. The name is its stable ident
 ```csharp
 public sealed record WelcomeEmailPayload(int UserId);
 
-[CronlynJob("send-welcome-email")]
+[CronlynJob("send-welcome-email")] // the name in storage: rename the class freely, never this
 public sealed class SendWelcomeEmail(IEmailSender email) : IJob<WelcomeEmailPayload>
 {
     public Task ExecuteAsync(WelcomeEmailPayload payload, JobContext context, CancellationToken cancellationToken)
@@ -75,16 +75,17 @@ builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 builder.Services.AddCronlyn(cronlyn =>
 {
     cronlyn.UseEntityFrameworkCore<AppDbContext>();
-    cronlyn.AddSendWelcomeEmailJob();
+    cronlyn.AddSendWelcomeEmailJob(); // generated at compile time from [CronlynJob]
     cronlyn.AddDashboard();
 });
 
 var app = builder.Build();
 
-app.MapCronlynDashboard();
+app.MapCronlynDashboard(); // at /cronlyn, local requests only until you add security
 
 app.MapPost("/users/{id:int}/welcome", async (int id, IJobScheduler jobs) =>
 {
+    // Stored now, run by a worker in the background: the request does not wait for the email.
     JobId jobId = await jobs.EnqueueAsync<SendWelcomeEmail>(new WelcomeEmailPayload(id));
     return Results.Accepted(value: jobId);
 });
@@ -110,6 +111,7 @@ public sealed class NightlyReport(ReportService reports) : IJob
 ```
 
 ```csharp
+// Every day at 02:00, Brussels time, daylight saving time included.
 cronlyn.AddNightlyReportJob(job => job.RunOn("0 2 * * *", timeZone: "Europe/Brussels"));
 ```
 
