@@ -175,6 +175,10 @@ Cronlyn.Dashboard.Internal.Pages.ApprovalsPage.ApprovalsPage() -> void
 Cronlyn.Dashboard.Internal.Pages.ApprovalsPage
 Cronlyn.Dashboard.Internal.Alert.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
 ~override Cronlyn.Dashboard.Internal.Pages.JobPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Internal.Pages.LlmUsagePage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Internal.Pages.LlmUsagePage
+Cronlyn.Dashboard.Internal.Pages.LlmUsagePage.LlmUsagePage() -> void
+override Cronlyn.Dashboard.Internal.Pages.LlmUsagePage.LoadAsync() -> System.Threading.Tasks.Task!
 Cronlyn.Dashboard.Internal.Alert.Kind.get -> string!
 Cronlyn.Dashboard.Internal.ExecutionActions.CanDelete.get -> bool
 override Cronlyn.Dashboard.Internal.LivePage.OnAfterRender(bool firstRender) -> void

@@ -212,7 +212,7 @@ Feature: Dashboard
   Scenario: See the LLM cost of an execution and of the day
     Given the model alias "default" costs 2.50 EUR per million input tokens and 10 EUR per million output tokens
     And "summarize-ticket" has run 2 times today, using 1000 input tokens and 200 output tokens each time
-    When an operator opens the dashboard
+    When an operator opens the LLM usage page
     Then the dashboard shows 0.009 EUR spent on LLM calls today
     And the page of each of those executions shows its cost, 0.0045 EUR, and its tokens, 1000 in and 200 out
 

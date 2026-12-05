@@ -76,8 +76,8 @@ public sealed class DashboardOperationsSteps(CronlynTestContext context, Dashboa
         ThenShows(second, text);
     }
 
-    /// <summary>"N waiting" is the Waiting cell; any other text is the queue's status ("Active", or the chip "Paused").</summary>
-    [Then(@"^""([^""]+)"" shows ""([^""]+)""$")]
+    /// <summary>"N waiting" is the Waiting cell; any other text is the queue's status ("Active", or the chip "Paused"). The LLM usage page's tiles have their own step.</summary>
+    [Then(@"^""(?!(?:Spend today|Calls today|Tokens today|Over budget)"")([^""]+)"" shows ""([^""]+)""$")]
     public void ThenShows(string queue, string text)
     {
         var page = dashboard.Page!;
@@ -91,7 +91,7 @@ public sealed class DashboardOperationsSteps(CronlynTestContext context, Dashboa
         });
     }
 
-    [Then(@"^""([^""]+)"" shows ""([^""]+)"" with the title ""([^""]+)""$")]
+    [Then(@"^""(?!(?:Spend today|Calls today|Tokens today|Over budget)"")([^""]+)"" shows ""([^""]+)"" with the title ""([^""]+)""$")]
     public void ThenShowsWithTheTitle(string queue, string text, string title)
     {
         ThenShows(queue, text);

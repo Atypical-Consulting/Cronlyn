@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Cronlyn.AI;
+using Cronlyn.Engine;
 using Cronlyn.Tests.Payloads;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -127,6 +128,59 @@ public class LlmCostTests
         chat.Calls.Count.ShouldBe(3);
         foreach (var c in chat.Calls) { c!.MaxOutputTokens.ShouldBeNull(); }
         ((await host.Storage.GetJobAsync(id))!.State).ShouldBe(JobState.Succeeded);
+    }
+
+    [Fact]
+    public async Task Each_call_adds_its_tokens_and_cost_to_the_usage_of_its_job_and_model_for_the_UTC_day()
+    {
+        // The first answer is invalid, so the execution makes 2 calls: 3 000 input and 600 output tokens at 2.5 and 10 per million, 0.0135 EUR.
+        var chat = new FakeChatClient(n => FakeChatClient.Answer(n == 1 ? "{" : ValidReceipt, 1500, 300));
+        await using var host = await StartAsync(chat, ai => ai.AddModel("default", configure: m => m.Price = new ModelPrice(2.5m, 10m, "EUR")));
+        await host.Jobs.EnqueueAsync<Summarize>(new Ticket("T"));
+        await host.RunUntilDoneAsync();
+
+        var usage = await LlmSpend.ReadUsageAsync(host.Storage, host.Clock.GetUtcNow());
+        usage.Rows.ShouldBe([new LlmUsageRow("summarize", "default", "EUR", 2, 3000, 600, 0.0135m)]);
+        usage.BudgetHits.ShouldBeEmpty();
+        usage.LimitsReached.ShouldBeEmpty();
+        (await LlmSpend.ReadUsageAsync(host.Storage, host.Clock.GetUtcNow().AddDays(1))).Rows.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_model_without_a_price_counts_calls_and_tokens_but_no_cost()
+    {
+        var chat = new FakeChatClient(_ => FakeChatClient.Answer(ValidReceipt, 100, 20));
+        await using var host = await StartAsync(chat, ai => ai.AddModel("default"));
+        await host.Jobs.EnqueueAsync<Summarize>(new Ticket("T"));
+        await host.RunUntilDoneAsync();
+
+        (await LlmSpend.ReadUsageAsync(host.Storage, host.Clock.GetUtcNow())).Rows.ShouldBe([new LlmUsageRow("summarize", "default", null, 1, 100, 20, 0)]);
+    }
+
+    [Fact]
+    public async Task A_budget_hit_records_the_tokens_used_and_the_budget()
+    {
+        var chat = new FakeChatClient(_ => FakeChatClient.Answer("not json", 500, 201));
+        await using var host = await StartAsync(chat, ai => ai.AddModel("default"), job => job.TokenBudget = 600);
+        await host.Jobs.EnqueueAsync<Summarize>(new Ticket("T"));
+        await host.RunUntilDoneAsync();
+
+        var usage = await LlmSpend.ReadUsageAsync(host.Storage, host.Clock.GetUtcNow());
+        usage.BudgetHits.ShouldBe(new Dictionary<string, (long, long)> { ["summarize"] = (701, 600) });
+        usage.Rows.ShouldHaveSingleItem().Calls.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_queue_that_reaches_its_cost_limit_records_the_limit_and_its_currency()
+    {
+        // 1 000 input and 200 output tokens at 2.5 and 10 per million: 0.0045 EUR, over the 0.004 EUR limit.
+        var chat = new FakeChatClient(_ => FakeChatClient.Answer(ValidReceipt, 1000, 200));
+        await using var host = await StartAsync(chat, ai => ai.AddModel("default", configure: m => m.Price = new ModelPrice(2.5m, 10m, "EUR")).CostLimit("default", 0.004m, "EUR"));
+        await host.Jobs.EnqueueAsync<Summarize>(new Ticket("T"));
+        await host.RunUntilDoneAsync();
+
+        (await LlmSpend.ReadUsageAsync(host.Storage, host.Clock.GetUtcNow())).LimitsReached
+            .ShouldBe(new Dictionary<string, (decimal, string)> { ["default"] = (0.004m, "EUR") });
     }
 
     [Fact]

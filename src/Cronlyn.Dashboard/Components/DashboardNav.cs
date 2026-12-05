@@ -13,6 +13,7 @@ internal static class DashboardNav
         ("Monitor", "Factory floor", "floor", "factory"),
         ("Monitor", "Runs", "runs", "list"),
         ("Monitor", "Dead letters", "dead-letters", "octagon-x"),
+        ("Monitor", "LLM usage", "llm", "message-square-text"),
         ("Configure", "Schedules", "schedules", "calendar-clock"),
         ("Configure", "Queues", "queues", "rows-3"),
         ("Configure", "Workers", "workers", "server"),

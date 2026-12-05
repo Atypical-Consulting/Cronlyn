@@ -86,6 +86,11 @@ internal static partial class Ui
     public static string Amount(decimal amount)
         => amount.ToString(amount is > 0 and < 0.01m ? "0.00##" : "0.00", CultureInfo.InvariantCulture);
 
+    /// <summary>An estimated LLM amount as the LLM usage page shows it: 4 decimals under 1 ("0.0090"), 2 from 1 up ("41.20"), "0" for zero, halves away from zero.</summary>
+    public static string Money(decimal amount) => amount == 0
+        ? "0"
+        : Math.Round(amount, Math.Abs(amount) < 1 ? 4 : 2, MidpointRounding.AwayFromZero).ToString(Math.Abs(amount) < 1 ? "0.0000" : "0.00", CultureInfo.InvariantCulture);
+
     /// <summary>Where a recurring job comes from, as people read it.</summary>
     public static string Label(RecurringJobSource source) => source switch
     {
@@ -219,6 +224,9 @@ internal static partial class Ui
         ["circle-x"] = """<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>""",
         ["search"] = """<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>""",
         ["coins"] = """<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/>""",
+        ["message-square-text"] = """<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/>""",
+        ["text"] = """<path d="M15 18H3"/><path d="M17 6H3"/><path d="M21 12H3"/>""",
+        ["gauge"] = """<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>""",
         ["arrow-right"] = """<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>""",
         ["layout-dashboard"] = """<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>""",
         ["list"] = """<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>""",

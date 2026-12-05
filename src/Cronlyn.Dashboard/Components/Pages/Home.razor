@@ -91,24 +91,6 @@
     <NextRuns Jobs="@_next" Total="@_recurringTotal" Now="@Now" />
 </div>
 
-@* The LLM spend list stays below the Overview until the LLM usage page takes it. *@
-@if (_days.Count > 0 && _days[0].Amounts.Count > 0)
-{
-    <section class="panel" aria-labelledby="spend">
-        <div class="panel-head">
-            <h2 id="spend">LLM spend</h2>
-            <span class="hint">Estimated, per UTC day</span>
-        </div>
-        <p class="spend-today"><span class="hint">Today</span> <strong class="num" data-llm-spend-today>@Amounts(_days[0].Amounts)</strong></p>
-        <ol class="spend-days">
-            @foreach (var (day, amounts) in _days.Skip(1))
-            {
-                <li><span>@day.ToString("ddd d MMM", CultureInfo.InvariantCulture)</span><span class="num @(amounts.All(a => a.Amount == 0) ? "zero" : null)">@Amounts(amounts)</span></li>
-            }
-        </ol>
-    </section>
-}
-
 @code {
     private const string HiddenCount = "Hidden: a count would reveal the jobs a rule hides.";
 
@@ -125,9 +107,9 @@
     private double[] _succeeded = [], _other = [], _deadLettered = [];
     private List<RecurringJob> _next = [];
     private int _recurringTotal;
-    private List<(DateTimeOffset Day, IReadOnlyList<(string Currency, decimal Amount)> Amounts)> _days = [];
-    private List<string> _currencies = [];
-    private readonly Dictionary<DateTimeOffset, IReadOnlyList<(string Currency, decimal Amount)>> _pastSpend = [];
+    private readonly LlmSpendWeek _spend = new();
+    private IReadOnlyList<(DateTimeOffset Day, IReadOnlyList<(string Currency, decimal Amount)> Amounts)> _days = [];
+    private IReadOnlyList<string> _currencies = [];
 
     /// <remarks>
     /// ponytail: about a dozen storage reads per refresh, plus one count per queue for the waiting column; a grouped count in storage if many
@@ -431,29 +413,13 @@
     /// <summary>Today's LLM spend, read on every refresh, and the 6 days before, read once: they no longer change.</summary>
     private async Task LoadSpendAsync()
     {
-        var today = Cronlyn.Engine.LlmSpend.UtcDay(Now);
-        var days = new List<(DateTimeOffset, IReadOnlyList<(string, decimal)>)> { (today, await Cronlyn.Engine.LlmSpend.ReadAsync(Storage, today)) };
-        for (var day = today.AddDays(-1); day > today.AddDays(-7); day = day.AddDays(-1))
-        {
-            if (!_pastSpend.TryGetValue(day, out var amounts))
-            {
-                _pastSpend[day] = amounts = await Cronlyn.Engine.LlmSpend.ReadAsync(Storage, day);
-            }
-
-            days.Add((day, amounts));
-        }
-
-        _days = days;
-        _currencies = [.. days.SelectMany(d => d.Item2.Select(a => a.Item1)).Distinct(StringComparer.Ordinal)];
+        await _spend.LoadAsync(Storage, Now);
+        (_days, _currencies) = (_spend.Days, _spend.Currencies);
     }
 
-    private static decimal AmountOf(IReadOnlyList<(string Currency, decimal Amount)> amounts, string currency)
-        => amounts.FirstOrDefault(a => a.Currency == currency).Amount;
+    private static decimal AmountOf(IReadOnlyList<(string Currency, decimal Amount)> amounts, string currency) => LlmSpendWeek.AmountOf(amounts, currency);
 
     /// <summary>Every currency of the week, in the order they appear, formatted and joined with " + " ("0.31 EUR + 0.12 USD").</summary>
     private string Join(IReadOnlyList<(string Currency, decimal Amount)> amounts, Func<decimal, string> format)
         => string.Join(" + ", _currencies.Select(c => $"{format(AmountOf(amounts, c))} {c}"));
-
-    private static string Amounts(IReadOnlyList<(string Currency, decimal Amount)> amounts)
-        => string.Join(" + ", amounts.Select(a => $"{Cronlyn.Engine.LlmSpend.Format(a.Amount)} {a.Currency}"));
 }

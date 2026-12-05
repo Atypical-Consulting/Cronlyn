@@ -119,9 +119,10 @@ The limit holds across concurrent jobs and nodes. Before each provider call, Cro
 The estimate is recorded whether or not a queue has a limit, for every call to a model with a price:
 
 - each attempt's metadata carries `llm.cost`, the estimated cost of its calls (invariant culture, for example `0.000125`), and `llm.currency`, the price's currency (`EUR`). A call of 10 input and 10 output tokens at 2.50 and 10 EUR per million costs 0.000125 EUR;
-- the spend of every LLM job, per UTC day and currency, is added up in storage and kept for 32 days.
+- the spend of every LLM job, per UTC day and currency, is added up in storage and kept for 32 days;
+- every call, priced or not, also adds 1 call, its input and output tokens and its estimated cost (for a model with a price) to counters per UTC day, job and model alias, kept 2 days, with each job's last token budget hit and each queue that reached its daily cost limit.
 
-The [dashboard](dashboard.md#llm-cost) shows both: an execution's cost and tokens per attempt in its sheet, and the spend of the last 7 UTC days on the jobs page.
+The [dashboard's LLM usage page](dashboard.md#llm-usage) shows them: the spend of the last 7 UTC days, and today's calls, tokens and cost by job and by model, with the budget hits. An execution's sheet shows its cost and tokens per attempt.
 
 ## Model fallback
 

@@ -102,7 +102,7 @@
       "sublabel": "Blazor, /cronlyn",
       "row": 2,
       "col": 1,
-      "explanation": "Real-time dashboard: search and filters, retry and bulk replay, pause, trigger, audit log, approvals. Permissions come from cronlyn.Security, checked on the server for every action; local requests only until Security is configured (loopback address and Host, no forwarding headers). An open dashboard revalidates its user every minute and on every action. Secrets are redacted server-side for every user, refusals are audited, and LLM spend is shown per execution and per day. The factory floor draws queues, workers, shipped jobs and dead letters from a one-second storage read, in 3D with three.js 0.160.0 vendored in the package (no CDN), or as a 2D SVG plan without WebGL.",
+      "explanation": "Real-time dashboard: search and filters, retry and bulk replay, pause, trigger, audit log, approvals. Permissions come from cronlyn.Security, checked on the server for every action; local requests only until Security is configured (loopback address and Host, no forwarding headers). An open dashboard revalidates its user every minute and on every action. Secrets are redacted server-side for every user, refusals are audited, and LLM spend is shown per execution, per day, and today per job and model. The factory floor draws queues, workers, shipped jobs and dead letters from a one-second storage read, in 3D with three.js 0.160.0 vendored in the package (no CDN), or as a 2D SVG plan without WebGL.",
       "size": [
         180,
         64
@@ -131,7 +131,7 @@
       "row": 2,
       "col": 2,
       "emphasis": true,
-      "explanation": "The only coordination point: PostgreSQL, SQL Server, SQLite or MySQL through your DbContext, or Redis (one server, Sentinel or Cluster, over TLS; every key in the {cronlyn} hash slot, so its Lua scripts run on a cluster; the sorted set {cronlyn}:changes indexes each job change for the API's event stream, written by the script that makes the change). Nodes share work through it with no extra server. It also holds the audit log, approval requests, the LLM spend per day and the cost reservations that keep concurrent LLM jobs under their limit.",
+      "explanation": "The only coordination point: PostgreSQL, SQL Server, SQLite or MySQL through your DbContext, or Redis (one server, Sentinel or Cluster, over TLS; every key in the {cronlyn} hash slot, so its Lua scripts run on a cluster; the sorted set {cronlyn}:changes indexes each job change for the API's event stream, written by the script that makes the change). Nodes share work through it with no extra server. It also holds the audit log, approval requests, the LLM spend per day, today's LLM usage per job and model, and the cost reservations that keep concurrent LLM jobs under their limit.",
       "size": [
         180,
         64

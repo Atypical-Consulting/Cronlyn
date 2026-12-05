@@ -24,6 +24,18 @@ public sealed class SummarizeTicketJob(LlmTestHooks hooks) : LlmJob<TicketPayloa
         => hooks.HandleOutputAsync(output);
 }
 
+/// <summary>The "classify-feedback" job of the dashboard's LLM usage scenarios: a second LLM job, on its own model alias.</summary>
+public sealed class ClassifyFeedbackJob : LlmJob<TicketPayload, TicketSummary>
+{
+    protected override IEnumerable<ChatMessage> BuildPrompt(TicketPayload payload) =>
+    [
+        new(ChatRole.System, "Classify the customer feedback. Use one of: billing, bug, question."),
+        new(ChatRole.User, payload.Text),
+    ];
+
+    protected override Task HandleOutputAsync(TicketPayload payload, TicketSummary output, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
 public sealed class LlmTestHooks
 {
     private int _failures;
