@@ -46,6 +46,9 @@ public sealed partial class CronlynTestContext
     /// <summary>The path <c>MapCronlynApi</c> maps, in the same host as the MCP endpoint.</summary>
     public string ApiPattern { get; set; } = "/cronlyn/api";
 
+    /// <summary>The path <c>MapCronlynWebhooks</c> maps in the MCP host; null: the host maps no webhooks.</summary>
+    public string? WebhookPattern { get; set; }
+
     /// <summary>The job types given to <c>ExposeJobs</c>. Null: every job the scenario registered, as a sample app would.</summary>
     public List<string>? McpExposedJobs { get; set; }
 
@@ -141,6 +144,10 @@ public sealed partial class CronlynTestContext
         app.UseAuthorization();
         app.MapCronlynMcp(McpPattern);
         app.MapCronlynApi(ApiPattern);
+        if (WebhookPattern is not null)
+        {
+            app.MapCronlynWebhooks(WebhookPattern);
+        }
         await app.StartAsync();
         return _mcpHost = app;
     }

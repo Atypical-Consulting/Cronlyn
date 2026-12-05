@@ -29,7 +29,7 @@ public sealed class StartupSteps(CronlynTestContext context)
     [Given(@"^an application that does not call AddCronlyn$")]
     public void GivenAnApplicationWithoutCronlyn() => _addCronlyn = false;
 
-    [When(@"^it calls app\.(MapCronlynDashboard|MapCronlynMcp|MapCronlynApi)\(\)$")]
+    [When(@"^it calls app\.(MapCronlynDashboard|MapCronlynMcp|MapCronlynApi|MapCronlynWebhooks)\(\)$")]
     public async Task WhenItCallsMap(string method)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
@@ -66,6 +66,7 @@ public sealed class StartupSteps(CronlynTestContext context)
         {
             "MapCronlynDashboard" => app.MapCronlynDashboard(),
             "MapCronlynMcp" => app.MapCronlynMcp(),
+            "MapCronlynWebhooks" => app.MapCronlynWebhooks(),
             _ => app.MapCronlynApi(),
         });
     }

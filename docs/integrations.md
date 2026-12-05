@@ -103,7 +103,7 @@ The checks run in this order, and the first that fails answers:
 | `200 {"ignored": true}` | `Map` returned `null` |
 | `202 {"jobId": "..."}` | The job is enqueued, or was already enqueued for this delivery id |
 
-Errors are ProblemDetails, as in the [HTTP API](api.md#errors). The audit log records each enqueue with the source `webhook` and the action `schedule_job`: the actor is the API key's caller (`api-key:<name>`) under `RequireApiKey`, and `webhook:<name>` otherwise. A refused API key is audited too.
+Errors are ProblemDetails, as in the [HTTP API](api.md#errors). The audit log records each enqueue with the source `webhook` and the action `schedule_job`: the actor is the API key's caller (`api-key:<name>`) under `RequireApiKey`, and `webhook:<name>` otherwise. An API key refused with `403` is audited too.
 
 ### Rate limiting and hosts
 

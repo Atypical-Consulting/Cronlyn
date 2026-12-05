@@ -24,6 +24,7 @@ public static class CronlynServiceCollectionExtensions
         var builder = new CronlynBuilder(services, isClient);
         configure(builder);
         ResultDelivery.Register(builder);
+        WebhookTrigger.Validate(builder);
 
         services.AddSingleton(builder);
         services.AddSingleton(new JobRegistry(builder.Jobs));

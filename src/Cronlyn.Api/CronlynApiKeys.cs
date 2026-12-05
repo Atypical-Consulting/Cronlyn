@@ -110,7 +110,7 @@ namespace Cronlyn.Api
 
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
-            // Only the MCP endpoint and the HTTP API accept keys. When this scheme is the app's only one, ASP.NET Core makes it the default
+            // Only the MCP endpoint, the HTTP API and the webhooks accept keys. When this scheme is the app's only one, ASP.NET Core makes it the default
             // scheme: the dashboard and the app's own endpoints must still not take a key for a signed-in user.
             if (Context.GetEndpoint()?.Metadata.GetMetadata<RemoteEndpointMetadata>() is null)
             {

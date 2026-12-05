@@ -10,3 +10,4 @@ static Cronlyn.Api.CronlynApiKeys.Hash(string! key) -> string!
 static Cronlyn.CronlynApiExtensions.AddApi(this Cronlyn.CronlynBuilder! cronlyn) -> Cronlyn.CronlynBuilder!
 static Cronlyn.CronlynApiKeyExtensions.AddApiKeys(this Cronlyn.CronlynSecurityBuilder! security, Microsoft.Extensions.Configuration.IConfiguration! configuration) -> Cronlyn.CronlynSecurityBuilder!
 Cronlyn.CronlynApiKeyExtensions
+static Microsoft.AspNetCore.Builder.CronlynApiEndpointExtensions.MapCronlynWebhooks(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! path = "/cronlyn/hooks") -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!

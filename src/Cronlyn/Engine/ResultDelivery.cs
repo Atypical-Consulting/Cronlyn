@@ -235,7 +235,7 @@ internal static class HttpTargets
         => uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback);
 }
 
-/// <summary>The request signature of <see href="https://www.standardwebhooks.com/">Standard Webhooks</see>, which a signed result delivery carries.</summary>
+/// <summary>The request signature of <see href="https://www.standardwebhooks.com/">Standard Webhooks</see>, which a signed result delivery carries and a webhook trigger verifies.</summary>
 internal static class StandardWebhooks
 {
     private const string SecretPrefix = "whsec_";
@@ -263,5 +263,40 @@ internal static class StandardWebhooks
         var encoded = secret.StartsWith(SecretPrefix, StringComparison.Ordinal) ? secret[SecretPrefix.Length..] : secret;
         var key = new byte[encoded.Length];
         return encoded.Length > 0 && Convert.TryFromBase64String(encoded, key, out var written) ? key[..written] : null;
+    }
+
+    /// <summary>
+    /// Null when one <c>v1,</c> signature of the <c>webhook-signature</c> list (the sender may rotate keys) is the signature of the request, compared
+    /// in constant time, and its <c>webhook-timestamp</c> is less than 5 minutes away from <paramref name="now"/>; else why the request is refused.
+    /// </summary>
+    internal static string? Verify(string secret, WebhookRequest request, DateTimeOffset now)
+    {
+        var id = request.Header("webhook-id");
+        var timestamp = request.Header("webhook-timestamp");
+        var signatures = request.Header("webhook-signature");
+        if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(signatures) || WebhookTrigger.ParseTimestamp(timestamp) is not { } sent)
+        {
+            return "the headers webhook-id, webhook-timestamp (Unix seconds) and webhook-signature are required.";
+        }
+
+        if ((now - sent).Duration() > WebhookTrigger.TimestampWindow)
+        {
+            return "its timestamp is outside the 5-minute window.";
+        }
+
+        byte[] signed = [.. Encoding.UTF8.GetBytes($"{id}.{timestamp}."), .. request.Body.Span];
+        var expected = HMACSHA256.HashData(Key(secret)!, signed);
+        var given = new byte[expected.Length];
+        foreach (var signature in signatures.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (signature.StartsWith("v1,", StringComparison.Ordinal)
+                && Convert.TryFromBase64String(signature[3..], given, out var written)
+                && CryptographicOperations.FixedTimeEquals(expected, given.AsSpan(0, written)))
+            {
+                return null;
+            }
+        }
+
+        return "no v1 signature in 'webhook-signature' matches the body.";
     }
 }

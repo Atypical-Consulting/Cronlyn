@@ -1,8 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Security.Claims;
 using System.Text.Json;
 using Cronlyn.Api;
 using Cronlyn.Remote;
+using Cronlyn.Storage;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -270,12 +272,184 @@ namespace Cronlyn.Api
             _ => StatusCodes.Status422UnprocessableEntity,
         };
 
-        private static Task WriteProblemAsync(HttpContext http, int status, CronlynException e)
+        internal static Task WriteProblemAsync(HttpContext http, int status, CronlynException e)
         {
             http.Response.StatusCode = status;
             var problem = new CronlynProblem(
                 e.HelpLink ?? $"https://cronlyn.dev/errors/{e.Code}", ReasonPhrases.GetReasonPhrase(status), status, e.Message, e.Code, e.Fix, http.Request.PathBase + http.Request.Path);
             return http.Response.WriteAsJsonAsync(problem, RemoteJson.Default.CronlynProblem, "application/problem+json", http.RequestAborted);
+        }
+    }
+}
+
+namespace Cronlyn.Api
+{
+    /// <summary>
+    /// Every call of a webhook (<c>MapCronlynWebhooks</c>): finds the webhook by name (404), reads the body up to its limit (413), runs its verifier
+    /// (401, or 403 for an API key), maps or deserializes the payload (400, or 200 ignored), then enqueues the job with the delivery id as its
+    /// idempotency key and answers 202 with its id. Each enqueue is audited with the source <c>webhook</c>.
+    /// </summary>
+    internal static class WebhookPipeline
+    {
+        private const string Source = "webhook";
+
+        public static async Task HandleAsync(HttpContext http, IReadOnlyDictionary<string, JobDefinition> hooks)
+        {
+            var services = http.RequestServices;
+            var cancellationToken = http.RequestAborted;
+            var name = http.Request.RouteValues["name"] as string ?? "";
+            if (!hooks.TryGetValue(name, out var job))
+            {
+                await ApiPipeline.WriteProblemAsync(http, StatusCodes.Status404NotFound, new CronlynException(
+                    CronlynErrorCodes.NotFound,
+                    $"No webhook is named '{name}'.",
+                    $"Check the sender's URL, or declare the webhook with job.RunOnWebhook(\"{name}\", ...)."));
+                return;
+            }
+
+            var hook = job.Options.Webhook!;
+            if (await ReadBodyAsync(http.Request, hook.MaxBodySize, cancellationToken) is not { } body)
+            {
+                await ApiPipeline.WriteProblemAsync(http, StatusCodes.Status413PayloadTooLarge, new CronlynException(
+                    CronlynErrorCodes.WebhookTooLarge,
+                    $"The body of the webhook '{name}' is over {hook.MaxBodySize} bytes.",
+                    "Raise hook.MaxBodySize in job.RunOnWebhook if the sender's bodies are this large."));
+                return;
+            }
+
+            var headers = http.Request.Headers;
+            var query = http.Request.Query;
+            var request = new WebhookRequest(body, h => headers.TryGetValue(h, out var v) ? v.ToString() : null, q => query.TryGetValue(q, out var v) ? v.ToString() : null);
+            var caller = $"webhook:{name}";
+            var arguments = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["jobName"] = JsonSerializer.SerializeToElement(job.Name, RemoteJson.Default.String),
+            };
+
+            try
+            {
+                if (hook.RequiresApiKey)
+                {
+                    var user = await AuthenticateAsync(http, name);
+                    caller = RemoteGate.CallerOf(user);
+                    if (await RefusalAsync(services, user, job, cancellationToken) is { } refusal)
+                    {
+                        await RemoteGate.AuditAsync(services, Source, caller, OperationIds.ScheduleJob, arguments, $$"""{"code":"{{refusal.Code}}"}""", succeeded: false, CancellationToken.None);
+                        throw refusal;
+                    }
+                }
+                else if (hook.Check!(request, services.GetRequiredService<TimeProvider>().GetUtcNow()) is { } reason)
+                {
+                    // Says what was wrong, never the expected signature.
+                    throw new CronlynException(
+                        CronlynErrorCodes.WebhookSignature,
+                        $"The webhook '{name}' was refused: {reason}",
+                        "Check that the sender signs with the secret configured for this webhook, and that nothing between them changes the body.");
+                }
+
+                JsonElement payload;
+                try
+                {
+                    if (hook.Map is not { } map)
+                    {
+                        payload = JsonElement.Parse(body);
+                    }
+                    else if (map(request) is { } mapped)
+                    {
+                        payload = JsonElement.Parse(job.SerializePayload(mapped) ?? "null");
+                    }
+                    else
+                    {
+                        http.Response.ContentType = "application/json; charset=utf-8";
+                        await http.Response.WriteAsync("""{"ignored":true}""", cancellationToken);
+                        return;
+                    }
+                }
+                catch (Exception e) when (e is JsonException or InvalidOperationException)
+                {
+                    throw Unfit(name, job, e);
+                }
+
+                var actor = services.GetRequiredService<CronlynActor>();
+                actor.Name = caller;
+                actor.Source = Source;
+                var deliveryId = hook.DeliveryId is { } header && headers.TryGetValue(header, out var value) && !string.IsNullOrEmpty(value) ? value.ToString() : null;
+                JobId id;
+                try
+                {
+                    id = await services.GetRequiredService<IJobScheduler>().EnqueueAsync(job.Name, payload, new EnqueueOptions { IdempotencyKey = deliveryId }, cancellationToken);
+                }
+                catch (JsonException e)
+                {
+                    throw Unfit(name, job, e); // the body is JSON, but not the job's payload type
+                }
+
+                var answer = $$"""{"jobId":"{{id}}"}""";
+                await RemoteGate.AuditAsync(services, Source, caller, OperationIds.ScheduleJob, arguments, answer, succeeded: true, CancellationToken.None);
+                http.Response.StatusCode = StatusCodes.Status202Accepted;
+                http.Response.ContentType = "application/json; charset=utf-8";
+                await http.Response.WriteAsync(answer, cancellationToken);
+            }
+            catch (CronlynException e)
+            {
+                await ApiPipeline.WriteProblemAsync(http, e.Code == CronlynErrorCodes.WebhookSignature ? StatusCodes.Status401Unauthorized : ApiPipeline.StatusOf(e.Code), e);
+            }
+        }
+
+        private static CronlynException Unfit(string name, JobDefinition job, Exception e)
+            => RemoteOperations.Invalid($"The body of the webhook '{name}' does not fit the payload of the job '{job.Name}': {e.Message}");
+
+        /// <summary>The body, read up to <paramref name="limit"/> bytes and no further; null when it is larger.</summary>
+        private static async Task<byte[]?> ReadBodyAsync(HttpRequest request, int limit, CancellationToken cancellationToken)
+        {
+            if (request.ContentLength > limit)
+            {
+                return null;
+            }
+
+            using var buffer = new MemoryStream();
+            var chunk = new byte[16 * 1024];
+            int read;
+            while ((read = await request.Body.ReadAsync(chunk, cancellationToken)) > 0)
+            {
+                if (buffer.Length + read > limit)
+                {
+                    return null;
+                }
+
+                await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken);
+            }
+
+            return buffer.ToArray();
+        }
+
+        /// <summary>The caller of a Cronlyn API key; throws <see cref="CronlynErrorCodes.WebhookSignature"/> without a valid one.</summary>
+        private static async Task<ClaimsPrincipal> AuthenticateAsync(HttpContext http, string name)
+        {
+            var schemes = http.RequestServices.GetRequiredService<IAuthenticationSchemeProvider>();
+            if (await schemes.GetSchemeAsync(CronlynApiKeys.Scheme) is not null
+                && await http.AuthenticateAsync(CronlynApiKeys.Scheme) is { Succeeded: true, Principal: { } user })
+            {
+                return user;
+            }
+
+            throw new CronlynException(
+                CronlynErrorCodes.WebhookSignature,
+                $"The webhook '{name}' was refused: it needs a valid API key.",
+                "Send a Cronlyn API key with jobs:write in X-Api-Key or Authorization: Bearer; configure keys with cronlyn.AddSecurity(s => s.AddApiKeys(...)).");
+        }
+
+        /// <summary>Why the API key's caller may not enqueue the job: no <c>jobs:write</c>, or an <c>Authorize</c> rule; null when it may.</summary>
+        private static async Task<CronlynException?> RefusalAsync(IServiceProvider services, ClaimsPrincipal user, JobDefinition job, CancellationToken cancellationToken)
+        {
+            var authorization = services.GetRequiredService<CronlynAuthorization>();
+            if (!authorization.GetPermissions(user).HasFlag(CronlynPermissions.JobsWrite))
+            {
+                return RemoteGate.Forbidden(OperationIds.ScheduleJob, CronlynPermissions.JobsWrite, authorization.IsConfigured);
+            }
+
+            var target = await JobTargets.OfNameAsync(job.Name, services.GetRequiredService<IJobStorage>(), services.GetRequiredService<JobRegistry>(), cancellationToken);
+            return authorization.RulesAllow(user, CronlynAction.Schedule, target) ? null : RemoteGate.ForbiddenByRule(OperationIds.ScheduleJob, target);
         }
     }
 }
@@ -295,17 +469,7 @@ namespace Microsoft.AspNetCore.Builder
         public static IEndpointConventionBuilder MapCronlynApi(this IEndpointRouteBuilder endpoints, string path = "/cronlyn/api")
         {
             ArgumentNullException.ThrowIfNull(endpoints);
-            Cronlyn.CronlynRegistration.EnsureRegistered(endpoints.ServiceProvider, nameof(MapCronlynApi));
-            if (endpoints.ServiceProvider.GetService<RemoteApiClient>() is not null)
-            {
-                throw new InvalidOperationException("MapCronlynApi needs storage: this application sends its jobs to another Cronlyn API with UseApi.");
-            }
-
-            if (endpoints.ServiceProvider.GetService<ApiRegistration>() is null)
-            {
-                throw new InvalidOperationException("The Cronlyn HTTP API is not registered: call cronlyn.AddApi() in AddCronlyn.");
-            }
-
+            EnsureApi(endpoints.ServiceProvider, nameof(MapCronlynApi));
             var group = RemoteEndpoints.RequireCaller(endpoints.MapGroup(path.TrimEnd('/') + "/v1"), endpoints.ServiceProvider);
             foreach (var route in ApiRoutes.All)
             {
@@ -320,6 +484,41 @@ namespace Microsoft.AspNetCore.Builder
                 return http.Response.Body.WriteAsync(document, http.RequestAborted).AsTask();
             }));
             return group;
+        }
+
+        /// <summary>
+        /// Maps <c>POST </c><paramref name="path"/><c>/{name}</c> for the webhooks of <c>job.RunOnWebhook</c>, and returns the route group so
+        /// endpoint conventions (<c>RequireRateLimiting</c>, <c>RequireHost</c>) apply to every webhook. Each webhook verifies its own sender.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">
+        /// Cronlyn, or its HTTP API (<c>cronlyn.AddApi()</c>), is not registered; or this application sends its jobs to another API (<c>UseApi</c>).
+        /// </exception>
+        public static RouteGroupBuilder MapCronlynWebhooks(this IEndpointRouteBuilder endpoints, string path = "/cronlyn/hooks")
+        {
+            ArgumentNullException.ThrowIfNull(endpoints);
+            EnsureApi(endpoints.ServiceProvider, nameof(MapCronlynWebhooks));
+            var hooks = endpoints.ServiceProvider.GetRequiredService<Cronlyn.JobRegistry>().All
+                .Where(j => j.Options.Webhook is not null)
+                .ToDictionary(j => j.Options.Webhook!.Name, StringComparer.Ordinal);
+            // The metadata lets the API key scheme answer here, for the webhooks of RequireApiKey; the others never read the caller.
+            var group = endpoints.MapGroup(path.TrimEnd('/')).WithMetadata(new RemoteEndpointMetadata());
+            group.MapMethods("/{name}", ["POST"], new RequestDelegate(http => WebhookPipeline.HandleAsync(http, hooks)));
+            return group;
+        }
+
+        /// <summary>Throws when Cronlyn or its HTTP API is not registered, or when the application has no storage (<c>UseApi</c>).</summary>
+        private static void EnsureApi(IServiceProvider services, string method)
+        {
+            Cronlyn.CronlynRegistration.EnsureRegistered(services, method);
+            if (services.GetService<RemoteApiClient>() is not null)
+            {
+                throw new InvalidOperationException($"{method} needs storage: this application sends its jobs to another Cronlyn API with UseApi.");
+            }
+
+            if (services.GetService<ApiRegistration>() is null)
+            {
+                throw new InvalidOperationException("The Cronlyn HTTP API is not registered: call cronlyn.AddApi() in AddCronlyn.");
+            }
         }
     }
 }

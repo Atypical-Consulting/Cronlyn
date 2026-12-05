@@ -118,4 +118,13 @@ public static class CronlynErrorCodes
     /// moves to <see cref="JobState.DeadLettered"/> without retrying; the message names the HTTP status and the client.
     /// </summary>
     public const string DeliveryRefused = "CRN-DELIVERY-REFUSED";
+
+    /// <summary>
+    /// A webhook request failed its verifier (a missing or wrong signature, a Standard Webhooks timestamp more than 5 minutes away, a missing or
+    /// unknown API key, a <c>Verify</c> rule that returned false); nothing was enqueued; HTTP 401.
+    /// </summary>
+    public const string WebhookSignature = "CRN-WEBHOOK-SIGNATURE";
+
+    /// <summary>A webhook body is over its <c>MaxBodySize</c> (1 MiB by default); it was not read in full and nothing was enqueued; HTTP 413.</summary>
+    public const string WebhookTooLarge = "CRN-WEBHOOK-TOO-LARGE";
 }

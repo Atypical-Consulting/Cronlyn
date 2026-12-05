@@ -109,6 +109,9 @@ public class JobBuilder
 
     /// <summary>Where the job sends its result (<c>job.SendResultTo</c>); null: nowhere.</summary>
     internal Engine.ResultTarget? ResultTarget { get; set; }
+
+    /// <summary>The webhook that enqueues the job (<c>job.RunOnWebhook</c>); null: none.</summary>
+    internal WebhookTrigger? Webhook { get; set; }
 }
 
 /// <summary>
@@ -276,6 +279,20 @@ public sealed class JobBuilder<TPayload> : JobBuilder
     public JobBuilder<TPayload> RunOn(RecurringSchedule schedule, string? recurringJobName = null, TPayload? payload = default)
     {
         AddSchedule(recurringJobName, schedule, payload);
+        return this;
+    }
+
+    /// <summary>
+    /// Enqueues the job when another system posts to the webhook <paramref name="name"/> (<c>POST /cronlyn/hooks/{name}</c>, mapped by
+    /// <c>app.MapCronlynWebhooks()</c>), once per delivery id; <paramref name="configure"/> sets its verifier, exactly one, and optionally a map.
+    /// </summary>
+    public JobBuilder<TPayload> RunOnWebhook(string name, Action<WebhookOptions<TPayload>> configure)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(configure);
+        var options = new WebhookOptions<TPayload>(name);
+        configure(options);
+        Webhook = options.Trigger;
         return this;
     }
 
