@@ -328,6 +328,11 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
         var button = page.Find($"tr[data-queue='{queue}'] [data-act]");
         button.TextContent.ShouldStartWith(action);
         await button.ClickAsync(new MouseEventArgs());
+        if (page.FindAll($"[data-queue-form='{queue}'] form") is [var form])
+        {
+            await form.SubmitAsync(); // Pause opens the row's reason form: paused with no reason
+        }
+
         page.FindAll(".alert").ShouldBeEmpty();
     }
 
