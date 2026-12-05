@@ -25,6 +25,44 @@ export function reserve(inflight, arrivals) {
   return inflight;
 }
 
+/** The shipping flow's memory: a minute of crates bound for the shipping belt. */
+export const WINDOW = 60_000;
+
+/**
+ * Records a frame's crates bound for the shipping belt as [time, belt key] and forgets those older than a minute; crates to a
+ * pallet are not recorded (each still moves on its own, to the pallet whose count it raised).
+ */
+export function record(history, arrivals, now) {
+  for (const a of arrivals) if (a.to === 'ship') history.push([now, a.belt]);
+  while (history.length && history[0][0] <= now - WINDOW) history.shift();
+  return history;
+}
+
+/** What each belt shipped in the last minute, by belt key, left out the belts <paramref name="skip"> refuses (a paused one). */
+export function rates(history, now, skip = () => false) {
+  const r = new Map();
+  for (const [t, belt] of history) if (t > now - WINDOW && !skip(belt)) r.set(belt, (r.get(belt) ?? 0) + 1);
+  return r;
+}
+
+/**
+ * Crates a second on the floor for what shipped in the last minute: none when nothing did, else that minute's share of a second, at
+ * least 0.4 so a calm floor still shows its flow, at most 3 so a busy one stays readable (the mock's bounds). The counts stay exact.
+ */
+export function flow(perMinute) {
+  return perMinute > 0 ? Math.min(Math.max(perMinute / 60, 0.4), 3) : 0;
+}
+
+/** The belt the next crate leaves from, drawn in proportion to what each shipped: <paramref name="r"> is a number in [0, 1). */
+export function choose(perBelt, r) {
+  let left = r * [...perBelt.values()].reduce((a, n) => a + n, 0), last = null;
+  for (const [belt, n] of perBelt) {
+    last = belt;
+    if ((left -= n) < 0) return belt;
+  }
+  return last;
+}
+
 /** The waiting crates a belt draws: at most 24, two rows past 12. */
 export function backlog(waiting) {
   const cubes = Math.min(Math.max(waiting ?? 0, 0), MAX_BACKLOG);

@@ -1,6 +1,6 @@
 // node tests/js/scene-layout.check.mjs: checks the factory floor's pure layout (src/Cronlyn.Dashboard/wwwroot/scene/scene-layout.js).
 import assert from 'node:assert/strict';
-import { anchors, backlog, layout, reserve, stack } from '../../src/Cronlyn.Dashboard/wwwroot/scene/scene-layout.js';
+import { anchors, backlog, choose, flow, layout, rates, record, reserve, stack } from '../../src/Cronlyn.Dashboard/wwwroot/scene/scene-layout.js';
 
 const belts = n => Array.from({ length: n }, (_, i) => ({ key: `queue:${i}`, paused: false, waiting: 0 }));
 const machines = n => Array.from({ length: n }, (_, i) => ({ key: `worker:${i}`, lost: false, running: 0, belts: [] }));
@@ -43,5 +43,29 @@ assert.ok(!anchors(layout({ belts: belts(1), machines: machines(3) })).has('work
 const inflight = reserve(new Map([['pallet:1', 2]]), [{ belt: 'queue:0', to: 'pallet:0' }, { belt: 'queue:1', to: 'pallet:1' }, { belt: 'queue:0', to: 'ship' }]);
 assert.deepEqual([...inflight].sort(), [['pallet:0', 1], ['pallet:1', 3]]);
 assert.deepEqual(stack(50 - inflight.get('pallet:0')), { wrapped: 0, open: 49 });
+
+// The shipping flow remembers a minute of crates bound for the shipping belt, by belt; crates to a pallet move on their own.
+const history = record([], [{ belt: 'queue:0', to: 'ship' }, { belt: 'queue:0', to: 'ship' }, { belt: 'queue:1', to: 'pallet:0' }], 1_000);
+record(history, [{ belt: 'queue:1', to: 'ship' }], 30_000);
+assert.deepEqual([...rates(history, 30_000)], [['queue:0', 2], ['queue:1', 1]]);
+assert.deepEqual([...rates(history, 30_000, belt => belt === 'queue:1')], [['queue:0', 2]]);
+// A minute later the first two are forgotten, and recording drops them for good.
+assert.deepEqual([...rates(history, 61_000)], [['queue:1', 1]]);
+assert.equal(record(history, [], 61_000).length, 1);
+assert.equal(rates(record([], [], 0), 0).size, 0);
+
+// Nothing shipped: no flow. A calm floor still shows 0.4 crates a second, a busy one at most 3; in between, the minute's share.
+assert.equal(flow(0), 0);
+near(flow(6), 0.4);
+near(flow(90), 1.5);
+assert.equal(flow(9000), 3);
+
+// The next crate leaves a belt in proportion to what it shipped: queue:0 shipped 3 of 4.
+const perBelt = new Map([['queue:0', 3], ['queue:1', 1]]);
+assert.equal(choose(perBelt, 0), 'queue:0');
+assert.equal(choose(perBelt, 0.74), 'queue:0');
+assert.equal(choose(perBelt, 0.75), 'queue:1');
+assert.equal(choose(perBelt, 0.999), 'queue:1');
+assert.equal(choose(new Map(), 0.5), null);
 
 console.log('scene-layout: ok');
