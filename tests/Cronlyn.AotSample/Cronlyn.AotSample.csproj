@@ -14,7 +14,13 @@
   <!-- As a package reference would: the library, plus the generator and analyzers. -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\Cronlyn\Cronlyn.csproj" />
+    <!-- Registers a Python job (never run: no Python needed) so the trim and AOT analysis covers Cronlyn.Scripts. -->
+    <ProjectReference Include="..\..\src\Cronlyn.Scripts\Cronlyn.Scripts.csproj" />
     <ProjectReference Include="..\..\src\Cronlyn.Generators\Cronlyn.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="report.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

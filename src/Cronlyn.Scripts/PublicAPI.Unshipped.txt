@@ -1,0 +1,12 @@
+#nullable enable
+Cronlyn.CronlynPythonExtensions
+Cronlyn.Scripts.PythonOptions
+Cronlyn.Scripts.PythonOptions.Interpreter.get -> string?
+Cronlyn.Scripts.PythonOptions.Interpreter.set -> void
+Cronlyn.Scripts.PythonOptions.PythonOptions() -> void
+Cronlyn.Scripts.PythonOptions.StopGracePeriod.get -> System.TimeSpan
+Cronlyn.Scripts.PythonOptions.StopGracePeriod.set -> void
+Cronlyn.Scripts.PythonOptions.UvPath.get -> string!
+Cronlyn.Scripts.PythonOptions.UvPath.set -> void
+static Cronlyn.CronlynPythonExtensions.AddPython(this Cronlyn.CronlynBuilder! cronlyn, System.Action<Cronlyn.Scripts.PythonOptions!>? configure = null) -> Cronlyn.CronlynBuilder!
+static Cronlyn.CronlynPythonExtensions.AddPythonJob(this Cronlyn.CronlynBuilder! cronlyn, string! name, string! scriptPath, System.Action<Cronlyn.JobBuilder!>? configure = null) -> Cronlyn.CronlynBuilder!

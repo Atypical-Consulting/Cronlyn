@@ -127,4 +127,13 @@ public static class CronlynErrorCodes
 
     /// <summary>A webhook body is over its <c>MaxBodySize</c> (1 MiB by default); it was not read in full and nothing was enqueued; HTTP 413.</summary>
     public const string WebhookTooLarge = "CRN-WEBHOOK-TOO-LARGE";
+
+    /// <summary>
+    /// A script job's script does not exist at startup (the host does not start), or the command that runs it (uv, an interpreter) cannot be
+    /// started (the attempt fails and the retry policy applies); the message names the full path or the command.
+    /// </summary>
+    public const string ScriptNotFound = "CRN-SCRIPT-NOT-FOUND";
+
+    /// <summary>A script job's script exited with a code other than 0; the message gives the exit code and the last lines of standard error.</summary>
+    public const string ScriptExit = "CRN-SCRIPT-EXIT";
 }

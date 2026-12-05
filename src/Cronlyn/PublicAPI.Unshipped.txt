@@ -787,6 +787,8 @@ Cronlyn.SchedulerHealth.Status.get -> Microsoft.Extensions.Diagnostics.HealthChe
 Cronlyn.SchedulerHealth.Status.init -> void
 const Cronlyn.CronlynErrorCodes.AlertFailed = "CRN-ALERT-FAILED" -> string!
 const Cronlyn.CronlynErrorCodes.DeliveryRefused = "CRN-DELIVERY-REFUSED" -> string!
+const Cronlyn.CronlynErrorCodes.ScriptExit = "CRN-SCRIPT-EXIT" -> string!
+const Cronlyn.CronlynErrorCodes.ScriptNotFound = "CRN-SCRIPT-NOT-FOUND" -> string!
 const Cronlyn.CronlynErrorCodes.ApprovalInvalid = "CRN-APPROVAL-INVALID" -> string!
 const Cronlyn.CronlynErrorCodes.ApprovalRequired = "CRN-APPROVAL-REQUIRED" -> string!
 const Cronlyn.CronlynErrorCodes.BackfillRange = "CRN-BACKFILL-RANGE" -> string!

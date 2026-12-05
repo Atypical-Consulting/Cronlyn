@@ -136,6 +136,8 @@ jobs:
           global-json-file: global.json
           cache: true
           cache-dependency-path: Directory.Packages.props
+      # uv for PythonTests (a PEP 723 script that imports pandas through uv run --script).
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: dotnet build Cronlyn.slnx
       # The runner image has Google Chrome (Playwright uses Channel = "chrome"), Node.js (npx for the MCP Inspector) and Docker.
       # The live LLM tests skip: no CRONLYN_LIVE_LLM_* variables here.

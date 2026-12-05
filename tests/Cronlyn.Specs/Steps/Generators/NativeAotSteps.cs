@@ -50,7 +50,7 @@ public sealed partial class NativeAotSteps(CronlynTestContext context)
         var executable = Path.Combine(output, OperatingSystem.IsWindows() ? "Cronlyn.AotSample.exe" : "Cronlyn.AotSample");
 
         // The publish takes minutes; reuse it (and the warnings it printed) while no input changed.
-        var inputs = new[] { Path.Combine(root, "src", "Cronlyn"), Path.Combine(root, "src", "Cronlyn.Generators"), sample }
+        var inputs = new[] { Path.Combine(root, "src", "Cronlyn"), Path.Combine(root, "src", "Cronlyn.Generators"), Path.Combine(root, "src", "Cronlyn.Scripts"), sample }
             .SelectMany(dir => Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal) && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .Concat(Directory.EnumerateFiles(root, "Directory.*.props"))

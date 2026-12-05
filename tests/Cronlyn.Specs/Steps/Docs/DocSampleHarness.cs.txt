@@ -17,6 +17,7 @@ global using Cronlyn.Api;
 global using Cronlyn.Dashboard;
 global using Cronlyn.EntityFrameworkCore;
 global using Cronlyn.Mcp;
+global using Cronlyn.Scripts;
 global using Cronlyn.Workflows;
 global using Microsoft.AspNetCore.Builder;
 global using Microsoft.AspNetCore.Http;
