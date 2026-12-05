@@ -35,12 +35,16 @@ internal sealed partial class CronlynHostedService(
 {
     internal static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
 
+    /// <summary>How many times a storage that still answers reads may refuse an outcome before it is saved without its follow-up jobs.</summary>
+    private const int MaxRefusals = 3;
     private static readonly TimeSpan QueueDepthInterval = TimeSpan.FromSeconds(15);
     private static readonly JobState[] PurgedStates = [JobState.Succeeded, JobState.Skipped, JobState.Expired, JobState.Cancelled];
 
     private readonly ConcurrentDictionary<JobId, RunningJob> _running = new();
     private int _finishedJobs; // counted before a job leaves _running, so WaitUntilIdleAsync sees every job that finished during its cycle
     private readonly SemaphoreSlim _cycleLock = new(1, 1);
+    private readonly SemaphoreSlim _heartbeatLock = new(1, 1);
+    private ITimer? _heartbeatTimer;
     private readonly CancellationTokenSource _stopLoop = new();
     private TaskCompletionSource _wake = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private TaskCompletionSource _attemptEnded = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -128,6 +132,7 @@ internal sealed partial class CronlynHostedService(
         using (ExecutionContext.SuppressFlow())
         {
             _loop = Task.Run(LoopAsync, CancellationToken.None);
+            _heartbeatTimer = timeProvider.CreateTimer(static node => ((CronlynHostedService)node!).OnHeartbeatTimer(), this, options.NodeTimeout / 4, Timeout.InfiniteTimeSpan);
         }
     }
 
@@ -216,10 +221,12 @@ internal sealed partial class CronlynHostedService(
             {
                 return;
             }
-            catch (ObjectDisposedException)
+            catch (ObjectDisposedException) when (ScopesDisposed())
             {
-                // The host was disposed without a graceful stop (a crash): stop heartbeating, so other nodes mark this one dead.
+                // The host was disposed without a graceful stop (a crash): stop heartbeating, so other nodes mark this one dead. Any other
+                // disposed object (a pooled connection, a job's own resource) is a failed cycle like another: logged below, and the loop goes on.
                 _started = false;
+                _heartbeatTimer?.Dispose();
                 return;
             }
             catch (Exception exception)
@@ -365,21 +372,11 @@ internal sealed partial class CronlynHostedService(
 
     private async Task HeartbeatAsync(IJobStorage storage, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (_lastHeartbeat is { } last && now - last < PollInterval)
+        if (await WriteHeartbeatAsync(storage, now, PollInterval, cancellationToken) is not { } wasAlive)
         {
             return;
         }
 
-        var cancelled = await storage.HeartbeatAsync(
-            new NodeInfo { NodeId = NodeId, Roles = options.Node.Roles, Queues = options.Node.Queues, StartedAt = _startedAt, LastHeartbeatAt = now }, now, cancellationToken);
-        foreach (var jobId in cancelled)
-        {
-            CancelLocal(jobId);
-        }
-
-        // A node that was itself silent (a long pause, or a test clock jump) cannot tell whether the others were: it only judges once alive again.
-        var wasAlive = _lastHeartbeat is { } previous && now - previous <= options.NodeTimeout / 2;
-        _lastHeartbeat = now;
         if (wasAlive)
         {
             var released = await storage.MarkDeadNodesAsync(now - options.NodeTimeout, now, cancellationToken);
@@ -393,6 +390,85 @@ internal sealed partial class CronlynHostedService(
         {
             _nextOrphanCheck = now + options.NodeTimeout / 2;
             await ReleaseOrphansAsync(storage, now, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Writes the node's heartbeat unless one was written less than <paramref name="pace"/> ago, and signals the jobs cancelled elsewhere.
+    /// Returns null when it wrote nothing, else whether the node was alive before (a node that was itself silent, through a long pause or
+    /// a test clock jump, cannot tell whether the others were: it only judges once alive again).
+    /// </summary>
+    private async Task<bool?> WriteHeartbeatAsync(IJobStorage storage, DateTimeOffset now, TimeSpan pace, CancellationToken cancellationToken)
+    {
+        await _heartbeatLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (_lastHeartbeat is { } last && now - last < pace)
+            {
+                return null;
+            }
+
+            var cancelled = await storage.HeartbeatAsync(
+                new NodeInfo { NodeId = NodeId, Roles = options.Node.Roles, Queues = options.Node.Queues, StartedAt = _startedAt, LastHeartbeatAt = now }, now, cancellationToken);
+            foreach (var jobId in cancelled)
+            {
+                CancelLocal(jobId);
+            }
+
+            var wasAlive = _lastHeartbeat is { } previous && now - previous <= options.NodeTimeout / 2;
+            _lastHeartbeat = now;
+            return wasAlive;
+        }
+        finally
+        {
+            _heartbeatLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Every quarter of <see cref="CronlynBuilder.NodeTimeout"/>, outside the cycle lock: heartbeats if the cycle has not for that long. A
+    /// cycle can outlast the node timeout (the daily purge of a large table, many recurring jobs, a slow claim), and a node silent that long
+    /// is declared dead by the others while its jobs still run here, which would run them twice.
+    /// </summary>
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "A failed heartbeat is logged; the next one, from the timer or the cycle, retries.")]
+    private void OnHeartbeatTimer()
+    {
+        if (!_started || _stopping)
+        {
+            return;
+        }
+
+        _heartbeatTimer?.Change(options.NodeTimeout / 4, Timeout.InfiniteTimeSpan); // re-armed, not periodic: a clock jump fires it once, not once per period
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                // Behind the heartbeat lock, a heartbeat written meanwhile (by the cycle, or the previous tick) makes this one a no-op.
+                await using var scope = scopes.CreateAsyncScope();
+                await WriteHeartbeatAsync(scope.ServiceProvider.GetRequiredService<IJobStorage>(), timeProvider.GetUtcNow(), options.NodeTimeout / 4, CancellationToken.None);
+            }
+            catch (ObjectDisposedException) when (ScopesDisposed())
+            {
+                _heartbeatTimer?.Dispose();
+            }
+            catch (Exception exception)
+            {
+                Log.CycleFailed(logger, redactor.ForLogs(exception), NodeId);
+            }
+        });
+    }
+
+    /// <summary>True once the host's services are disposed: the host ended without a graceful stop.</summary>
+    private bool ScopesDisposed()
+    {
+        try
+        {
+            scopes.CreateScope().Dispose();
+            return false;
+        }
+        catch (ObjectDisposedException)
+        {
+            return true;
         }
     }
 
@@ -444,7 +520,8 @@ internal sealed partial class CronlynHostedService(
                 {
                     CronlynTelemetry.Running.Add(-1, new TagList { { CronlynTelemetry.JobNameTag, lease.Job.JobName }, { CronlynTelemetry.QueueNameTag, lease.Job.Queue } });
                     Interlocked.Increment(ref _finishedJobs);
-                    _running.TryRemove(lease.Job.Id, out _);
+                    // This run only: a retry of the same job due at once can already be claimed and running here under the same id.
+                    _running.TryRemove(KeyValuePair.Create(lease.Job.Id, running));
                     running.Dispose();
                     if (lease.Job.RecurringJobName is not null)
                     {
@@ -564,41 +641,36 @@ internal sealed partial class CronlynHostedService(
             }
         }
 
-        // A lost outcome would leave the job Running on a live node forever: retry until the storage answers. Once it does, the fencing
-        // check tells whether the outcome still applies (it does not if the node was declared dead meanwhile and the job released).
-        for (var retry = 0; ; retry++)
+        // Once the storage answers, the fencing check tells whether the outcome still applies (it does not if the node was declared dead
+        // meanwhile and the job released).
+        var refusals = 0;
+        await UntilStoredAsync(job.Id, async storage =>
         {
-            try
+            await running.Sink.FlushAsync(storage, CancellationToken.None);
+            if (!await storage.CompleteAttemptAsync(lease, completion, CancellationToken.None))
             {
-                await using var scope = scopes.CreateAsyncScope();
-                var storage = scope.ServiceProvider.GetRequiredService<IJobStorage>();
-                await running.Sink.FlushAsync(storage, CancellationToken.None);
-                if (!await storage.CompleteAttemptAsync(lease, completion, CancellationToken.None))
-                {
-                    Log.OutcomeDiscarded(logger, job.Id, NodeId, completion.Outcome);
-                }
-                else
-                {
-                    events.RaiseOutcome(job, lease.Attempt, completion);
-                    if (JobScheduler.IsFinished(completion.NewState))
-                    {
-                        throughput.Count(completion.NewState, completion.FinishedAt);
-                    }
-
-                    await CheckAlertsAsync(storage, job, completion);
-                }
-
-                break;
+                Log.OutcomeDiscarded(logger, job.Id, NodeId, completion.Outcome);
+                return false;
             }
-            catch (Exception exception)
+
+            events.RaiseOutcome(job, lease.Attempt, completion);
+            if (JobScheduler.IsFinished(completion.NewState))
             {
-                // The retry is armed before the log: whoever reads the log knows the node now waits on the clock.
-                var delay = TimeSpan.FromSeconds(Math.Min(1 << Math.Min(retry, 5), 30));
-                var wait = Task.Delay(delay, timeProvider);
-                Log.OutcomeNotRecorded(logger, redactor.ForLogs(exception), job.Id, delay);
-                await wait;
+                throughput.Count(completion.NewState, completion.FinishedAt);
             }
-        }
+
+            await CheckAlertsAsync(storage, job, completion);
+            return true;
+        }, async exception =>
+        {
+            // A storage that answers reads but keeps refusing this outcome refuses what it adds (a child it cannot store): the outcome is
+            // saved without its follow-up jobs rather than left Running forever. An outage refuses the read too, and drops nothing.
+            if (completion.FollowUpJobs.Count > 0 && await StorageAnswersAsync(job.Id) && ++refusals == MaxRefusals)
+            {
+                Log.FollowUpJobsDropped(logger, redactor.ForLogs(exception), job.Id, MaxRefusals, completion.FollowUpJobs.Count);
+                completion = completion with { FollowUpJobs = [] };
+            }
+        });
 
         activity?.SetTag("cronlyn.job.outcome", completion.Outcome.ToString());
         CronlynTelemetry.Executed.Add(1, tags);
@@ -657,21 +729,71 @@ internal sealed partial class CronlynHostedService(
         var retryable = policy.ShouldRetry(exception)
             && exception is not CronlynException { Code: CronlynErrorCodes.PayloadNoMigration or CronlynErrorCodes.WorkflowVersionMissing or CronlynErrorCodes.DeliveryRefused }
             && !(exception is CronlynException cronlyn && cronlyn.Code.StartsWith("CRN-LLM-", StringComparison.Ordinal));
-        if (retryable)
-        {
-            await using var scope = scopes.CreateAsyncScope();
-            var attempts = await scope.ServiceProvider.GetRequiredService<IJobStorage>().GetAttemptsAsync(job.Id);
-            var counted = 1 + attempts.Count(a => a.Number > job.RetryBudgetStart && a.Number != running.Lease.Attempt && a.CountsTowardRetries);
-            if (counted < policy.Attempts)
+        // The attempts are read until the storage answers, as the outcome is written: a read that failed here would lose the failure.
+        if (retryable && await UntilStoredAsync(job.Id, async storage =>
             {
+                var attempts = await storage.GetAttemptsAsync(job.Id);
+                var counted = 1 + attempts.Count(a => a.Number > job.RetryBudgetStart && a.Number != running.Lease.Attempt && a.CountsTowardRetries);
+                if (counted >= policy.Attempts)
+                {
+                    return (DateTimeOffset?)null;
+                }
+
                 // A Retry-After replaces the policy's delay; the attempt still counts.
                 var due = exception is RetryAfterException { RetryAt: { } at } ? (at > now ? at : now) : now + policy.GetDelay(counted, Random.Shared.NextDouble());
-                var retryAt = await recurring.RetryAtAsync(definition, job, due, CancellationToken.None);
-                return failure with { NewState = JobState.Scheduled, NextDueAt = retryAt };
-            }
+                return await recurring.RetryAtAsync(definition, job, due, CancellationToken.None);
+            }) is { } retryAt)
+        {
+            return failure with { NewState = JobState.Scheduled, NextDueAt = retryAt };
         }
 
         return failure with { FollowUpJobs = Compensation(job, payload) };
+    }
+
+    /// <summary>
+    /// Runs <paramref name="write"/> until the storage answers, waiting 1, 2, 4… up to 30 seconds between tries: a lost outcome would leave
+    /// the job Running on a live node forever. <paramref name="refused"/> runs after each failed try.
+    /// </summary>
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Every storage failure is retried: the outcome must be saved.")]
+    private async Task<T> UntilStoredAsync<T>(JobId jobId, Func<IJobStorage, Task<T>> write, Func<Exception, Task>? refused = null)
+    {
+        for (var retry = 0; ; retry++)
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                return await write(scope.ServiceProvider.GetRequiredService<IJobStorage>());
+            }
+            catch (Exception exception)
+            {
+                if (refused is not null)
+                {
+                    await refused(exception);
+                }
+
+                // The retry is armed before the log: whoever reads the log knows the node now waits on the clock.
+                var delay = TimeSpan.FromSeconds(Math.Min(1 << Math.Min(retry, 5), 30));
+                var wait = Task.Delay(delay, timeProvider);
+                Log.OutcomeNotRecorded(logger, redactor.ForLogs(exception), jobId, delay);
+                await wait;
+            }
+        }
+    }
+
+    /// <summary>Whether the storage answers a read of the job: it is up, and refuses a write for what the write holds.</summary>
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Any failure means the storage does not answer.")]
+    private async Task<bool> StorageAnswersAsync(JobId jobId)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<IJobStorage>().GetJobAsync(jobId, CancellationToken.None);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     /// <summary>The next step of a chain, with the parent's result as its payload.</summary>
@@ -775,6 +897,7 @@ internal sealed partial class CronlynHostedService(
         await _cycleLock.WaitAsync(CancellationToken.None);
         _stopping = true;
         _cycleLock.Release();
+        _heartbeatTimer?.Dispose();
 
         // Running jobs get the host's shutdown timeout, measured on TimeProvider; the host's own token still bounds it in real time.
         var grace = services.GetService<IOptions<HostOptions>>()?.Value.ShutdownTimeout ?? TimeSpan.FromSeconds(30);
@@ -826,7 +949,12 @@ internal sealed partial class CronlynHostedService(
         try
         {
             await using var scope = scopes.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<IJobStorage>().StopNodeAsync(NodeId, timeProvider.GetUtcNow(), CancellationToken.None);
+            var storage = scope.ServiceProvider.GetRequiredService<IJobStorage>();
+
+            // A claim this node never received, or a run whose outcome could not be saved, is still Running under its name: once the node is
+            // Stopped no other node releases it (they only release Active nodes that went silent), so it is released here.
+            await ReleaseOrphansAsync(storage, timeProvider.GetUtcNow(), CancellationToken.None);
+            await storage.StopNodeAsync(NodeId, timeProvider.GetUtcNow(), CancellationToken.None);
         }
         catch (Exception exception)
         {
@@ -917,6 +1045,9 @@ internal sealed partial class CronlynHostedService(
 
         [LoggerMessage(Level = LogLevel.Error, Message = "Could not record the outcome of job {JobId}; retrying in {Delay}.")]
         public static partial void OutcomeNotRecorded(ILogger logger, Exception exception, JobId jobId, TimeSpan delay);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "The storage refused the outcome of job {JobId} {Refusals} times while it answered reads: the outcome is saved without its {Count} follow-up jobs (chain step, compensation, result delivery, fan-in).")]
+        public static partial void FollowUpJobsDropped(ILogger logger, Exception exception, JobId jobId, int refusals, int count);
 
         [LoggerMessage(Level = LogLevel.Error, Message = "Chain step {Job} after {Parent} is not registered on this node.")]
         public static partial void ChainStepNotRegistered(ILogger logger, string? job, string parent);

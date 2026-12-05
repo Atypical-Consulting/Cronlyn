@@ -79,7 +79,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Failed attempt metadata | `cronlyn.event`: `DeadLettered` or `RetryScheduled`, and `cronlyn.next_attempt_at` (UTC, ISO 8601) for a retry: the [event](api.md#event-stream) the attempt's end made, kept when the job is retried by hand |
 | Job event kinds | `Started`, `Succeeded`, `RetryScheduled`, `DeadLettered`, `Cancelled`, `Skipped`, `Expired` |
 | Health item kinds that alert | `Failing`, `Slow`, `MissedDeadline`, `NoRecentSuccess`; also the first items of `IJobScheduler.GetHealthAsync`, `get_health` and `GET /v1/health`, one per job (one per execution for `Slow`) |
-| Log events | `CostLimitReached` (warning), `LlmUsageNotRecorded` (warning), `JobEventHandlerFailed` (warning), `JobEventsDropped` (warning, at most once a minute), `AlertNotSent` (warning), `AlertDropped` (error), `AlertCheckFailed` (warning), `ThroughputCountsDropped` (warning, at most once a minute), `FileNotMoved` (warning), `JobChangeReadFailed` (warning, the API's event stream; retried a second later); [Python](python-jobs.md) and [Node.js](node-jobs.md) jobs: `ScriptStarting` (information), `ScriptOutput` (information, one per standard output line), `ScriptError` (warning, one per standard error line), `ScriptReportInvalid` (warning), `ScriptMetricRefused` (warning) |
+| Log events | `FollowUpJobsDropped` (error), `CostLimitReached` (warning), `LlmUsageNotRecorded` (warning), `JobEventHandlerFailed` (warning), `JobEventsDropped` (warning, at most once a minute), `AlertNotSent` (warning), `AlertDropped` (error), `AlertCheckFailed` (warning), `ThroughputCountsDropped` (warning, at most once a minute), `FileNotMoved` (warning), `JobChangeReadFailed` (warning, the API's event stream; retried a second later); [Python](python-jobs.md) and [Node.js](node-jobs.md) jobs: `ScriptStarting` (information), `ScriptOutput` (information, one per standard output line), `ScriptError` (warning, one per standard error line), `ScriptReportInvalid` (warning), `ScriptMetricRefused` (warning) |
 | Throughput counters | `cronlyn:throughput:m:{yyyyMMddHHmm}:{State}`, `cronlyn:throughput:h:{yyyyMMddHH}:{State}`, `cronlyn:throughput:d:{yyyyMMdd}:{State}`; UTC, `{State}` a final state or `Running` (minute only); read with `IJobScheduler.GetThroughputAsync` |
 
 ## Defaults
@@ -131,8 +131,9 @@ The analyzers ship inside the `Cronlyn` package.
 | Redis keys | Prefixed `{cronlyn}:`, one hash slot of a Redis Cluster; every Lua script declares the prefix as its key; `{cronlyn}:changes` is the event stream's index (members `<job id>:<attempt>:s`, `<job id>:<attempt>:e`, `<job id>:f`, scored by the change time in milliseconds since 0001-01-01 UTC) |
 | Finished execution retention | 30 days, every final state except `DeadLettered` |
 | Dead node delay | 60 seconds without a heartbeat |
-| Lost-claim check | Every half `NodeTimeout` (30 seconds): a node releases the jobs `Running` under its name that it is not running |
-| Recording an outcome while the storage is down | Retried after 1, 2, 4, 8, 16 seconds, then every 30 seconds, until the storage answers |
+| Lost-claim check | Every half `NodeTimeout` (30 seconds), and on a graceful stop: a node releases the jobs `Running` under its name that it is not running |
+| Heartbeat during a long cycle | Every quarter `NodeTimeout` (15 seconds), from a timer outside the cycle |
+| Recording an outcome while the storage is down | Retried after 1, 2, 4, 8, 16 seconds, then every 30 seconds, until the storage answers; refused 3 times while the storage answers reads, it is recorded without its follow-up jobs (`FollowUpJobsDropped`) |
 | Shutdown grace period | The host's `HostOptions.ShutdownTimeout` |
 | Dashboard path | `/cronlyn`, local requests only until `cronlyn.AddSecurity` is configured |
 | Aspire dashboard link (`WithCronlynDashboard`) | `/cronlyn` on each HTTP and HTTPS endpoint of the resource, named "Cronlyn dashboard" |

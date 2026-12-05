@@ -1,0 +1,265 @@
+using System.Collections.Concurrent;
+using Cronlyn.Engine;
+using Cronlyn.Storage;
+using Cronlyn.Testing;
+using Cronlyn.Tests.Payloads;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace Cronlyn.Tests;
+
+/// <summary>
+/// The node's own bookkeeping when the storage misbehaves or attempts overlap: which run it tracks, what it retries, when it heartbeats,
+/// and what it releases when it stops (docs/execution.md, docs/storage-and-clustering.md "Multi-node").
+/// </summary>
+public class NodeLifecycleTests
+{
+    private static readonly TimeSpan Poll = CronlynHostedService.PollInterval;
+
+    [Fact]
+    public async Task The_end_of_an_attempt_leaves_the_next_attempt_of_the_same_job_tracked()
+    {
+        var probe = new Probe();
+        var (host, _) = await StartAsync(
+            cronlyn => cronlyn.AddFailsThenWaitsJob(job => job.Retry = RetryPolicy.Exponential(3, TimeSpan.Zero)),
+            // The first attempt's outcome is stored, but its run returns only once the retry has started on this node.
+            (name, args, next) => name == nameof(IJobStorage.CompleteAttemptAsync) && args[0] is JobLease { Attempt: 1 }
+                ? AfterAsync((Task<bool>)next()!, probe.Started.Task)
+                : next(),
+            services => services.AddSingleton(probe));
+        await using var _host = host;
+        var ct = TestContext.Current.CancellationToken;
+        var engine = host.Host.Services.GetRequiredService<CronlynHostedService>();
+        try
+        {
+            var id = await host.Jobs.EnqueueAsync<FailsThenWaits>(cancellationToken: ct);
+            await host.Clock.UntilAsync(async () => (await host.Storage.GetJobAsync(id, ct))?.State == JobState.Scheduled, "the first attempt failed, retry due now");
+            var firstEnded = engine.AttemptEnded;
+            await host.Clock.TimerAsync(t => t.Due == Poll && t.IsPending, "the loop waits for its next poll");
+
+            host.Clock.Advance(Poll);
+            await firstEnded.WaitAsync(ct);
+
+            // Half NodeTimeout later the orphan check runs: the second attempt is running here and must stay so.
+            host.Clock.Advance(TimeSpan.FromSeconds(30));
+            await engine.WaitUntilIdleAsync(_ => true, ct);
+
+            var job = (await host.Storage.GetJobAsync(id, ct))!;
+            (job.State, job.Attempt).ShouldBe((JobState.Running, 2));
+            (await host.Storage.GetAttemptsAsync(id, ct)).Select(a => a.Outcome).ShouldBe([AttemptOutcome.Failed, null]);
+        }
+        finally
+        {
+            probe.Release.TrySetResult();
+        }
+    }
+
+    [Fact]
+    public async Task A_failure_whose_attempts_cannot_be_read_is_recorded_once_the_storage_answers()
+    {
+        var reads = 0;
+        var (host, logs) = await StartAsync(
+            cronlyn => cronlyn.AddFlakyJob(job => job.Retry = RetryPolicy.Exponential(3, TimeSpan.FromSeconds(10))),
+            (name, args, next) => name == nameof(IJobStorage.GetAttemptsAsync) && Interlocked.Increment(ref reads) == 1
+                ? Fail<IReadOnlyList<JobAttempt>>(new IOException("storage unavailable"))
+                : next());
+        await using var _host = host;
+        var ct = TestContext.Current.CancellationToken;
+
+        var id = await host.Jobs.EnqueueAsync<Flaky>(new Ticket("x", level: 1), cancellationToken: ct);
+        await host.Clock.UntilAsync(() => Task.FromResult(logs.Events.Contains("OutcomeNotRecorded")), "the node retries the read in a second");
+        host.Clock.Advance(TimeSpan.FromSeconds(1));
+        await host.RunUntilDoneAsync();
+
+        (await host.Storage.GetJobAsync(id, ct))!.State.ShouldBe(JobState.Succeeded);
+        (await host.Storage.GetAttemptsAsync(id, ct)).Select(a => (a.Number, a.Outcome, a.ExceptionType))
+            .ShouldBe([(1, AttemptOutcome.Failed, "System.InvalidOperationException"), (2, AttemptOutcome.Succeeded, null)]);
+    }
+
+    [Fact]
+    public async Task A_graceful_stop_releases_a_claim_the_node_never_received()
+    {
+        var lost = 0;
+        var (host, _) = await StartAsync(
+            cronlyn => cronlyn.AddHourlyJob(),
+            (name, args, next) => name == nameof(IJobStorage.AcquireBatchAsync) ? LoseFirstClaimAsync((Task<IReadOnlyList<JobLease>>)next()!) : next());
+        await using var _host = host;
+        var ct = TestContext.Current.CancellationToken;
+
+        var id = await host.Jobs.EnqueueAsync<Hourly>(cancellationToken: ct);
+        await host.Clock.UntilAsync(() => Task.FromResult(Volatile.Read(ref lost) == 1), "the claim committed and its answer was lost");
+        (await host.Storage.GetJobAsync(id, ct))!.State.ShouldBe(JobState.Running);
+
+        await host.Host.StopAsync(ct);
+
+        (await host.Storage.GetJobAsync(id, ct))!.State.ShouldBe(JobState.Enqueued);
+        (await host.Storage.GetAttemptsAsync(id, ct)).Select(a => a.Outcome).ShouldBe([AttemptOutcome.Released]);
+
+        async Task<IReadOnlyList<JobLease>> LoseFirstClaimAsync(Task<IReadOnlyList<JobLease>> claim)
+        {
+            var leases = await claim;
+            return leases.Count > 0 && Interlocked.Increment(ref lost) == 1 ? throw new IOException("connection reset at commit") : leases;
+        }
+    }
+
+    [Fact]
+    public async Task A_disposed_object_inside_a_cycle_does_not_stop_a_live_node()
+    {
+        var thrown = 0;
+        var (host, logs) = await StartAsync(
+            cronlyn => cronlyn.AddHourlyJob(),
+            (name, args, next) => name == nameof(IJobStorage.PromoteDueJobsAsync) && Interlocked.Increment(ref thrown) == 1
+                ? Fail<int>(new ObjectDisposedException("a pooled connection"))
+                : next());
+        await using var _host = host;
+        var ct = TestContext.Current.CancellationToken;
+        await host.Clock.UntilAsync(() => Task.FromResult(logs.Events.Contains("CycleFailed")), "the failed cycle is logged");
+
+        var id = await host.Jobs.EnqueueAsync<Hourly>(cancellationToken: ct);
+
+        await host.Clock.UntilAsync(async () => (await host.Storage.GetJobAsync(id, ct))?.State == JobState.Succeeded, "the node still runs jobs");
+    }
+
+    [Fact]
+    public async Task A_node_keeps_heartbeating_while_a_long_purge_holds_its_cycle()
+    {
+        var purge = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var purging = 0;
+        var heartbeats = new ConcurrentQueue<DateTimeOffset>();
+        var (host, _) = await StartAsync(cronlyn => cronlyn.AddHourlyJob(), (name, args, next) =>
+        {
+            if (name == nameof(IJobStorage.PurgeFinishedJobsAsync))
+            {
+                Interlocked.Exchange(ref purging, 1);
+                return AfterAsync((Task<int>)next()!, purge.Task);
+            }
+
+            if (name == nameof(IJobStorage.HeartbeatAsync))
+            {
+                heartbeats.Enqueue((DateTimeOffset)args[1]!);
+            }
+
+            return next();
+        });
+        await using var _host = host;
+        try
+        {
+            await host.Clock.UntilAsync(() => Task.FromResult(Volatile.Read(ref purging) == 1), "the first cycle purges");
+
+            // The purge holds the cycle for a whole NodeTimeout: the node is never silent for more than a quarter of it.
+            for (var quarter = 1; quarter <= 4; quarter++)
+            {
+                var at = TestHost.Start.AddSeconds(15 * quarter);
+                host.Clock.Advance(TimeSpan.FromSeconds(15));
+                await host.Clock.UntilAsync(() => Task.FromResult(heartbeats.Contains(at)), $"the node heartbeats at {at:T}");
+            }
+        }
+        finally
+        {
+            purge.TrySetResult(true);
+        }
+
+        (await host.Storage.GetNodesAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem().LastHeartbeatAt.ShouldBe(TestHost.Start.AddSeconds(60));
+    }
+
+    [Fact]
+    public async Task A_completion_the_storage_keeps_refusing_is_recorded_without_its_follow_up_jobs()
+    {
+        var refusals = new ConcurrentQueue<int>(); // the number of timers on the clock at each refusal
+        TestClock? clock = null;
+        var (host, logs) = await StartAsync(
+            cronlyn => cronlyn.AddHourlyJob(),
+            (name, args, next) =>
+            {
+                if (name == nameof(IJobStorage.CompleteAttemptAsync) && args[1] is AttemptCompletion { FollowUpJobs.Count: > 0 })
+                {
+                    refusals.Enqueue(clock!.Timers.Count);
+                    return Fail<bool>(new InvalidOperationException("the follow-up job is refused"));
+                }
+
+                return next();
+            });
+        await using var _host = host;
+        clock = host.Clock;
+        var ct = TestContext.Current.CancellationToken;
+
+        var id = await host.Jobs.Chain().Then<Hourly>().Then<Hourly>().EnqueueAsync(ct);
+
+        // Refused three times while the storage still answers reads (retried after 1, 2 and 4 seconds): then stored without the child.
+        for (var refusal = 0; refusal < 3; refusal++)
+        {
+            var delay = TimeSpan.FromSeconds(1 << refusal);
+            await host.Clock.UntilAsync(() => Task.FromResult(refusals.Count > refusal), $"refusal {refusal + 1}");
+            var before = refusals.ElementAt(refusal);
+            await host.Clock.UntilAsync(() => Task.FromResult(host.Clock.Timers.Skip(before).Any(t => t.Due == delay && t.IsPending)), $"the retry in {delay}");
+            host.Clock.Advance(delay);
+        }
+
+        await host.Clock.UntilAsync(async () => (await host.Storage.GetJobAsync(id, ct))?.State == JobState.Succeeded, "the outcome is stored");
+        refusals.Count.ShouldBe(3);
+        (await host.Storage.CountJobsAsync(new JobQuery { JobName = "hourly" }, ct)).ShouldBe(1);
+        logs.Events.ShouldContain("FollowUpJobsDropped");
+    }
+
+    /// <summary>A node with in-memory storage seen through <paramref name="around"/>; every storage call pulses the clock when it starts and ends.</summary>
+    private static async Task<(TestHost Host, LogRecorder Logs)> StartAsync(
+        Action<CronlynBuilder> jobs, Func<string, object?[], Func<object?>, object?> around, Action<IServiceCollection>? services = null)
+    {
+        var logs = new LogRecorder();
+        var host = await TestHost.StartAsync(jobs, s =>
+        {
+            var clock = (TestClock)s.Single(d => d.ServiceType == typeof(TimeProvider)).ImplementationInstance!;
+            logs.Logged = clock.Pulse;
+            s.AddSingleton<ILoggerProvider>(logs);
+            s.AddSingleton<IJobStorage>(sp =>
+            {
+                var inner = ActivatorUtilities.CreateInstance<InMemoryJobStorage>(sp);
+                return StorageProxy.Create(inner, (method, args) =>
+                {
+                    var result = around(method.Name, args, () => method.Invoke(inner, args));
+                    if (result is Task task)
+                    {
+                        _ = task.ContinueWith(_ => clock.Pulse(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                    }
+
+                    clock.Pulse();
+                    return result;
+                });
+            });
+            services?.Invoke(s);
+        });
+        return (host, logs);
+    }
+
+    private static Task<T> Fail<T>(Exception exception) => Task.FromException<T>(exception);
+
+    private static async Task<T> AfterAsync<T>(Task<T> call, Task gate)
+    {
+        var result = await call;
+        await gate;
+        return result;
+    }
+
+    public sealed class Probe
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+}
+
+/// <summary>Fails its first attempt; later attempts tell the probe they started, then wait for the test.</summary>
+[CronlynJob("fails-then-waits")]
+public sealed class FailsThenWaits(NodeLifecycleTests.Probe probe) : IJob
+{
+    public async Task ExecuteAsync(JobContext context, CancellationToken cancellationToken)
+    {
+        if (context.Attempt == 1)
+        {
+            throw new InvalidOperationException("first attempt");
+        }
+
+        probe.Started.TrySetResult();
+        await probe.Release.Task.WaitAsync(cancellationToken);
+    }
+}
