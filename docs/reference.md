@@ -150,6 +150,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Dashboard counts | As is below 1 000, then in metric form with one decimal (`490.2k`, any server culture), the exact value on hover |
 | Dashboard toast | 6 seconds on screen |
 | Dashboard job page | The last 48 executions (tiles and bars), the 10 newest in Recent runs, the next 12 occurrences, the first 100 recurring jobs of a job type; Run now audited as `run-now` |
+| Dashboard overview | 6 Needs attention rows, 6 next runs, 12 queues in the Queues panel; Throughput over the last 60 minutes per minute (`range=1h`), the last 24 hours or 7 days read at most once a minute |
 | Dashboard command palette | ⌘K or Ctrl+K; 8 results at most, pages first |
 | Dashboard theme | Follows the system's light or dark setting; the toggle in the top bar overrides it, stored in the browser (`localStorage`) |
 | Approver role without `cronlyn.AddSecurity` | `CronlynApprover` |

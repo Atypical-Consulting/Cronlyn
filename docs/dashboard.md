@@ -50,7 +50,7 @@ Every page has its own address under the dashboard's path, and the sidebar group
 
 | Group | Page | Address | What it shows |
 | ----- | ---- | ------- | ------------- |
-| Monitor | Overview | `/cronlyn` | What needs attention now, and what the LLM jobs spent |
+| Monitor | Overview | `/cronlyn` | The [health, the load and what runs next](#overview), and what the LLM jobs spent |
 | Monitor | Runs | `/cronlyn/runs` | Every execution, newest first, with the [search form](#search-and-filter) |
 | Monitor | Dead letters | `/cronlyn/dead-letters` | Only the dead-lettered executions, with **Retry all** |
 | Configure | Schedules | `/cronlyn/schedules` | The [recurring jobs](#recurring-jobs), soonest first |
@@ -70,9 +70,34 @@ The top bar holds **Search jobs, pages**: the command palette, also opened with 
 
 On a phone, a tab bar at the bottom reaches Overview, Runs, Dead letters (with a dot that counts the dead letters, `99+` past 99) and Schedules; **More** opens the full page list. Between a phone and a desktop, the sidebar becomes a strip with a **Menu** button.
 
-## Needs attention
+## Overview
 
-The Overview opens with a **Needs attention** panel: jobs whose alert rules are broken (failing, slow, a missed deadline, no success within their `RequireSuccessWithin` window), waiting jobs no live node can run, dead-lettered jobs per job name, paused recurring jobs and queues (who paused them, when and why), and nodes that died in the last 24 hours, most serious first. Each item links to its page. It is the answer of `IJobScheduler.GetHealthAsync()`, the same as the MCP tool [`get_health`](mcp.md#health) and `GET /cronlyn/api/v1/health`. With nothing to report, the panel says so in one line.
+The dashboard's root answers "is the scheduler fine, and if not, what do I do" on one page.
+
+**Headline.** Under the title: "1 job failing · 312 dead-lettered" when a job's alert rule is broken, "2 items need attention" when something else is, or "All clear · 3 running".
+
+**KPI tiles.** Four tiles, each a link to its page:
+
+| Tile | Value | Caption | Sparkline | Opens |
+| ---- | ----- | ------- | --------- | ----- |
+| Running | Executions running now | "on 2 workers · 4 waiting" | Attempts running per minute, last 60 min | `runs?state=Running` |
+| Succeeded | Succeeded executions in storage | "97.5 % success rate" (succeeded over succeeded and dead-lettered) | Succeeded per minute, last 60 min | `runs?state=Succeeded` |
+| Dead-lettered | Dead-lettered executions, in the Dead-lettered colour above zero | "across 2 jobs", or "Nothing to retry" with no sparkline | Dead-lettered per minute, last 60 min | `dead-letters` |
+| LLM spend today | Today's estimated amount per currency ("0.31 EUR"), the exact amount on hover | "estimated · yesterday 0.12 EUR", or "No priced LLM call yet" | One point per UTC day, last 7 days | `llm` |
+
+Every count from 1 000 up is written in metric form with one decimal (`490.2k`), the exact value on hover (`490 163`).
+
+**Queues.** Each queue with its status (Active, or Paused with who paused it, when and why), the executions waiting in it and one action, **Pause** or **Resume**; the first 12, then **Show N more queues**. **All queues** opens the Queues page.
+
+**Needs attention.** One row per subject: a glyph, the subject (a link to its page) over a meta line, and one action. A failing job shows its newest error code and how long it has been failing ("HttpRequestException · 6 min") and carries its dead letters: **Retry 3** replays them. A paused queue or recurring job offers **Resume**, a pending approval request **Review**. Failing jobs come first, then the approval requests, the other items most serious first, and the jobs that only have dead letters; 6 rows, then **View all N**. Without `jobs:write` the actions are hidden ("3 dead" stands in for **Retry 3**), and the server refuses them and records the refusal in the [audit log](#audit-log). The items are the answer of `IJobScheduler.GetHealthAsync()`, the same as the MCP tool [`get_health`](mcp.md#health) and `GET /cronlyn/api/v1/health`: jobs whose alert rules are broken (failing, slow, a missed deadline, no success within their `RequireSuccessWithin` window), waiting jobs no live node can run, dead-lettered jobs per job name, paused recurring jobs and queues, and nodes that died in the last 24 hours. With nothing to report, the panel says "Nothing needs attention."
+
+**Throughput.** The executions that finished, per minute over the last 60 minutes, per hour over the last 24 hours or per UTC day over the last 7 days (the **1 h**, **24 h** and **7 d** control, kept in the address as `range=1h`, `24h` or `7d`), stacked as Succeeded, "Skipped, expired, cancelled" and Dead-lettered. Times are UTC; the last bar is the current minute, hour or day. The counts come from the scheduler's [throughput series](observability.md#throughput).
+
+**Next runs.** The 6 recurring jobs that run soonest, in plain words: "Every 10 seconds · Brussels", "in 7 s", and the local date and time when the run is 12 hours away or more ("Sat 5 Dec, 02:00"). The cron expression and the time zone are in the tooltip. Paused and ended jobs are left out; **All N** opens the Schedules page.
+
+While [rules for single jobs](security.md#rules-for-single-jobs) are set, the Running, Succeeded and Dead-lettered tiles show "–", the headline carries no count of them, Throughput is hidden (a count would reveal the jobs a rule hides), and Needs attention, Queues and Next runs list only what you may see.
+
+On a phone, Needs attention comes first, the tiles go in pairs without their sparklines, and every panel takes the full width. The LLM spend of the last 7 days follows the Overview, as described in [LLM cost](#llm-cost).
 
 ## Live activity
 
