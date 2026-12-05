@@ -17,6 +17,16 @@ public interface IJobScheduler
     /// <summary>Enqueues a job by name with a JSON payload (MCP, dashboard, tests).</summary>
     Task<JobId> EnqueueAsync(string jobName, JsonElement? payload = null, EnqueueOptions? options = null, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Stores 1 to 1000 jobs in one transaction, all or none, and returns their ids in the order of <paramref name="jobs"/>; a job whose
+    /// idempotency key is already stored answers that job's id. One invalid request refuses the whole batch with an error whose message starts
+    /// with <c>jobs[index]:</c>.
+    /// </summary>
+    /// <exception cref="CronlynException">The batch is empty or has more than 1000 requests, or one request is invalid (<c>CRN-INVALID-REQUEST</c>).</exception>
+    /// <exception cref="NotSupportedException">This scheduler does not enqueue batches.</exception>
+    Task<IReadOnlyList<JobId>> EnqueueManyAsync(IReadOnlyList<JobRequest> jobs, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException($"{GetType().Name} does not enqueue batches.");
+
     /// <summary>Runs the job once <paramref name="delay"/> has elapsed. Its state is <see cref="JobState.Scheduled"/> until then.</summary>
     Task<JobId> ScheduleAsync<TJob>(object payload, TimeSpan delay, EnqueueOptions? options = null, CancellationToken cancellationToken = default)
         where TJob : class;
@@ -253,6 +263,41 @@ public sealed class EnqueueOptions
 
     /// <summary>The name of a calendar: a job due at a time it blocks is due at the next instant its calendars allow.</summary>
     public string? PostponeOn { get; init; }
+}
+
+/// <summary>One job of a batch given to <see cref="IJobScheduler.EnqueueManyAsync"/>: its job name, JSON payload, options and due time.</summary>
+/// <param name="JobName">The name of a registered job type.</param>
+/// <param name="Payload">The payload as JSON, checked against the job's payload type; null for none.</param>
+/// <param name="Options">The options of this job, as <see cref="IJobScheduler.EnqueueAsync(string, JsonElement?, EnqueueOptions?, CancellationToken)"/> takes them.</param>
+/// <param name="RunAt">When the job is due; null or a past time: now.</param>
+public sealed record JobRequest(string JobName, JsonElement? Payload = null, EnqueueOptions? Options = null, DateTimeOffset? RunAt = null)
+{
+    /// <summary>The job class of a request made by <see cref="Create{TJob}"/>: its registered name and payload serializer are used at enqueue.</summary>
+    internal Type? JobType { get; private init; }
+
+    /// <summary>The payload object of a request made by <see cref="Create{TJob}"/>, serialized at enqueue.</summary>
+    internal object? TypedPayload { get; private init; }
+
+    /// <summary>
+    /// A request for the job class <typeparamref name="TJob"/>: its payload is serialized at enqueue with the job's generated JSON metadata,
+    /// as <see cref="IJobScheduler.EnqueueAsync{TJob}(object, EnqueueOptions?, CancellationToken)"/> does; <see cref="JobName"/> holds the
+    /// class name until then.
+    /// </summary>
+    public static JobRequest Create<TJob>(object payload, EnqueueOptions? options = null, DateTimeOffset? runAt = null)
+        where TJob : class
+        => new(typeof(TJob).Name, null, options, runAt) { JobType = typeof(TJob), TypedPayload = payload };
+
+    /// <summary>The registered job name and the payload's JSON of this request.</summary>
+    internal (string JobName, string? Payload) Resolve(JobRegistry registry)
+    {
+        if (JobType is null)
+        {
+            return (JobName, Payload is { ValueKind: not (JsonValueKind.Undefined or JsonValueKind.Null) } payload ? payload.GetRawText() : null);
+        }
+
+        var definition = registry.Find(JobType) ?? throw new InvalidOperationException($"{JobType.Name} is not registered. Call cronlyn.Add{JobType.Name}Job().");
+        return (definition.Name, definition.SerializePayload(TypedPayload));
+    }
 }
 
 /// <summary>

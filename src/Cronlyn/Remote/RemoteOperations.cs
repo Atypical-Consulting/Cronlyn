@@ -25,6 +25,7 @@ internal static class OperationIds
     public const string ListApprovals = "list_approvals";
     public const string ListAudit = "list_audit";
     public const string ScheduleJob = "schedule_job";
+    public const string ScheduleJobs = "schedule_jobs";
     public const string UpdateJob = "update_job";
     public const string TriggerJob = "trigger_job";
     public const string RetryJob = "retry_job";
@@ -291,13 +292,7 @@ internal sealed class RemoteOperations(
         string jobName, JsonElement? payload, JsonElement? schedule, string? recurringJobName, DateTimeOffset? runAt, int? delaySeconds, bool dryRun,
         EnqueueOptions? options, CancellationToken cancellationToken)
     {
-        if (!authorization.ExposedJobs.Contains(jobName))
-        {
-            throw new CronlynException(
-                CronlynErrorCodes.JobNotExposed,
-                $"The job type '{jobName}' is not exposed to remote callers.",
-                $"If agents may schedule it, add it to the exposed job types: cronlyn.AddSecurity(s => s.ExposeJobs(\"{jobName}\")).");
-        }
+        CheckExposed(jobName);
 
         var errors = new List<string>();
         if (registry.Find(jobName) is null)
@@ -393,6 +388,83 @@ internal sealed class RemoteOperations(
             ? await scheduler.ScheduleAsync(jobName, payload, runAt ?? clock.GetUtcNow().AddSeconds(delaySeconds!.Value), options, cancellationToken)
             : await scheduler.EnqueueAsync(jobName, payload, options, cancellationToken);
         return new ScheduleJobResult(DryRun: false, Valid: true, [], id.ToString(), occurrences);
+    }
+
+    /// <summary>One job of <c>schedule_jobs</c>, read from its item of the body.</summary>
+    internal sealed record BatchItem(string JobName, JsonElement? Payload, DateTimeOffset? RunAt, int? DelaySeconds, EnqueueOptions Options);
+
+    /// <summary>
+    /// <c>schedule_jobs</c>: checks every job as <c>schedule_job</c> does (exposed, registered, allowed by the rules, payload, tags, due time),
+    /// then stores them all in one transaction, or none; an error names the job's index. A dry run checks and stores nothing.
+    /// </summary>
+    public async Task<ScheduleJobsResult> ScheduleJobsAsync(IReadOnlyList<BatchItem> jobs, bool dryRun, CancellationToken cancellationToken)
+    {
+        if (jobs.Count is 0 or > JobScheduler.MaxBatch)
+        {
+            throw Invalid($"'jobs' holds 1 to {JobScheduler.MaxBatch} jobs; this batch has {jobs.Count}.");
+        }
+
+        var requests = new List<JobRequest>(jobs.Count);
+        for (var i = 0; i < jobs.Count; i++)
+        {
+            var job = jobs[i];
+            try
+            {
+                CheckExposed(job.JobName);
+                var target = await JobTargets.OfNameAsync(job.JobName, storage, registry, cancellationToken);
+                if (!authorization.RulesAllow(User, CronlynAction.Schedule, target))
+                {
+                    throw RemoteGate.ForbiddenByRule(OperationIds.ScheduleJobs, target);
+                }
+
+                var errors = new List<string>();
+                if (registry.Find(job.JobName) is null)
+                {
+                    errors.Add($"No job named '{job.JobName}' is registered.");
+                }
+                else if (PayloadError(job.JobName, job.Payload) is { } payloadError)
+                {
+                    errors.Add(payloadError);
+                }
+
+                if (job.RunAt is not null && job.DelaySeconds is not null)
+                {
+                    errors.Add("Give at most one of runAt and delaySeconds.");
+                }
+
+                if (job.DelaySeconds < 0)
+                {
+                    errors.Add("delaySeconds cannot be negative.");
+                }
+
+                if (job.Options.Tags is { Count: > 0 } tags)
+                {
+                    JobTags.Validate(job.JobName, tags);
+                }
+
+                if (errors.Count > 0)
+                {
+                    throw Invalid(string.Join(" ", errors));
+                }
+            }
+            catch (CronlynException e)
+            {
+                throw new CronlynException(e.Code, $"jobs[{i}]: {e.Message}", e.Fix, e);
+            }
+
+            requests.Add(new JobRequest(job.JobName, job.Payload, job.Options, job.RunAt ?? (job.DelaySeconds is { } delay ? clock.GetUtcNow().AddSeconds(delay) : null)));
+        }
+
+        if (dryRun)
+        {
+            return new ScheduleJobsResult(DryRun: true, [.. requests.Select(_ => new ScheduledJob(null, Created: true))]);
+        }
+
+        // The node's scheduler tells which jobs an idempotency key already held; another IJobScheduler only gives the ids.
+        IReadOnlyList<ScheduledJob> stored = scheduler is JobScheduler node
+            ? [.. (await node.EnqueueManyCoreAsync(requests, cancellationToken)).Select(r => new ScheduledJob(r.Id.ToString(), r.Created))]
+            : [.. (await scheduler.EnqueueManyAsync(requests, cancellationToken)).Select(id => new ScheduledJob(id.ToString(), Created: true))];
+        return new ScheduleJobsResult(DryRun: false, stored);
     }
 
     public async Task<UpdateJobResult> UpdateJobAsync(string jobId, DateTimeOffset? runAt, JsonElement? payload, bool dryRun, CancellationToken cancellationToken)
@@ -649,6 +721,18 @@ internal sealed class RemoteOperations(
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /// <summary>Refuses a job type that is not exposed to remote callers (<see cref="CronlynErrorCodes.JobNotExposed"/>).</summary>
+    private void CheckExposed(string jobName)
+    {
+        if (!authorization.ExposedJobs.Contains(jobName))
+        {
+            throw new CronlynException(
+                CronlynErrorCodes.JobNotExposed,
+                $"The job type '{jobName}' is not exposed to remote callers.",
+                $"If agents may schedule it, add it to the exposed job types: cronlyn.AddSecurity(s => s.ExposeJobs(\"{jobName}\")).");
+        }
+    }
 
     /// <summary>Refuses a tag filter pair no job can carry (a key or value that breaks the tag rules).</summary>
     private static void CheckTagFilter(IReadOnlyDictionary<string, string>? tags)

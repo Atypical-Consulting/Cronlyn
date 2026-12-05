@@ -53,6 +53,12 @@ internal sealed record ExecutionLogLine(int Attempt, DateTimeOffset Timestamp, s
 internal sealed record ScheduleJobResult(
     bool DryRun, bool Valid, IReadOnlyList<string> Errors, string? JobId, IReadOnlyList<DateTimeOffset> NextOccurrences, long? ApprovalRequestId = null, string? Change = null);
 
+/// <summary>The result of <c>schedule_jobs</c>: one job per request, in request order. With <see cref="DryRun"/>, nothing was stored.</summary>
+internal sealed record ScheduleJobsResult(bool DryRun, IReadOnlyList<ScheduledJob> Jobs);
+
+/// <summary>One job of <c>schedule_jobs</c>: its id (null for a dry run), and false for <see cref="Created"/> when its idempotency key was already stored.</summary>
+internal sealed record ScheduledJob(string? Id, bool Created);
+
 /// <summary>The result of <c>retry_job</c>, <c>pause_job</c>, <c>pause_queue</c> and <c>delete_job</c>. With <see cref="DryRun"/>, nothing changed.</summary>
 /// <remarks>With <see cref="ApprovalRequestId"/>, the call needs a human approval first and nothing changed.</remarks>
 internal sealed record ActionResult(string Target, bool DryRun, bool Valid, IReadOnlyList<string> Errors, long? ApprovalRequestId = null);
@@ -142,6 +148,7 @@ internal sealed record CronlynProblem(string Type, string Title, int Status, str
 [JsonSerializable(typeof(DiagnosisResult))]
 [JsonSerializable(typeof(BackfillJobResult))]
 [JsonSerializable(typeof(ScheduleJobResult))]
+[JsonSerializable(typeof(ScheduleJobsResult))]
 [JsonSerializable(typeof(ActionResult))]
 [JsonSerializable(typeof(UpdateJobResult))]
 [JsonSerializable(typeof(TriggerJobResult))]

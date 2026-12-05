@@ -126,6 +126,10 @@ internal static class ApiRoutes
 
     private static readonly (string, ArgumentType)[] Bulk = [.. Filter, ("cursor", S), ("limit", I), .. Change];
 
+    /// <summary>The members of one job: the body of <c>POST /v1/jobs</c> without <c>dryRun</c>, and an item of <c>POST /v1/jobs/batch</c>.</summary>
+    private static readonly (string Name, ArgumentType Type)[] Job =
+        [("jobName", S), ("payload", J), ("runAt", D), ("delaySeconds", I), ("idempotencyKey", S), ("queue", S), ("tenant", S), ("timeToLive", S), ("debounce", B), ("tags", T)];
+
     private static RemoteJson Json => RemoteJson.Default;
 
     public static IReadOnlyList<ApiRoute> All { get; } =
@@ -134,15 +138,13 @@ internal static class ApiRoutes
             [.. Filter, ("cursor", S), ("limit", I)],
             async (c, ct) => new(await c.Operations.ListJobsAsync(c.Filter(), c.String("cursor"), c.Integer("limit") ?? RemoteOperations.PageSize, MaxPage, ct), Json.JobListPage)),
         new("POST", "/jobs", OperationIds.ScheduleJob, "Enqueues an exposed job type now, at runAt or after delaySeconds.", null,
-            [("jobName", S), ("payload", J), ("runAt", D), ("delaySeconds", I), ("idempotencyKey", S), ("queue", S), ("tenant", S), ("timeToLive", S), ("debounce", B), ("tags", T), .. Change],
+            [.. Job, .. Change],
             async (c, ct) => new(await c.Operations.ScheduleJobAsync(
-                c.Required("jobName"), c.Json("payload"), null, null, c.DateTime("runAt"), c.Integer("delaySeconds"), c.Boolean("dryRun"),
-                new EnqueueOptions
-                {
-                    IdempotencyKey = c.String("idempotencyKey"), Queue = c.String("queue"), Tenant = c.String("tenant"), TimeToLive = c.Duration("timeToLive"),
-                    Debounce = c.Boolean("debounce"), Tags = c.Tags(),
-                },
-                ct), Json.ScheduleJobResult)),
+                c.Required("jobName"), c.Json("payload"), null, null, c.DateTime("runAt"), c.Integer("delaySeconds"), c.Boolean("dryRun"), Options(c), ct),
+                Json.ScheduleJobResult)),
+        new("POST", "/jobs/batch", OperationIds.ScheduleJobs, "Enqueues 1 to 1000 jobs of exposed job types in one transaction, all or none: 201 with their ids in request order.", null,
+            [("jobs", J), .. Change],
+            ScheduleJobsAsync),
         new("GET", "/jobs/{id}", OperationIds.GetJob, "One job in full; ?wait= (seconds, at most 60) answers once it is finished or when the wait is over.", "jobId",
             [("wait", I)],
             async (c, ct) => new(await c.Operations.GetJobAsync(c.Required("jobId"), c.Integer("wait") ?? 0, ct), Json.JobDetails)),
@@ -255,6 +257,56 @@ internal static class ApiRoutes
                 Limit = Math.Clamp(c.Integer("limit") ?? RemoteOperations.PageSize, 1, MaxPage),
             }, ct), Json.AuditList)),
     ];
+
+    private static EnqueueOptions Options(ApiCall c) => new()
+    {
+        IdempotencyKey = c.String("idempotencyKey"), Queue = c.String("queue"), Tenant = c.String("tenant"), TimeToLive = c.Duration("timeToLive"),
+        Debounce = c.Boolean("debounce"), Tags = c.Tags(),
+    };
+
+    /// <summary><c>POST /v1/jobs/batch</c>: reads each item as the body of <c>POST /v1/jobs</c>; an error names the item's index.</summary>
+    private static async Task<ApiResult> ScheduleJobsAsync(ApiCall call, CancellationToken cancellationToken)
+    {
+        if (call.Json("jobs") is not { ValueKind: JsonValueKind.Array } jobs)
+        {
+            throw RemoteOperations.Invalid("'jobs' is required: an array of 1 to 1000 jobs, each with the members of POST /v1/jobs.");
+        }
+
+        var items = new List<RemoteOperations.BatchItem>(jobs.GetArrayLength());
+        foreach (var item in jobs.EnumerateArray())
+        {
+            try
+            {
+                items.Add(Item(call.Operations, item));
+            }
+            catch (CronlynException e)
+            {
+                throw new CronlynException(e.Code, $"jobs[{items.Count}]: {e.Message}", e.Fix, e);
+            }
+        }
+
+        var result = await call.Operations.ScheduleJobsAsync(items, call.Boolean("dryRun"), cancellationToken);
+        return new(result, Json.ScheduleJobsResult, result.DryRun ? 200 : 201);
+    }
+
+    private static RemoteOperations.BatchItem Item(RemoteOperations operations, JsonElement item)
+    {
+        if (item.ValueKind != JsonValueKind.Object)
+        {
+            throw RemoteOperations.Invalid("A job must be a JSON object with the members of POST /v1/jobs.");
+        }
+
+        var arguments = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        foreach (var member in item.EnumerateObject())
+        {
+            arguments[member.Name] = Array.Exists(Job, j => j.Name == member.Name)
+                ? member.Value
+                : throw RemoteOperations.Invalid($"A job has no member '{member.Name}'; it takes {string.Join(", ", Job.Select(j => j.Name))}.");
+        }
+
+        var c = new ApiCall(operations, arguments);
+        return new(c.Required("jobName"), c.Json("payload"), c.DateTime("runAt"), c.Integer("delaySeconds"), Options(c));
+    }
 
     private static async Task<ApiResult> BulkAsync(ApiCall call, string operation, CancellationToken cancellationToken)
         => new(await call.Operations.BulkAsync(

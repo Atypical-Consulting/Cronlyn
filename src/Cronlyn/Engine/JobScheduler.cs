@@ -597,6 +597,63 @@ internal sealed class JobScheduler(
             created.Add(await EnqueueFilters.ApplyAsync(services, job, cancellationToken));
         }
 
+        return await StoreBatchAsync(created, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<JobId>> EnqueueManyAsync(IReadOnlyList<JobRequest> jobs, CancellationToken cancellationToken = default)
+        => [.. (await EnqueueManyCoreAsync(jobs, cancellationToken)).Select(r => r.Id)];
+
+    /// <summary>The largest batch of <see cref="EnqueueManyAsync"/>: the bound of a backfill.</summary>
+    internal const int MaxBatch = MaxBackfill;
+
+    /// <summary>
+    /// <see cref="EnqueueManyAsync"/>, with whether each job was created (false: its idempotency key was already stored). Every request is
+    /// checked as <see cref="EnqueueAsync(string, JsonElement?, EnqueueOptions?, CancellationToken)"/> checks it before any is stored; an error
+    /// names the request's index.
+    /// </summary>
+    internal async Task<IReadOnlyList<EnqueueResult>> EnqueueManyCoreAsync(IReadOnlyList<JobRequest> jobs, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(jobs);
+        if (jobs.Count is 0 or > MaxBatch)
+        {
+            throw InvalidRequest(
+                $"A batch holds 1 to {MaxBatch} jobs; this one has {jobs.Count}.",
+                $"Send between 1 and {MaxBatch} jobs, and split a larger import into several batches.");
+        }
+
+        var cache = recurringEngine.NewHolidayCache();
+        var created = new List<NewJob>(jobs.Count);
+        for (var i = 0; i < jobs.Count; i++)
+        {
+            NewJob job;
+            try
+            {
+                var request = jobs[i] ?? throw new ArgumentException("A job request cannot be null.", nameof(jobs));
+                var (name, payload) = request.Resolve(Registry);
+                var definition = Find(name);
+                payload = request.JobType is null ? Raw(name, request.Payload) : payload;
+                job = await WithCalendarsAsync(
+                    CreateJob(definition, payload, request.Options, options, timeProvider, request.RunAt), definition, request.Options, cache, cancellationToken);
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException or JsonException or CronlynException)
+            {
+                var cronlyn = e as CronlynException;
+                throw new CronlynException(
+                    cronlyn?.Code ?? CronlynErrorCodes.InvalidRequest,
+                    $"jobs[{i}]: {e.Message}",
+                    cronlyn?.Fix ?? "Fix this job and send the batch again: no job of the batch was stored.",
+                    e);
+            }
+
+            created.Add(await EnqueueFilters.ApplyAsync(services, job, cancellationToken));
+        }
+
+        return await StoreBatchAsync(created, cancellationToken);
+    }
+
+    /// <summary>Stores built jobs in one transaction, counts them and wakes the engine.</summary>
+    private async Task<IReadOnlyList<EnqueueResult>> StoreBatchAsync(List<NewJob> created, CancellationToken cancellationToken)
+    {
         var results = await storage.EnqueueBatchAsync(created, cancellationToken);
         for (var i = 0; i < created.Count; i++)
         {

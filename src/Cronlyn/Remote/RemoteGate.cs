@@ -21,7 +21,7 @@ internal static class RemoteGate
     /// <summary>The action an operation performs, for permissions, rules and approvals.</summary>
     public static CronlynAction ActionOf(string operation, IReadOnlyDictionary<string, JsonElement> arguments) => operation switch
     {
-        OperationIds.ScheduleJob or OperationIds.ScheduleRecurringJob => CronlynAction.Schedule,
+        OperationIds.ScheduleJob or OperationIds.ScheduleJobs or OperationIds.ScheduleRecurringJob => CronlynAction.Schedule,
         OperationIds.RemoveRecurringJob => CronlynAction.Unschedule,
         OperationIds.UpdateJob => CronlynAction.Update,
         OperationIds.RetryJob or OperationIds.RetryJobs => CronlynAction.Retry,

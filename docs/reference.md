@@ -99,6 +99,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Occurrence preview (`POST /v1/recurring-jobs/{name}/preview`) | 5 occurrences (`count`), at most 100 |
 | Recurring jobs from configuration (`AddRecurringJobs`) | None; read at startup, each entry `Enabled` by default; a missing section removes nothing |
 | Backfill (`BackfillAsync`, `backfill_job`) | Both ends included, in the past, at most 1000 occurrences, deduplicated by occurrence key |
+| Batch enqueue (`EnqueueManyAsync`, `POST /v1/jobs/batch`, operation id `schedule_jobs`) | 1 to 1000 jobs, stored in one transaction, all or none; an error names the job's index (`jobs[2]:`); over the API, one change toward `MaxChangesPerMinute` and one audit entry `schedule_jobs` |
 | Calendars (`SkipOn`, `PostponeOn`) | None; in the calendar's time zone, else the recurring job's, else UTC; a skipped execution is `Skipped` with `cronlyn.skip_reason`; postponing looks at most 366 days ahead; retries are postponed out of blocked times; holiday providers are asked once per (calendar, year) per scheduler cycle |
 | Rate limit (`job.RateLimit`) | None; fixed windows aligned on the UTC clock, one counter per rate-limit key (`*` without a key) |
 | Queue | `default` |

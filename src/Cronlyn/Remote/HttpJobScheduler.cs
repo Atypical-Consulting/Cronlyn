@@ -61,6 +61,29 @@ internal sealed class HttpJobScheduler(HttpClient http, Uri api, string? apiKey,
 
     private async Task<JobId> ScheduleAsync(string jobName, string? payload, DateTimeOffset? runAt, EnqueueOptions? options, CancellationToken cancellationToken)
     {
+        var result = await SendAsync(HttpMethod.Post, "jobs", Job(jobName, payload, runAt, options), Json.ScheduleJobResult, cancellationToken);
+        return Id(result!.JobId!);
+    }
+
+    /// <summary><c>POST /v1/jobs/batch</c>: the whole batch in one request, stored all or none by the server.</summary>
+    public async Task<IReadOnlyList<JobId>> EnqueueManyAsync(IReadOnlyList<JobRequest> jobs, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(jobs);
+        var items = new JsonArray();
+        foreach (var job in jobs)
+        {
+            ArgumentNullException.ThrowIfNull(job, nameof(jobs));
+            var (name, payload) = job.Resolve(registry);
+            items.Add((JsonNode)Job(name, payload, job.RunAt, job.Options));
+        }
+
+        var result = await SendAsync(HttpMethod.Post, "jobs/batch", new JsonObject { ["jobs"] = items }, Json.ScheduleJobsResult, cancellationToken);
+        return [.. result!.Jobs.Select(j => Id(j.Id!))];
+    }
+
+    /// <summary>The body of <c>POST /v1/jobs</c>, also one item of <c>POST /v1/jobs/batch</c>.</summary>
+    private static JsonObject Job(string jobName, string? payload, DateTimeOffset? runAt, EnqueueOptions? options)
+    {
         var body = new JsonObject { ["jobName"] = jobName };
         Add(body, "payload", payload is null ? null : JsonNode.Parse(payload));
         Add(body, "runAt", runAt);
@@ -74,9 +97,7 @@ internal sealed class HttpJobScheduler(HttpClient http, Uri api, string? apiKey,
         }
 
         Add(body, "tags", Tags(options?.Tags));
-
-        var result = await SendAsync(HttpMethod.Post, "jobs", body, Json.ScheduleJobResult, cancellationToken);
-        return Id(result!.JobId!);
+        return body;
     }
 
     // ---------------------------------------------------------------- recurring jobs

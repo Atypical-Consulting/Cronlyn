@@ -94,7 +94,7 @@ internal static class ApiDocument
 
         json.WriteStartObject("responses");
         WriteResponse(json, "200", "The answer.", "application/json", null);
-        if (route.Method == "PUT")
+        if (route.Method == "PUT" || route.OperationId == Cronlyn.Remote.OperationIds.ScheduleJobs)
         {
             WriteResponse(json, "201", "Created: the answer.", "application/json", null);
         }
