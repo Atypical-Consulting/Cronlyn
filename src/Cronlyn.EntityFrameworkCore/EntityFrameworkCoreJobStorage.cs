@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Cronlyn.Storage;
@@ -1288,42 +1290,64 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
     }
 
     /// <summary>The INSERT of <paramref name="rows"/>, its values as parameters typed from the model and named <paramref name="prefix"/> and a number.</summary>
-    private (string Sql, List<DbParameter> Parameters) InsertCommand<T>(IReadOnlyList<T> rows, string prefix) where T : class
+    private (string Sql, List<DbParameter> Parameters) InsertCommand<T>(T[] rows, string prefix) where T : class
     {
-        var entity = Entity<T>();
-        var (table, column) = Table<T>();
-        var properties = entity.GetProperties().Where(p => p.ValueGenerated == ValueGenerated.Never).ToList();
-        var columns = string.Join(", ", properties.Select(p => column(p.Name)));
+        var mapping = Mapping<T>();
         var sql = Db.GetService<ISqlGenerationHelper>();
         using var command = Db.Database.GetDbConnection().CreateCommand();
-        var parameters = new List<DbParameter>();
-        var values = new List<string>();
+        var parameters = new List<DbParameter>(rows.Length * mapping.Inserted.Length);
+        var text = new StringBuilder(mapping.InsertInto);
         foreach (var row in rows)
         {
-            var placeholders = new List<string>();
-            foreach (var p in properties)
+            text.Append(parameters.Count == 0 ? "(" : ", (");
+            foreach (var p in mapping.Inserted)
             {
                 var parameter = p.GetRelationalTypeMapping().CreateParameter(command, prefix + parameters.Count.ToString(CultureInfo.InvariantCulture), p.PropertyInfo!.GetValue(row), p.IsNullable);
+                text.Append(parameters.Count % mapping.Inserted.Length == 0 ? "" : ", ").Append(sql.GenerateParameterNamePlaceholder(parameter.ParameterName));
                 parameters.Add(parameter);
-                placeholders.Add(sql.GenerateParameterNamePlaceholder(parameter.ParameterName));
             }
 
-            values.Add($"({string.Join(", ", placeholders)})");
+            text.Append(')');
         }
 
-        return ($"INSERT INTO {table} ({columns}) VALUES {string.Join(", ", values)}", parameters); // identifiers from the model, values as parameters
+        return (text.ToString(), parameters); // identifiers from the model, values as parameters
     }
-
-    private IEntityType Entity<T>() => Db.Model.FindEntityType(typeof(T)) ?? throw new InvalidOperationException(
-        $"The Cronlyn tables are not in {typeof(TContext).Name}'s model: call modelBuilder.ApplyCronlynConfiguration() in OnModelCreating.");
 
     /// <summary>The delimited table name of <typeparamref name="T"/>, and the delimited column name of each of its properties.</summary>
     private (string Table, Func<string, string> Column) Table<T>() where T : class
     {
-        var entity = Entity<T>();
-        var table = StoreObjectIdentifier.Table(entity.GetTableName()!, entity.GetSchema());
-        var sql = Db.GetService<ISqlGenerationHelper>();
-        return (sql.DelimitIdentifier(table.Name, table.Schema), property => sql.DelimitIdentifier(entity.FindProperty(property)!.GetColumnName(table)!));
+        var mapping = Mapping<T>();
+        return (mapping.Table, mapping.Column);
+    }
+
+    /// <summary>
+    /// The mapping of <typeparamref name="T"/> in this DbContext's model, read once per model: names from the model cost more per call than the
+    /// statement they go into once the statement is a single round trip. A model belongs to one provider (one SQL generation helper).
+    /// </summary>
+    private RowMapping Mapping<T>() where T : class => Mappings.GetOrCreateValue(Db.Model).GetOrAdd(typeof(T), static (_, db) =>
+    {
+        var entity = db.Model.FindEntityType(typeof(T)) ?? throw new InvalidOperationException(
+            $"The Cronlyn tables are not in {typeof(TContext).Name}'s model: call modelBuilder.ApplyCronlynConfiguration() in OnModelCreating.");
+        var store = StoreObjectIdentifier.Table(entity.GetTableName()!, entity.GetSchema());
+        var sql = db.GetService<ISqlGenerationHelper>();
+        var table = sql.DelimitIdentifier(store.Name, store.Schema);
+        var columns = entity.GetProperties().ToDictionary(p => p.Name, p => sql.DelimitIdentifier(p.GetColumnName(store)!), StringComparer.Ordinal);
+        var inserted = entity.GetProperties().Where(p => p.ValueGenerated == ValueGenerated.Never).ToArray();
+        return new RowMapping(table, columns, inserted, $"INSERT INTO {table} ({string.Join(", ", inserted.Select(p => columns[p.Name]))}) VALUES ");
+    }, Db);
+
+    private static readonly ConditionalWeakTable<IModel, ConcurrentDictionary<Type, RowMapping>> Mappings = [];
+
+    /// <summary>A row type's delimited table and column names, the properties an INSERT writes and the start of that INSERT.</summary>
+    private sealed class RowMapping(string table, Dictionary<string, string> columns, IProperty[] inserted, string insertInto)
+    {
+        public string Table { get; } = table;
+
+        public Func<string, string> Column { get; } = property => columns[property];
+
+        public IProperty[] Inserted { get; } = inserted;
+
+        public string InsertInto { get; } = insertInto;
     }
 
     private enum SqlDialect
