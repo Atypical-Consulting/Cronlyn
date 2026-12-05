@@ -1461,7 +1461,9 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
                || await UpdateAsync() == 1;
     }, cancellationToken);
 
-    public Task<long> IncrementCounterAsync(string key, long delta, DateTimeOffset expiresAt, CancellationToken cancellationToken) => InTransactionAsync(async () =>
+    public Task<long> IncrementCounterAsync(string key, long delta, DateTimeOffset expiresAt, CancellationToken cancellationToken) => delta == 0
+        ? ReadCounterAsync(key, expiresAt, cancellationToken)
+        : InTransactionAsync(async () =>
     {
         var expires = Ticks(expiresAt);
         var counters = Db.Set<CounterRow>().Where(c => c.Key == key);
@@ -1474,6 +1476,19 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         // The UPDATE or INSERT holds the row lock until commit, so this reads our own increment.
         return await counters.AsNoTracking().Select(c => c.Value).FirstAsync(cancellationToken);
     }, cancellationToken);
+
+    /// <summary>
+    /// Adding 0 reads: a missing counter is not stored (a throughput read adds 0 to hundreds of counters no node wrote), an existing one takes the
+    /// new expiry, in one statement and no transaction.
+    /// </summary>
+    private async Task<long> ReadCounterAsync(string key, DateTimeOffset expiresAt, CancellationToken cancellationToken)
+    {
+        var expires = Ticks(expiresAt);
+        var counters = Db.Set<CounterRow>().Where(c => c.Key == key);
+        return await counters.ExecuteUpdateAsync(s => s.SetProperty(c => c.ExpiresAt, expires), cancellationToken) == 0
+            ? 0
+            : await counters.AsNoTracking().Select(c => c.Value).FirstOrDefaultAsync(cancellationToken);
+    }
 
     // ---------------------------------------------------------------- retention
 

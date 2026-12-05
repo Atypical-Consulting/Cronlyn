@@ -137,8 +137,9 @@ internal sealed partial class Throughput(SecretRedactor redactor, ILogger<Throug
 
             if (values is null)
             {
-                // ponytail: one storage read per series and bucket on a first read (360 for LastHour), and closed buckets cached for the life of
-                // the process, so counts written more than a minute late (clock skew) are missed; a batch counter read in IJobStorage if either hurts.
+                // ponytail: one storage read per series and bucket on a first read (360 for LastHour, a SELECT each on EF Core, as adding 0 stores
+                // nothing), and closed buckets cached for the life of the process, so counts written more than a minute late (clock skew) are missed;
+                // a batch counter read in IJobStorage if the round trips to a distant database or the skew hurt.
                 values = new long[series.Length];
                 for (var s = 0; s < series.Length; s++)
                 {

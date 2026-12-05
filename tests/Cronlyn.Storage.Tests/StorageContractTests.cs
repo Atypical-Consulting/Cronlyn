@@ -1849,6 +1849,24 @@ public abstract class StorageContractTests
         (await h.Storage.IncrementCounterAsync("cost:default:2026-12-04", -2, T0.AddDays(1), Ct)).ShouldBe(-2);
     }
 
+    [Fact]
+    public async Task Adding_0_reads_a_counter_without_creating_it_and_moves_its_expiry()
+    {
+        await using var h = await CreateAsync();
+
+        // A throughput read adds 0 to hundreds of counters that were never written: each one stored would be a write per read.
+        (await h.Storage.IncrementCounterAsync("cronlyn:throughput:m:202612041000:Succeeded", 0, T0.AddHours(2), Ct)).ShouldBe(0);
+        if (h.CounterStoredAsync is { } stored)
+        {
+            (await stored("cronlyn:throughput:m:202612041000:Succeeded")).ShouldBeFalse();
+        }
+
+        await h.Storage.IncrementCounterAsync("alert:generation", 5, T0.AddDays(-40), Ct);
+        (await h.Storage.IncrementCounterAsync("alert:generation", 0, T0.AddDays(1), Ct)).ShouldBe(5);
+        await h.Storage.PurgeFinishedJobsAsync(T0.AddDays(-30), [JobState.Succeeded], Ct);
+        (await h.Storage.IncrementCounterAsync("alert:generation", 0, T0.AddDays(1), Ct)).ShouldBe(5);
+    }
+
     // ---------------------------------------------------------------- retention
 
     [Fact]

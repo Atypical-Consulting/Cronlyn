@@ -672,7 +672,12 @@ internal sealed class InMemoryJobStorage : IJobStorage
     {
         lock (_lock)
         {
-            var value = (_counters.TryGetValue(key, out var counter) ? counter.Value : 0) + delta;
+            if (!_counters.TryGetValue(key, out var counter) && delta == 0)
+            {
+                return Task.FromResult(0L);
+            }
+
+            var value = counter.Value + delta;
             _counters[key] = (value, expiresAt);
             return Task.FromResult(value);
         }

@@ -118,7 +118,7 @@ A daily cleanup deletes succeeded, skipped, expired and cancelled executions tha
 
 The same cleanup deletes the state of what finished with them. A [workflow](workflows.md#durable-workflows-cronlynworkflows) run that succeeded is deleted with its step results, approval ids and event waiters once it finished longer ago than the retention period; until then `WorkflowClient.GetAsync` still returns it. A run that failed is kept, like its dead-lettered job, until it is replayed. A [fan-out](workflows.md#fan-out-and-fan-in)'s status is deleted the same way once it succeeded, failed or was cancelled; `FanOutScheduler.GetAsync` then returns null. A published workflow event is kept for the retention period after it is published, and deleted by a cleanup after that.
 
-The [throughput](observability.md#throughput) counters expire after 2 hours (per minute), 2 days (per hour) and 8 days (per day), and the same daily cleanup removes them, so an expired counter stays in the storage for up to the retention period. On EF Core, a read also stores a zero row for each bucket it reads: at most 6 rows a minute, so about 260,000 minute rows at the default retention, plus a few thousand hour and day rows.
+The [throughput](observability.md#throughput) counters expire after 2 hours (per minute), 2 days (per hour) and 8 days (per day), and the same daily cleanup removes them, so an expired counter stays in the storage for up to the retention period. Only the buckets a node wrote a count to are stored: reading an empty bucket stores nothing.
 
 ## Multi-node
 

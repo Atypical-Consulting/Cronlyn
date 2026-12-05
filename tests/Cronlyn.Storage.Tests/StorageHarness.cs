@@ -30,6 +30,9 @@ public sealed class StorageHarness : IAsyncDisposable
     /// <summary>Turns the stored waiting jobs of a recurring job into what 0.1 wrote; null for a provider whose layout 0.2 did not change.</summary>
     internal Func<string, Task>? WriteLegacyWaitingJobsAsync { get; private init; }
 
+    /// <summary>Whether the storage holds a row (or key) for the counter <c>key</c>, read beside the SPI; null for the in-memory storage.</summary>
+    internal Func<string, Task<bool>>? CounterStoredAsync { get; private init; }
+
     internal IJobStorage NewNode() => _newNode();
 
     private T Own<T>(T disposable) where T : IAsyncDisposable
@@ -70,6 +73,18 @@ public sealed class StorageHarness : IAsyncDisposable
                 configure(options);
                 await using var db = new CronlynTestDbContext(options.Options);
                 await InsertLegacyRowAsync(db, legacy);
+            },
+            CounterStoredAsync = async key =>
+            {
+                var options = new DbContextOptionsBuilder<CronlynTestDbContext>();
+                configure(options);
+                await using var db = new CronlynTestDbContext(options.Options);
+                var entity = db.Model.GetEntityTypes().Single(e => e.ClrType.Name == "CounterRow");
+                var store = Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier.Table(entity.GetTableName()!, entity.GetSchema());
+                var sql = db.GetService<ISqlGenerationHelper>();
+                var text = $"SELECT COUNT(*) AS {sql.DelimitIdentifier("Value")} FROM {sql.DelimitIdentifier(store.Name, store.Schema)} "
+                           + $"WHERE {sql.DelimitIdentifier(entity.FindProperty("Key")!.GetColumnName(store)!)} = {{0}}";
+                return await db.Database.SqlQueryRaw<int>(text, key).SingleAsync() > 0;
             },
         };
     }
@@ -129,6 +144,11 @@ public sealed class StorageHarness : IAsyncDisposable
         {
             await using var connection = await connect();
             await connection.GetDatabase().KeyDeleteAsync("{cronlyn}:recwait:" + recurringJobName);
+        },
+        CounterStoredAsync = async key =>
+        {
+            await using var connection = await connect();
+            return await connection.GetDatabase().KeyExistsAsync("{cronlyn}:counter:" + key);
         },
     };
 
