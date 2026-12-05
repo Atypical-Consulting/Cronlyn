@@ -7,8 +7,6 @@ Cronlyn.CronlynOidcExtensions
 Cronlyn.Dashboard.Components.ExecutionActions.CanDelete.get -> bool
 Cronlyn.Dashboard.Components.ExecutionActions.CanDelete.set -> void
 static Cronlyn.CronlynOidcExtensions.AddOidc(this Cronlyn.CronlynSecurityBuilder! security, string! scheme, System.Action<Microsoft.AspNetCore.Authentication.OpenIdConnect.OpenIdConnectOptions!>! configure) -> Cronlyn.CronlynSecurityBuilder!
-static Microsoft.AspNetCore.Builder.CronlynDashboardEndpointExtensions.MapCronlynDashboard(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
-static Microsoft.AspNetCore.Builder.CronlynDashboardEndpointExtensions.MapCronlynDashboard(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! path) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
 *REMOVED*Cronlyn.Dashboard.CronlynDashboardOptions
 *REMOVED*Cronlyn.Dashboard.CronlynDashboardOptions.AdminPolicy.get -> string?
 *REMOVED*Cronlyn.Dashboard.CronlynDashboardOptions.AdminPolicy.set -> void
@@ -52,3 +50,8 @@ Cronlyn.Dashboard.Components.PendingApprovals
 Cronlyn.Dashboard.Components.PendingApprovals.PendingApprovals() -> void
 override Cronlyn.Dashboard.Components.ExecutionActions.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
 override Cronlyn.Dashboard.Components.PendingApprovals.LoadAsync() -> System.Threading.Tasks.Task!
+*REMOVED*Microsoft.Extensions.DependencyInjection.CronlynDashboardServiceCollectionExtensions
+*REMOVED*static Microsoft.Extensions.DependencyInjection.CronlynDashboardServiceCollectionExtensions.AddCronlynDashboard(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Cronlyn.CronlynDashboardExtensions
+static Cronlyn.CronlynDashboardExtensions.AddDashboard(this Cronlyn.CronlynBuilder! cronlyn) -> Cronlyn.CronlynBuilder!
+static Microsoft.AspNetCore.Builder.CronlynDashboardEndpointExtensions.MapCronlynDashboard(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! path = "/cronlyn") -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!

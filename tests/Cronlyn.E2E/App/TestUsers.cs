@@ -21,7 +21,7 @@ public static class TestUsers
             return;
         }
 
-        cronlyn.Security(s =>
+        cronlyn.AddSecurity(s =>
         {
             s.MapRole("admin", CronlynPermissions.All);
             s.MapRole("viewer", CronlynPermissions.JobsRead | CronlynPermissions.AuditRead);

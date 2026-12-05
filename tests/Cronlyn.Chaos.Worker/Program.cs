@@ -150,7 +150,7 @@ switch (command)
             Configure(c, recurring: Opt("recurring", "0") == "1");
             c.Node.Name = node;
             c.Node.Workers = Int("workers", c.Node.Workers);
-            c.Cluster.NodeTimeout = TimeSpan.FromSeconds(Int("nodetimeout", 60));
+            c.NodeTimeout = TimeSpan.FromSeconds(Int("nodetimeout", 60));
         });
         TimedStorage.Decorate(builder.Services);
         using var host = builder.Build();

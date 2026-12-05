@@ -50,7 +50,7 @@ namespace Cronlyn.Workflows
         public async Task PublishEventAsync(string eventName, string correlationId, object? payload = null, CancellationToken cancellationToken = default)
         {
             var json = JsonSerializer.Serialize(payload, payload?.GetType() ?? typeof(object), WorkflowStore.Json);
-            await WorkflowStore.SetEventAsync(storage, eventName, correlationId, json, clock.GetUtcNow() + options.Retention.Finished, cancellationToken);
+            await WorkflowStore.SetEventAsync(storage, eventName, correlationId, json, clock.GetUtcNow() + options.Retention, cancellationToken);
             if (await WorkflowStore.GetWaiterAsync(storage, eventName, correlationId, cancellationToken) is { } workflowId
                 && await GetAsync(workflowId, cancellationToken) is { } instance)
             {

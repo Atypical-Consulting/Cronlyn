@@ -11,20 +11,30 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
-namespace Microsoft.Extensions.DependencyInjection
+namespace Cronlyn
 {
-    /// <summary>Registers the dashboard's services (<c>AddCronlynDashboard</c>).</summary>
-    public static class CronlynDashboardServiceCollectionExtensions
+    /// <summary>Registers the dashboard (<c>cronlyn.AddDashboard()</c>).</summary>
+    public static class CronlynDashboardExtensions
     {
-        /// <summary>Adds the dashboard's services (Blazor Server components, live updates).</summary>
-        public static IServiceCollection AddCronlynDashboard(this IServiceCollection services)
+        /// <summary>Adds the dashboard's services (Blazor Server components, live updates); map it with <c>app.MapCronlynDashboard()</c>.</summary>
+        public static CronlynBuilder AddDashboard(this CronlynBuilder cronlyn)
         {
+            ArgumentNullException.ThrowIfNull(cronlyn);
+            var services = cronlyn.Services;
             services.AddRazorComponents().AddInteractiveServerComponents();
             services.AddAuthorizationCore();
             services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<CookieAuthenticationOptions>, CookieExpiry>());
-            return services.AddCronlynDashboardComponents();
+            services.AddCronlynDashboardComponents();
+            return cronlyn;
         }
+    }
+}
 
+namespace Microsoft.Extensions.DependencyInjection
+{
+    /// <summary>The dashboard's component services.</summary>
+    internal static class CronlynDashboardServiceCollectionExtensions
+    {
         /// <summary>What the dashboard's components need, without the Blazor hosting (bUnit registers its own).</summary>
         internal static IServiceCollection AddCronlynDashboardComponents(this IServiceCollection services)
         {
@@ -41,17 +51,17 @@ namespace Microsoft.AspNetCore.Builder
     /// <summary>Maps the dashboard (<c>MapCronlynDashboard</c>).</summary>
     public static class CronlynDashboardEndpointExtensions
     {
-        /// <summary>Maps the dashboard at <c>/cronlyn</c>.</summary>
-        public static IEndpointConventionBuilder MapCronlynDashboard(this IEndpointRouteBuilder endpoints)
-            => endpoints.MapCronlynDashboard("/cronlyn");
-
         /// <summary>
-        /// Maps the dashboard at <paramref name="path"/>. With <c>cronlyn.Security(...)</c>, it needs an authenticated user with <c>jobs:read</c>;
-        /// without, it answers local requests only.
+        /// Maps the dashboard at <paramref name="path"/>. With <c>cronlyn.AddSecurity(...)</c>, it needs an authenticated user with
+        /// <c>jobs:read</c>; without, it answers local requests only.
         /// </summary>
-        public static IEndpointConventionBuilder MapCronlynDashboard(this IEndpointRouteBuilder endpoints, string path)
+        /// <exception cref="InvalidOperationException">Cronlyn, or its dashboard (<c>cronlyn.AddDashboard()</c>), is not registered.</exception>
+        public static IEndpointConventionBuilder MapCronlynDashboard(this IEndpointRouteBuilder endpoints, string path = "/cronlyn")
         {
-            var options = endpoints.ServiceProvider.GetRequiredService<CronlynDashboardOptions>();
+            ArgumentNullException.ThrowIfNull(endpoints);
+            CronlynRegistration.EnsureRegistered(endpoints.ServiceProvider, nameof(MapCronlynDashboard));
+            var options = endpoints.ServiceProvider.GetService<CronlynDashboardOptions>()
+                ?? throw new InvalidOperationException("The Cronlyn dashboard is not registered: call cronlyn.AddDashboard() in AddCronlyn.");
             options.Path = "/" + path.Trim('/');
 
             var group = endpoints.MapGroup(options.Path);

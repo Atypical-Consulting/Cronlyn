@@ -31,7 +31,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
         context.AgentPermissions.Add("jobs:write");
     }
 
-    [Given(@"^the MCP server exposes job types (.+) only$")]
+    [Given(@"^the security exposes job types (.+) only$")]
     public void GivenTheMcpServerExposesJobTypes(string names) => context.McpExposedJobs = Quoted(names);
 
     [Given(@"^there are (\d+) jobs$")]
@@ -141,7 +141,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
     public async Task WhenTheAgentCallsForTheQueue(string tool, string queue)
         => context.LastResult = await context.CallMcpToolAsync(tool, new Dictionary<string, object?> { ["queue"] = queue });
 
-    [Given(@"^the MCP server allows (\d+) changes per minute per caller$")]
+    [Given(@"^the security allows (\d+) changes per minute per caller$")]
     public void GivenMaxChangesPerMinute(int limit) => context.McpConfiguration.Add(mcp => mcp.MaxChangesPerMinute = limit);
 
     [When(@"^the agent calls ""([^""]+)"" for the queue ""([^""]+)"" (\d+) times$")]

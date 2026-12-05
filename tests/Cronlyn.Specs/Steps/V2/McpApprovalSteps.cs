@@ -9,11 +9,11 @@ public sealed class McpApprovalSteps(CronlynTestContext context, V2Scenario scen
 {
     private const string Job = "nightly-report";
 
-    [Given(@"^the policy requires approval for ""([^""]+)""$")]
-    public async Task GivenThePolicyRequiresApprovalFor(string tool)
+    [Given(@"^the security requires approval for the action ""([^""]+)""$")]
+    public async Task GivenTheSecurityRequiresApprovalFor(CronlynAction action)
     {
-        context.McpConfiguration.Add(mcp => mcp.RequireApproval(tool));
-        if (tool == Cronlyn.Mcp.McpToolNames.DeleteJob)
+        context.McpConfiguration.Add(s => s.RequireApproval(action));
+        if (action == CronlynAction.Delete)
         {
             await context.EnqueueAsync(Job); // the job the agent will try to delete
             await context.WaitUntilIdleAsync();

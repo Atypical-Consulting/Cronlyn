@@ -51,11 +51,11 @@ public sealed class CronlynBuilder
     /// <summary>How long an idempotency key deduplicates enqueues of the same job name. 24 hours by default.</summary>
     public TimeSpan IdempotencyWindow { get; set; } = TimeSpan.FromHours(24);
 
-    /// <summary>How long finished executions are kept.</summary>
-    public RetentionOptions Retention { get; } = new();
+    /// <summary>Succeeded, skipped, expired and cancelled executions older than this are deleted by the daily cleanup. 30 days by default.</summary>
+    public TimeSpan Retention { get; set; } = TimeSpan.FromDays(30);
 
-    /// <summary>How nodes sharing the storage detect each other's failure.</summary>
-    public ClusterOptions Cluster { get; } = new();
+    /// <summary>A node silent for this long is marked <see cref="NodeStatus.Dead"/> and its jobs are released. 60 seconds by default.</summary>
+    public TimeSpan NodeTimeout { get; set; } = TimeSpan.FromSeconds(60);
 
     /// <summary>This node's identity and roles.</summary>
     public NodeOptions Node { get; } = new();
@@ -66,18 +66,24 @@ public sealed class CronlynBuilder
     /// <summary>The jobs registered so far.</summary>
     public IReadOnlyList<JobDefinition> Jobs => _jobs;
 
-    /// <summary>The permission model of the dashboard, the MCP server and approvals; see <see cref="Security"/>.</summary>
+    /// <summary>The permission model of the dashboard, the MCP server and approvals; see <see cref="AddSecurity"/>.</summary>
     internal CronlynAuthorization Authorization { get; } = new();
 
     /// <summary>
-    /// Configures who may do what, from the dashboard and the MCP server, with any ASP.NET Core authentication scheme. Once called, a user
-    /// has only the permissions of the rules they match, and the dashboard no longer answers anonymous local requests.
+    /// Configures who may do what, from the dashboard and the MCP server, with any ASP.NET Core authentication scheme, and what agents may do
+    /// (exposed job types, approvals, change cap). Once a permission setting is given, a user has only the permissions of the rules they match,
+    /// and the dashboard no longer answers anonymous local requests; the agent settings alone keep the defaults.
     /// </summary>
-    public CronlynBuilder Security(Action<CronlynSecurityBuilder> configure)
+    public CronlynBuilder AddSecurity(Action<CronlynSecurityBuilder> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);
-        Authorization.IsConfigured = true;
+        var before = Authorization.PermissionSettings();
         configure(new CronlynSecurityBuilder(Services, Authorization));
+        if (!Authorization.PermissionSettings().Equals(before))
+        {
+            Authorization.IsConfigured = true;
+        }
+
         return this;
     }
 
@@ -205,20 +211,6 @@ public sealed class CronlynBuilder
 #else
         (JsonTypeInfo<T>)JsonSerializerOptions.Web.GetTypeInfo(typeof(T));
 #endif
-}
-
-/// <summary>How long finished executions are kept before the daily cleanup deletes them.</summary>
-public sealed class RetentionOptions
-{
-    /// <summary>Succeeded, skipped, expired and cancelled executions older than this are deleted by the daily cleanup. 30 days by default.</summary>
-    public TimeSpan Finished { get; set; } = TimeSpan.FromDays(30);
-}
-
-/// <summary>Cluster settings shared by the nodes of one storage.</summary>
-public sealed class ClusterOptions
-{
-    /// <summary>A node silent for this long is marked <see cref="NodeStatus.Dead"/> and its jobs are released. 60 seconds by default.</summary>
-    public TimeSpan NodeTimeout { get; set; } = TimeSpan.FromSeconds(60);
 }
 
 /// <summary>This node's identity, roles and worker count.</summary>

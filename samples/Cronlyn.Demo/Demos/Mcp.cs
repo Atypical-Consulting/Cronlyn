@@ -1,5 +1,3 @@
-using Cronlyn.Mcp;
-
 namespace Cronlyn.Demo.Demos;
 
 // Shows: the MCP server (Cronlyn.Mcp) at /cronlyn/mcp. Agents authenticate with the demo's dev-only bearer token (printed at startup,
@@ -15,10 +13,10 @@ public sealed class McpDemo : IDemo
         "/cronlyn/mcp with list_jobs, get_job, get_execution_logs, explain_failure, schedule_job, retry_job, pause_job, delete_job and list_approvals. Exposed job types: send-reminder, generate-report, sync-invoices, heartbeat. delete_job requires a human approval.",
         "Your MCP client (MCP Inspector, Claude Code): token printed in the console. Agent approval requests appear in Approvals.");
 
-    public void Register(CronlynBuilder cronlyn) => cronlyn.AddMcp(mcp =>
+    public void Register(CronlynBuilder cronlyn) => cronlyn.AddMcp().AddSecurity(s =>
     {
-        mcp.ExposeJobs("send-reminder", "generate-report", "sync-invoices", "heartbeat");
-        mcp.RequireApproval(McpToolNames.DeleteJob);
+        s.ExposeJobs("send-reminder", "generate-report", "sync-invoices", "heartbeat");
+        s.RequireApproval(CronlynAction.Delete);
     });
 
     public void Map(WebApplication app) => app.MapCronlynMcp(); // /cronlyn/mcp

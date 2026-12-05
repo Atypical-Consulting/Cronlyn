@@ -111,7 +111,7 @@ A user with `approvals:decide` approves or rejects the request in the dashboard 
 - it was created by the same caller (the same agent identity or `api-key:<name>`),
 - it was not used yet: an approval is good for one call.
 
-Any other call with that `approvalRequestId` is refused with `CRN-APPROVAL-INVALID` and changes nothing. A call that names an argument twice in different cases (`jobId` and `JobId`) is refused the same way.
+Any other call with that `approvalRequestId` is refused with `CRN-APPROVAL-INVALID` and changes nothing, even a call whose action is not held, such as a resume with the approval of a pause. A call that names an argument twice in different cases (`jobId` and `JobId`) is refused the same way.
 
 The agent never approves its own request, even when its identity has `approvals:decide`: see [Four-eyes approvals](security.md#four-eyes-approvals). The agent can follow its requests with `list_approvals`. Both calls are in the audit log.
 

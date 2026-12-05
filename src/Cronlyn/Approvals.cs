@@ -196,8 +196,8 @@ public sealed class ApprovalService(
                         ? $"'{name}' cannot decide approval request {id}: an Authorize rule refuses it on '{target.Name}'."
                         : $"'{name}' cannot decide approval request {id}: it needs the permission 'approvals:decide'.",
                     authorization.IsConfigured
-                        ? "Map one of the user's roles, scopes or claims to CronlynPermissions.ApprovalsDecide in cronlyn.Security(...), or ask someone who has it."
-                        : $"Give the user the role '{DefaultApproverRole}', or configure cronlyn.Security(...).");
+                        ? "Map one of the user's roles, scopes or claims to CronlynPermissions.ApprovalsDecide in cronlyn.AddSecurity(...), or ask someone who has it."
+                        : $"Give the user the role '{DefaultApproverRole}', or configure cronlyn.AddSecurity(...).");
             await storage.AppendAuditAsync(new AuditEntry
             {
                 Timestamp = clock.GetUtcNow(),

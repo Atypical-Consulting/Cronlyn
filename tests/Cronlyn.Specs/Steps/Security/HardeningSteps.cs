@@ -146,7 +146,11 @@ public sealed class HardeningSteps(CronlynTestContext context, DashboardDriver d
             o.ExpireTimeSpan = lifetime;
             o.TimeProvider = context.Clock;
         });
-        builder.Services.AddCronlynDashboard();
+        builder.Services.AddCronlynClient(cronlyn =>
+        {
+            cronlyn.UseInMemory();
+            cronlyn.AddDashboard();
+        });
         await using var app = builder.Build();
         app.MapGet("/signin", (HttpContext http) => http.SignInAsync(
             new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, User), new Claim(ClaimTypes.Role, role)], CookieAuthenticationDefaults.AuthenticationScheme))));

@@ -165,6 +165,8 @@ cronlyn.AddSecurity(s =>
 - `RequireApproval`: a call that performs one of these actions creates an approval request instead, whatever tool performs it (bulk ones included). See [Human approval](mcp.md#human-approval).
 - `MaxChangesPerMinute`: see [Cap changes per caller](mcp.md#cap-changes-per-caller).
 
+These three settings alone do not turn the permission model on: `cronlyn.AddSecurity(s => s.ExposeJobs("heartbeat"))` keeps the [defaults](#defaults), so the dashboard still answers local requests and agents still have `jobs:read` only. Any other setting (a role, a scope, a claim, an API key, a rule, a dashboard sign-in) turns it on.
+
 ## Four-eyes approvals
 
 An approval request needs a second person: whoever asked for it cannot approve it, even with `approvals:decide`. Cronlyn compares the approver's name (`Identity.Name`) and the `NameIdentifier` claim with the request's `RequestedBy`, ignoring case, so an agent whose identity is also mapped to `approvals:decide` (or a user signed in under the same name as the agent) is refused with `CRN-APPROVAL-FORBIDDEN`. The request stays pending, and the refusal is in the audit log. Rejecting your own request is allowed: it only withdraws it.

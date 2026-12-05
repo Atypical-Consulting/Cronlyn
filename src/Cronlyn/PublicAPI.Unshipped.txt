@@ -55,7 +55,6 @@ Cronlyn.CronlynAuthorization
 Cronlyn.CronlynAuthorization.GetPermissions(System.Security.Claims.ClaimsPrincipal! user) -> Cronlyn.CronlynPermissions
 Cronlyn.CronlynAuthorization.IsAllowed(System.Security.Claims.ClaimsPrincipal! user, Cronlyn.CronlynAction action, Cronlyn.JobTarget! job) -> bool
 Cronlyn.CronlynAuthorization.IsConfigured.get -> bool
-Cronlyn.CronlynBuilder.Security(System.Action<Cronlyn.CronlynSecurityBuilder!>! configure) -> Cronlyn.CronlynBuilder!
 Cronlyn.CronlynPermissions
 Cronlyn.CronlynPermissions.All = Cronlyn.CronlynPermissions.JobsRead | Cronlyn.CronlynPermissions.JobsWrite | Cronlyn.CronlynPermissions.JobsDelete | Cronlyn.CronlynPermissions.ApprovalsDecide | Cronlyn.CronlynPermissions.AuditRead -> Cronlyn.CronlynPermissions
 Cronlyn.CronlynPermissions.ApprovalsDecide = 8 -> Cronlyn.CronlynPermissions
@@ -235,3 +234,22 @@ const Cronlyn.CronlynErrorCodes.JobNotExposed = "CRN-JOB-NOT-EXPOSED" -> string!
 const Cronlyn.CronlynErrorCodes.ApprovalRequired = "CRN-APPROVAL-REQUIRED" -> string!
 const Cronlyn.CronlynErrorCodes.LlmToolNotAllowed = "CRN-LLM-TOOL-NOT-ALLOWED" -> string!
 const Cronlyn.CronlynErrorCodes.InvalidRequest = "CRN-INVALID-REQUEST" -> string!
+*REMOVED*Cronlyn.RetentionOptions.RetentionOptions() -> void
+*REMOVED*Cronlyn.RetentionOptions.Finished.get -> System.TimeSpan
+*REMOVED*Cronlyn.ClusterOptions
+*REMOVED*Cronlyn.CronlynBuilder.Retention.get -> Cronlyn.RetentionOptions!
+*REMOVED*Cronlyn.CronlynBuilder.Cluster.get -> Cronlyn.ClusterOptions!
+*REMOVED*Cronlyn.RetentionOptions.Finished.set -> void
+*REMOVED*Cronlyn.RetentionOptions
+*REMOVED*Cronlyn.ClusterOptions.NodeTimeout.get -> System.TimeSpan
+*REMOVED*Cronlyn.ClusterOptions.ClusterOptions() -> void
+*REMOVED*Cronlyn.ClusterOptions.NodeTimeout.set -> void
+Cronlyn.CronlynBuilder.NodeTimeout.set -> void
+Cronlyn.CronlynBuilder.Retention.get -> System.TimeSpan
+Cronlyn.CronlynBuilder.Retention.set -> void
+Cronlyn.CronlynBuilder.NodeTimeout.get -> System.TimeSpan
+Cronlyn.CronlynBuilder.AddSecurity(System.Action<Cronlyn.CronlynSecurityBuilder!>! configure) -> Cronlyn.CronlynBuilder!
+Cronlyn.CronlynSecurityBuilder.MaxChangesPerMinute.get -> int?
+Cronlyn.CronlynSecurityBuilder.MaxChangesPerMinute.set -> void
+Cronlyn.CronlynSecurityBuilder.RequireApproval(params Cronlyn.CronlynAction[]! actions) -> Cronlyn.CronlynSecurityBuilder!
+Cronlyn.CronlynSecurityBuilder.ExposeJobs(params string![]! jobNames) -> Cronlyn.CronlynSecurityBuilder!

@@ -89,7 +89,7 @@ public sealed class SecurityRegressionTests
             cronlyn.UseInMemory();
             if (security is not null)
             {
-                cronlyn.Security(security);
+                cronlyn.AddSecurity(security);
             }
         });
         return services.BuildServiceProvider();
@@ -126,7 +126,7 @@ public sealed class SecurityRegressionTests
     /// <c>cronlyn.Security</c> at all.
     /// </summary>
     internal static async Task<WebApplication> WebAppAsync(
-        IConfiguration? apiKeys, Action<CronlynSecurityBuilder>? security, Action<CronlynMcpOptions>? mcp = null, bool configure = true)
+        IConfiguration? apiKeys, Action<CronlynSecurityBuilder>? security, bool configure = true)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         builder.WebHost.UseTestServer();
@@ -134,10 +134,11 @@ public sealed class SecurityRegressionTests
         builder.Services.AddCronlynClient(cronlyn =>
         {
             cronlyn.UseInMemory();
-            cronlyn.AddMcp(mcp);
+            cronlyn.AddMcp();
+            cronlyn.AddDashboard();
             if (configure)
             {
-                cronlyn.Security(s =>
+                cronlyn.AddSecurity(s =>
                 {
                     if (apiKeys is not null)
                     {
@@ -148,7 +149,6 @@ public sealed class SecurityRegressionTests
                 });
             }
         });
-        builder.Services.AddCronlynDashboard();
 
         var app = builder.Build();
         app.MapCronlynDashboard();

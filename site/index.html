@@ -211,7 +211,7 @@ app.MapPost("/users/{id:int}/welcome",
           <h2>Watch it live.</h2>
           <p><code>Cronlyn.Dashboard</code> is a real-time Blazor dashboard in the open-source package: retry, cancel, trigger, pause, and an <strong>Explain</strong> button on failed executions. An open page reads the storage again every second.</p>
           <p>Until you configure security it answers local requests only.</p>
-<pre class="inline"><code class="cs">cronlyn.Security(s =&gt;
+<pre class="inline"><code class="cs">cronlyn.AddSecurity(s =&gt;
 {
     s.MapRole("ops-admin", CronlynPermissions.All);
     s.MapRole("ops-viewer", CronlynPermissions.JobsRead);
@@ -296,10 +296,10 @@ cronlyn.AddSummarizeTicketJob(job =&gt;
         <div class="prose">
           <h2>Agents operate it, within limits you set.</h2>
           <p><code>Cronlyn.Mcp</code> exposes the scheduler as an MCP server. Every caller is authenticated. Reading is allowed; changing needs a permission; every change can be simulated with <code>dryRun</code> and lands in the audit log. Logs sent to an agent have secrets redacted.</p>
-<pre class="inline"><code class="cs">cronlyn.AddMcp(mcp =&gt;
-    mcp.ExposeJobs("send-reminder", "generate-report"));
-cronlyn.Security(s =&gt;
+<pre class="inline"><code class="cs">cronlyn.AddMcp();
+cronlyn.AddSecurity(s =&gt;
 {
+    s.ExposeJobs("send-reminder", "generate-report");
     s.MapScope("cronlyn.write",
         CronlynPermissions.JobsRead
         | CronlynPermissions.JobsWrite);

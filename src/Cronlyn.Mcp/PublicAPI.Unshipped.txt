@@ -16,7 +16,13 @@ static Cronlyn.Mcp.CronlynApiKeys.NewKey() -> string!
 *REMOVED*const Cronlyn.Mcp.McpPermissions.Read = "jobs:read" -> string!
 *REMOVED*const Cronlyn.Mcp.McpPermissions.Write = "jobs:write" -> string!
 const Cronlyn.Mcp.McpToolNames.PauseQueue = "pause_queue" -> string!
-Cronlyn.Mcp.CronlynMcpOptions.MaxChangesPerMinute.get -> int?
-Cronlyn.Mcp.CronlynMcpOptions.MaxChangesPerMinute.set -> void
 const Cronlyn.Mcp.McpToolNames.BackfillJob = "backfill_job" -> string!
 const Cronlyn.Mcp.McpToolNames.DiagnoseJob = "diagnose_job" -> string!
+*REMOVED*Cronlyn.Mcp.CronlynMcpOptions.ExposeJobs(params string![]! jobNames) -> Cronlyn.Mcp.CronlynMcpOptions!
+*REMOVED*Cronlyn.Mcp.CronlynMcpOptions.CronlynMcpOptions() -> void
+*REMOVED*static Microsoft.AspNetCore.Builder.CronlynMcpEndpointExtensions.MapCronlynMcp(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern = "/cronlyn/mcp") -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+*REMOVED*Cronlyn.Mcp.CronlynMcpOptions.RequireApproval(params string![]! tools) -> Cronlyn.Mcp.CronlynMcpOptions!
+*REMOVED*static Cronlyn.CronlynMcpExtensions.AddMcp(this Cronlyn.CronlynBuilder! cronlyn, System.Action<Cronlyn.Mcp.CronlynMcpOptions!>? configure = null) -> Cronlyn.CronlynBuilder!
+*REMOVED*Cronlyn.Mcp.CronlynMcpOptions
+static Cronlyn.CronlynMcpExtensions.AddMcp(this Cronlyn.CronlynBuilder! cronlyn) -> Cronlyn.CronlynBuilder!
+static Microsoft.AspNetCore.Builder.CronlynMcpEndpointExtensions.MapCronlynMcp(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! path = "/cronlyn/mcp") -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!

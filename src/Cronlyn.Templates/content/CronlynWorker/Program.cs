@@ -58,12 +58,13 @@ builder.Services.AddCronlyn(cronlyn =>
 #if (Mcp)
 
     // Agents can read every job, and schedule only the job types listed here.
-    cronlyn.AddMcp(mcp => mcp.ExposeJobs("heartbeat"));
+    cronlyn.AddMcp();
+    cronlyn.AddSecurity(s => s.ExposeJobs("heartbeat"));
+#endif
+#if (Dashboard)
+    cronlyn.AddDashboard();
 #endif
 });
-#if (Dashboard)
-builder.Services.AddCronlynDashboard();
-#endif
 #if (Mcp)
 
 // The MCP endpoint only accepts authenticated callers. This bearer-token scheme answers 401 until your app issues tokens
@@ -87,7 +88,7 @@ using (var scope = app.Services.CreateScope())
 #endif
 #if (Dashboard)
 
-// Answers local requests only until you configure cronlyn.Security(...): see the Security page of the docs.
+// Answers local requests only until you configure cronlyn.AddSecurity(...): see the Security page of the docs.
 app.MapCronlynDashboard();
 #endif
 #if (Mcp)

@@ -63,7 +63,7 @@ public sealed partial class ProjectScaffoldingSteps : IDisposable
 
         Code().Values.ShouldContain(c => c.Contains("[CronlynJob(", StringComparison.Ordinal));
         var program = Program();
-        foreach (var call in new[] { "UseSqlite(", "UseEntityFrameworkCore<", "AddCronlynDashboard(", "MapCronlynDashboard(", "AddMcp(", "MapCronlynMcp(" })
+        foreach (var call in new[] { "UseSqlite(", "UseEntityFrameworkCore<", "AddDashboard(", "MapCronlynDashboard(", "AddMcp(", "MapCronlynMcp(" })
         {
             program.ShouldContain(call);
         }

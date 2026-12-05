@@ -41,13 +41,14 @@ builder.Services.AddCronlyn(cronlyn =>
     cronlyn.UseEntityFrameworkCore<DemoDbContext>();
     cronlyn.Queues = ["critical", "default", "ai", "ai-capped", "bulk"];
     cronlyn.Node.Workers = builder.Configuration.GetValue("Demo:Workers", 8);
-    cronlyn.Security(DemoAuth.Permissions); // the demo's roles → permissions, for the dashboard, MCP and approvals
+    cronlyn.AddSecurity(DemoAuth.Permissions); // the demo's roles → permissions, for the dashboard, MCP and approvals
     foreach (var demo in demos)
     {
         demo.Register(cronlyn);
     }
+
+    cronlyn.AddDashboard();
 });
-builder.Services.AddCronlynDashboard();
 builder.AddDemoAuth();
 builder.Services.AddSingleton<IReadOnlyList<IDemo>>(demos);
 builder.Services.AddHostedService<ActivityGenerator>();

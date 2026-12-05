@@ -15,7 +15,7 @@ internal sealed class CronlynMcpTools(
     IJobScheduler scheduler,
     IJobStorage storage,
     JobRegistry registry,
-    CronlynMcpOptions options,
+
     SecretRedactor redactor,
     IFailureExplainer explainer,
     ApprovalService approvals,
@@ -105,12 +105,12 @@ internal sealed class CronlynMcpTools(
         [Description("The id of an approved approval request, when the operator's policy requires approval for this tool.")] long? approvalRequestId = null,
         CancellationToken cancellationToken = default)
     {
-        if (!options.ExposedJobs.Contains(jobName, StringComparer.Ordinal))
+        if (!authorization.ExposedJobs.Contains(jobName))
         {
             throw new CronlynException(
                 CronlynErrorCodes.JobNotExposed,
-                $"The job type '{jobName}' is not exposed to MCP agents.",
-                $"If agents may schedule it, add it to the exposed job types: cronlyn.AddMcp(mcp => mcp.ExposeJobs(\"{jobName}\")).");
+                $"The job type '{jobName}' is not exposed to remote callers.",
+                $"If agents may schedule it, add it to the exposed job types: cronlyn.AddSecurity(s => s.ExposeJobs(\"{jobName}\")).");
         }
 
         var errors = new List<string>();
@@ -285,14 +285,14 @@ internal sealed class CronlynMcpTools(
         CronlynErrorCodes.Forbidden,
         $"The tool '{tool}' needs the permission '{CronlynAuthorization.Name(permission)}', which this caller does not have.",
         configured
-            ? $"Map one of the caller's roles, scopes or claims, or its API key, to CronlynPermissions.{permission} in cronlyn.Security(...)."
-            : $"Configure cronlyn.Security(...) and map one of the caller's roles, scopes or claims, or an API key, to CronlynPermissions.{permission}.");
+            ? $"Map one of the caller's roles, scopes or claims, or its API key, to CronlynPermissions.{permission} in cronlyn.AddSecurity(...)."
+            : $"Configure cronlyn.AddSecurity(...) and map one of the caller's roles, scopes or claims, or an API key, to CronlynPermissions.{permission}.");
 
     internal static CronlynException ForbiddenByRule(string tool, JobTarget target) => new(
         CronlynErrorCodes.Forbidden,
         // Names what the caller gave (the id, not the job's name it resolves to): a refusal must not reveal a job the caller may not see.
         $"The tool '{tool}' is not allowed on '{target.Id?.ToString() ?? target.Name}' for this caller: an Authorize rule refuses it.",
-        "Ask an operator whose rules allow it, or change the rule given to cronlyn.Security(s => s.Authorize(...)).");
+        "Ask an operator whose rules allow it, or change the rule given to cronlyn.AddSecurity(s => s.Authorize(...)).");
 
     /// <summary>The <c>Authorize</c> rules for the caller on one job (the permission was checked before the call).</summary>
     private bool Allows(CronlynAction action, JobExecution job)

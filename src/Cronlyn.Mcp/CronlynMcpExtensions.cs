@@ -18,12 +18,14 @@ namespace Cronlyn
     /// <summary>Registers Cronlyn's MCP server (<c>AddMcp</c>).</summary>
     public static class CronlynMcpExtensions
     {
-        /// <summary>Adds the MCP server's tools, permissions and audit.</summary>
-        public static CronlynBuilder AddMcp(this CronlynBuilder cronlyn, Action<CronlynMcpOptions>? configure = null)
+        /// <summary>
+        /// Adds the MCP server's tools, with the permissions, exposed job types, approvals and change cap of <c>cronlyn.AddSecurity</c>, and
+        /// the audit; map the endpoint with <c>app.MapCronlynMcp()</c>.
+        /// </summary>
+        public static CronlynBuilder AddMcp(this CronlynBuilder cronlyn)
         {
-            var options = new CronlynMcpOptions();
-            configure?.Invoke(options);
-            cronlyn.Services.AddSingleton(options);
+            ArgumentNullException.ThrowIfNull(cronlyn);
+            cronlyn.Services.TryAddSingleton<McpRegistration>();
             cronlyn.Services.TryAddScoped<ApprovalService>();
             cronlyn.Services.AddAuthorization();
             cronlyn.Services
@@ -73,13 +75,14 @@ namespace Cronlyn
                     throw CronlynMcpTools.ForbiddenByRule(tool, target);
                 }
 
-                var options = services.GetRequiredService<CronlynMcpOptions>();
-                if (action != CronlynAction.Read && options.MaxChangesPerMinute is { } limit && Argument(arguments, "dryRun") is not { ValueKind: JsonValueKind.True })
+                if (action != CronlynAction.Read && authorization.MaxChangesPerMinute is { } limit && Argument(arguments, "dryRun") is not { ValueKind: JsonValueKind.True })
                 {
                     await TakeChangeAsync(services, caller, limit, cancellationToken);
                 }
 
-                result = options.ApprovalRequiredTools.Contains(tool, StringComparer.Ordinal)
+                // A call that carries an approval is checked against it even when its action is not held (a resume with the approval of a
+                // pause, for example): an approval is good only for the call it approved.
+                result = action != CronlynAction.Read && (authorization.ApprovalActions.Contains(action) || Argument(arguments, "approvalRequestId") is { ValueKind: JsonValueKind.Number })
                     ? await RequireApprovalAsync(services, caller, tool, request.Params?.Arguments, cancellationToken) ?? await next(request, cancellationToken)
                     : await next(request, cancellationToken);
             }
@@ -132,7 +135,7 @@ namespace Cronlyn
             throw new CronlynException(
                 CronlynErrorCodes.RateLimited,
                 $"'{caller}' made {limit} changes this minute, the limit (MaxChangesPerMinute); call again from {minute + OneMinute:O}.",
-                "Wait for the next minute, replay many jobs in one retry_jobs call, or raise CronlynMcpOptions.MaxChangesPerMinute.");
+                "Wait for the next minute, or raise MaxChangesPerMinute in cronlyn.AddSecurity(...).");
         }
 
         private static readonly TimeSpan OneMinute = TimeSpan.FromMinutes(1);
@@ -308,16 +311,30 @@ namespace Cronlyn
     }
 }
 
+namespace Cronlyn.Mcp
+{
+    /// <summary>Registered by <c>AddMcp</c>, so <c>MapCronlynMcp</c> can tell it was called.</summary>
+    internal sealed class McpRegistration;
+}
+
 namespace Microsoft.AspNetCore.Builder
 {
     /// <summary>Maps Cronlyn's MCP endpoint (<c>MapCronlynMcp</c>).</summary>
     public static class CronlynMcpEndpointExtensions
     {
-        /// <summary>Maps the MCP endpoint (Streamable HTTP), which always requires an authenticated caller.</summary>
+        /// <summary>Maps the MCP endpoint (Streamable HTTP) at <paramref name="path"/>; it always requires an authenticated caller.</summary>
+        /// <exception cref="InvalidOperationException">Cronlyn, or its MCP server (<c>cronlyn.AddMcp()</c>), is not registered.</exception>
         [SuppressMessage("Usage", "VSTHRD002:Avoid problematic synchronous waits", Justification = "Endpoint mapping is synchronous; the scheme provider answers from options without awaiting anything.")]
-        public static IEndpointConventionBuilder MapCronlynMcp(this IEndpointRouteBuilder endpoints, string pattern = "/cronlyn/mcp")
+        public static IEndpointConventionBuilder MapCronlynMcp(this IEndpointRouteBuilder endpoints, string path = "/cronlyn/mcp")
         {
-            var group = endpoints.MapGroup(pattern);
+            ArgumentNullException.ThrowIfNull(endpoints);
+            Cronlyn.CronlynRegistration.EnsureRegistered(endpoints.ServiceProvider, nameof(MapCronlynMcp));
+            if (endpoints.ServiceProvider.GetService<McpRegistration>() is null)
+            {
+                throw new InvalidOperationException("The Cronlyn MCP server is not registered: call cronlyn.AddMcp() in AddCronlyn.");
+            }
+
+            var group = endpoints.MapGroup(path);
             group.WithMetadata(new McpEndpointMetadata());
             group.MapMcp();
 

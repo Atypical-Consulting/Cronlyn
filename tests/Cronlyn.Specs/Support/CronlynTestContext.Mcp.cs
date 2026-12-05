@@ -46,8 +46,8 @@ public sealed partial class CronlynTestContext
     /// <summary>True: the MCP host does not map the agent's <c>permission</c> claims, so Cronlyn's defaults apply (unless the scenario configures security).</summary>
     public bool McpDefaultPermissions { get; set; }
 
-    /// <summary>Applied to the MCP options after the defaults (exposed jobs, write and delete policies).</summary>
-    public List<Action<Cronlyn.Mcp.CronlynMcpOptions>> McpConfiguration { get; } = [];
+    /// <summary>Applied to the MCP host's <c>AddSecurity</c> after the defaults (exposed jobs, permission claims): approvals, change cap.</summary>
+    public List<Action<CronlynSecurityBuilder>> McpConfiguration { get; } = [];
 
     /// <summary>
     /// The web app that hosts the MCP endpoint (in-process <see cref="TestServer"/>), started on first use. It runs Cronlyn in client mode
@@ -90,18 +90,21 @@ public sealed partial class CronlynTestContext
                 cronlyn.AddJob<TestJob, JsonObject?>(name);
             }
 
-            cronlyn.AddMcp(mcp =>
-            {
-                mcp.ExposeJobs([.. exposed]);
-                McpConfiguration.ForEach(c => c(mcp));
-            });
+            cronlyn.AddMcp();
 
-            ApplySecurity(cronlyn, McpDefaultPermissions ? null : security =>
+            // The agent settings alone (exposed job types, approvals, cap) leave the default permissions as they are.
+            ApplySecurity(cronlyn, security =>
             {
-                foreach (var permission in (CronlynPermissions[])[CronlynPermissions.JobsRead, CronlynPermissions.JobsWrite, CronlynPermissions.JobsDelete])
+                if (!McpDefaultPermissions)
                 {
-                    security.MapClaim("permission", CronlynAuthorization.Name(permission), permission);
+                    foreach (var permission in (CronlynPermissions[])[CronlynPermissions.JobsRead, CronlynPermissions.JobsWrite, CronlynPermissions.JobsDelete])
+                    {
+                        security.MapClaim("permission", CronlynAuthorization.Name(permission), permission);
+                    }
                 }
+
+                security.ExposeJobs([.. exposed]);
+                McpConfiguration.ForEach(c => c(security));
             });
 
             ApplyAIToMcpHost(cronlyn);

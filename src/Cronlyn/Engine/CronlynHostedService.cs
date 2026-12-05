@@ -223,7 +223,7 @@ internal sealed partial class CronlynHostedService(
             await storage.ExpireJobsAsync(now, cancellationToken);
             if (now >= _nextPurge)
             {
-                await storage.PurgeFinishedJobsAsync(now - options.Retention.Finished, PurgedStates, cancellationToken);
+                await storage.PurgeFinishedJobsAsync(now - options.Retention, PurgedStates, cancellationToken);
                 _nextPurge = now.AddDays(1);
             }
 
@@ -312,11 +312,11 @@ internal sealed partial class CronlynHostedService(
         }
 
         // A node that was itself silent (a long pause, or a test clock jump) cannot tell whether the others were: it only judges once alive again.
-        var wasAlive = _lastHeartbeat is { } previous && now - previous <= options.Cluster.NodeTimeout / 2;
+        var wasAlive = _lastHeartbeat is { } previous && now - previous <= options.NodeTimeout / 2;
         _lastHeartbeat = now;
         if (wasAlive)
         {
-            var released = await storage.MarkDeadNodesAsync(now - options.Cluster.NodeTimeout, now, cancellationToken);
+            var released = await storage.MarkDeadNodesAsync(now - options.NodeTimeout, now, cancellationToken);
             if (released.Count > 0)
             {
                 Log.DeadNodeJobsReleased(logger, released.Count);
@@ -325,7 +325,7 @@ internal sealed partial class CronlynHostedService(
 
         if (now >= _nextOrphanCheck)
         {
-            _nextOrphanCheck = now + options.Cluster.NodeTimeout / 2;
+            _nextOrphanCheck = now + options.NodeTimeout / 2;
             await ReleaseOrphansAsync(storage, now, cancellationToken);
         }
     }

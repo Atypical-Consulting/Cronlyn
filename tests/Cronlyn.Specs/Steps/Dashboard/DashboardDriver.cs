@@ -136,13 +136,13 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
         builder.Services.AddCronlynClient(cronlyn =>
         {
             cronlyn.UseInMemory();
+            cronlyn.AddDashboard();
             context.ApplySecurity(cronlyn);
         });
         builder.Services.RemoveAll<IJobStorage>();
         builder.Services.AddSingleton<IJobStorage>(context.IsStarted ? context.JobStorage : context.SharedInMemoryStorage);
         builder.Services.AddAuthentication(TestUserHandler.Scheme).AddScheme<AuthenticationSchemeOptions, TestUserHandler>(TestUserHandler.Scheme, null);
         builder.Services.AddAuthorization();
-        builder.Services.AddCronlynDashboard();
 
         var app = builder.Build();
         app.MapCronlynDashboard();
