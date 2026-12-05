@@ -597,7 +597,7 @@ internal sealed class JobScheduler(
             created.Add(await EnqueueFilters.ApplyAsync(services, job, cancellationToken));
         }
 
-        return [.. (await StoreBatchAsync(created, cancellationToken)).Select(r => r.Id)];
+        return await StoreBatchAsync(created, cancellationToken);
     }
 
     public async Task<IReadOnlyList<JobId>> EnqueueManyAsync(IReadOnlyList<JobRequest> jobs, CancellationToken cancellationToken = default)
