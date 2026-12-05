@@ -46,10 +46,10 @@
       "allowedVersions": "/^10\\./"
     },
     {
-      "description": "TickerQ follows the .NET major and its benchmark (benchmarks/Cronlyn.Benchmarks.TickerQ) targets net10.0.",
+      "description": "TickerQ stays on 10.4.0, its last MIT release: 10.5.0 and later are under the TickerQ Software License Agreement (benchmarks/README.md).",
       "matchManagers": ["nuget"],
       "matchPackageNames": ["TickerQ", "TickerQ.EntityFrameworkCore"],
-      "allowedVersions": "/^10\\./"
+      "enabled": false
     },
     {
       "description": "Roslyn packages move together.",
