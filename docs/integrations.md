@@ -305,13 +305,14 @@ A complete file is renamed into `<folder>/.cronlyn/work/`, under a name of its o
 
 The job's `IncomingFile.FullPath` points into `work`, and the file stays there through every retry and every replay.
 
-If the node stops between the rename and the enqueue, the file waits in `work` without a job: each scan enqueues a job for every file in `work` that has none, so it runs after the restart.
+If the node stops between the rename and the enqueue, the file waits in `work` without a job: each scan enqueues a job for every file in `work` that never had one, so it runs after the restart. The poll's cursor remembers each claim that got a job, so a file whose job is deleted later, by hand or by [retention](storage-and-clustering.md#retention), never runs again by itself.
 
 ### After the job
 
-- **It succeeds:** the file moves to `DoneFolder` (a `done` folder on another volume works too: the file is copied, then deleted), or is deleted with `AfterFile.Delete`. When `done` already holds a file of the same name, the moved one gets the claim's id before its extension: `invoices-001-<id>.csv`. A move or delete that fails logs `FileNotMoved` (warning) and leaves the file in `work`, where it runs again only if its job is deleted.
+- **It succeeds:** the file moves to `DoneFolder` (a `done` folder on another volume works too: the file is copied, then deleted), or is deleted with `AfterFile.Delete`. When `done` already holds a file of the same name, the moved one gets the claim's id before its extension: `invoices-001-<id>.csv`. A move or delete that fails logs `FileNotMoved` (warning) and leaves the file in `work`, where it stays until you move or delete it: it never runs again, even once retention deletes its job.
 - **It fails:** the file stays in `work`, at the path in the job's payload, while the job retries. Once it is dead-lettered, [replay](execution.md#dead-letter-and-replay) it after a fix: the replay reads the same file, and moves it on success.
-- **To give up on a file**, delete the file from `work`, then its job. Deleting the job alone enqueues the file again at the next scan.
+- **It is cancelled, expires or is skipped:** the file stays in `work`, where `RetryAsync` finds it, and never runs again by itself, even once retention deletes the job.
+- **To give up on a file**, delete it from `work` (and its job, if you like). Deleting the job alone leaves the file in `work`, where it never runs again. To run a file again whose job is gone, move it back into the inbox under its own name, without the claim's id: it is a new file.
 
 A file dropped again under the same name, once the first one has left the inbox, is a new file: it runs again.
 

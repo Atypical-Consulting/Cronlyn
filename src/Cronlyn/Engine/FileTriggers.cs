@@ -44,29 +44,40 @@ internal static class FileTriggers
     internal static string WorkFolder(string folder) => Path.GetFullPath(Path.Combine(folder, ".cronlyn", "work"));
 
     /// <summary>
-    /// Yields the claimed files that have no job (a node stopped between the rename and the enqueue), then claims the files whose length and
-    /// write time are those of the previous scan, kept in the cursor. Throws <see cref="CronlynErrorCodes.InvalidRequest"/> when the folder
-    /// cannot be written to.
+    /// Yields the claimed files that never had a job (a node stopped between the rename and the enqueue), then claims the files whose length
+    /// and write time are those of the previous scan, kept in the cursor. Each claim whose job was enqueued or seen is remembered in the cursor,
+    /// so its file never runs again once that job is deleted, by hand or by retention. Throws <see cref="CronlynErrorCodes.InvalidRequest"/> when the
+    /// folder cannot be written to.
     /// </summary>
     internal static async Task<IEnumerable<PollItem<IncomingFile>>> ScanAsync(PollContext poll, FileTriggerOptions files, CancellationToken cancellationToken)
     {
         var work = WorkFolder(files.Folder);
         var items = new List<PollItem<IncomingFile>>();
+        var previous = poll.Cursor is { } cursor ? JsonSerializer.Deserialize(cursor, FileTriggerJsonContext.Default.DictionaryStringString) : null;
+        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
         if (Directory.Exists(work))
         {
             var storage = poll.Services.GetRequiredService<IJobStorage>();
             foreach (var file in new DirectoryInfo(work).GetFiles())
             {
-                if (ClaimId(file.Name) is { } id
-                    && (await storage.QueryJobsAsync(new JobQuery { Tags = new Dictionary<string, string>(StringComparer.Ordinal) { [ClaimTag] = id }, Limit = 1 }, cancellationToken)).Items.Count == 0)
+                if (ClaimId(file.Name) is not { } id)
+                {
+                    continue;
+                }
+
+                var had = "/" + id; // the claim had a job; never an inbox file's name, which has no '/'
+                if (previous?.ContainsKey(had) == true
+                    || (await storage.QueryJobsAsync(new JobQuery { Tags = new Dictionary<string, string>(StringComparer.Ordinal) { [ClaimTag] = id }, Limit = 1 }, cancellationToken)).Items.Count > 0)
+                {
+                    seen[had] = "";
+                }
+                else
                 {
                     items.Add(Item(id, file.FullName, file.Name[(id.Length + 1)..], file.Length, file.LastWriteTimeUtc));
                 }
             }
         }
 
-        var previous = poll.Cursor is { } cursor ? JsonSerializer.Deserialize(cursor, FileTriggerJsonContext.Default.DictionaryStringString) : null;
-        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var file in new DirectoryInfo(files.Folder).EnumerateFiles(files.Pattern, SearchOption.TopDirectoryOnly))
         {
             if (file.Name is ['.', ..])
@@ -102,6 +113,7 @@ internal static class FileTriggers
                 continue; // another node took it, or it is locked: the next scans see it again
             }
 
+            seen["/" + id] = ""; // saved with the cursor only once its job is enqueued
             items.Add(Item(id, path, name, length, written));
         }
 

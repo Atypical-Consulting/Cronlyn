@@ -122,6 +122,9 @@ public sealed class FileTriggerSteps(CronlynTestContext context, IUnitTestRuntim
         File.WriteAllBytes(Path.Combine(WorkFolder, $"{Guid.NewGuid():N}-{name}"), new byte[10]);
     }
 
+    [Given(@"^the ""done"" folder cannot be created$")]
+    public void GivenDoneCannotBeCreated() => File.WriteAllBytes(DoneFolder, []); // a file where the folder should be
+
     [Given(@"^the inbox is read-only$")]
     public void GivenReadOnly()
     {
@@ -172,6 +175,15 @@ public sealed class FileTriggerSteps(CronlynTestContext context, IUnitTestRuntim
         {
             context.LastException = exception;
         }
+    }
+
+    /// <summary>What the engine's daily retention does once the jobs are older than <c>Retention</c>: the states are the engine's.</summary>
+    [When(@"^retention deletes the finished jobs$")]
+    public async Task WhenRetentionDeletes()
+    {
+        await context.JobStorage.PurgeFinishedJobsAsync(
+            context.Clock.GetUtcNow().AddMinutes(1), [JobState.Succeeded, JobState.Skipped, JobState.Expired, JobState.Cancelled]);
+        (await JobsAsync(Job)).ShouldBeEmpty();
     }
 
     // ---------------------------------------------------------------- jobs
@@ -238,7 +250,13 @@ public sealed class FileTriggerSteps(CronlynTestContext context, IUnitTestRuntim
         (await JobsAsync(job)).Count.ShouldBe(1);
     }
 
+    [Then(@"^""[^""]+"" ran once$")]
+    public void ThenRanOnce() => _runs.Attempts.Count.ShouldBe(1);
+
     // ---------------------------------------------------------------- files
+
+    [Then(@"^the work folder holds 1 file$")]
+    public void ThenTheWorkFolderHoldsOneFile() => Directory.GetFiles(WorkFolder).ShouldHaveSingleItem();
 
     [Then(@"^""([^""]+)"" is no longer in the inbox$")]
     public void ThenNotInTheInbox(string name) => File.Exists(Path.Combine(_inbox, name)).ShouldBeFalse();
