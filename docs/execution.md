@@ -247,7 +247,7 @@ foreach (var finding in diagnosis.Findings)
 | `CostLimit` | The queue's daily LLM cost limit held the last attempt back |
 | `LlmBudget` | The execution used its whole token budget and was dead-lettered |
 | `Expired` | The execution waited longer than its [time-to-live](#time-to-live) |
-| `NotDueYet` | The execution, or the recurring job's next occurrence, is not due yet |
+| `NotDueYet` | The execution, or the recurring job's next occurrence, is not due yet (left out next to `Postponed`, which already gives the due time) |
 
 The same answer is on the dashboard's job page, in a **Why it does not run** panel checked every second, and agents get it from the MCP tool [`diagnose_job`](mcp.md#tools) (`jobs:read`). To understand a failure instead, see [Failure diagnosis](mcp.md#failure-diagnosis).
 

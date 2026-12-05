@@ -16,7 +16,8 @@ internal static class JobDiagnoser
         var findings = new List<DiagnosisFinding>();
         void Add(DiagnosisCheck check, string message)
         {
-            if (findings.All(f => f.Check != check))
+            // A postponed execution's finding already says when it is due: NotDueYet would repeat it.
+            if (findings.All(f => f.Check != check) && !(check == DiagnosisCheck.NotDueYet && findings.Any(f => f.Check == DiagnosisCheck.Postponed)))
             {
                 findings.Add(new DiagnosisFinding(check, message));
             }
