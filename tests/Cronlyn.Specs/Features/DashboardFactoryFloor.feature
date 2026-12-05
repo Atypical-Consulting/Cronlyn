@@ -8,8 +8,8 @@ Feature: Dashboard factory floor
   # the one-second poll. The scene's JavaScript module is faked through bUnit's JSInterop: "the scene receives" reads the JSON frame
   # the component passes to update(), "the browser has no WebGL" and "the browser asks for reduced motion" set what the fake mount()
   # reports, and "the scene reports" calls the component back as the module does.
-  # Only these behaviours happen in the browser alone and are checked outside this file, by tests/Cronlyn.E2E/FactoryFloorTests.cs
-  # (real Chrome) and node tests/js/scene-layout.check.mjs: a drag of more than 5 px never opens a sheet; at the reset view the camera
+  # Only these behaviours happen in the browser alone and are checked outside this file, by node tests/js/scene-layout.check.mjs
+  # (the layout) and in a real browser (scene/scene.js): a drag of more than 5 px never opens a sheet; at the reset view the camera
   # refits up to three passes so every label stays inside the scene (skipped under 520 px, where colliding labels hide); after a
   # camera move, labels follow it and hide while they would cover another label or leave the view; while the live connection is lost
   # the scene stills and dims (no circuit is left to observe it).
