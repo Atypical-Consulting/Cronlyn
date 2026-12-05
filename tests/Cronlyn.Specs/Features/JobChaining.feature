@@ -45,3 +45,13 @@ Feature: Job chaining
     And the 3 running batch jobs are asked to stop and end cancelled
     And "merge-results" does not run
     And the fan-out state is "Cancelled"
+
+  @v2
+  Scenario: Delete a finished fan-out's state with the finished executions
+    Given a workflow that splits a catalog into 10 batches processed in parallel
+    When all 10 batch jobs succeed
+    Then "merge-results" runs once with the 10 outputs
+    When the clock advances by 29 days
+    Then the fan-out state is "Succeeded"
+    When the clock advances by 2 days
+    Then the fan-out is no longer stored

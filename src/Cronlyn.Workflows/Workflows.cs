@@ -314,6 +314,44 @@ internal sealed class WorkflowStore(IJobStorage storage, string workflowId)
 
     public Task SetValueAsync(string key, string value, CancellationToken cancellationToken) => storage.SetValueAsync(_scope, key, value, null, cancellationToken);
 
+    /// <summary>
+    /// Sets every value of a finished run to expire at <paramref name="finishedAt"/>: its instance, step results, approval ids and the event
+    /// waiters it still holds. The retention cleanup deletes them with the executions that finished then.
+    /// </summary>
+    public async Task ExpireAsync(WorkflowInstance instance, DateTimeOffset finishedAt, CancellationToken cancellationToken)
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal) { "instance" };
+        foreach (var e in instance.History)
+        {
+            switch (e.Kind)
+            {
+                case WorkflowEventKind.StepCompleted or WorkflowEventKind.Approved or WorkflowEventKind.Rejected or WorkflowEventKind.ApprovalExpired:
+                    keys.Add($"step:{e.Step}");
+                    break;
+                case WorkflowEventKind.ApprovalRequested:
+                    keys.Add($"approval:{e.Step}");
+                    break;
+                case WorkflowEventKind.EventReceived:
+                    keys.Add($"step:event:{e.Step}:{e.Detail}");
+                    var waiter = $"waiter:{e.Step}:{e.Detail}";
+                    if (await storage.GetValueAsync(EventScope, waiter, cancellationToken) == workflowId) // not one another run registered since
+                    {
+                        await storage.SetValueAsync(EventScope, waiter, workflowId, finishedAt, cancellationToken);
+                    }
+
+                    break;
+            }
+        }
+
+        foreach (var key in keys)
+        {
+            if (await GetValueAsync(key, cancellationToken) is { } value)
+            {
+                await storage.SetValueAsync(_scope, key, value, finishedAt, cancellationToken);
+            }
+        }
+    }
+
     public static Task<string?> GetEventAsync(IJobStorage storage, string name, string correlationId, CancellationToken cancellationToken)
         => storage.GetValueAsync(EventScope, $"event:{name}:{correlationId}", cancellationToken);
 

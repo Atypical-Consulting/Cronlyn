@@ -124,6 +124,9 @@ namespace Cronlyn.Workflows
                 WaitingFor = null,
                 History = [.. done.History, new WorkflowEvent(clock.GetUtcNow(), WorkflowEventKind.Succeeded)],
             }, cancellationToken);
+
+            // A succeeded run is kept as long as a finished execution; a failed one stays, like its dead-lettered job, until it is replayed.
+            await store.ExpireAsync(workflowContext.Instance, workflowContext.Instance.UpdatedAt, cancellationToken);
         }
     }
 }
