@@ -73,8 +73,9 @@ jobs:
           cache-dependency-path: Directory.Packages.props
       - run: dotnet restore Cronlyn.slnx
       - run: dotnet build Cronlyn.slnx --no-restore -warnaserror
+      # --timeout: a test application still running after 10 minutes (a hung scenario) is stopped, and the step fails at once.
       - name: Test (v1 and v2, without Docker and slow suites)
-        run: dotnet test --no-build -- --filter-not-trait "Category=infra" --filter-not-trait "Category=slow"
+        run: dotnet test --no-build -- --filter-not-trait "Category=infra" --filter-not-trait "Category=slow" --timeout 10m
 
   # The packages ship for net10.0 and net11.0; the build job tests on .NET 11. This job runs the unit tests and the specs (NativeAOT
   # scenario included) on .NET 10 against the net10.0 build, in parallel with it: no Docker, no slow suites, no storage contract suite
@@ -97,9 +98,9 @@ jobs:
           cache: true
           cache-dependency-path: Directory.Packages.props
       - name: Unit tests on .NET 10
-        run: dotnet test --project tests/Cronlyn.Tests -p:CronlynTargetFramework=net10.0
+        run: dotnet test --project tests/Cronlyn.Tests -p:CronlynTargetFramework=net10.0 -- --timeout 10m
       - name: Specs on .NET 10 (v1 and v2, without Docker and slow suites)
-        run: dotnet test --project tests/Cronlyn.Specs -p:CronlynTargetFramework=net10.0 -- --filter-not-trait "Category=infra" --filter-not-trait "Category=slow"
+        run: dotnet test --project tests/Cronlyn.Specs -p:CronlynTargetFramework=net10.0 -- --filter-not-trait "Category=infra" --filter-not-trait "Category=slow" --timeout 10m
 
   infra:
     name: Test with Docker (infra)
@@ -119,7 +120,7 @@ jobs:
       - run: dotnet build Cronlyn.slnx
       # Testcontainers starts PostgreSQL, SQL Server, MySQL and Redis on the runner's Docker.
       - name: Test (Category=infra, without slow suites)
-        run: dotnet test --no-build -- --filter-trait "Category=infra" --filter-not-trait "Category=slow"
+        run: dotnet test --no-build -- --filter-trait "Category=infra" --filter-not-trait "Category=slow" --timeout 15m
 
   slow:
     name: Slow suites (E2E, chaos, demo)
