@@ -64,6 +64,10 @@ internal sealed partial class CronlynHostedService(
 
     // The last occurrence pass is catching up missed occurrences one after another: the end of a run can make the next one due.
     private volatile bool _catchUpWaiting;
+
+    // The queues to claim from, paused ones left out: read at each full cycle (the docs promise a pause holds on every node within a poll
+    // interval), or at once after a pause or resume in this process. Null: read them at the next cycle.
+    private volatile IReadOnlyList<string>? _activeQueues;
     private IReadOnlyDictionary<(string Job, string Queue), long> _queueDepth = new Dictionary<(string, string), long>();
 
     private readonly string[] _queues = QueuePauses.Known(options, registry);
@@ -125,6 +129,9 @@ internal sealed partial class CronlynHostedService(
 
     /// <summary>Wakes the node so it runs a cycle now (a job was enqueued or finished).</summary>
     internal void Wake() => Volatile.Read(ref _wake).TrySetResult();
+
+    /// <summary>Makes the next cycle read which queues are paused: a queue was paused or resumed in this process.</summary>
+    internal void ForgetQueuePauses() => _activeQueues = null;
 
     /// <summary>Signals the token of a job running on this node, if it is.</summary>
     internal void CancelLocal(JobId jobId)
@@ -248,9 +255,9 @@ internal sealed partial class CronlynHostedService(
             // Heartbeats keep their pace however slow acquisitions are: a cycle that claims many jobs on a loaded database can outlast
             // NodeTimeout / 2, and a node silent that long neither marks dead nodes nor, past NodeTimeout, stays alive in the others' eyes.
             // Each call claims as many jobs as there are free workers; a short batch means nothing else is claimable now.
-            // ponytail: one read per queue and cycle to leave paused queues out; cache it if queues ever number in the hundreds.
+            // ponytail: one read per queue and poll to leave paused queues out; one read for all if queues ever number in the hundreds.
             var claimed = 0;
-            var queues = await QueuePauses.ActiveAsync(storage, _queues, cancellationToken);
+            var queues = !full && _activeQueues is { } known ? known : _activeQueues = await QueuePauses.ActiveAsync(storage, _queues, cancellationToken);
             var request = new AcquireRequest { NodeId = NodeId, Roles = options.Node.Roles, Queues = queues, JobNames = _jobNames, Limits = _limits, Now = now };
             while (queues.Count > 0 && options.Node.Workers - _running.Count is var free and > 0 && await HeartbeatThenAsync(storage, cancellationToken))
             {
