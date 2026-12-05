@@ -18,7 +18,7 @@ internal sealed class HolidayProviderException(string calendar, Exception inner)
 /// previews and cursor rules. Shared by <see cref="CronlynHostedService"/> and <see cref="JobScheduler"/>.
 /// </summary>
 internal sealed partial class RecurringEngine(
-    JobRegistry registry, CronlynBuilder options, TimeProvider timeProvider, IServiceProvider services, ILogger<RecurringEngine> logger)
+    JobRegistry registry, CronlynBuilder options, TimeProvider timeProvider, IServiceProvider services, Throughput throughput, ILogger<RecurringEngine> logger)
 {
     /// <summary>A pending marker older than this is taken over by another node; a stuck recurring job is pushed this far on.</summary>
     internal static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(1);
@@ -403,7 +403,16 @@ internal sealed partial class RecurringEngine(
 
         // The node that claimed the occurrence runs the filters once; only a takeover after a crash runs them again, so filters stay side-effect free.
         var occurrenceJob = await EnqueueFilters.ApplyToOccurrenceAsync(scope, created, cancellationToken);
-        await storage.EnqueueAsync(occurrenceJob, cancellationToken);
+        var result = await storage.EnqueueAsync(occurrenceJob, cancellationToken);
+        var state = occurrenceJob.State;
+        if (result.Created && state != JobState.Skipped && occurrenceJob.Overlap is OverlapPolicy.Skip or OverlapPolicy.BufferOne)
+        {
+            // The storage inserts the occurrence Skipped when a run of its recurring job is in the way: read back what it stored, for the throughput.
+            // ponytail: one read per created occurrence with an overlap policy; EnqueueResult could carry the stored state (a provider change).
+            state = (await storage.GetJobAsync(result.Id, cancellationToken))?.State ?? state;
+        }
+
+        throughput.CountCreated(occurrenceJob with { State = state }, result.Created);
         if (overlap == OverlapPolicy.CancelPrevious && occurrenceJob.State != JobState.Skipped)
         {
             cancelPrevious(recurring.Name);

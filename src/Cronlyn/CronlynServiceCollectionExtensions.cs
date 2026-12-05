@@ -48,6 +48,7 @@ public static class CronlynServiceCollectionExtensions
         InstrumentedJobStorage.Decorate(services);
         AlertMonitor.Validate(builder);
         services.TryAddSingleton<JobEvents>();
+        services.TryAddSingleton<Throughput>();
         services.TryAddSingleton<AlertTransport>();
         services.TryAddSingleton<AlertSender>();
         services.TryAddSingleton<AlertMonitor>();

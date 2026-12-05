@@ -317,7 +317,9 @@ internal sealed class JobScheduler(
         {
             var outcome = await RecurringEngine.EvaluateAsync(calendars, occurrence, cache, null, null, cancellationToken);
             var job = await EnqueueFilters.ApplyToOccurrenceAsync(services, recurringEngine.CreateOccurrence(definition, recurring, occurrence, null, outcome, pending: false), cancellationToken);
-            if ((await storage.EnqueueAsync(job, cancellationToken)).Created)
+            var stored = (await storage.EnqueueAsync(job, cancellationToken)).Created;
+            engine.Throughput.CountCreated(job, stored);
+            if (stored)
             {
                 created++;
             }
@@ -468,6 +470,9 @@ internal sealed class JobScheduler(
         return storage.QueryJobsAsync(ToQuery(filter, null) with { Cursor = cursor, Limit = limit }, cancellationToken);
     }
 
+    public Task<IReadOnlyList<ThroughputBucket>> GetThroughputAsync(ThroughputRange range, CancellationToken cancellationToken = default)
+        => engine.Throughput.ReadAsync(storage, range, timeProvider.GetUtcNow(), cancellationToken);
+
     public async Task WaitUntilIdleAsync(CancellationToken cancellationToken = default)
     {
         await engine.WaitUntilIdleAsync(null, cancellationToken);
@@ -582,6 +587,11 @@ internal sealed class JobScheduler(
         }
 
         var results = await storage.EnqueueBatchAsync(created, cancellationToken);
+        for (var i = 0; i < created.Count; i++)
+        {
+            engine.Throughput.CountCreated(created[i], results[i].Created);
+        }
+
         engine.Wake();
         return [.. results.Select(r => r.Id)];
     }
@@ -592,6 +602,7 @@ internal sealed class JobScheduler(
             CreateJob(definition, payload, enqueue, options, timeProvider, runAt), definition, enqueue, recurringEngine.NewHolidayCache(), cancellationToken);
         job = await EnqueueFilters.ApplyAsync(services, job, cancellationToken);
         var result = await storage.EnqueueAsync(job, cancellationToken);
+        engine.Throughput.CountCreated(job, result.Created);
         engine.Wake();
         return result.Id;
     }
@@ -599,6 +610,7 @@ internal sealed class JobScheduler(
     // A job cancelled before it started: the caller raises the event (a running job's is raised by the node that ran it).
     private async Task RaiseCancelledAsync(JobId jobId, CancellationToken cancellationToken)
     {
+        engine.Throughput.Count(JobState.Cancelled, timeProvider.GetUtcNow());
         if (engine.Events.HasHandlers && await storage.GetJobAsync(jobId, cancellationToken) is { } job)
         {
             engine.Events.Raise(JobEvents.From(job, JobEventKind.Cancelled, job.FinishedAt ?? timeProvider.GetUtcNow(), 0));

@@ -878,3 +878,32 @@ static Cronlyn.RecurringSchedule.operator !=(Cronlyn.RecurringSchedule? left, Cr
 static Cronlyn.RecurringSchedule.operator ==(Cronlyn.RecurringSchedule? left, Cronlyn.RecurringSchedule? right) -> bool
 static Cronlyn.SchedulerHealth.operator !=(Cronlyn.SchedulerHealth? left, Cronlyn.SchedulerHealth? right) -> bool
 static Cronlyn.SchedulerHealth.operator ==(Cronlyn.SchedulerHealth? left, Cronlyn.SchedulerHealth? right) -> bool
+Cronlyn.IJobScheduler.GetThroughputAsync(Cronlyn.ThroughputRange range, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.ThroughputBucket!>!>!
+Cronlyn.ThroughputBucket
+Cronlyn.ThroughputBucket.<Clone>$() -> Cronlyn.ThroughputBucket!
+Cronlyn.ThroughputBucket.Cancelled.get -> long
+Cronlyn.ThroughputBucket.Cancelled.init -> void
+Cronlyn.ThroughputBucket.DeadLettered.get -> long
+Cronlyn.ThroughputBucket.DeadLettered.init -> void
+Cronlyn.ThroughputBucket.Deconstruct(out System.DateTimeOffset Start, out long Succeeded, out long Skipped, out long Expired, out long Cancelled, out long DeadLettered, out long? Running) -> void
+Cronlyn.ThroughputBucket.Equals(Cronlyn.ThroughputBucket? other) -> bool
+Cronlyn.ThroughputBucket.Expired.get -> long
+Cronlyn.ThroughputBucket.Expired.init -> void
+Cronlyn.ThroughputBucket.Running.get -> long?
+Cronlyn.ThroughputBucket.Running.init -> void
+Cronlyn.ThroughputBucket.Skipped.get -> long
+Cronlyn.ThroughputBucket.Skipped.init -> void
+Cronlyn.ThroughputBucket.Start.get -> System.DateTimeOffset
+Cronlyn.ThroughputBucket.Start.init -> void
+Cronlyn.ThroughputBucket.Succeeded.get -> long
+Cronlyn.ThroughputBucket.Succeeded.init -> void
+Cronlyn.ThroughputBucket.ThroughputBucket(System.DateTimeOffset Start, long Succeeded, long Skipped, long Expired, long Cancelled, long DeadLettered, long? Running) -> void
+Cronlyn.ThroughputRange
+Cronlyn.ThroughputRange.LastDay = 1 -> Cronlyn.ThroughputRange
+Cronlyn.ThroughputRange.LastHour = 0 -> Cronlyn.ThroughputRange
+Cronlyn.ThroughputRange.LastWeek = 2 -> Cronlyn.ThroughputRange
+override Cronlyn.ThroughputBucket.Equals(object? obj) -> bool
+override Cronlyn.ThroughputBucket.GetHashCode() -> int
+override Cronlyn.ThroughputBucket.ToString() -> string!
+static Cronlyn.ThroughputBucket.operator !=(Cronlyn.ThroughputBucket? left, Cronlyn.ThroughputBucket? right) -> bool
+static Cronlyn.ThroughputBucket.operator ==(Cronlyn.ThroughputBucket? left, Cronlyn.ThroughputBucket? right) -> bool

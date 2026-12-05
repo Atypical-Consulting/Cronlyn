@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 using Cronlyn.Storage;
 
@@ -5,12 +6,19 @@ namespace Cronlyn.Specs.Support;
 
 /// <summary>
 /// Forwards every call to the inner storage and calls <c>onCall</c> once each call has completed: what the engine wrote is then visible, so
-/// <see cref="CronlynTestContext.UntilAsync"/> checks its condition again at that point instead of polling in real time.
+/// <see cref="CronlynTestContext.UntilAsync"/> checks its condition again at that point instead of polling in real time. It also records the
+/// counter calls (<see cref="Counters"/>) and can refuse counter writes (<see cref="RefuseCounterWrites"/>).
 /// </summary>
 public class StorageProbe : DispatchProxy
 {
     private IJobStorage _inner = null!;
     private Action _onCall = null!;
+
+    /// <summary>Every <see cref="IJobStorage.IncrementCounterAsync"/> call (key, delta, expiry), in call order.</summary>
+    public ConcurrentQueue<(string Key, long Delta, DateTimeOffset ExpiresAt)> Counters { get; } = new();
+
+    /// <summary>While true, a counter write (a delta other than 0) throws <see cref="InvalidOperationException"/>; a read (adding 0) still answers.</summary>
+    public bool RefuseCounterWrites { get; set; }
 
     internal static IJobStorage Wrap(IJobStorage inner, Action onCall)
     {
@@ -22,6 +30,17 @@ public class StorageProbe : DispatchProxy
 
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
+        if (targetMethod!.Name == nameof(IJobStorage.IncrementCounterAsync))
+        {
+            var (key, delta, expiresAt) = ((string)args![0]!, (long)args[1]!, (DateTimeOffset)args[2]!);
+            Counters.Enqueue((key, delta, expiresAt));
+            if (RefuseCounterWrites && delta != 0)
+            {
+                _onCall();
+                return Task.FromException<long>(new InvalidOperationException($"The storage refused the write of the counter '{key}'."));
+            }
+        }
+
         object? result;
         try
         {

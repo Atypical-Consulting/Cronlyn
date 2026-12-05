@@ -112,6 +112,8 @@ cronlyn.Retention = TimeSpan.FromDays(30);
 
 A daily cleanup deletes succeeded, skipped, expired and cancelled executions that finished longer ago than the retention period (30 days by default). Dead-lettered executions are kept until someone replays or deletes them.
 
+The [throughput](observability.md#throughput) counters expire after 2 hours (per minute), 2 days (per hour) and 8 days (per day), and the same daily cleanup removes them, so an expired counter stays in the storage for up to the retention period. On EF Core, a read also stores a zero row for each bucket it reads: at most 6 rows a minute, so about 260,000 minute rows at the default retention, plus a few thousand hour and day rows.
+
 ## Multi-node
 
 Run as many instances as you need: they share the work through the storage. Multi-node needs PostgreSQL, SQL Server, MySQL or Redis; SQLite and in-memory storage are single-node.
