@@ -131,7 +131,7 @@
       "row": 2,
       "col": 2,
       "emphasis": true,
-      "explanation": "The only coordination point: PostgreSQL, SQL Server, SQLite or MySQL through your DbContext, or Redis (one server, Sentinel or Cluster, over TLS; every key in the {cronlyn} hash slot, so its Lua scripts run on a cluster). Nodes share work through it with no extra server. It also holds the audit log, approval requests, the LLM spend per day and the cost reservations that keep concurrent LLM jobs under their limit.",
+      "explanation": "The only coordination point: PostgreSQL, SQL Server, SQLite or MySQL through your DbContext, or Redis (one server, Sentinel or Cluster, over TLS; every key in the {cronlyn} hash slot, so its Lua scripts run on a cluster; the sorted set {cronlyn}:changes indexes each job change for the API's event stream, written by the script that makes the change). Nodes share work through it with no extra server. It also holds the audit log, approval requests, the LLM spend per day and the cost reservations that keep concurrent LLM jobs under their limit.",
       "size": [
         180,
         64

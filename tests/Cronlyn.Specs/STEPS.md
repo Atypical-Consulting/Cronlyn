@@ -15,7 +15,7 @@ A step text is bound **exactly once** in this project. Before adding a binding, 
 | `Throughput.feature` (the client-mode scenario: API, `Steps/Api/HttpApiSteps.cs`) | CORE | `Steps/Core/ThroughputSteps.cs` |
 | `PollTriggers.feature` | CORE | `Steps/Core/PollTriggerSteps.cs` |
 | `FileTriggers.feature`: real temporary folders | CORE | `Steps/Core/FileTriggerSteps.cs` |
-| `EventStream.feature`: `GET /v1/events` on the MCP host (node "api"), jobs run by the scenario's node ("worker"); its bindings are scoped to the feature, time moves a second at a time and waits for the API's change reader | API | `Steps/Api/EventStreamSteps.cs` |
+| `EventStream.feature` and `EventStreamOnRedis.feature`: `GET /v1/events` on the MCP host (node "api"), jobs run by the scenario's node ("worker"), over the in-memory storage or a Testcontainers Redis; its bindings are scoped to the two features, time moves a second at a time and waits for the API's change reader | API | `Steps/Api/EventStreamSteps.cs` |
 | `WebhookTriggers.feature`: signed webhooks that enqueue jobs; it runs on the MCP host | API | `Steps/Api/WebhookSteps.cs` |
 | `Observability.feature` (health check: CORE; STORAGE may help with the unreachable provider) | CORE | `Steps/Core/` |
 | `StructuredErrors.feature` | CORE | `Steps/Core/` |
