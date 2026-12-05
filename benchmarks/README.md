@@ -63,7 +63,7 @@ dotnet run -c Release --project benchmarks/Cronlyn.Benchmarks -- load provider=P
 | `mode` | `backlog` | `backlog`: enqueue every job, then start the nodes (throughput of a full queue). `live`: start the nodes, then enqueue (latency under load). |
 | `rcsi` | 0 | `1` turns on read committed snapshot isolation on the SQL Server database (the label gets `+rcsi`) |
 | `label` | `cronlyn` | name of the run in the results, for comparisons |
-| `worker` | the chaos worker | path of the worker executable or `.dll` |
+| `worker` | the chaos worker | path of the worker executable or `.dll`; the chaos worker registers its DbContext with `AddDbContextPool`, as Cronlyn's docs show |
 | `timeout` | 600 | seconds to wait for every job to finish |
 
 It measures from the nodes' ledgers (what really ran), not from the storage:
@@ -113,6 +113,7 @@ The job is the same everywhere: it records that it started and returns. Every li
 | Library | Setting | Default | Why |
 | --- | --- | --- | --- |
 | Cronlyn | `Node.Workers = 20` | 5 per processor, at most 20 (20 here) | the same worker count for all, set explicitly |
+| Cronlyn | `AddDbContextPool<CronlynTestDbContext>` | none: the application registers its DbContext | as Cronlyn's docs show ([Register the DbContext](../docs/storage-and-clustering.md#register-the-dbcontext)); TickerQ's store pools its DbContext too |
 | Hangfire | `BackgroundJobServerOptions.WorkerCount = 20` | 5 per processor, at most 20 (20 here) | the same worker count for all, set explicitly |
 | Quartz.NET | `UseDefaultThreadPool(20)` | 10 | the same worker count for all |
 | Quartz.NET | `ProvisionSchema()` | off: the tables must exist | creates its tables, as Hangfire (`PrepareSchemaIfNecessary`, on by default) and Cronlyn (`EnsureCreated` in the harness) do |

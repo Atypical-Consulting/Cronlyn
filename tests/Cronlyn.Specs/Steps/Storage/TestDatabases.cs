@@ -15,11 +15,11 @@ namespace Cronlyn.Specs.Steps.Storage;
 /// </summary>
 public static class TestDatabases
 {
-    // Every test gets a database, and every database its own Npgsql pool, whose idle connections stay open for minutes: past about a hundred
-    // PostgreSQL tests in one run they reach the server's default limit of 100 clients.
+    // Every test gets a database, and every database its own connection pool, whose idle connections stay open for minutes: past about a
+    // hundred tests of one server in one run they reach its default client limit (100 on PostgreSQL, 151 on MySQL).
     private static readonly Lazy<Task<PostgreSqlContainer>> Postgres = new(() => StartAsync(new PostgreSqlBuilder("postgres:17").WithCommand("-c", "max_connections=1000").Build()));
     private static readonly Lazy<Task<MsSqlContainer>> SqlServer = new(() => StartAsync(new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build()));
-    private static readonly Lazy<Task<MySqlContainer>> MySql = new(() => StartAsync(new MySqlBuilder("mysql:8.4").WithUsername("root").Build()));
+    private static readonly Lazy<Task<MySqlContainer>> MySql = new(() => StartAsync(new MySqlBuilder("mysql:8.4").WithUsername("root").WithCommand("--max-connections=1000").Build()));
     private static readonly Lazy<Task<RedisContainer>> Redis = new(() => StartAsync(new RedisBuilder("redis:7.4-alpine").Build()));
     private static int _redisDatabase = -1;
 

@@ -38,12 +38,14 @@ public sealed class StorageHarness : IAsyncDisposable
         return new StorageHarness(_ => storage);
     }
 
-    public static async Task<StorageHarness> EntityFrameworkCoreAsync(string provider)
+    /// <param name="provider">An EF Core provider of <see cref="TestDatabases.EntityFrameworkProviders"/>.</param>
+    /// <param name="pooled">Registers the DbContext with <c>AddDbContextPool</c>, as the docs show, instead of <c>AddDbContext</c>.</param>
+    public static async Task<StorageHarness> EntityFrameworkCoreAsync(string provider, bool pooled = false)
     {
         var configure = await TestDatabases.ConfigureAsync(provider);
         await TestDatabases.CreateTablesAsync(configure);
         var services = new ServiceCollection();
-        services.AddDbContext<CronlynTestDbContext>(configure);
+        _ = pooled ? services.AddDbContextPool<CronlynTestDbContext>(configure) : services.AddDbContext<CronlynTestDbContext>(configure);
         services.AddCronlyn(c => c.UseEntityFrameworkCore<CronlynTestDbContext>());
         ServiceProvider? root = null;
         return new StorageHarness(h =>

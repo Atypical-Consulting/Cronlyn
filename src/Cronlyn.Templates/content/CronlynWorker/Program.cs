@@ -13,16 +13,16 @@ using OpenAI;
 var builder = WebApplication.CreateBuilder(args);
 
 #if (UseSqlite)
-builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(builder.Configuration.GetConnectionString("cronlyn")));
+builder.Services.AddDbContextPool<AppDbContext>(o => o.UseSqlite(builder.Configuration.GetConnectionString("cronlyn")));
 
 #elif (UsePostgres)
-builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(builder.Configuration.GetConnectionString("cronlyn")));
+builder.Services.AddDbContextPool<AppDbContext>(o => o.UseNpgsql(builder.Configuration.GetConnectionString("cronlyn")));
 
 #elif (UseSqlServer)
-builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlServer(builder.Configuration.GetConnectionString("cronlyn")));
+builder.Services.AddDbContextPool<AppDbContext>(o => o.UseSqlServer(builder.Configuration.GetConnectionString("cronlyn")));
 
 #elif (UseMySql)
-builder.Services.AddDbContext<AppDbContext>(o => o.UseMySQL(builder.Configuration.GetConnectionString("cronlyn")!));
+builder.Services.AddDbContextPool<AppDbContext>(o => o.UseMySQL(builder.Configuration.GetConnectionString("cronlyn")!));
 
 #endif
 #if (Ai)

@@ -60,6 +60,23 @@ Your next EF Core migration creates the Cronlyn tables in the `cronlyn` schema. 
 
 The migration also creates the indexes the nodes' queries need. The one that matters most is on `jobs (State, Queue, DueAt, Id)`: a node reads the jobs it can claim straight from it, already in claim order, so claiming stays fast however many jobs wait. The others serve the dashboard's lists (`CreatedAt`, `JobName`), retention (`State, FinishedAt`), dead-node release (`NodeId, State`) and overlap checks (`RecurringJobName, State`). Concurrency limits use one row per limited job name in the `locks` table, created by the first claim of that job.
 
+## Register the DbContext
+
+Register the DbContext that holds the Cronlyn tables with `AddDbContextPool`:
+
+```csharp
+builder.Services.AddDbContextPool<AppDbContext>(o => o.UseNpgsql(builder.Configuration.GetConnectionString("app")));
+```
+
+Each DI scope leases a DbContext from the pool and gives it back when the scope ends. Without pooling, every scope, so every enqueue from a request, builds a new DbContext and its options, which can cost more CPU than the enqueue itself. `AddDbContext` still works, with the same behaviour, on every provider.
+
+Pooling is allowed when:
+
+- the DbContext's constructor takes only its `DbContextOptions`;
+- nothing scoped (the current user, a tenant) is injected into the DbContext or kept in its fields, since a pooled instance serves many requests.
+
+If your DbContext needs scoped services, keep `AddDbContext`. Cronlyn keeps nothing on the DbContext between calls: it never tracks entities, never calls `SaveChanges` and keeps no field on the instance. When a scope ends, EF Core resets the instance before reuse: a transaction you left open is rolled back, so the jobs enqueued in it never exist.
+
 ## Enqueue in the same transaction as your data
 
 With the EF Core provider, `IJobScheduler` resolved from the same DI scope as your `DbContext` writes jobs on that DbContext's connection and joins its current transaction. Enqueueing never calls `SaveChanges`, so it does not save your pending changes:
@@ -72,7 +89,7 @@ await jobs.EnqueueAsync<SendOrderConfirmation>(new OrderConfirmationPayload(orde
 await transaction.CommitAsync(cancellationToken);
 ```
 
-If the transaction rolls back, no job exists. Redis has no shared transaction with your database, so this only works with the EF Core provider.
+If the transaction rolls back, no job exists. This works the same with `AddDbContextPool` and `AddDbContext`. Redis has no shared transaction with your database, so this only works with the EF Core provider.
 
 ## Retention
 
