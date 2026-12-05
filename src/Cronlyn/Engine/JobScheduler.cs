@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cronlyn.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cronlyn.Engine;
 
@@ -224,7 +225,7 @@ internal sealed class JobScheduler(
     public Task<IReadOnlyList<NodeInfo>> GetNodesAsync(CancellationToken cancellationToken = default) => storage.GetNodesAsync(cancellationToken);
 
     public Task<SchedulerHealth> GetHealthAsync(CancellationToken cancellationToken = default)
-        => HealthReader.ReadAsync(storage, Registry, options, timeProvider.GetUtcNow(), cancellationToken);
+        => HealthReader.ReadAsync(storage, Registry, options, services.GetRequiredService<SecretRedactor>(), timeProvider.GetUtcNow(), cancellationToken);
 
     public async Task<bool> UpdateAsync(JobId jobId, DateTimeOffset? runAt = null, JsonElement? payload = null, CancellationToken cancellationToken = default)
     {

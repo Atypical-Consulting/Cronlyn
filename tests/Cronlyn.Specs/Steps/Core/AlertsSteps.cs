@@ -518,21 +518,22 @@ public sealed class AlertsSteps(CronlynTestContext context, AlertsState state)
     [Then(@"^the scheduler health lists (a|no) ""([^""]+)"" item for ""([^""]+)""$")]
     public async Task ThenTheSchedulerHealthLists(string presence, string kind, string job)
     {
-        var items = (await HealthAsync()).Where(i => i.Kind == Enum.Parse<HealthItemKind>(kind) && i.JobName == job).ToList();
+        var items = (await HealthAsync()).Where(i => i.Kind == Enum.Parse<HealthItemKind>(kind) && i.Target == job).ToList();
         items.Count.ShouldBe(presence == "a" ? 1 : 0);
     }
 
     [Then(@"^the scheduler health lists a ""Slow"" item for that execution$")]
     public async Task ThenTheSchedulerHealthListsSlow()
-        => (await HealthAsync()).ShouldHaveSingleItem().ShouldSatisfyAllConditions(
-            i => i.Kind.ShouldBe(HealthItemKind.Slow),
-            i => i.JobId.ShouldBe(Run(0).JobId));
+        => (await HealthAsync()).Where(i => i.Kind == HealthItemKind.Slow).ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            i => i.Target.ShouldBe(Run(0).JobName),
+            i => i.Count.ShouldBe(1),
+            i => i.Message.ShouldContain(Run(0).JobId.ToString()));
 
     [Then(@"^the scheduler health still lists a ""Slow"" item for the second execution$")]
     public async Task ThenTheSchedulerHealthStillListsSlow()
-        => (await HealthAsync()).ShouldHaveSingleItem().ShouldSatisfyAllConditions(
-            i => i.Kind.ShouldBe(HealthItemKind.Slow),
-            i => i.JobId.ShouldBe(state.Running[1]));
+        => (await HealthAsync()).Where(i => i.Kind == HealthItemKind.Slow).ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            i => i.Count.ShouldBe(1),
+            i => i.Message.ShouldContain(state.Running[1].ToString()));
 
     [Then(@"^the action is recorded in the audit log as ""([^""]+)"" with the target ""([^""]+)""$")]
     public async Task ThenRecordedInTheAuditLogAs(string action, string target)
@@ -735,12 +736,11 @@ public sealed class AlertsSteps(CronlynTestContext context, AlertsState state)
         return Endpoints().To(state.Urls[channel]);
     }
 
-    private async Task<IReadOnlyList<AlertItem>> HealthAsync()
+    /// <summary>What <see cref="IJobScheduler.GetHealthAsync"/> reports: the alert rules' items as the dashboard, MCP and the HTTP API show them.</summary>
+    private async Task<IReadOnlyList<HealthItem>> HealthAsync()
     {
         await context.WaitUntilIdleAsync();
-        var node = context.FirstNode;
-        return await AlertRules.AllAsync(
-            node.Storage, node.Host.Services.GetRequiredService<JobRegistry>(), node.Host.Services.GetRequiredService<SecretRedactor>(), context.Clock.GetUtcNow(), CancellationToken.None);
+        return (await context.Scheduler.GetHealthAsync()).Items;
     }
 
     private async Task<CronlynException> CallExceptionAsync()

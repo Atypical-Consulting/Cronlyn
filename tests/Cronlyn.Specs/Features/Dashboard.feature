@@ -25,7 +25,7 @@ Feature: Dashboard
     Given "sync-invoices" has 2 dead-lettered jobs
     And the queue "emails" is paused with the reason "Mail provider outage"
     When an operator opens "/cronlyn"
-    Then the "Needs attention" panel lists the paused queue "emails" with its reason and the 2 dead-lettered "sync-invoices" jobs
+    Then the "Needs attention" panel lists "sync-invoices" as failing, its 2 dead-lettered jobs, and the paused queue "emails" with its reason
 
   Scenario: Run a succeeded job again from the dashboard
     Given "import-catalog" succeeded after 1 attempt with the payload {"catalog":"eu"}
@@ -214,7 +214,7 @@ Feature: Dashboard
     Given a Slack channel "ops" and a webhook channel "pager" with fake webhooks
     And "sync-invoices" has an open "Failing" incident sent to "ops"
     When a user with "jobs:read" opens the dashboard home page
-    Then the health panel lists the "Failing" item "sync-invoices is failing" with the time it started
+    Then the "Needs attention" panel lists the "Failing" item "sync-invoices is failing" with the time it started
     And the Alerts panel lists the channels "ops" (Slack) and "pager" (Webhook) without their URLs
     And it shows no "Send test alert" button
     When a user with "jobs:read, jobs:write" clicks "Send test alert" for "pager"

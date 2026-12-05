@@ -185,6 +185,27 @@ public sealed partial class CronlynTestContext
     }
 
     /// <summary>Calls an MCP tool as the test agent. A refused call is a result with <c>IsError</c>, not an exception.</summary>
+    /// <summary>
+    /// The JSON answer of the last MCP tool call or HTTP API request, so one assertion step checks both: the structured content of a tool
+    /// result (refused when it is an error), or the body of a response (its content is buffered once read).
+    /// </summary>
+    public async Task<JsonObject> LastJsonAsync()
+    {
+        switch (LastResult)
+        {
+            case CallToolResult result:
+                var text = string.Join("\n", result.Content.OfType<TextContentBlock>().Select(t => t.Text));
+                result.IsError.ShouldNotBe(true, text);
+                return JsonNode.Parse(result.StructuredContent?.GetRawText() ?? text)!.AsObject();
+            case HttpResponseMessage response:
+                var body = await response.Content.ReadAsStringAsync();
+                response.IsSuccessStatusCode.ShouldBeTrue(body);
+                return JsonNode.Parse(body)!.AsObject();
+            default:
+                throw new InvalidOperationException($"The last result is {LastResult?.GetType().Name ?? "null"}, not an MCP result or an HTTP response.");
+        }
+    }
+
     public async Task<CallToolResult> CallMcpToolAsync(string tool, IReadOnlyDictionary<string, object?>? arguments = null)
     {
         var client = await GetMcpClientAsync();

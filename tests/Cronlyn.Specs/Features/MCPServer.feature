@@ -356,10 +356,11 @@ Feature: MCP server
     When the agent calls "get_health"
     Then the status is "Unhealthy"
     And the items are, in this order:
-      | kind            | target         | message contains     |
-      | NoRecentSuccess | nightly-report | 1 day                |
-      | DeadLettered    | sync-invoices  | 2                    |
-      | QueuePaused     | emails         | Mail provider outage |
+      | kind            | target         | message contains               |
+      | Failing         | sync-invoices  | sync-invoices is failing       |
+      | NoRecentSuccess | nightly-report | has not succeeded for 24 hours |
+      | DeadLettered    | sync-invoices  | 2 dead-lettered jobs           |
+      | QueuePaused     | emails         | Mail provider outage           |
 
   Scenario: Describe the payload of each job type
     Given "send-reminder" takes a payload with a string "text" and an integer "userId"

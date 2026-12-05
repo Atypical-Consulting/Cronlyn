@@ -172,12 +172,12 @@ public sealed partial class McpOpsSteps(CronlynTestContext context, OpsState ops
     }
 
     [Then(@"^the status is ""([^""]+)""$")]
-    public void ThenTheStatusIs(string status) => Structured()["status"]!.GetValue<string>().ShouldBe(status);
+    public async Task ThenTheStatusIs(string status) => (await context.LastJsonAsync())["status"]!.GetValue<string>().ShouldBe(status);
 
     [Then(@"^the items are, in this order:$")]
-    public void ThenTheItemsAreInThisOrder(DataTable table)
+    public async Task ThenTheItemsAreInThisOrder(DataTable table)
     {
-        var items = Structured()["items"]!.AsArray().Select(i => i!.AsObject()).ToList();
+        var items = (await context.LastJsonAsync())["items"]!.AsArray().Select(i => i!.AsObject()).ToList();
         items.Select(i => (i["kind"]!.GetValue<string>(), i["target"]!.GetValue<string>()))
             .ShouldBe(table.Rows.Select(r => (r["kind"], r["target"])));
         for (var i = 0; i < items.Count; i++)

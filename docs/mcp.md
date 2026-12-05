@@ -71,7 +71,7 @@ Fewer tools that do more is a choice: an agent picks a tool from its description
 
 | Kind | Found when | Status |
 | --- | --- | --- |
-| `Failing`, `Slow`, `MissedDeadline`, `NoRecentSuccess` | A job's alert rules are broken: it fails, runs too long, missed its deadline, or has not succeeded within its `RequireSuccessWithin` window ([health checks](observability.md#health-checks)); the same items send [alerts](observability.md) | Unhealthy |
+| `Failing`, `Slow`, `MissedDeadline`, `NoRecentSuccess` | A job's alert rules are broken: it fails, runs too long, missed its deadline, or has not succeeded within its `RequireSuccessWithin` window ([health checks](observability.md#health-checks)); the same items send [alerts](alerts.md); one per job, one per execution for `Slow` | Unhealthy |
 | `NoLiveNode` | No node is alive, or none has the roles or claims the queue a waiting job needs | Unhealthy |
 | `DeadLettered` | A job name has dead-lettered jobs: how many, and the latest | Degraded |
 | `Paused` | A recurring job is paused: by whom, since when and why | Degraded |

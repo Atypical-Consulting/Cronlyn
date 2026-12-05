@@ -140,7 +140,7 @@
                 <ul class="rec attention">
                     @foreach (var item in _health)
                     {
-                        <li @key="(item.Kind, item.Target)" data-health="@item.Kind" data-target="@item.Target">
+                        <li @key="item" data-health="@item.Kind" data-target="@item.Target">
                             @if (HealthLink(item) is { } link)
                             {
                                 <a class="mono strong" href="@link">@item.Target</a>
@@ -149,8 +149,14 @@
                             {
                                 <span class="mono strong">@item.Target</span>
                             }
-                            <span class="next"><span class="tag @(item.Kind <= HealthItemKind.NoLiveNode ? "tag-danger" : "tag-warn")">@HealthLabel(item.Kind)</span></span>
-                            <span class="when">@item.Message</span>
+                            <span class="next">
+                                <span class="tag @(item.Kind <= HealthItemKind.NoLiveNode && item.Kind != HealthItemKind.Slow ? "tag-error" : "tag-warn")">@HealthLabel(item.Kind)</span>
+                                @if (item.At is { } at)
+                                {
+                                    <span class="sr-only">Since </span>@Ui.When(at, Now)
+                                }
+                            </span>
+                            <span class="when" data-health-message>@item.Message</span>
                         </li>
                     }
                 </ul>

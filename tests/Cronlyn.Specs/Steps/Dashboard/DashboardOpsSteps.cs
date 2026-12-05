@@ -33,12 +33,17 @@ public sealed partial class DashboardOpsSteps(CronlynTestContext context, Dashbo
     [When(@"^an operator opens ""/cronlyn""$")]
     public Task WhenAnOperatorOpensTheHomePage() => dashboard.RenderAsync<Home>();
 
-    [Then(@"^the ""Needs attention"" panel lists the paused queue ""([^""]+)"" with its reason and the (\d+) dead-lettered ""([^""]+)"" jobs$")]
-    public void ThenTheNeedsAttentionPanelLists(string queue, int dead, string name)
+    [Then(@"^the ""Needs attention"" panel lists ""([^""]+)"" as failing, its (\d+) dead-lettered jobs, and the paused queue ""([^""]+)"" with its reason$")]
+    public void ThenTheNeedsAttentionPanelLists(string name, int dead, string queue)
     {
         var page = dashboard.Page!;
         page.WaitForAssertion(() =>
         {
+            // Most serious first: the alert rules' Failing item, then the dead letters, then the pause.
+            page.FindAll("[data-health]").Select(i => (i.GetAttribute("data-health"), i.GetAttribute("data-target")))
+                .ShouldBe([("Failing", name), ("DeadLettered", name), ("QueuePaused", queue)]);
+            page.Find($"[data-health='Failing'][data-target='{name}'] [data-health-message]").TextContent.ShouldStartWith($"{name} is failing", Case.Sensitive);
+
             var paused = page.Find($"[data-health='QueuePaused'][data-target='{queue}']");
             paused.TextContent.ShouldContain(ops.PauseReason.ShouldNotBeNull());
             paused.QuerySelector("a")!.GetAttribute("href").ShouldNotBeNull().ShouldContain($"queue={queue}");
@@ -46,7 +51,6 @@ public sealed partial class DashboardOpsSteps(CronlynTestContext context, Dashbo
             var deadLettered = page.Find($"[data-health='DeadLettered'][data-target='{name}']");
             deadLettered.TextContent.ShouldContain($"'{name}' has {dead} dead-lettered jobs.");
             deadLettered.QuerySelector("a")!.GetAttribute("href").ShouldNotBeNull().ShouldContain("state=DeadLettered");
-            page.FindAll("[data-health]").Count.ShouldBe(2);
         });
     }
 

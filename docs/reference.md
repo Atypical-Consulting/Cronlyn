@@ -63,7 +63,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Skipped execution metadata | `cronlyn.skip_reason`: a holiday, or `vetoed: <message>` for an occurrence an [enqueue filter](execution.md#enqueue-filters) refused |
 | Run report (attempt metadata) | `cronlyn.summary`, `cronlyn.metric.<name>`; read them as `JobAttempt.Summary` and `JobAttempt.Metrics` |
 | Job event kinds | `Started`, `Succeeded`, `RetryScheduled`, `DeadLettered`, `Cancelled`, `Skipped`, `Expired` |
-| Health item kinds that alert | `Failing`, `Slow`, `MissedDeadline`, `NoRecentSuccess` |
+| Health item kinds that alert | `Failing`, `Slow`, `MissedDeadline`, `NoRecentSuccess`; also the first items of `IJobScheduler.GetHealthAsync`, `get_health` and `GET /v1/health`, one per job (one per execution for `Slow`) |
 | Log events | `CostLimitReached` (warning), `JobEventHandlerFailed` (warning), `JobEventsDropped` (warning, at most once a minute), `AlertNotSent` (warning), `AlertDropped` (error), `AlertCheckFailed` (warning) |
 
 ## Defaults
