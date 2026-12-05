@@ -47,7 +47,7 @@
                         var target = DashboardActions.QueueTarget(queue.Name);
                         var canPause = !queue.IsPaused && Can(CronlynAction.Pause, target);
                         <tr @key="queue.Name" data-queue="@queue.Name">
-                            <td data-label="Queue"><button type="button" class="rb" @onclick="@(() => _sheet = queue.Name)">@queue.Name</button></td>
+                            <td data-label="Queue"><button type="button" class="rb mono" @onclick="@(() => _sheet = queue.Name)">@queue.Name</button></td>
                             <td data-label="Status" data-queue-status>
                                 @if (queue.IsPaused)
                                 {

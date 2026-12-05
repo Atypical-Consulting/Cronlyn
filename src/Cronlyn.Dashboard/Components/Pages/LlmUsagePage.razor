@@ -1,6 +1,5 @@
 @inherits LivePage
 @using Cronlyn.Engine
-@using DaisyBlazor.Charts
 @inject IJobStorage Storage
 
 @* What LLM calls cost: today by job and by model, from Cronlyn.AI's usage counters, and the spend of the last 7 UTC days. No action. *@
@@ -68,15 +67,23 @@ else
                 <h2 id="llm-days">Spend per UTC day</h2>
                 <span class="hint">estimated@(_spend.Currencies.Count > 0 ? ", " + string.Join(", ", _spend.Currencies) : "")</span>
             </div>
+            @* One column per day, as in the mock: the amount right over its bar (the chart has no value axis), a sliver for a day without spend. *@
             <div class="llm-bars" role="img" aria-label="Estimated LLM spend for the last 7 days">
-                @* Each day's amount over its bar, as the chart draws no value axis. *@
-                <div class="llm-vals" aria-hidden="true">
-                    @for (var i = _spend.Days.Count - 1; i >= 0; i--)
-                    {
-                        <span class="num">@(_spend.Currencies.Count == 0 ? "0" : Ui.Money(LlmSpendWeek.AmountOf(_spend.Days[i].Amounts, _spend.Currencies[0])))</span>
-                    }
-                </div>
-                <BarChart Class="fig" Labels="@_dayLabels" Series="@DaySeries" ShowLegend="false" ShowGrid="false" Height="100%" Title="Estimated LLM spend per UTC day" ShowTitle="false" />
+                @for (var i = _spend.Days.Count - 1; i >= 0; i--)
+                {
+                    var day = _spend.Days[i];
+                    var amounts = _spend.Currencies.Select(c => LlmSpendWeek.AmountOf(day.Amounts, c)).DefaultIfEmpty(0).ToList();
+                    <div class="@(i == 0 ? "today" : null)" aria-hidden="true">
+                        <span class="plot">
+                            <span class="num">@(_spend.Currencies.Count == 0 ? "0" : Ui.Money(amounts[0]))</span>
+                            <span class="bars" style="height: @(TopDay == 0 ? "0%" : Percent(amounts.Max(), TopDay))">@for (var c = 0; c < amounts.Count; c++)
+                                {
+                                    <i class="@(c > 0 ? "alt" : null)" style="height: @(amounts.Max() == 0 ? "0%" : Percent(amounts[c], amounts.Max()))"></i>
+                                }</span>
+                        </span>
+                        <span class="d">@_dayLabels[_spend.Days.Count - 1 - i]</span>
+                    </div>
+                }
             </div>
             <table class="sr-only" data-llm-days>
                 <caption>Estimated LLM spend per UTC day</caption>
@@ -159,7 +166,7 @@ else
                                     <td class="hide-p" data-llm-budget>
                                         @if (job.Budget is { } hit)
                                         {
-                                            <DaisyBlazor.Chip Class="chip s-dead-lettered">@Ui.Icon("gauge")Exceeded: <span title="@Ui.Exact(hit.Used)">@Ui.Metric(hit.Used)</span> of <span title="@Ui.Exact(hit.Limit)">@Ui.Metric(hit.Limit)</span> tokens</DaisyBlazor.Chip>
+                                            <DaisyBlazor.Chip Class="chip s-dead-lettered">@Ui.Icon("gauge")<span>Exceeded: <span title="@Ui.Exact(hit.Used)">@Ui.Metric(hit.Used)</span> of <span title="@Ui.Exact(hit.Limit)">@Ui.Metric(hit.Limit)</span> tokens</span></DaisyBlazor.Chip>
                                         }
                                         else if (job.QueueLimit is { } limit)
                                         {
@@ -263,9 +270,6 @@ else
     private string Join(IReadOnlyList<(string Currency, decimal Amount)> amounts)
         => string.Join(" + ", _spend.Currencies.Select(c => $"{Ui.Money(LlmSpendWeek.AmountOf(amounts, c))} {c}"));
 
-    private ChartSeries[] DaySeries =>
-    [
-        .. _spend.Currencies.Select((c, i) => new ChartSeries(c, [.. _spend.Days.Reverse().Select(d => (double)LlmSpendWeek.AmountOf(d.Amounts, c))],
-            i == 0 ? "var(--cr-color-primary)" : "var(--cr-color-accent)")),
-    ];
+    /// <summary>The week's largest daily amount in any currency: the height of a full bar.</summary>
+    private decimal TopDay => _spend.Days.SelectMany(d => d.Amounts).Select(a => a.Amount).DefaultIfEmpty(0).Max();
 }

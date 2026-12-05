@@ -11,6 +11,9 @@ internal static partial class Ui
 {
     private static readonly NumberFormatInfo SpaceGrouped = new() { NumberGroupSeparator = " " };
 
+    /// <summary>An execution id as the tables show it: its first 8 and last 4 characters joined by "…"; the full id goes in a title.</summary>
+    public static string ShortId(JobId id) => id.ToString() is var text && text.Length > 12 ? $"{text[..8]}…{text[^4..]}" : text;
+
     /// <summary>A count as an operator reads it: as is below 1 000, then Humanizer's metric form with one decimal (<c>1.2k</c>), whatever the server's culture.</summary>
     public static string Metric(long value)
     {

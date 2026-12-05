@@ -217,7 +217,7 @@ A job's page answers, top to bottom: is it fine, what holds it back, how is it s
 - **Why it does not run**: a verdict ("Nothing holds it back.", "Held back: queue emails is paused.", "Nothing holds it back: it runs, and its executions fail.") above six checks, each with its value: **Job paused**, **Queue … paused**, **Calendar**, **A worker that can run it** ("1 live"), **Concurrency and rate limits** ("None reached") and **Due** ("in 12 h 16 min", or "Runs when enqueued"). A check that holds the job back gives the scheduler's explanation; see [Why didn't a job run?](execution.md#why-didnt-a-job-run).
 - **Schedule**: the panel described in [Recurring jobs](#recurring-jobs).
 - **Last 48 runs and the next 12**: one bar per execution, oldest first, its height the duration and its colour the state, then dashed slots for the next 12 scheduled occurrences of a recurring job that is neither paused nor ended. Each bar is a button named after its execution ("Succeeded, 44 min ago, 30 s") that opens its [sheet](#execution-sheet).
-- **Recent runs**: the 10 newest executions, each with its actions behind its **…** button, and **All runs**, which opens the Runs page filtered by the job's name. An execution's id opens its [sheet](#execution-sheet).
+- **Recent runs**: the 10 newest executions, each with its actions behind its **…** button, and **All runs**, which opens the Runs page filtered by the job's name. An execution's short id (`01a2465b…9b8a`, the full id on hover) opens its [sheet](#execution-sheet).
 
 ## Execution sheet
 

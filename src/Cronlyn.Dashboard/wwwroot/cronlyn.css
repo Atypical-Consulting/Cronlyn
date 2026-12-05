@@ -283,8 +283,7 @@ a.hint:hover { color: var(--cr-color-primary); }
 }
 .chip .i { width: 0.875rem; height: 0.875rem; }
 /* The LLM page's budget chip is a sentence: it wraps rather than widen its table. */
-.table td[data-llm-budget] .chip { display: inline-block; height: auto; padding-block: 1px; border-radius: var(--cr-radius-md); white-space: normal; }
-.table td[data-llm-budget] .chip .i { margin-right: 4px; vertical-align: -0.125em; }
+.table td[data-llm-budget] .chip { height: auto; min-height: 1.5rem; padding-block: 1px; border-radius: var(--cr-radius-md); white-space: normal; }
 .chip.s-skipped { box-shadow: inset 0 0 0 1px var(--cr-color-border-strong); }
 .tag {
   display: inline-flex; align-items: center; gap: var(--cr-space-1);
@@ -403,7 +402,7 @@ select.input {
 .table tr:has(.error-cell) td .outcome, .table tr:has(.error-cell) td time { line-height: 1.6; }
 .ok { color: var(--cr-color-success); }
 .failed { color: var(--cr-color-error); }
-td.ok .i, td.failed .i { width: 0.875rem; height: 0.875rem; margin-right: var(--cr-space-1); vertical-align: -0.125em; }
+td.ok .i, td.failed .i { display: inline-block; width: 0.875rem; height: 0.875rem; margin-right: var(--cr-space-1); vertical-align: -0.125em; }
 code.args { display: block; min-width: 16ch; max-width: 44ch; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--cr-text-xs); }
 code.args:empty { display: none; }
 .row-actions { width: 1%; text-align: right; position: relative; }
@@ -753,7 +752,7 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
   margin: 0 -8px; padding: 10px 8px; border-top: 1px solid var(--cr-color-border); border-radius: var(--cr-radius-md);
 }
 .arow:first-child { border-top-color: transparent; }
-.arow:hover { background: var(--cr-color-surface-sunken); }
+.arow:hover { background: color-mix(in srgb, var(--cr-color-text) 4%, transparent); }
 .arow > .i { grid-row: 1 / 3; width: 1.125rem; height: 1.125rem; color: var(--st); }
 .arow.tone-accent > .i { color: var(--cr-color-accent-text); }
 .arow > .rb { overflow: hidden; font: var(--cr-weight-medium) 0.8125rem var(--cr-font-mono); text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
@@ -816,6 +815,7 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
 /* A row's name that opens its side sheet: a button that reads as the row's link. */
 .rb { padding: 0; border: 0; background: none; color: var(--cr-color-primary); font: inherit; font-weight: var(--cr-weight-medium); text-align: left; cursor: pointer; }
 .rb:hover { color: var(--cr-color-primary-hover); text-decoration: underline; text-underline-offset: 0.2em; }
+.rb.mono { font-family: var(--cr-font-mono); font-weight: var(--cr-weight-regular); }
 
 /* ---------------------------------------------------------------- job page: health and actions in the header, KPI tiles, then panels on a 12-column grid */
 .page-head:has(> .page-actions) { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--cr-space-4); }
@@ -894,6 +894,8 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
 /* A status chip with its explanation under it (a paused queue's author, age and reason). */
 .stc { display: flex; flex-direction: column; align-items: flex-start; gap: var(--cr-space-1); }
 .stc .pause-line { color: var(--cr-color-text-muted); font-size: var(--cr-text-xs); }
+/* An execution's error code under its state, as in the mock: muted, no tint (the chip already says it failed). */
+.stc > code.code { padding: 0; background: none; color: var(--cr-color-text-muted); font: var(--cr-weight-medium) var(--cr-text-xs) / 1.6 var(--cr-font-mono); white-space: normal; overflow-wrap: anywhere; }
 /* The row's own form (a queue's Pause reason), under its row. */
 .table .form-row td { padding-top: 0; border-top: 0; }
 .row-form {
@@ -1011,12 +1013,14 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
 .llm a.kpi:hover { border-color: var(--cr-color-border-strong); }
 .llm .kpi .l { display: flex; align-items: center; gap: var(--cr-space-2); }
 .llm .kpi .l .i { color: var(--c, var(--cr-color-text-muted)); }
-.llm-bars { display: flex; flex-direction: column; height: 11.5rem; }
-.llm-bars .fig { flex: 1; min-height: 0; }
-.llm-bars .fig > div { height: 100%; }
-.llm-vals { display: flex; padding-right: 6px; color: var(--cr-color-text-subtle); font-size: 0.6875rem; }
-.llm-vals span { flex: 1; text-align: center; }
-.llm-vals span:last-child { color: var(--cr-color-text); font-weight: var(--cr-weight-medium); }
+.llm-bars { display: flex; gap: var(--cr-space-3); height: 11.5rem; }
+.llm-bars > div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.llm-bars .plot { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; width: 100%; min-height: 0; color: var(--cr-color-text-subtle); font-size: 0.6875rem; }
+.llm-bars .bars { display: flex; align-items: flex-end; justify-content: center; gap: 3px; width: 100%; min-height: 2px; }
+.llm-bars .bars i { flex: 0 1 2.5rem; height: 100%; min-height: 2px; border-radius: 3px 3px 0 0; background: var(--cr-color-primary); }
+.llm-bars .bars i.alt { background: var(--cr-color-accent); }
+.llm-bars .d { color: var(--cr-color-text-muted); font-size: var(--cr-text-xs); }
+.llm-bars .today .num, .llm-bars .today .d { color: var(--cr-color-text); font-weight: var(--cr-weight-semibold); }
 .llm-empty { display: flex; align-items: center; gap: var(--cr-space-3); }
 .llm-empty > .i { flex: none; color: var(--cr-color-text-subtle); }
 .mbars { display: grid; gap: var(--cr-space-3); }

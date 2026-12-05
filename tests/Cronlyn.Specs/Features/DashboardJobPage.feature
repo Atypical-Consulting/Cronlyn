@@ -189,4 +189,5 @@ Feature: Dashboard job page
     When an operator opens the page of "hourly-sync"
     Then "Recent runs" lists 10 executions, newest first, the first created at 2026-12-05T13:00:00Z
     And each row has its actions behind its "…" button
+    And each execution id reads its first 8 and last 4 characters joined by "…", the full id on hover
     And "All runs" links to the Runs list filtered by the name "hourly-sync"
