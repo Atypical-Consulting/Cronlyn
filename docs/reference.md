@@ -165,6 +165,7 @@ The analyzers ship inside the `Cronlyn` package.
 Cronlyn gives coding assistants what they need to use it correctly the first time:
 
 - **[`llms.txt`](llms.txt)**: an index of every documentation page with a one-line description, in the [llmstxt.org](https://llmstxt.org) format. It lives in the `docs` folder next to the pages, and the specs check that it lists every page.
+- **[`llms-full.txt`](https://atypical-consulting.github.io/Cronlyn/llms-full.txt) on the website**: every page in one file, in the order of the documentation menu, built from these pages with the site.
 - **`AGENTS.md` at the root of the `Cronlyn` NuGet package**: the main patterns and anti-patterns, available offline wherever the package is installed.
 - **These pages inside the `Cronlyn` NuGet package**: every page and `llms.txt` under `docs/`, at the version you reference, for example `~/.nuget/packages/cronlyn/<version>/docs/llms.txt`. An assistant reads the index, then opens or searches only the page it needs, offline.
 - **Compiled samples**: the specs compile every C# code block in this documentation, the repository README and the package READMEs shown on nuget.org against the current source.

@@ -232,9 +232,21 @@ const docLink = (href) => {
   if (/^[\w-]+\.md$/.test(p)) return p.replace(/\.md$/, '.html') + h;
   if (p === 'architecture/cronlyn.html') return '../architecture/index.html' + h;
   if (p === 'llms.txt') return 'llms.txt' + h;
+  if (p === '../CHANGELOG.md') return 'changelog.html' + h;
   return `${REPO}/blob/main/${path.posix.normalize('docs/' + p)}${h}`; // anything outside docs: the repository
 };
 const docsMd = markdown({ rewrite: docLink });
+// A docs page minus the `<!-- snippet: skip <reason> -->` markers the specs read before a C# block they must not compile.
+const readDoc = (f) => read(path.join(DOCS, f)).replace(/^[ \t]*<!--\s*snippet:[^\n]*-->[ \t]*\n/gm, '');
+// The date of a page's last commit. A shallow clone would give every page the date of its newest commit, so it
+// shows no date at all (pages.yml checks out the full history).
+const git = (...args) => { try { return execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8' }).trim(); } catch { return ''; } };
+const fullHistory = git('rev-parse', '--is-shallow-repository') === 'false';
+const lastCommit = (rel) => (fullHistory ? git('log', '-1', '--format=%cs', '--', rel) : '');
+const sourceLine = (rel, what) => {
+  const date = lastCommit(rel);
+  return `<p class="source">${what} <a href="${REPO}/edit/main/${rel}">Edit this page</a>${date ? ` · Last updated <time datetime="${date}">${date}</time>` : ''}.</p>`;
+};
 // Icons of the docs menu: 24px line icons drawn in the stroke style of the search button. Unknown pages get a page icon.
 const ICONS = {
   'index.md': '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
@@ -253,6 +265,9 @@ const ICONS = {
   'mcp.md': '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/>',
   'api.md': '<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5a2 2 0 0 1 2-2 2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/>',
   'testing.md': '<path d="M9 3h6"/><path d="M10 3v6.5L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9.5V3"/><path d="M7 15h10"/>',
+  'production.md': '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
+  'troubleshooting.md': '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="m4.93 4.93 4.24 4.24M14.83 9.17l4.24-4.24M14.83 14.83l4.24 4.24M9.17 14.83l-4.24 4.24"/>',
+  'upgrading.md': '<circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/>',
   'reference.md': '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
   tutorial: '<path d="M22 10 12 5 2 10l10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>',
   architecture: '<rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M5 16v-3h14v3M12 8v5"/>',
@@ -271,12 +286,12 @@ const pager = (i) => {
 };
 const pages = [];
 order.forEach(([f, label], i) => {
-  const src = read(path.join(DOCS, f));
+  const src = readDoc(f);
   const title = (src.match(/^#\s+(.+)$/m)?.[1] ?? label).trim();
   const { body, toc } = docsMd.render(src);
   const file = `docs/${f.replace(/\.md$/, '.html')}`;
   write(file, page({ file, title: f === 'index.md' ? 'Documentation' : title, description: describe(src), body, active: 'docs', side: side(f), toc, foot: pager(i) + `
-    <p class="source">Generated from <a href="${REPO}/blob/main/docs/${f}">docs/${f}</a>. The executable specs in <code>tests/Cronlyn.Specs/Features</code> win when they disagree.</p>` }));
+    ` + sourceLine(`docs/${f}`, `Generated from <a href="${REPO}/blob/main/docs/${f}">docs/${f}</a>. The executable specs in <code>tests/Cronlyn.Specs/Features</code> win when they disagree.`) }));
   copy(path.join(DOCS, f), `docs/${f}`); // raw Markdown, for llms.txt readers
   pages.push(file);
 });
@@ -291,6 +306,9 @@ order.forEach(([f, label], i) => {
 }
 // llms.txt: verbatim next to the raw pages, and at the root with links pointing into docs/.
 copy(path.join(DOCS, 'llms.txt'), 'docs/llms.txt');
+// llms-full.txt: every docs page in the order of the docs menu, for a reader that wants it all in one request.
+write('llms-full.txt', `# Cronlyn documentation, full text\n\n> Every page of ${BASE_URL}docs/, in the order of its menu. Version ${VERSION}.\n\n`
+  + order.map(([f]) => `<!-- docs/${f} -->\n\n${readDoc(f).trim()}\n`).join('\n---\n\n'));
 write('llms.txt', read(path.join(DOCS, 'llms.txt')).replace(/\]\(([\w-]+\.md(?:#[\w-]+)?)\)/g, '](docs/$1)'));
 
 // ---------------------------------------------------------------- site pages (tutorial, compare, benchmarks)
