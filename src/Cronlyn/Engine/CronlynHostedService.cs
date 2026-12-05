@@ -53,6 +53,17 @@ internal sealed partial class CronlynHostedService(
     private DateTimeOffset _nextPurge = DateTimeOffset.MinValue;
     private DateTimeOffset _nextQueueDepth = DateTimeOffset.MinValue;
     private DateTimeOffset _nextOrphanCheck = DateTimeOffset.MinValue;
+
+    // When the loop's next cycle runs the time-driven work (occurrences, promotion, expiry, purge); until then a woken cycle only claims.
+    // The claim reads due Scheduled jobs and leaves expired ones out by itself, so that work changes what the dashboard shows, not what runs:
+    // once per PollInterval is enough, and an enqueue wakes the node to a claim alone.
+    private DateTimeOffset _nextFullCycle = DateTimeOffset.MinValue;
+
+    // 1: the next cycle is a full one whatever the time. Set when a run ends while a catch-up occurrence waits for its job to be idle.
+    private int _fullCycleRequested;
+
+    // The last occurrence pass is catching up missed occurrences one after another: the end of a run can make the next one due.
+    private volatile bool _catchUpWaiting;
     private IReadOnlyDictionary<(string Job, string Queue), long> _queueDepth = new Dictionary<(string, string), long>();
 
     private readonly string[] _queues = QueuePauses.Known(options, registry);
@@ -137,7 +148,7 @@ internal sealed partial class CronlynHostedService(
             // A job that finishes during the cycle can make work due after the cycle looked for it (the next catch-up occurrence of a
             // recurring job, counted as pending a moment before): the node is idle only after a cycle during which no job finished.
             var finished = Volatile.Read(ref _finishedJobs);
-            var claimed = await RunCycleAsync(cancellationToken);
+            var claimed = await RunCycleAsync(full: true, cancellationToken);
             var pending = _running.Values.Where(r => isBlocked is null || !isBlocked(r.Lease.Job.Id)).Select(r => r.Task!).ToArray();
             if (!claimed && pending.Length == 0 && Volatile.Read(ref _finishedJobs) == finished)
             {
@@ -167,7 +178,8 @@ internal sealed partial class CronlynHostedService(
             Volatile.Write(ref _wake, wake);
             try
             {
-                await RunCycleAsync(_stopLoop.Token);
+                var full = Interlocked.Exchange(ref _fullCycleRequested, 0) == 1 || timeProvider.GetUtcNow() >= _nextFullCycle;
+                await RunCycleAsync(full, _stopLoop.Token);
             }
             catch (OperationCanceledException) when (_stopLoop.IsCancellationRequested)
             {
@@ -192,7 +204,9 @@ internal sealed partial class CronlynHostedService(
     }
 
     /// <summary>One cycle. Returns whether a job was claimed.</summary>
-    private async Task<bool> RunCycleAsync(CancellationToken cancellationToken)
+    /// <param name="full">False for a cycle that only claims (see <see cref="_nextFullCycle"/>); a full one also runs the time-driven work.</param>
+    /// <param name="cancellationToken">Stops the cycle.</param>
+    private async Task<bool> RunCycleAsync(bool full, CancellationToken cancellationToken)
     {
         await _cycleLock.WaitAsync(cancellationToken);
         try
@@ -218,13 +232,17 @@ internal sealed partial class CronlynHostedService(
                 return false;
             }
 
-            await ScheduleOccurrencesAsync(storage, now, cancellationToken);
-            await storage.PromoteDueJobsAsync(now, cancellationToken);
-            await storage.ExpireJobsAsync(now, cancellationToken);
-            if (now >= _nextPurge)
+            if (full)
             {
-                await storage.PurgeFinishedJobsAsync(now - options.Retention, PurgedStates, cancellationToken);
-                _nextPurge = now.AddDays(1);
+                _nextFullCycle = now + PollInterval;
+                await ScheduleOccurrencesAsync(storage, now, cancellationToken);
+                await storage.PromoteDueJobsAsync(now, cancellationToken);
+                await storage.ExpireJobsAsync(now, cancellationToken);
+                if (now >= _nextPurge)
+                {
+                    await storage.PurgeFinishedJobsAsync(now - options.Retention, PurgedStates, cancellationToken);
+                    _nextPurge = now.AddDays(1);
+                }
             }
 
             // Heartbeats keep their pace however slow acquisitions are: a cycle that claims many jobs on a loaded database can outlast
@@ -363,6 +381,7 @@ internal sealed partial class CronlynHostedService(
 
     private async Task ScheduleOccurrencesAsync(IJobStorage storage, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        var catchUpWaiting = false;
         foreach (var recurring in await storage.GetRecurringJobsAsync(cancellationToken))
         {
             if (recurring.IsPaused || registry.Find(recurring.Name) is not { } job)
@@ -407,6 +426,7 @@ internal sealed partial class CronlynHostedService(
                     }
 
                     // Catch-up runs one after another: the next missed occurrence is created once nothing of this job is waiting or running.
+                    catchUpWaiting = true; // the end of a run of this job makes the next one due: it wakes the node to a full cycle
                     var pending = await storage.CountJobsAsync(
                         new JobQuery { RecurringJobName = recurring.Name, States = [JobState.Scheduled, JobState.Enqueued, JobState.Running] },
                         cancellationToken);
@@ -430,6 +450,8 @@ internal sealed partial class CronlynHostedService(
 
             await storage.TryAdvanceRecurringJobAsync(recurring.Name, recurring.LastOccurrence, advanceTo, cancellationToken);
         }
+
+        _catchUpWaiting = catchUpWaiting;
     }
 
     private void Start(JobLease lease)
@@ -450,6 +472,11 @@ internal sealed partial class CronlynHostedService(
                     Interlocked.Increment(ref _finishedJobs);
                     _running.TryRemove(lease.Job.Id, out _);
                     running.Dispose();
+                    if (_catchUpWaiting)
+                    {
+                        Volatile.Write(ref _fullCycleRequested, 1);
+                    }
+
                     Wake();
                 }
             });
