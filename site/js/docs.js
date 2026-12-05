@@ -124,3 +124,25 @@
     show();
   });
 })();
+
+/* Architecture: the Archify frame takes the height of its document, so the page scrolls and the frame never shows a
+   scrollbar. The render sizes its diagram from the viewport, but its height stays bounded, so the fit settles in a few passes. */
+(function () {
+  'use strict';
+  var frame = document.querySelector('iframe.arch');
+  if (!frame) return;
+  function watch() {
+    var doc = frame.contentDocument;
+    if (!doc || !doc.body) return;
+    function fit() {
+      var h = Math.ceil(doc.body.getBoundingClientRect().bottom + doc.defaultView.scrollY + parseFloat(getComputedStyle(doc.body).marginBottom));
+      if (Math.abs(frame.clientHeight - h) > 1) frame.style.height = h + frame.offsetHeight - frame.clientHeight + 'px';
+    }
+    // Resized on the next frame, not inside the observer's callback: the frame's new height lays the render out again, which a
+    // change made during delivery would report as a ResizeObserver loop.
+    new ResizeObserver(function () { requestAnimationFrame(fit); }).observe(doc.body);
+    fit();
+  }
+  frame.addEventListener('load', watch);
+  if (frame.contentDocument && frame.contentDocument.readyState === 'complete' && frame.contentDocument.URL !== 'about:blank') watch();
+})();
