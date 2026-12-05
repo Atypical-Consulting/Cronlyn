@@ -25,7 +25,7 @@ public sealed class CronlynBuilder
     /// <summary>True in client mode: the application stores jobs and never runs them.</summary>
     internal bool IsClient { get; }
 
-    /// <summary>The shared calendars, by name: dates on which the recurring jobs that name them (<see cref="JobBuilder.SkipOn(string)"/>) do not run.</summary>
+    /// <summary>The shared calendars, by name: dates on which the recurring jobs that name them (<see cref="JobBuilderExtensions.SkipOn{T}(T, string)"/>) do not run.</summary>
     internal Dictionary<string, HashSet<DateOnly>> Calendars { get; } = [with(StringComparer.Ordinal)];
 
     /// <summary>
@@ -51,11 +51,11 @@ public sealed class CronlynBuilder
     /// <summary>How long an idempotency key deduplicates enqueues of the same job name. 24 hours by default.</summary>
     public TimeSpan IdempotencyWindow { get; set; } = TimeSpan.FromHours(24);
 
-    /// <summary>How long finished executions are kept.</summary>
-    public RetentionOptions Retention { get; } = new();
+    /// <summary>Succeeded, skipped, expired and cancelled executions older than this are deleted by the daily cleanup. 30 days by default.</summary>
+    public TimeSpan Retention { get; set; } = TimeSpan.FromDays(30);
 
-    /// <summary>How nodes sharing the storage detect each other's failure.</summary>
-    public ClusterOptions Cluster { get; } = new();
+    /// <summary>A node silent for this long is marked <see cref="NodeStatus.Dead"/> and its jobs are released. 60 seconds by default.</summary>
+    public TimeSpan NodeTimeout { get; set; } = TimeSpan.FromSeconds(60);
 
     /// <summary>This node's identity and roles.</summary>
     public NodeOptions Node { get; } = new();
@@ -64,20 +64,26 @@ public sealed class CronlynBuilder
     public IList<Regex> Redaction { get; } = [];
 
     /// <summary>The jobs registered so far.</summary>
-    public IReadOnlyList<JobDefinition> Jobs => _jobs;
+    internal IReadOnlyList<JobDefinition> Jobs => _jobs;
 
-    /// <summary>The permission model of the dashboard, the MCP server and approvals; see <see cref="Security"/>.</summary>
+    /// <summary>The permission model of the dashboard, the MCP server and approvals; see <see cref="AddSecurity"/>.</summary>
     internal CronlynAuthorization Authorization { get; } = new();
 
     /// <summary>
-    /// Configures who may do what, from the dashboard and the MCP server, with any ASP.NET Core authentication scheme. Once called, a user
-    /// has only the permissions of the rules they match, and the dashboard no longer answers anonymous local requests.
+    /// Configures who may do what, from the dashboard and the MCP server, with any ASP.NET Core authentication scheme, and what agents may do
+    /// (exposed job types, approvals, change cap). Once a permission setting is given, a user has only the permissions of the rules they match,
+    /// and the dashboard no longer answers anonymous local requests; the agent settings alone keep the defaults.
     /// </summary>
-    public CronlynBuilder Security(Action<CronlynSecurityBuilder> configure)
+    public CronlynBuilder AddSecurity(Action<CronlynSecurityBuilder> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);
-        Authorization.IsConfigured = true;
+        var before = Authorization.PermissionSettings();
         configure(new CronlynSecurityBuilder(Services, Authorization));
+        if (!Authorization.PermissionSettings().Equals(before))
+        {
+            Authorization.IsConfigured = true;
+        }
+
         return this;
     }
 
@@ -207,20 +213,6 @@ public sealed class CronlynBuilder
 #endif
 }
 
-/// <summary>How long finished executions are kept before the daily cleanup deletes them.</summary>
-public sealed class RetentionOptions
-{
-    /// <summary>Succeeded, skipped, expired and cancelled executions older than this are deleted by the daily cleanup. 30 days by default.</summary>
-    public TimeSpan Finished { get; set; } = TimeSpan.FromDays(30);
-}
-
-/// <summary>Cluster settings shared by the nodes of one storage.</summary>
-public sealed class ClusterOptions
-{
-    /// <summary>A node silent for this long is marked <see cref="NodeStatus.Dead"/> and its jobs are released. 60 seconds by default.</summary>
-    public TimeSpan NodeTimeout { get; set; } = TimeSpan.FromSeconds(60);
-}
-
 /// <summary>This node's identity, roles and worker count.</summary>
 public sealed class NodeOptions
 {
@@ -235,7 +227,7 @@ public sealed class NodeOptions
 }
 
 /// <summary>A job registered in code.</summary>
-public sealed class JobDefinition
+internal sealed class JobDefinition
 {
     internal JobDefinition(
         string name,
@@ -292,7 +284,7 @@ public sealed class JobDefinition
 internal delegate Task<string?> JobInvoker(IServiceProvider services, JobContext context, string? payloadJson, CancellationToken cancellationToken);
 
 /// <summary>The jobs registered in code, by name and by type.</summary>
-public sealed class JobRegistry(IEnumerable<JobDefinition> jobs)
+internal sealed class JobRegistry(IEnumerable<JobDefinition> jobs)
 {
     private readonly Dictionary<string, JobDefinition> _byName = jobs.ToDictionary(j => j.Name, StringComparer.Ordinal);
 

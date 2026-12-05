@@ -310,7 +310,7 @@ public sealed class SecuritySteps(CronlynTestContext context, DashboardDriver da
     {
         await dashboard.BunitAsync();
         dashboard.Authorization!.SetAuthorized("auditor@example.com").SetRoles(role);
-        await dashboard.RenderAsync<Cronlyn.Dashboard.Components.Pages.AuditPage>();
+        await dashboard.RenderAsync<Cronlyn.Dashboard.Internal.Pages.AuditPage>();
     }
 
     [Then(@"^the page lists the retry of ""([^""]+)"" but not the retry of ""([^""]+)""$")]
@@ -325,7 +325,7 @@ public sealed class SecuritySteps(CronlynTestContext context, DashboardDriver da
     public async Task ThenRetryAllCountsOnly(string name)
     {
         var actions = (await dashboard.BunitAsync()).Services.GetRequiredService<DashboardActions>();
-        (await actions.CountRetryableAsync(new RetryFilter())).ShouldBe(1);
+        (await actions.CountRetryableAsync(new JobFilter { State = JobState.DeadLettered })).ShouldBe(1);
         (await context.Scheduler.GetJobAsync(_jobs[name]))!.State.ShouldBe(JobState.DeadLettered);
     }
 
@@ -369,7 +369,7 @@ public sealed class SecuritySteps(CronlynTestContext context, DashboardDriver da
     {
         if (!context.IsStarted)
         {
-            context.ServiceConfiguration.Add(services => services.TryAddScoped<ApprovalService>());
+            context.ServiceConfiguration.Add(services => services.TryAddScoped(ApprovalService.Create));
         }
 
         return (await context.EnsureStartedAsync()).Services.GetRequiredService<ApprovalService>();

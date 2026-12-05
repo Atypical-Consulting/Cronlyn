@@ -337,8 +337,9 @@
         _replayed = replayed;
     }
 
-    private RetryFilter CurrentRetryFilter() => new()
+    private JobFilter CurrentRetryFilter() => new()
     {
+        State = JobState.DeadLettered,
         JobName = _filter.JobName,
         Queue = _filter.Queue,
         CreatedAtOrAfter = _filter.CreatedAtOrAfter,

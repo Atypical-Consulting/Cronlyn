@@ -32,7 +32,7 @@ A step text is bound **exactly once** in this project. Before adding a binding, 
 Each work package owns its `Steps/<Package>/` folder (add files freely) and may add a partial
 `Support/CronlynTestContext.<Package>.cs` for its own scenario state. Existing partials:
 `CronlynTestContext.AI.cs` (AI), `CronlynTestContext.Mcp.cs` (MCP), `CronlynTestContext.Compilation.cs` (GEN),
-`CronlynTestContext.Security.cs` (AUTH: `ConfigureSecurity` adds to the `cronlyn.Security(...)` of every node, MCP host and dashboard app
+`CronlynTestContext.Security.cs` (AUTH: `ConfigureSecurity` adds to the `cronlyn.AddSecurity(...)` of every node, MCP host and dashboard app
 of the scenario; `ApiKeys` is a reloadable configuration for `AddApiKeys`; `McpLogs` captures the MCP host's logs).
 The rest of `Support/` and `Steps/Shared/` belongs to CORE; other packages change them additively and say so in their report.
 

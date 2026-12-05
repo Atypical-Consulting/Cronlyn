@@ -29,11 +29,11 @@ for (var i = 0; i < 4; i++)
     await jobs.WaitUntilIdleAsync();
 }
 
-var executions = await jobs.GetExecutionsAsync("heartbeat");
-Assert.Equal(4, executions.Count);
+var executions = await jobs.QueryJobsAsync(new JobFilter { JobName = "heartbeat" });
+Assert.Equal(4, executions.Items.Count);
 ```
 
 - `UseInMemory()` keeps tests fast and isolated.
 - `WaitUntilIdleAsync()` returns once no job is due or running, so assertions never race the workers.
 - The heartbeat runs at 10:00:30, 10:01:00, 10:01:30 and 10:02:00. 10:00:00 is not included: a new schedule starts with the first occurrence strictly after it is registered.
-- `GetExecutionsAsync` returns the executions oldest first, by creation time. Executions created at the same instant, which a fake clock makes common, come in job id order, not in the order they were enqueued; every storage provider, in-memory included, returns the same order.
+- `QueryJobsAsync` returns a page of executions (50 by default, `limit` up to 500), newest first, by creation time. Executions created at the same instant, which a fake clock makes common, come in job id order, not in the order they were enqueued; every storage provider, in-memory included, returns the same order.

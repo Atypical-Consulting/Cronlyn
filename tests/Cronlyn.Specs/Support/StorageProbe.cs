@@ -12,7 +12,7 @@ public class StorageProbe : DispatchProxy
     private IJobStorage _inner = null!;
     private Action _onCall = null!;
 
-    public static IJobStorage Wrap(IJobStorage inner, Action onCall)
+    internal static IJobStorage Wrap(IJobStorage inner, Action onCall)
     {
         var proxy = Create<IJobStorage, StorageProbe>();
         var probe = (StorageProbe)(object)proxy;

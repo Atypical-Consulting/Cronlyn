@@ -118,7 +118,7 @@ public static class DemoAuth
                 return Task.FromResult(AuthenticateResult.Fail("Invalid demo token."));
             }
 
-            // operator: jobs:read and jobs:write, admin: jobs:delete (see Permissions). Change them with Demo:Mcp:Roles to see CRN-MCP-FORBIDDEN.
+            // operator: jobs:read and jobs:write, admin: jobs:delete (see Permissions). Change them with Demo:Mcp:Roles to see CRN-FORBIDDEN.
             var roles = configuration.GetSection("Demo:Mcp:Roles").Get<string[]>() ?? ["operator", "admin"];
             Claim[] claims = [new(ClaimTypes.Name, Agent), .. roles.Select(r => new Claim(ClaimTypes.Role, r))];
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name)), Scheme.Name)));

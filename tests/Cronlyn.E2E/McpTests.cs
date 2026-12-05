@@ -74,7 +74,7 @@ public sealed class McpTests(WorkerApp app)
         var result = await client.CallAsync("schedule_job", new() { ["jobName"] = "heartbeat", ["dryRun"] = true });
 
         result.IsError.ShouldBe(true);
-        result.Structured().GetProperty("code").GetString().ShouldBe("CRN-MCP-FORBIDDEN");
+        result.Structured().GetProperty("code").GetString().ShouldBe("CRN-FORBIDDEN");
         result.Structured().GetProperty("message").GetString()!.ShouldContain("jobs:write");
         (await app.AuditAsync()).ShouldContain(e => e.Actor == "rita" && e.Source == "mcp" && e.Action == "schedule_job");
     }

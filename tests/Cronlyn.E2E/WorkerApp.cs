@@ -118,8 +118,8 @@ public sealed class WorkerApp : IAsyncLifetime
                  cronlyn.AddAlwaysFailsJob(job => { job.RunOn("0 0 1 1 *"); job.Retry = RetryPolicy.Exponential(1, TimeSpan.FromSeconds(1)); });
                  E2ESetup.TestUsers.AddSecurity(cronlyn, builder.Configuration);
              """),
-            ("""mcp.ExposeJobs("heartbeat")""",
-             """mcp.ExposeJobs("heartbeat", "always-fails", "slow-progress").RequireApproval("delete_job")"""),
+            ("""s.ExposeJobs("heartbeat")""",
+             """s.ExposeJobs("heartbeat", "always-fails", "slow-progress").RequireApproval(CronlynAction.Delete)"""),
             ("app.MapCronlynDashboard();",
              """
              app.MapCronlynDashboard();

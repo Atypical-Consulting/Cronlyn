@@ -4,6 +4,16 @@ Feature: Dashboard
   I want a real-time web dashboard
   So that I can see and act on jobs without writing code
 
+  Scenario: Mapping the dashboard without registering it says which call is missing
+    Given an application that calls AddCronlyn without AddDashboard
+    When it calls app.MapCronlynDashboard()
+    Then startup fails with "The Cronlyn dashboard is not registered: call cronlyn.AddDashboard() in AddCronlyn."
+
+  Scenario: Mapping the dashboard without AddCronlyn says which call is missing
+    Given an application that does not call AddCronlyn
+    When it calls app.MapCronlynDashboard()
+    Then startup fails with "Cronlyn is not registered: call builder.Services.AddCronlyn(...) before app.MapCronlynDashboard()."
+
   Scenario: See live job activity
     Given the dashboard is mapped at "/cronlyn"
     When a job starts, succeeds or fails

@@ -189,7 +189,7 @@ public sealed class FanOutSteps(CronlynTestContext context, V2Scenario scenario)
 /// </summary>
 public class RefusingStorage : DispatchProxy
 {
-    public IJobStorage Inner { get; set; } = null!;
+    internal IJobStorage Inner { get; set; } = null!;
 
     public int RefusedIndex { get; set; }
 

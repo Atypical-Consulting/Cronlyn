@@ -39,12 +39,26 @@ Without `job.Retry`, a job uses 5 attempts, exponential from 2 seconds, with 20%
 
 A dead-lettered job stays in storage, with every attempt and its exception. An operator replays it from the [dashboard](dashboard.md), an agent through the `retry_job` MCP tool, or code with `IJobScheduler.RetryAsync(jobId)`. A replay starts a fresh retry budget: the job gets the policy's attempts again, and `Attempt` keeps counting (after 5 attempts, the replay is attempt 6). Every replay is recorded in the audit log.
 
+`RetryAsync` also runs a cancelled, expired or skipped job again. It returns false, and changes nothing, for any other state or an unknown id. A succeeded job is never replayed in place: its result and its chain continuations stay what they were. To run it again, enqueue a new job with its payload. A replayed job has no time-to-live left: an expired job would otherwise expire again at once.
+
+## Change many jobs at once
+
+Three calls take a `JobFilter` and change every job that matches, returning how many they changed:
+
+| Call | Without `State` | With `State` |
+| --- | --- | --- |
+| `RetryManyAsync` | Dead-lettered jobs | `DeadLettered`, `Cancelled`, `Expired` or `Skipped`, as `RetryAsync`; another state is refused with `CRN-INVALID-REQUEST` |
+| `CancelManyAsync` | Waiting and running jobs, as `CancelAsync` | Only `Scheduled`, `Enqueued` or `Running`; another state is refused with `CRN-INVALID-REQUEST` |
+| `DeleteManyAsync` | Jobs in any state | Jobs in that state |
+
+Every criterion of `JobFilter` is optional and they combine: `JobName`, `Queue` and `RecurringJobName` match exactly, `NodeId` is the node that claimed the job last, and the time range is on the job's creation time, `CreatedBefore` excluded. A filter without any criterion is refused with `CRN-INVALID-REQUEST`: changing every job has to be spelled out. Each call walks the matching jobs oldest first, and leaves out jobs created after it started, so each job is changed once, even one that still matches afterwards. Each job gets its own audit entry (`retry`, `cancel`, `delete`), so the log answers "who did this to this job" for every job. A job another caller changes at the same time is skipped and not counted.
+
 ### Replay dead-lettered jobs in bulk
 
-After an outage, many jobs can be dead-lettered at once. `IJobScheduler.RetryManyAsync` replays every dead-lettered job that matches a filter and returns how many it replayed:
+After an outage, many jobs can be dead-lettered at once:
 
 ```csharp
-var replayed = await jobs.RetryManyAsync(new RetryFilter
+var replayed = await jobs.RetryManyAsync(new JobFilter
 {
     JobName = "sync-invoices",
     CreatedAtOrAfter = DateTimeOffset.Parse("2026-12-04T11:00:00Z"),
@@ -52,7 +66,27 @@ var replayed = await jobs.RetryManyAsync(new RetryFilter
 });
 ```
 
-Every criterion is optional and they combine; the name and queue match exactly, the time range is on the job's creation time, `CreatedBefore` excluded. Each job gets a fresh retry budget, as with `RetryAsync`, and its own `retry` entry in the audit log, so the log answers "who replayed this job" for every job. A job that another caller replays at the same time is skipped and not counted. The dashboard's **Retry all** and the MCP tool `retry_jobs` replay through the same rules.
+Each job gets a fresh retry budget, as with `RetryAsync`. Give a `State` to run again cancelled, expired or skipped jobs instead.
+
+### Cancel or delete many jobs
+
+```csharp
+var cancelled = await jobs.CancelManyAsync(new JobFilter { JobName = "send-newsletter", State = JobState.Enqueued });
+var deleted = await jobs.DeleteManyAsync(new JobFilter { JobName = "import-catalog", CreatedBefore = DateTimeOffset.Parse("2026-12-03T00:00:00Z") });
+```
+
+`CancelManyAsync` returns how many jobs it cancelled or asked to stop (running ones stop within a second).
+
+### Read jobs a page at a time
+
+```csharp
+var page = await jobs.QueryJobsAsync(new JobFilter { JobName = "import-catalog", State = JobState.Succeeded }, limit: 100);
+// page.Items, then QueryJobsAsync(filter, page.NextCursor) until NextCursor is null
+```
+
+Pages come newest first (by creation time, then id), 50 jobs by default; a `limit` outside 1 to 500 is refused with `CRN-INVALID-REQUEST`.
+
+The dashboard's **Retry all** and the MCP tool `retry_jobs` go through the same rules; `retry_jobs` changes at most 50 jobs per call.
 
 ## Idempotency keys
 
@@ -70,7 +104,7 @@ A key belongs to the last job created with it. Once that job is older than the w
 await jobs.ScheduleAsync<ReindexDocument>(payload, TimeSpan.FromSeconds(30), new EnqueueOptions { IdempotencyKey = "doc-42", Debounce = true });
 ```
 
-With `Debounce = true`, a call whose key finds a job that has not started yet (`Scheduled` or `Enqueued`) updates that job instead of leaving it as it was: it gets the call's payload and due time, and the call returns its id. A burst of edits to document 42 thus runs one reindex, 30 seconds after the last edit, with the last payload. Once the job has started, the next call creates a new job, which takes the key over, so the last change is never lost. `Debounce` without an `IdempotencyKey` does nothing.
+`Debounce` needs an `IdempotencyKey`: without one, the call is refused with `CRN-INVALID-REQUEST`. With `Debounce = true`, a call whose key finds a job that has not started yet (`Scheduled` or `Enqueued`) updates that job instead of leaving it as it was: it gets the call's payload and due time, and the call returns its id. A burst of edits to document 42 thus runs one reindex, 30 seconds after the last edit, with the last payload. Once the job has started, the next call creates a new job, which takes the key over, so the last change is never lost.
 
 ## Timeouts
 
@@ -84,7 +118,7 @@ Pass the `CancellationToken` to every async call, or timeouts and cancellation c
 
 ## Cancellation
 
-`IJobScheduler.CancelAsync(jobId)` cancels a job. A job that has not started yet never runs. If it is running, its `CancellationToken` is signalled within a second, on whichever node runs it. The job's state becomes `Cancelled`. The request is kept in the storage: if the node running the job cannot hear it (cut off, then declared dead) and the job is released, the next attempt is cancelled the same way, on the node that picked it up.
+`IJobScheduler.CancelAsync(jobId)` cancels a job and returns what it did: `CancelResult.Cancelled` when the job had not started (it never runs), `Requested` when it is running (its `CancellationToken` is signalled within a second, on whichever node runs it, and its state becomes `Cancelled`), `AlreadyFinished` or `NotFound`, which change nothing. The request is kept in the storage: if the node running the job cannot hear it (cut off, then declared dead) and the job is released, the next attempt is cancelled the same way, on the node that picked it up.
 
 ## Graceful shutdown
 
@@ -166,7 +200,7 @@ A job still waiting when its time-to-live runs out is not executed: its state be
 ## Why didn't a job run?
 
 ```csharp
-var diagnosis = await jobs.DiagnoseAsync("nightly-report");   // or DiagnoseAsync(jobId) for one execution
+var diagnosis = await jobs.DiagnoseAsync("nightly-report");   // or DiagnoseAsync(jobId) for one execution: null when it does not exist
 foreach (var finding in diagnosis.Findings)
 {
     Console.WriteLine($"{finding.Check}: {finding.Message}");

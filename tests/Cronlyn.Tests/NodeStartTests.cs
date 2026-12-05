@@ -30,7 +30,7 @@ public class NodeStartTests
 
         public static int HeartbeatsDuringStart { get; private set; }
 
-        public IJobStorage Inner { get; set; } = null!;
+        internal IJobStorage Inner { get; set; } = null!;
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {

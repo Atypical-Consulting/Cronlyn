@@ -76,8 +76,8 @@ builder.Services.AddCronlyn(cronlyn =>
 {
     cronlyn.UseEntityFrameworkCore<AppDbContext>();
     cronlyn.AddSendWelcomeEmailJob();
+    cronlyn.AddDashboard();
 });
-builder.Services.AddCronlynDashboard();
 
 var app = builder.Build();
 
@@ -115,7 +115,7 @@ It runs every night at 02:00 Brussels time, once per occurrence even with severa
 
 ## 6. Open the dashboard
 
-Browse to `/cronlyn`. Until you configure `cronlyn.Security`, the dashboard only answers requests from the local machine. Protect it before you deploy; see [Security](security.md).
+Browse to `/cronlyn`. Until you configure `cronlyn.AddSecurity`, the dashboard only answers requests from the local machine. Protect it before you deploy; see [Security](security.md).
 
 ## Next steps
 

@@ -16,7 +16,7 @@ public abstract class StorageContractTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    protected static NewJob Job(string name = "job", JobState state = JobState.Enqueued, DateTimeOffset? due = null, DateTimeOffset? created = null) => new()
+    internal static NewJob Job(string name = "job", JobState state = JobState.Enqueued, DateTimeOffset? due = null, DateTimeOffset? created = null) => new()
     {
         Id = new JobId(Guid.CreateVersion7(created ?? T0)),
         JobName = name,
@@ -25,7 +25,7 @@ public abstract class StorageContractTests
         DueAt = due ?? created ?? T0,
     };
 
-    protected static AcquireRequest Acquire(string node = "node-1", DateTimeOffset? now = null, IReadOnlyList<string>? queues = null,
+    internal static AcquireRequest Acquire(string node = "node-1", DateTimeOffset? now = null, IReadOnlyList<string>? queues = null,
         IReadOnlyList<string>? roles = null, IReadOnlyDictionary<string, ConcurrencyLimit>? limits = null, IReadOnlyCollection<string>? names = null) => new()
         {
             NodeId = node,
@@ -872,6 +872,29 @@ public abstract class StorageContractTests
         var replayed = await h.Storage.GetJobAsync(id, Ct);
         (replayed!.State, replayed.DueAt, replayed.Attempt, replayed.RetryBudgetStart, replayed.ErrorCode, replayed.FinishedAt).ShouldBe((JobState.Enqueued, T0.AddHours(1), 1, 1, (string?)null, (DateTimeOffset?)null));
         ((await h.Storage.TryAcquireAsync(Acquire(now: T0.AddHours(1)), Ct))?.Attempt).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_cancelled_expired_or_skipped_job_is_replayed_without_a_time_to_live()
+    {
+        await using var h = await CreateAsync();
+        var cancelled = await JobInStateAsync(h.Storage, JobState.Enqueued, T0);
+        (await h.Storage.RequestCancellationAsync(cancelled, T0, Ct)).ShouldBe(CancelResult.Cancelled);
+        var expiring = Job() with { ExpiresAt = T0.AddMinutes(1) };
+        await h.Storage.EnqueueAsync(expiring, Ct);
+        (await h.Storage.ExpireJobsAsync(T0.AddMinutes(1), Ct)).ShouldBe([expiring.Id]);
+        var skipped = await JobInStateAsync(h.Storage, JobState.Skipped, T0);
+        var running = await JobInStateAsync(h.Storage, JobState.Running, T0);
+
+        foreach (var id in (JobId[])[cancelled, expiring.Id, skipped])
+        {
+            (await h.Storage.ReplayAsync(id, T0.AddHours(1), Ct)).ShouldBeTrue();
+            var replayed = await h.Storage.GetJobAsync(id, Ct);
+            (replayed!.State, replayed.DueAt, replayed.ExpiresAt, replayed.FinishedAt).ShouldBe((JobState.Enqueued, T0.AddHours(1), (DateTimeOffset?)null, (DateTimeOffset?)null));
+        }
+
+        (await h.Storage.ReplayAsync(running, T0.AddHours(1), Ct)).ShouldBeFalse();
+        (await h.Storage.ExpireJobsAsync(T0.AddDays(1), Ct)).ShouldBeEmpty();
     }
 
     // ---------------------------------------------------------------- nodes

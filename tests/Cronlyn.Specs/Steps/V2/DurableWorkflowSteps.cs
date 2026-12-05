@@ -121,24 +121,24 @@ public sealed partial class DurableWorkflowSteps(CronlynTestContext context, V2S
         states.Where(s => s != JobState.Succeeded).ShouldAllBe(s => s == JobState.Scheduled); // the approval's timeout
     }
 
-    [Then(@"^an approval link is available from code, the dashboard and the MCP server$")]
-    public async Task ThenAnApprovalLinkIsAvailable()
+    [Then(@"^the approval request is available from code, the dashboard and the MCP server$")]
+    public async Task ThenTheApprovalRequestIsAvailable()
     {
-        // Code: the workflow instance names its pending request, and ApprovalService gives its link.
+        // Code: the workflow instance names its pending request, and ApprovalService reads it.
         var instance = await scenario.GetWorkflowAsync();
         var id = instance.ApprovalRequestId.ShouldBeOfType<long>();
         var approval = (await scenario.Approvals.GetAsync(id)).ShouldBeOfType<ApprovalRequest>();
         approval.State.ShouldBe(ApprovalState.Pending);
-        approval.Link.ShouldBe($"approvals/{id}");
+        var link = $"approvals/{id}";
 
         // Dashboard: its approval list page shows the request and links to it.
-        await dashboard.AssertApprovalListedAsync(id, approval.Link);
+        await dashboard.AssertApprovalListedAsync(id, link);
 
         // MCP server: list_approvals.
         var result = await context.CallMcpToolAsync(McpToolNames.ListApprovals);
         result.IsError.ShouldNotBe(true, string.Join("\n", result.Content.OfType<TextContentBlock>().Select(t => t.Text)));
         var items = JsonNode.Parse(result.StructuredContent!.Value.GetRawText())!["items"]!.AsArray();
-        items.ShouldContain(i => i!["id"]!.GetValue<long>() == id && i["link"]!.GetValue<string>() == approval.Link);
+        items.ShouldContain(i => i!["id"]!.GetValue<long>() == id && i["link"]!.GetValue<string>() == link);
     }
 
     [When(@"^an authorized user approves with the comment ""([^""]+)""$")]

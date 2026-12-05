@@ -3,7 +3,7 @@ using Cronlyn.Storage;
 namespace Cronlyn.Engine;
 
 /// <summary>
-/// Fixed-window counters shared by all nodes, for every per-window limit: a job's <see cref="JobBuilder.RateLimit"/>, the MCP server's changes
+/// Fixed-window counters shared by all nodes, for every per-window limit: a job's <see cref="JobBuilderExtensions.RateLimit{T}"/>, the MCP server's changes
 /// per caller and <c>Cronlyn.AI</c>'s tokens per minute. Windows are aligned on the UTC clock (a one-minute window starts at second 0).
 /// Internal: visible to <c>Cronlyn.AI</c>, <c>Cronlyn.Mcp</c> and the dashboard.
 /// </summary>
@@ -12,7 +12,7 @@ internal static class RateLimiter
     /// <summary>The attempt metadata key of a throttled attempt's reason (<see cref="JobThrottledException.Reason"/>).</summary>
     public const string ThrottledKey = "cronlyn.throttled";
 
-    /// <summary>The reason of an attempt held back by its job's <see cref="JobBuilder.RateLimit"/>.</summary>
+    /// <summary>The reason of an attempt held back by its job's <see cref="JobBuilderExtensions.RateLimit{T}"/>.</summary>
     public const string RateLimitReason = "rate-limit";
 
     /// <summary>The reasons of throttled LLM attempts (<c>Cronlyn.AI</c>), named here so a diagnosis can read them.</summary>
@@ -48,7 +48,7 @@ internal static class RateLimiter
         throw new JobThrottledException(windowStart + window, message) { Reason = RateLimitReason };
     }
 
-    /// <summary>The counter of a job's <see cref="JobBuilder.RateLimit"/> for this payload's key, in the window of <paramref name="now"/>.</summary>
+    /// <summary>The counter of a job's <see cref="JobBuilderExtensions.RateLimit{T}"/> for this payload's key, in the window of <paramref name="now"/>.</summary>
     public static (string Counter, DateTimeOffset WindowStart, string Key) OfJob(JobDefinition job, (int Executions, TimeSpan Per) limit, string? payload, DateTimeOffset now)
     {
         var key = KeyOf(job, payload);

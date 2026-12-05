@@ -10,7 +10,7 @@ public sealed partial class CronlynTestContext
     private readonly List<Action<CronlynSecurityBuilder>> _security = [];
 
     /// <summary>
-    /// The scenario's <c>cronlyn.Security(...)</c>, applied to the nodes, the MCP host and the dashboard's TestServer app. Without any,
+    /// The scenario's <c>cronlyn.AddSecurity(...)</c>, applied to the nodes, the MCP host and the dashboard's TestServer app. Without any,
     /// the apps keep the defaults (the MCP host still maps the agent's <c>permission</c> claims unless <see cref="McpDefaultPermissions"/>).
     /// </summary>
     public void ConfigureSecurity(Action<CronlynSecurityBuilder> configure)
@@ -30,7 +30,7 @@ public sealed partial class CronlynTestContext
     {
         if (_security.Count > 0 || more is not null)
         {
-            cronlyn.Security(s =>
+            cronlyn.AddSecurity(s =>
             {
                 more?.Invoke(s);
                 _security.ForEach(c => c(s));

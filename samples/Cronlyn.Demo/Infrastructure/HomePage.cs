@@ -90,14 +90,14 @@ public static class HomePage
         }
 
         var health = await services.GetRequiredService<HealthCheckService>().CheckHealthAsync(cancellationToken);
-        var pending = await services.GetRequiredService<ApprovalService>().ListAsync(ApprovalState.Pending, cancellationToken: cancellationToken);
+        var pending = (await services.GetRequiredService<ApprovalService>().QueryAsync(ApprovalState.Pending, cancellationToken: cancellationToken)).Items;
         return new Status(
             DemoChatClients.UsesRealModel(services.GetRequiredService<IConfiguration>()),
             health.Status.ToString(),
             totals,
             [.. areas.Select(a => new AreaStatus(a.Name, a.Summary))],
             demos,
-            [.. pending.Select(r => new ApprovalStatus(r.Id, r.Source, r.Action, r.Target, "/cronlyn/" + r.Link))],
+            [.. pending.Select(r => new ApprovalStatus(r.Id, r.Source, r.Action, r.Target, $"/cronlyn/approvals/{r.Id}"))],
             areas.SelectMany(a => a.Demos).OfType<WorkflowsDemo>().FirstOrDefault()?.WaitingOrder,
             DateTimeOffset.Now);
     }

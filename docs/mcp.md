@@ -9,18 +9,23 @@ dotnet add package Cronlyn.Mcp
 ```csharp
 builder.Services.AddCronlyn(cronlyn =>
 {
-    cronlyn.AddMcp(mcp => mcp.ExposeJobs("send-reminder", "generate-report"));
-    cronlyn.Security(s =>
+    cronlyn.AddMcp();
+    cronlyn.AddSecurity(s =>
     {
         s.MapScope("cronlyn.write", CronlynPermissions.JobsRead | CronlynPermissions.JobsWrite);
         s.MapRole("ops-admin", CronlynPermissions.All);
         s.AddApiKeys(builder.Configuration.GetSection("Cronlyn:ApiKeys"));
+        s.ExposeJobs("send-reminder", "generate-report");
     });
 });
 
 var app = builder.Build();
-app.MapCronlynMcp(); // /cronlyn/mcp
+app.MapCronlynMcp(); // MapCronlynMcp(string path = "/cronlyn/mcp")
 ```
+
+`AddMcp` takes no options: who may do what, which job types agents may schedule, approvals and the change cap are set in [`AddSecurity`](security.md), next to the permissions they limit.
+
+`app.MapCronlynMcp()` without `cronlyn.AddMcp()` stops the app at startup with `The Cronlyn MCP server is not registered: call cronlyn.AddMcp() in AddCronlyn.`
 
 ## Authentication
 
@@ -35,69 +40,69 @@ The MCP endpoint always requires an authenticated caller, through your applicati
 | `get_execution_logs` | `jobs:read` | The log lines of a job, oldest first, at most 50 per page, with a cursor for the next page; [secrets redacted](#secret-redaction) |
 | `diagnose_job` | `jobs:read` | Why a job (`jobName`) or one execution (`jobId`) has not run or does not run yet: each finding's check and a sentence; see [Why didn't a job run?](execution.md#why-didnt-a-job-run) |
 | `explain_failure` | `jobs:read` | A short explanation of why a job failed; see [Failure diagnosis](#failure-diagnosis) |
+| `list_approvals` | `jobs:read` | Approval requests, pending ones by default (`state` picks another), newest first, at most 50 per page, with a cursor for the next page; each has a link to its dashboard page; see [Human approval](#human-approval) |
 | `schedule_job` | `jobs:write` | Enqueues, delays or schedules an exposed job type |
-| `retry_job` | `jobs:write` | Replays a dead-lettered job |
-| `retry_jobs` | `jobs:write` | Replays the dead-lettered jobs that match a filter (job name, queue, creation time range), oldest first, at most 50 per call; the response lists the replayed job ids and how many more match; see [Bulk replay](#bulk-replay) |
-| `pause_job` | `jobs:write` | Pauses or resumes a recurring job |
-| `backfill_job` | `jobs:write` | Creates one execution per occurrence of a recurring job between `from` and `to` (both included, in the past, at most 1000); occurrences that already have one get none; `dryRun: true` lists the occurrences only; see [Backfill](scheduling.md#backfill-a-past-range) |
+| `retry_job` | `jobs:write` | Runs a dead-lettered, cancelled, expired or skipped job again, with a fresh retry budget; any other state (a succeeded job included) is refused with `CRN-JOB-STATE` |
+| `retry_jobs` | `jobs:write` | Runs again the jobs that match a filter (`jobName`, `queue`, `state`, `createdAtOrAfter`, `createdBefore`; dead-lettered when `state` is left out), oldest first, at most 50 per call; the response lists the job ids and the cursor of the next call; see [Bulk calls](#bulk-calls) |
+| `pause_job` | `jobs:write` | Pauses a recurring job, or resumes it with `resume: true` |
 | `pause_queue` | `jobs:write` | Pauses a whole queue, or resumes it with `resume: true`: none of its jobs starts while it is paused; see [Pause a queue](execution.md#pause-a-queue) |
+| `backfill_job` | `jobs:write` | Creates one execution per occurrence of a recurring job between `from` and `to` (both included, in the past, at most 1000); occurrences that already have one get none; `dryRun: true` lists the occurrences only; see [Backfill](scheduling.md#backfill-a-past-range) |
 | `delete_job` | `jobs:delete` | Deletes a job |
-| `list_approvals` | `jobs:read` | Approval requests, pending ones by default (`state` picks another), newest first, at most 50 per page, with a cursor for the next page; each has a link to its dashboard page; see [Human approval](#human-approval-for-destructive-actions) |
 
-Each tool has a JSON schema for its input and its output.
+Each tool has a JSON schema for its input and its output. Every tool that changes something accepts `dryRun` and `approvalRequestId`. A call with an argument the tool does not declare is refused with `CRN-INVALID-REQUEST`, naming it: a typo such as `jobNmae` must not widen a filter to every job.
 
 ## Permissions
 
 Permissions come from [Security](security.md), the model the dashboard shares:
 
-- Without `cronlyn.Security`, any authenticated caller has `jobs:read`. Without anything more, an agent can look but not touch.
+- Without `cronlyn.AddSecurity`, any authenticated caller has `jobs:read`. Without anything more, an agent can look but not touch.
 - With it, a caller has the permissions its roles, scopes, claims or API key are mapped to, and nothing else.
-- A call without the permission is refused with code `CRN-MCP-FORBIDDEN`, and the error names the permission it needs.
-- [Rules for single jobs](security.md#rules-for-single-jobs) apply to every tool: a call on a job a rule refuses is refused with `CRN-MCP-FORBIDDEN`, and `list_jobs`, `list_approvals` and `retry_jobs` leave such jobs out.
+- A call without the permission is refused with code `CRN-FORBIDDEN`, and the error names the permission it needs.
+- [Rules for single jobs](security.md#rules-for-single-jobs) apply to every tool: a call on a job a rule refuses is refused with `CRN-FORBIDDEN`, and `list_jobs`, `list_approvals` and `retry_jobs` leave such jobs out.
 - Every refusal is recorded in the audit log, read tools included.
 
 ## Exposed job types
 
-`schedule_job` only accepts the job types listed in `ExposeJobs`. Scheduling any other, for example `charge-order`, is refused with code `CRN-MCP-JOB-NOT-EXPOSED`. Agents can still read every job, so they can diagnose any failure.
+`schedule_job` only accepts the job types listed with `s.ExposeJobs(...)` in `AddSecurity`. Scheduling any other, for example `charge-order`, is refused with code `CRN-JOB-NOT-EXPOSED`. Agents can still read every job, so they can diagnose any failure.
 
 ## Errors
 
-A refused or failed call comes back as a tool result with `isError: true`, carrying the error's [code](reference.md#errors), its message, a suggested fix and the help link.
+A refused or failed call comes back as a tool result with `isError: true`, carrying the error's [code](reference.md#errors), its message, a suggested fix and the help link: `CRN-FORBIDDEN` for a missing permission or a rule, `CRN-NOT-FOUND` for an unknown job, recurring job or approval, `CRN-JOB-STATE` when the job's state does not allow the call, `CRN-INVALID-REQUEST` for arguments that fail validation.
 
 ## Dry runs
 
-Every tool that changes something accepts `dryRun: true`. Nothing changes; the response gives the validation result, and for `schedule_job` with a cron schedule the next 5 occurrences.
+Every tool that changes something accepts `dryRun: true`. Nothing changes; the response gives the validation result and what the call would do: for `schedule_job` with a cron schedule the next 5 occurrences, for `retry_jobs` the jobs it would replay.
 
-## Bulk replay
+## Bulk calls
 
-`retry_jobs` replays dead-lettered jobs in bulk, one page per call: at most 50 (or its `limit`, if lower), oldest first. With `dryRun: true` it lists the jobs it would replay and changes nothing. The response's `remaining` says how many matching jobs are left; call it again until it is 0. Each replay is recorded in the audit log as a `retry` of its job, with the agent's identity, on top of the `retry_jobs` call itself.
+`retry_jobs` replays jobs in bulk, one page per call: at most 50 (or its `limit`, if lower), oldest first. With `dryRun: true` it lists the jobs it would replay and changes nothing. The response's `nextCursor` continues the walk: call again with `cursor` set to it until it is null. The cursor also pins the time of the first call, so a job is changed once even when it still matches afterwards. Each job replayed is recorded in the audit log as a `retry` of that job, with the agent's identity, on top of the call itself. A filter without any criterion is refused with `CRN-INVALID-REQUEST`: changing everything has to be spelled out.
 
 ## Cap changes per caller
 
 ```csharp
-cronlyn.AddMcp(mcp => mcp.MaxChangesPerMinute = 20);
+cronlyn.AddSecurity(s => s.MaxChangesPerMinute = 20);
 ```
 
-An agent in a loop can change many jobs fast. `MaxChangesPerMinute` caps how many changes each caller (its authenticated identity) makes per minute, across all nodes: every call to a tool that changes something counts, a dry run does not, nor a call refused for its permission. Minutes are aligned on the UTC clock. A call over the cap changes nothing: it is refused with `CRN-MCP-RATE-LIMITED`, whose message says when the next minute starts, and the refusal is recorded in the audit log. To replay many jobs, one `retry_jobs` call counts as one change. Without `MaxChangesPerMinute` (the default), there is no cap.
+An agent in a loop can change many jobs fast. `MaxChangesPerMinute` caps how many changes each caller (its authenticated identity) makes per minute, across all nodes: every call that changes something counts, a dry run does not, nor a call refused for its permission. Minutes are aligned on the UTC clock. A call over the cap changes nothing: it is refused with `CRN-RATE-LIMITED`, whose message says when the next minute starts, and the refusal is recorded in the audit log. A `retry_jobs` call counts one change per job it may replay (its `limit`, 50 by default) and gives back the ones it did not use; with fewer changes left in the minute than its `limit`, it is refused: pass a lower `limit`. Without `MaxChangesPerMinute` (the default), there is no cap.
 
 ## Audit log
 
 Every call to a tool that changes something, and every refused call, is recorded with the caller's authenticated identity, the tool, its arguments and its result. The audit log is visible in the dashboard's [audit page](dashboard.md#audit-log).
 
-## Human approval for destructive actions
+## Human approval
 
-When the policy requires approval for a tool such as `delete_job`, an agent's call does not delete anything. It creates an approval request, shown in the dashboard, and the tool returns the request's id.
+When the security requires approval for an action such as `CronlynAction.Delete`, an agent's call to `delete_job` does not delete anything. It creates an approval request, shown in the dashboard, and the tool returns the request's id.
 
 ```csharp
-cronlyn.AddMcp(mcp => mcp.RequireApproval(McpToolNames.DeleteJob));
-cronlyn.Security(s =>
+cronlyn.AddSecurity(s =>
 {
+    s.RequireApproval(CronlynAction.Delete);
     s.MapScope("cronlyn.admin", CronlynPermissions.JobsRead | CronlynPermissions.JobsDelete); // the agent
     s.MapRole("ops-lead", CronlynPermissions.JobsRead | CronlynPermissions.ApprovalsDecide);  // the approvers
 });
 ```
 
-`RequireApproval` accepts `retry_job`, `pause_job`, `pause_queue` and `delete_job`. The agent still needs the tool's permission: without it the call is refused with `CRN-MCP-FORBIDDEN` and no request is created. With it, the result is the usual one with `approvalRequestId` set, and nothing changes. A `dryRun` call creates no request.
+`RequireApproval` takes the [actions](security.md#permissions) that need a person's approval first: any action that changes something (`Schedule`, `Retry`, `Cancel`, `Trigger`, `Pause`, `Resume`, `ChangeSchedule`, `Delete`). It holds every tool that performs the action, bulk tools included: `CronlynAction.Retry` holds `retry_job` and `retry_jobs`, `CronlynAction.Trigger` holds `backfill_job`. Dashboard users and your own code are never held. The agent still needs the tool's permission: without it the call is refused with `CRN-FORBIDDEN` and no request is created. With it, the result is the usual one with `approvalRequestId` set, and nothing changes. A `dryRun` call creates no request.
 
 A user with `approvals:decide` approves or rejects the request in the dashboard (or in code with `ApprovalService`; see [Wait for human approval](workflows.md#wait-for-human-approval)). Once it is approved, the agent calls the tool again with the same arguments and `approvalRequestId`. The request stores the arguments of the call that created it, and the second call goes ahead only if:
 
@@ -106,7 +111,7 @@ A user with `approvals:decide` approves or rejects the request in the dashboard 
 - it was created by the same caller (the same agent identity or `api-key:<name>`),
 - it was not used yet: an approval is good for one call.
 
-Any other call with that `approvalRequestId` is refused with `CRN-MCP-APPROVAL-INVALID` and changes nothing. A call that names an argument twice in different cases (`jobId` and `JobId`) is refused the same way.
+Any other call with that `approvalRequestId` is refused with `CRN-APPROVAL-INVALID` and changes nothing, even a call whose action is not held, such as a resume with the approval of a pause. A call that names an argument twice in different cases (`jobId` and `JobId`) is refused the same way.
 
 The agent never approves its own request, even when its identity has `approvals:decide`: see [Four-eyes approvals](security.md#four-eyes-approvals). The agent can follow its requests with `list_approvals`. Both calls are in the audit log.
 

@@ -7,6 +7,9 @@ public class JobBuilder
 {
     private readonly List<string> _roles = [];
 
+    /// <summary>Adds a role the job's nodes need (<see cref="JobBuilderExtensions.RequireRole{T}"/>).</summary>
+    internal void AddRole(string role) => _roles.Add(role);
+
     internal JobBuilder()
     {
     }
@@ -41,13 +44,13 @@ public class JobBuilder
     /// <summary>A job still waiting after this long is <see cref="JobState.Expired"/>.</summary>
     public TimeSpan? TimeToLive { get; set; }
 
-    /// <summary>At most this many executions start per window, across all nodes, per rate-limit key; set with <see cref="RateLimit"/>.</summary>
-    internal (int Executions, TimeSpan Per)? ExecutionRateLimit { get; private set; }
+    /// <summary>At most this many executions start per window, across all nodes, per rate-limit key; set with <see cref="JobBuilderExtensions.RateLimit{T}"/>.</summary>
+    internal (int Executions, TimeSpan Per)? ExecutionRateLimit { get; set; }
 
     /// <summary>Computes the rate-limit key from the payload object, for every per-window limit of the job.</summary>
     internal Func<object?, string>? RateLimitKeySelector { get; private protected set; }
 
-    /// <summary>The roles a node must all have to run the job, added with <see cref="RequireRole"/>.</summary>
+    /// <summary>The roles a node must all have to run the job, added with <see cref="JobBuilderExtensions.RequireRole{T}"/>.</summary>
     public IReadOnlyList<string> RequiredRoles => _roles;
 
     /// <summary>The current payload schema version. A payload stored without a version is version 1.</summary>
@@ -56,7 +59,7 @@ public class JobBuilder
     internal List<PayloadMigration> PayloadMigrations { get; } = [];
 
     /// <summary>Options owned by other packages (for example <c>Cronlyn.AI</c>'s token budget), set through their extension members.</summary>
-    public IDictionary<string, object?> Properties { get; } = new Dictionary<string, object?>(StringComparer.Ordinal);
+    internal IDictionary<string, object?> Properties { get; } = new Dictionary<string, object?>(StringComparer.Ordinal);
 
     /// <summary>Runs the job on a cron schedule (5 fields, or 6 with seconds first) in an IANA time zone (UTC by default).</summary>
     public JobBuilder RunOn(string cron, string? timeZone = null)
@@ -65,30 +68,11 @@ public class JobBuilder
         return this;
     }
 
-    /// <summary>The dates (in the schedule's time zone) on which the recurring job does not run, from <see cref="SkipOn(DateOnly[])"/>.</summary>
+    /// <summary>The dates (in the schedule's time zone) on which the recurring job does not run, from <see cref="JobBuilderExtensions.SkipOn{T}(T, DateOnly[])"/>.</summary>
     internal HashSet<DateOnly> SkipDates { get; } = [];
 
     /// <summary>The shared calendars (<see cref="CronlynBuilder.AddCalendar"/>) whose dates the recurring job skips.</summary>
     internal List<string> SkipCalendars { get; } = [];
-
-    /// <summary>
-    /// The recurring job does not run on these dates, in its schedule's time zone: each occurrence that falls on one is recorded as
-    /// <see cref="JobState.Skipped"/>, with the reason in its metadata (<c>cronlyn.skip_reason</c>).
-    /// </summary>
-    public JobBuilder SkipOn(params DateOnly[] dates)
-    {
-        ArgumentNullException.ThrowIfNull(dates);
-        SkipDates.UnionWith(dates);
-        return this;
-    }
-
-    /// <summary>The recurring job does not run on the dates of a shared calendar, added with <see cref="CronlynBuilder.AddCalendar"/>; an unknown name fails the start.</summary>
-    public JobBuilder SkipOn(string calendar)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(calendar);
-        SkipCalendars.Add(calendar);
-        return this;
-    }
 
     /// <summary>Sets <see cref="MisfirePolicy"/>: how many catch-up executions missed occurrences get.</summary>
     public JobBuilder Misfire(MisfirePolicy policy)
@@ -97,38 +81,75 @@ public class JobBuilder
         return this;
     }
 
+    /// <summary>The longest the job may go without a success before its <c>cronlyn-job:&lt;name&gt;</c> health check reports <c>Unhealthy</c>. Null: no health check.</summary>
+    public TimeSpan? SuccessWindow { get; internal set; }
+}
+
+/// <summary>
+/// The fluent options of every job, as extensions that return the builder they were called on, so a chain keeps its payload type
+/// (<c>job.RunOn(...).RateLimit(...).RunOn(...)</c> stays a <see cref="JobBuilder{TPayload}"/>).
+/// </summary>
+public static class JobBuilderExtensions
+{
+    /// <summary>
+    /// The recurring job does not run on these dates, in its schedule's time zone: each occurrence that falls on one is recorded as
+    /// <see cref="JobState.Skipped"/>, with the reason in its metadata (<c>cronlyn.skip_reason</c>).
+    /// </summary>
+    public static T SkipOn<T>(this T job, params DateOnly[] dates)
+        where T : JobBuilder
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        ArgumentNullException.ThrowIfNull(dates);
+        job.SkipDates.UnionWith(dates);
+        return job;
+    }
+
+    /// <summary>The recurring job does not run on the dates of a shared calendar, added with <see cref="CronlynBuilder.AddCalendar"/>; an unknown name fails the start.</summary>
+    public static T SkipOn<T>(this T job, string calendar)
+        where T : JobBuilder
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        ArgumentException.ThrowIfNullOrWhiteSpace(calendar);
+        job.SkipCalendars.Add(calendar);
+        return job;
+    }
+
     /// <summary>
     /// At most <paramref name="executions"/> executions start per window of <paramref name="per"/> (fixed windows aligned on the UTC clock),
     /// across all nodes, and per key when the job has a rate-limit key. A job over the limit is rescheduled at the start of the next window,
     /// without counting toward its retry policy.
     /// </summary>
-    public JobBuilder RateLimit(int executions, TimeSpan per)
+    public static T RateLimit<T>(this T job, int executions, TimeSpan per)
+        where T : JobBuilder
     {
+        ArgumentNullException.ThrowIfNull(job);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(executions, 0);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(per, TimeSpan.Zero);
-        ExecutionRateLimit = (executions, per);
-        return this;
+        job.ExecutionRateLimit = (executions, per);
+        return job;
     }
 
     /// <summary>The job only runs on nodes with this role.</summary>
-    public JobBuilder RequireRole(string role)
+    public static T RequireRole<T>(this T job, string role)
+        where T : JobBuilder
     {
-        _roles.Add(role);
-        return this;
+        ArgumentNullException.ThrowIfNull(job);
+        ArgumentException.ThrowIfNullOrWhiteSpace(role);
+        job.AddRole(role);
+        return job;
     }
-
-    /// <summary>The longest the job may go without a success before its <c>cronlyn-job:&lt;name&gt;</c> health check reports <c>Unhealthy</c>. Null: no health check.</summary>
-    public TimeSpan? SuccessWindow { get; private set; }
 
     /// <summary>
     /// Gives the job a <c>cronlyn-job:&lt;name&gt;</c> health check (registered by <c>AddHealthChecks().AddCronlyn()</c>): <c>Unhealthy</c> when its last
     /// success is older than <paramref name="window"/>, <c>Degraded</c> when the last occurrence of a recurring job did not run.
     /// </summary>
-    public JobBuilder RequireSuccessWithin(TimeSpan window)
+    public static T RequireSuccessWithin<T>(this T job, TimeSpan window)
+        where T : JobBuilder
     {
+        ArgumentNullException.ThrowIfNull(job);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(window, TimeSpan.Zero);
-        SuccessWindow = window;
-        return this;
+        job.SuccessWindow = window;
+        return job;
     }
 }
 
@@ -155,7 +176,7 @@ public sealed class JobBuilder<TPayload> : JobBuilder
     }
 
     /// <summary>
-    /// Applies the job's per-window limits per key computed from the payload (for example per tenant): its <see cref="JobBuilder.RateLimit"/>,
+    /// Applies the job's per-window limits per key computed from the payload (for example per tenant): its <see cref="JobBuilderExtensions.RateLimit{T}"/>,
     /// and with <c>Cronlyn.AI</c> its model's tokens per minute.
     /// </summary>
     public JobBuilder<TPayload> RateLimitKey(Func<TPayload, string> key)

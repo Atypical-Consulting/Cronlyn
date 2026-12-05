@@ -111,7 +111,7 @@ public sealed class WorkflowsDemo : IDemo
     {
         var workflows = round.Services.GetRequiredService<WorkflowClient>();
         var approvals = round.Services.GetRequiredService<ApprovalService>();
-        if ((await approvals.ListAsync(ApprovalState.Pending, cancellationToken: cancellationToken)).All(r => r.Source != "workflow"))
+        if ((await approvals.QueryAsync(ApprovalState.Pending, cancellationToken: cancellationToken)).Items.All(r => r.Source != "workflow"))
         {
             await workflows.StartAsync<PublishArticle>(new ArticleRequest($"https://example.com/blog/post-{round.Number}"), cancellationToken);
         }

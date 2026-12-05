@@ -139,7 +139,7 @@ claude mcp add --transport http cronlyn-demo http://localhost:5080/cronlyn/mcp -
 
 Then ask, for example, "Why did the last charge-legacy-gateway job fail?" or "Schedule a send-reminder in 10 minutes, dry run first."
 
-Without the token the endpoint answers HTTP 401. Set `Demo:Mcp:Roles` to `["operator"]` to see `CRN-MCP-FORBIDDEN` on `delete_job`, or to an empty list to see it on every tool. In a real app, agents sign in with your own scheme or a Cronlyn API key (`s.AddApiKeys(...)`, see [Security](../../docs/security.md)).
+Without the token the endpoint answers HTTP 401. Set `Demo:Mcp:Roles` to `["operator"]` to see `CRN-FORBIDDEN` on `delete_job`, or to an empty list to see it on every tool. In a real app, agents sign in with your own scheme or a Cronlyn API key (`s.AddApiKeys(...)`, see [Security](../../docs/security.md)).
 
 ## Use a real LLM
 

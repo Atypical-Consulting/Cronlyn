@@ -223,7 +223,7 @@ What you get ([LLM jobs](docs/llm-jobs.md)):
 The dashboard and the MCP server share one permission model, fed by your app's authentication ([Security](docs/security.md)). Map your roles to permissions before you deploy, inside `AddCronlyn`:
 
 ```csharp
-cronlyn.Security(s =>
+cronlyn.AddSecurity(s =>
 {
     s.MapRole("CronlynAdmin", CronlynPermissions.All);
     s.MapRole("CronlynViewer", CronlynPermissions.JobsRead | CronlynPermissions.AuditRead);
@@ -235,10 +235,10 @@ Admins see and change everything; viewers read history, logs, failure explanatio
 
 ## 6. Connect an MCP client
 
-The template already maps the MCP server at `/cronlyn/mcp` and exposes `heartbeat`, read-only. Replace its `AddMcp` line so agents can also schedule `sync-invoices`; the `CronlynOperator` role mapped above gives them the write permission:
+The template already maps the MCP server at `/cronlyn/mcp` and exposes `heartbeat`, read-only. Add this line to the `AddSecurity` block of step 5 so agents can also schedule `sync-invoices`; the `CronlynOperator` role mapped there gives them the write permission:
 
 ```csharp
-cronlyn.AddMcp(mcp => mcp.ExposeJobs("heartbeat", "sync-invoices"));
+s.ExposeJobs("heartbeat", "sync-invoices");
 ```
 
 The endpoint always requires an authenticated caller ([MCP server](docs/mcp.md#authentication)). For local development, replace the template's bearer-token scheme with JWT bearer and let the .NET tooling issue a token:
@@ -265,7 +265,7 @@ Then ask your agent things like:
 - "List the jobs that failed today." It calls `list_jobs` (`jobs:read`, which every authenticated caller has).
 - "Why did sync-invoices fail?" It calls `explain_failure`, built from the attempts and logs, with secrets redacted.
 - "Schedule sync-invoices for region eu every day at 06:00, dry run first." With `dryRun: true`, `schedule_job` changes nothing and returns the next 5 occurrences.
-- "Delete the heartbeat job." Refused with `CRN-MCP-FORBIDDEN`: this caller has no `jobs:delete`.
+- "Delete the heartbeat job." Refused with `CRN-FORBIDDEN`: this caller has no `jobs:delete`.
 
 Every call that changes something is in the audit log, with the caller's identity, visible in the dashboard.
 

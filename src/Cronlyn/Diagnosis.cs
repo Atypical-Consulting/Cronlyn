@@ -22,13 +22,13 @@ public enum DiagnosisCheck
     Misfired,
     /// <summary>The last occurrence was skipped because the previous run was still running (overlap policy <c>Skip</c>).</summary>
     OverlapSkipped,
-    /// <summary>The last occurrence fell on a date the job skips (<see cref="JobBuilder.SkipOn(DateOnly[])"/>).</summary>
+    /// <summary>The last occurrence fell on a date the job skips (<see cref="JobBuilderExtensions.SkipOn{T}(T, DateOnly[])"/>).</summary>
     Holiday,
     /// <summary>No live node can run the job: none is alive, or none has the roles it requires.</summary>
     NoLiveNode,
     /// <summary>The job's <see cref="JobBuilder.MaxConcurrency"/> is reached.</summary>
     ConcurrencyLimit,
-    /// <summary>The job's <see cref="JobBuilder.RateLimit"/> is reached for the current window.</summary>
+    /// <summary>The job's <see cref="JobBuilderExtensions.RateLimit{T}"/> is reached for the current window.</summary>
     RateLimit,
     /// <summary>An LLM limit held the job back: the model's tokens per minute, the provider's HTTP 429, or a batch window.</summary>
     LlmRateLimit,

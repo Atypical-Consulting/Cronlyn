@@ -79,8 +79,9 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     public async Task WhenIRetry(string name)
     {
         var id = context.LastJobId!.Value;
-        (await context.Scheduler.GetJobAsync(id))!.JobName.ShouldBe(name);
-        await context.Scheduler.RetryAsync(id);
+        var scheduler = (await context.EnsureStartedAsync()).Scheduler;
+        (await scheduler.GetJobAsync(id))!.JobName.ShouldBe(name);
+        context.LastResult = await scheduler.RetryAsync(id);
         context.ExpectedAudit = ("retry", id.ToString());
     }
 
@@ -511,4 +512,8 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     };
 
     private static Exception CreateException(string name) => (Exception)Activator.CreateInstance(ExceptionType(name), $"Simulated {name}.")!;
+
+    [When(@"^I enqueue ""([^""]+)"" with Debounce and no idempotency key$")]
+    public async Task WhenIEnqueueWithDebounceAndNoKey(string name)
+            => context.LastException = await Should.ThrowAsync<CronlynException>(() => context.EnqueueAsync(name, options: new EnqueueOptions { Debounce = true }));
 }

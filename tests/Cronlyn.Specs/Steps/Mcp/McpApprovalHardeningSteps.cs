@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using Cronlyn.Mcp;
 using Cronlyn.Storage;
-using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Protocol;
 
 namespace Cronlyn.Specs.Steps.Mcp;
@@ -16,7 +15,7 @@ public sealed class McpApprovalHardeningSteps(CronlynTestContext context)
     private string? _job;
     private long _approvalId;
 
-    private ApprovalService Approvals => ActivatorUtilities.CreateInstance<ApprovalService>(context.FirstNode.Services);
+    private ApprovalService Approvals => ApprovalService.Create(context.FirstNode.Services);
 
     [Given(@"^a user approved the agent's call to ""([^""]+)"" for the recurring job ""([^""]+)""$")]
     public async Task GivenAUserApprovedTheAgentsCall(string tool, string name)

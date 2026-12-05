@@ -184,7 +184,7 @@ public sealed class StorageSteps(CronlynTestContext context)
     [Given(@"^a retention of (\d+) days for finished executions$")]
     public async Task GivenARetentionOfDaysForFinishedExecutions(int days)
     {
-        Context.CronlynConfiguration.Add(c => c.Retention.Finished = TimeSpan.FromDays(days));
+        Context.CronlynConfiguration.Add(c => c.Retention = TimeSpan.FromDays(days));
         var storage = Context.SharedInMemoryStorage; // the default storage of the scenario, filled before the nodes start
         var now = Context.Clock.GetUtcNow();
         foreach (var state in new[] { JobState.Succeeded, JobState.Skipped, JobState.Expired, JobState.Cancelled, JobState.DeadLettered })

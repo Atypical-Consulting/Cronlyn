@@ -343,13 +343,13 @@
     },
     not_exposed: function () {
       var args = { jobName: 'charge-order', payload: { orderId: 981 } };
-      audit('schedule_job', args, 'refused, CRN-MCP-JOB-NOT-EXPOSED');
-      return { tool: 'schedule_job', args: args, error: true, result: { isError: true, code: 'CRN-MCP-JOB-NOT-EXPOSED', message: 'charge-order is not exposed to MCP.', fix: 'Add it to ExposeJobs, or schedule it from code.', helpLink: 'https://cronlyn.dev/errors/CRN-MCP-JOB-NOT-EXPOSED' } };
+      audit('schedule_job', args, 'refused, CRN-JOB-NOT-EXPOSED');
+      return { tool: 'schedule_job', args: args, error: true, result: { isError: true, code: 'CRN-JOB-NOT-EXPOSED', message: 'charge-order is not exposed to MCP.', fix: 'Add it to ExposeJobs, or schedule it from code.', helpLink: 'https://cronlyn.dev/errors/CRN-JOB-NOT-EXPOSED' } };
     },
     delete_job: function () {
       var args = { jobId: 'demo-0001' };
-      audit('delete_job', args, 'refused, CRN-MCP-FORBIDDEN');
-      return { args: args, error: true, result: { isError: true, code: 'CRN-MCP-FORBIDDEN', message: 'delete_job needs the jobs:delete permission.', fix: 'Map one of this caller\'s roles, scopes or claims to jobs:delete in cronlyn.Security(...).', helpLink: 'https://cronlyn.dev/errors/CRN-MCP-FORBIDDEN' } };
+      audit('delete_job', args, 'refused, CRN-FORBIDDEN');
+      return { args: args, error: true, result: { isError: true, code: 'CRN-FORBIDDEN', message: 'delete_job needs the jobs:delete permission.', fix: 'Map one of this caller\'s roles, scopes or claims to jobs:delete in cronlyn.AddSecurity(...).', helpLink: 'https://cronlyn.dev/errors/CRN-FORBIDDEN' } };
     }
   };
   [].forEach.call(document.querySelectorAll('[data-tool]'), function (b) {

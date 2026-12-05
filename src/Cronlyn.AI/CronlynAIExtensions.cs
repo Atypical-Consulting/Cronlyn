@@ -54,11 +54,11 @@ public static class CronlynAIExtensions
     /// <exception cref="CronlynException"><c>CRN-LLM-TOOL-NOT-ALLOWED</c> when the job was not registered with <c>AllowAsTool</c>.</exception>
     public static AIFunction AsAIFunction<TJob>(this IJobScheduler jobs) where TJob : class
     {
-        var job = jobs.Registry.Get<TJob>();
+        var job = ((Engine.JobScheduler)jobs).Registry.Get<TJob>();
         return job.Options.Properties.TryGetValue(Keys.ToolDescription, out var value) && value is string description
             ? new JobFunction<TJob>(jobs, job, description)
             : throw new CronlynException(
-                ToolNotAllowed,
+                CronlynErrorCodes.LlmToolNotAllowed,
                 $"Job '{job.Name}' is not allowed as a tool for an LLM.",
                 $"Call job.AllowAsTool(\"<what the job does>\") in its registration (cronlyn.Add{typeof(TJob).Name}Job).");
     }
@@ -110,7 +110,7 @@ public static class CronlynAIExtensions
 
     /// <summary>Keys of <see cref="JobBuilder.Properties"/> owned by Cronlyn.AI.</summary>
     [SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "CronlynAIExtensions.Keys is the documented, shipped name of these constants.")]
-    public static class Keys
+    internal static class Keys
     {
         /// <summary>The key of <c>job.Model</c>.</summary>
         public const string Model = "Cronlyn.AI.Model";
@@ -125,7 +125,4 @@ public static class CronlynAIExtensions
         /// <summary>The key of <c>job.BatchWindow</c>.</summary>
         public const string BatchWindow = "Cronlyn.AI.BatchWindow";
     }
-
-    /// <summary>The error code of <see cref="AsAIFunction{TJob}"/> for a job not allowed as a tool.</summary>
-    public const string ToolNotAllowed = "CRN-LLM-TOOL-NOT-ALLOWED";
 }

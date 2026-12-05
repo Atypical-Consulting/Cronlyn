@@ -5,9 +5,6 @@ namespace Cronlyn;
 /// <summary>Enqueues, schedules and manages jobs. Registered as a scoped service: with the EF Core provider it joins the scope's DbContext transaction.</summary>
 public interface IJobScheduler
 {
-    /// <summary>The jobs registered in code.</summary>
-    JobRegistry Registry { get; }
-
     /// <summary>Stores the job and returns its id; it runs as soon as a worker is free.</summary>
     /// <remarks>The payload is an <see cref="object"/> because C# cannot infer it from <typeparamref name="TJob"/>. Analyzer CRN031 checks it at compile time and Cronlyn checks it again at runtime.</remarks>
     Task<JobId> EnqueueAsync<TJob>(object payload, EnqueueOptions? options = null, CancellationToken cancellationToken = default)
@@ -65,9 +62,11 @@ public interface IJobScheduler
     /// </summary>
     Task<JobDiagnosis> DiagnoseAsync(string jobName, CancellationToken cancellationToken = default);
 
-    /// <summary>Why this execution has not run, or does not run yet: the checks of <see cref="DiagnoseAsync(string, CancellationToken)"/>, about this execution. Read-only.</summary>
-    /// <exception cref="InvalidOperationException">No execution has this id.</exception>
-    Task<JobDiagnosis> DiagnoseAsync(JobId jobId, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Why this execution has not run, or does not run yet: the checks of <see cref="DiagnoseAsync(string, CancellationToken)"/>, about this
+    /// execution; null when no execution has this id. Read-only.
+    /// </summary>
+    Task<JobDiagnosis?> DiagnoseAsync(JobId jobId, CancellationToken cancellationToken = default);
 
     /// <summary>No job of the queue starts until it is resumed, on any node; running jobs finish, and jobs can still be enqueued in it. Recorded in the audit log.</summary>
     Task PauseQueueAsync(string queue, CancellationToken cancellationToken = default);
@@ -78,26 +77,62 @@ public interface IJobScheduler
     /// <summary>The queues this application knows (<see cref="CronlynBuilder.Queues"/>, the queues of its jobs and <c>default</c>), in priority order, and whether each is paused.</summary>
     Task<IReadOnlyList<QueueStatus>> GetQueuesAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Cancels a job: one that has not started never runs; a running one has its token signalled within a second, on any node.</summary>
-    Task CancelAsync(JobId jobId, CancellationToken cancellationToken = default);
-
-    /// <summary>Replays a dead-lettered job with a fresh retry budget. <see cref="JobContext.Attempt"/> keeps counting.</summary>
-    Task RetryAsync(JobId jobId, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Cancels a job and returns what it did: <see cref="CancelResult.Cancelled"/> for one that had not started (it never runs),
+    /// <see cref="CancelResult.Requested"/> for a running one (its token is signalled within a second, on any node), or
+    /// <see cref="CancelResult.AlreadyFinished"/> or <see cref="CancelResult.NotFound"/>, which change nothing. Recorded in the audit log.
+    /// </summary>
+    Task<CancelResult> CancelAsync(JobId jobId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Replays every dead-lettered job that matches <paramref name="filter"/>, each as <see cref="RetryAsync"/> does (a fresh retry budget, one
-    /// <c>retry</c> audit entry per job). Returns how many were replayed; a job replayed meanwhile by someone else is skipped.
+    /// Runs a dead-lettered, cancelled, expired or skipped job again, with a fresh retry budget and no time-to-live left
+    /// (<see cref="JobContext.Attempt"/> keeps counting). Returns false, and changes nothing, for any other state or an unknown id: a succeeded
+    /// job is never replayed in place. Recorded in the audit log.
     /// </summary>
-    Task<int> RetryManyAsync(RetryFilter filter, CancellationToken cancellationToken = default);
+    Task<bool> RetryAsync(JobId jobId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Runs again every job that matches <paramref name="filter"/>, each as <see cref="RetryAsync"/> does (a fresh retry budget, one
+    /// <c>retry</c> audit entry per job): dead-lettered jobs without <see cref="JobFilter.State"/>, else jobs in that state. Walks the jobs
+    /// oldest first, leaving out the ones created after the call started, so each job is changed once. Returns how many were replayed; a job
+    /// changed meanwhile by someone else is skipped and not counted.
+    /// </summary>
+    /// <exception cref="CronlynException">
+    /// <see cref="CronlynErrorCodes.InvalidRequest"/>: the filter has no criterion, or its state is not one <see cref="RetryAsync"/> accepts.
+    /// </exception>
+    Task<int> RetryManyAsync(JobFilter filter, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Cancels every job that matches <paramref name="filter"/>, each as <see cref="CancelAsync"/> does (one <c>cancel</c> audit entry per job):
+    /// waiting and running jobs without <see cref="JobFilter.State"/>, else jobs in that state. Walks the jobs as
+    /// <see cref="RetryManyAsync"/> does, and returns how many were cancelled or asked to stop.
+    /// </summary>
+    /// <exception cref="CronlynException">
+    /// <see cref="CronlynErrorCodes.InvalidRequest"/>: the filter has no criterion, or its state is not <see cref="JobState.Scheduled"/>,
+    /// <see cref="JobState.Enqueued"/> or <see cref="JobState.Running"/>.
+    /// </exception>
+    Task<int> CancelManyAsync(JobFilter filter, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes every job that matches <paramref name="filter"/>, in any state, each as <see cref="DeleteAsync"/> does (one <c>delete</c> audit
+    /// entry per job). Walks the jobs as <see cref="RetryManyAsync"/> does, and returns how many were deleted.
+    /// </summary>
+    /// <exception cref="CronlynException"><see cref="CronlynErrorCodes.InvalidRequest"/>: the filter has no criterion.</exception>
+    Task<int> DeleteManyAsync(JobFilter filter, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// A page of the jobs that match <paramref name="filter"/> (an empty filter matches every job), newest first: by creation time, then id. Pass
+    /// the page's <see cref="Page{T}.NextCursor"/> back as <paramref name="cursor"/> for the next page; it is null on the last page, and a job
+    /// created meanwhile never shifts the next pages.
+    /// </summary>
+    /// <exception cref="CronlynException"><see cref="CronlynErrorCodes.InvalidRequest"/>: <paramref name="limit"/> is not between 1 and 500.</exception>
+    Task<Page<JobExecution>> QueryJobsAsync(JobFilter filter, string? cursor = null, int limit = 50, CancellationToken cancellationToken = default);
 
     /// <summary>Deletes a job and its attempts, logs and stored values.</summary>
     Task<bool> DeleteAsync(JobId jobId, CancellationToken cancellationToken = default);
 
     /// <summary>The job with this id, with its current state, or null when it does not exist (never created, or deleted).</summary>
     Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken = default);
-
-    /// <summary>The executions of a job name, oldest first.</summary>
-    Task<IReadOnlyList<JobExecution>> GetExecutionsAsync(string jobName, CancellationToken cancellationToken = default);
 
     /// <summary>Returns once no job is due or running, so test assertions never race the workers.</summary>
     Task WaitUntilIdleAsync(CancellationToken cancellationToken = default);
@@ -120,7 +155,8 @@ public sealed class EnqueueOptions
 
     /// <summary>
     /// With <see cref="IdempotencyKey"/>: a job with the same key that has not started yet takes this call's payload and due time instead of
-    /// staying as it was; once it has started, this call creates a new job.
+    /// staying as it was; once it has started, this call creates a new job. Without a key, the call is refused with
+    /// <see cref="CronlynErrorCodes.InvalidRequest"/>.
     /// </summary>
     public bool Debounce { get; init; }
 
@@ -131,20 +167,35 @@ public sealed class EnqueueOptions
     public string? Tenant { get; init; }
 }
 
-/// <summary>Which dead-lettered jobs <see cref="IJobScheduler.RetryManyAsync"/> replays. Every filter set must match; an empty filter matches every dead-lettered job.</summary>
-public sealed record RetryFilter
+/// <summary>
+/// Which jobs <see cref="IJobScheduler.QueryJobsAsync"/> reads and the bulk calls (<see cref="IJobScheduler.RetryManyAsync"/>,
+/// <see cref="IJobScheduler.CancelManyAsync"/>, <see cref="IJobScheduler.DeleteManyAsync"/>) change. Every criterion set must match.
+/// </summary>
+public sealed record JobFilter
 {
     /// <summary>Only jobs with this exact name.</summary>
     public string? JobName { get; init; }
 
+    /// <summary>Only jobs in this state.</summary>
+    public JobState? State { get; init; }
+
     /// <summary>Only jobs in this exact queue.</summary>
     public string? Queue { get; init; }
+
+    /// <summary>Only jobs whose last claim was by this node.</summary>
+    public string? NodeId { get; init; }
+
+    /// <summary>Only executions of this recurring job.</summary>
+    public string? RecurringJobName { get; init; }
 
     /// <summary>Only jobs created at or after this instant.</summary>
     public DateTimeOffset? CreatedAtOrAfter { get; init; }
 
     /// <summary>Only jobs created strictly before this instant.</summary>
     public DateTimeOffset? CreatedBefore { get; init; }
+
+    /// <summary>True when no criterion is set: such a filter matches every job, which a bulk call refuses.</summary>
+    internal bool IsEmpty => Equals(new JobFilter());
 }
 
 /// <summary>The outcome of <see cref="IJobScheduler.BackfillAsync"/>.</summary>
@@ -158,7 +209,7 @@ public sealed record BackfillResult(IReadOnlyList<DateTimeOffset> Occurrences, i
 public sealed record QueueStatus(string Name, bool IsPaused);
 
 /// <summary>Who performs the actions of the current DI scope, for the audit log. The dashboard and the MCP server set it from the authenticated user.</summary>
-public sealed class CronlynActor
+internal sealed class CronlynActor
 {
     /// <summary>The authenticated identity, or <c>code</c> for actions from application code.</summary>
     public string Name { get; set; } = "code";

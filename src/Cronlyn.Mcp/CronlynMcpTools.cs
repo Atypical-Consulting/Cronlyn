@@ -1,11 +1,12 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Cronlyn.Engine;
 using Cronlyn.Storage;
 using Cronos;
-using ModelContextProtocol;
 using ModelContextProtocol.Server;
 
 namespace Cronlyn.Mcp;
@@ -16,7 +17,7 @@ internal sealed class CronlynMcpTools(
     IJobScheduler scheduler,
     IJobStorage storage,
     JobRegistry registry,
-    CronlynMcpOptions options,
+
     SecretRedactor redactor,
     IFailureExplainer explainer,
     ApprovalService approvals,
@@ -79,7 +80,7 @@ internal sealed class CronlynMcpTools(
         var id = ParseJobId(jobId);
         // ponytail: the storage returns every line of the job and the page is cut here; add paging to IJobStorage.GetLogsAsync if logs grow huge.
         var logs = await storage.GetLogsAsync(id, attempt, cancellationToken);
-        var skip = cursor is null ? 0 : int.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out var offset) ? offset : throw new McpException($"'{cursor}' is not a cursor of get_execution_logs.");
+        var skip = cursor is null ? 0 : int.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out var offset) ? offset : throw Invalid($"'{cursor}' is not a cursor of get_execution_logs.");
         var take = Math.Clamp(limit, 1, PageSize);
         return new ExecutionLogs(
             id.ToString(),
@@ -94,6 +95,7 @@ internal sealed class CronlynMcpTools(
 
     [McpServerTool(Name = McpToolNames.ScheduleJob, UseStructuredContent = true)]
     [Description("Enqueues, delays or schedules an exposed job type. Give at most one of cron, runAt and delaySeconds; none enqueues it now. dryRun=true changes nothing and returns the validation result and, for a cron, the next 5 occurrences.")]
+    [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "approvalRequestId is part of the tool schema; the approval filter reads it from the call arguments.")]
     public async Task<ScheduleJobResult> ScheduleJobAsync(
         [Description("The job type (its registered name).")] string jobName,
         [Description("The payload, as JSON.")] JsonElement? payload = null,
@@ -102,14 +104,15 @@ internal sealed class CronlynMcpTools(
         [Description("Run once at this instant.")] DateTimeOffset? runAt = null,
         [Description("Run once after this many seconds.")] int? delaySeconds = null,
         [Description("Validate and simulate only; nothing is scheduled.")] bool dryRun = false,
+        [Description("The id of an approved approval request, when the operator's policy requires approval for this tool.")] long? approvalRequestId = null,
         CancellationToken cancellationToken = default)
     {
-        if (!options.ExposedJobs.Contains(jobName, StringComparer.Ordinal))
+        if (!authorization.ExposedJobs.Contains(jobName))
         {
             throw new CronlynException(
-                CronlynErrorCodes.McpJobNotExposed,
-                $"The job type '{jobName}' is not exposed to MCP agents.",
-                $"If agents may schedule it, add it to the exposed job types: cronlyn.AddMcp(mcp => mcp.ExposeJobs(\"{jobName}\")).");
+                CronlynErrorCodes.JobNotExposed,
+                $"The job type '{jobName}' is not exposed to remote callers.",
+                $"If agents may schedule it, add it to the exposed job types: cronlyn.AddSecurity(s => s.ExposeJobs(\"{jobName}\")).");
         }
 
         var errors = new List<string>();
@@ -144,7 +147,7 @@ internal sealed class CronlynMcpTools(
         if (dryRun || errors.Count > 0)
         {
             return errors.Count > 0 && !dryRun
-                ? throw new McpException(string.Join(" ", errors))
+                ? throw Invalid(string.Join(" ", errors))
                 : new ScheduleJobResult(DryRun: true, Valid: errors.Count == 0, errors, JobId: null, occurrences);
         }
 
@@ -166,7 +169,7 @@ internal sealed class CronlynMcpTools(
     }
 
     [McpServerTool(Name = McpToolNames.RetryJob, Idempotent = true, UseStructuredContent = true)]
-    [Description("Replays a dead-lettered job with a fresh retry budget. dryRun=true changes nothing and returns the validation result.")]
+    [Description("Runs a dead-lettered, cancelled, expired or skipped job again, with a fresh retry budget. dryRun=true changes nothing and returns the validation result.")]
     [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "approvalRequestId is part of the tool schema; the approval filter reads it from the call arguments.")]
     public async Task<ActionResult> RetryJobAsync(
         [Description("The job id.")] string jobId,
@@ -175,8 +178,16 @@ internal sealed class CronlynMcpTools(
         CancellationToken cancellationToken = default)
     {
         var job = await FindJobAsync(jobId, cancellationToken);
-        string[] errors = job.State == JobState.DeadLettered ? [] : [$"Only a dead-lettered job can be replayed; this one is {job.State}."];
-        return await ActAsync(job.Id.ToString(), errors, dryRun, () => scheduler.RetryAsync(job.Id, cancellationToken));
+        string[] errors = job.State is JobState.DeadLettered or JobState.Cancelled or JobState.Expired or JobState.Skipped
+            ? []
+            : [$"Only a dead-lettered, cancelled, expired or skipped job can run again; this one is {job.State}."];
+        return await ActAsync(job.Id.ToString(), errors, dryRun, async () =>
+        {
+            if (!await scheduler.RetryAsync(job.Id, cancellationToken))
+            {
+                throw new CronlynException(CronlynErrorCodes.JobState, $"The job {job.Id} changed state before it could run again.", "Check its current state with get_job.");
+            }
+        }, CronlynErrorCodes.JobState);
     }
 
     [McpServerTool(Name = McpToolNames.DiagnoseJob, ReadOnly = true, UseStructuredContent = true)]
@@ -187,24 +198,26 @@ internal sealed class CronlynMcpTools(
         CancellationToken cancellationToken = default)
     {
         var diagnosis = jobId is not null
-            ? await scheduler.DiagnoseAsync((await FindJobAsync(jobId, cancellationToken)).Id, cancellationToken)
-            : await scheduler.DiagnoseAsync(jobName ?? throw new McpException("Pass jobName or jobId."), cancellationToken);
+            ? await scheduler.DiagnoseAsync(ParseJobId(jobId), cancellationToken) ?? throw NotFound($"No job with id '{jobId}'.")
+            : await scheduler.DiagnoseAsync(jobName ?? throw Invalid("Pass jobName or jobId."), cancellationToken);
         return new DiagnosisResult(
             diagnosis.JobName, diagnosis.JobId?.ToString(), [.. diagnosis.Findings.Select(f => new DiagnosisItem(f.Check.ToString(), redactor.Redact(f.Message)))]);
     }
 
     [McpServerTool(Name = McpToolNames.BackfillJob, Idempotent = true, UseStructuredContent = true)]
     [Description("Creates one execution per occurrence of a recurring job between from and to (both included, both in the past, at most 1000). An occurrence that already has an execution gets none, so calling it again creates nothing. dryRun=true lists the occurrences and creates nothing.")]
+    [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "approvalRequestId is part of the tool schema; the approval filter reads it from the call arguments.")]
     public async Task<BackfillJobResult> BackfillJobAsync(
         [Description("The recurring job's name.")] string name,
         [Description("The start of the range, ISO 8601, included.")] DateTimeOffset from,
         [Description("The end of the range, ISO 8601, included; not in the future.")] DateTimeOffset to,
         [Description("List the occurrences only; nothing is created.")] bool dryRun = false,
+        [Description("The id of an approved approval request, when the operator's policy requires approval for this tool.")] long? approvalRequestId = null,
         CancellationToken cancellationToken = default)
     {
         if (await storage.GetRecurringJobAsync(name, cancellationToken) is null)
         {
-            throw new McpException($"No recurring job named '{name}'.");
+            throw NotFound($"No recurring job named '{name}'.");
         }
 
         var result = await scheduler.BackfillAsync(name, from, to, dryRun, cancellationToken);
@@ -241,7 +254,7 @@ internal sealed class CronlynMcpTools(
         string[] errors = await storage.GetRecurringJobAsync(name, cancellationToken) is null ? [$"No recurring job named '{name}'."] : [];
         return await ActAsync(name, errors, dryRun, () => resume
             ? scheduler.ResumeRecurringAsync(name, cancellationToken)
-            : scheduler.PauseRecurringAsync(name, cancellationToken));
+            : scheduler.PauseRecurringAsync(name, cancellationToken), CronlynErrorCodes.NotFound);
     }
 
     [McpServerTool(Name = McpToolNames.DeleteJob, Destructive = true, UseStructuredContent = true)]
@@ -265,7 +278,7 @@ internal sealed class CronlynMcpTools(
         CancellationToken cancellationToken = default)
     {
         var visible = new List<ApprovalRequest>();
-        var page = await approvals.QueryAsync(new ApprovalQuery { State = state, Cursor = cursor, Limit = PageSize }, cancellationToken);
+        var page = await approvals.QueryAsync(state, cursor, PageSize, cancellationToken);
         foreach (var approval in page.Items)
         {
             var target = await JobTargets.OfApprovalAsync(approval, storage, registry, cancellationToken);
@@ -275,27 +288,28 @@ internal sealed class CronlynMcpTools(
             }
         }
 
-        return new ApprovalList([.. visible.Select(a => new ApprovalSummary(a.Id, a.Source, a.RequestedBy, a.Action, a.Target, a.State, a.CreatedAt, a.ExpiresAt, a.Link))], page.NextCursor);
+        return new ApprovalList([.. visible.Select(a => new ApprovalSummary(a.Id, a.Source, a.RequestedBy, a.Action, a.Target, a.State, a.CreatedAt, a.ExpiresAt, $"approvals/{a.Id}"))], page.NextCursor);
     }
 
     internal static CronlynException Forbidden(string tool, CronlynPermissions permission, bool configured) => new(
-        CronlynErrorCodes.McpForbidden,
+        CronlynErrorCodes.Forbidden,
         $"The tool '{tool}' needs the permission '{CronlynAuthorization.Name(permission)}', which this caller does not have.",
         configured
-            ? $"Map one of the caller's roles, scopes or claims, or its API key, to CronlynPermissions.{permission} in cronlyn.Security(...)."
-            : $"Configure cronlyn.Security(...) and map one of the caller's roles, scopes or claims, or an API key, to CronlynPermissions.{permission}.");
+            ? $"Map one of the caller's roles, scopes or claims, or its API key, to CronlynPermissions.{permission} in cronlyn.AddSecurity(...)."
+            : $"Configure cronlyn.AddSecurity(...) and map one of the caller's roles, scopes or claims, or an API key, to CronlynPermissions.{permission}.");
 
     internal static CronlynException ForbiddenByRule(string tool, JobTarget target) => new(
-        CronlynErrorCodes.McpForbidden,
+        CronlynErrorCodes.Forbidden,
         // Names what the caller gave (the id, not the job's name it resolves to): a refusal must not reveal a job the caller may not see.
         $"The tool '{tool}' is not allowed on '{target.Id?.ToString() ?? target.Name}' for this caller: an Authorize rule refuses it.",
-        "Ask an operator whose rules allow it, or change the rule given to cronlyn.Security(s => s.Authorize(...)).");
+        "Ask an operator whose rules allow it, or change the rule given to cronlyn.AddSecurity(s => s.Authorize(...)).");
 
     /// <summary>The <c>Authorize</c> rules for the caller on one job (the permission was checked before the call).</summary>
     private bool Allows(CronlynAction action, JobExecution job)
         => authorization.RulesAllow(actor.User ?? new System.Security.Claims.ClaimsPrincipal(), action, JobTargets.Of(job));
 
-    private static async Task<ActionResult> ActAsync(string target, string[] errors, bool dryRun, Func<Task> act)
+    /// <summary>A change: with <paramref name="dryRun"/> the validation result only; otherwise refused with <paramref name="code"/> when <paramref name="errors"/> is not empty.</summary>
+    private static async Task<ActionResult> ActAsync(string target, string[] errors, bool dryRun, Func<Task> act, string code = CronlynErrorCodes.InvalidRequest)
     {
         if (dryRun)
         {
@@ -304,7 +318,7 @@ internal sealed class CronlynMcpTools(
 
         if (errors.Length > 0)
         {
-            throw new McpException(string.Join(" ", errors));
+            throw new CronlynException(code, string.Join(" ", errors), code == CronlynErrorCodes.InvalidRequest ? FixArguments : "Check the job's current state or name with get_job or list_jobs.");
         }
 
         await act();
@@ -319,67 +333,59 @@ internal sealed class CronlynMcpTools(
     }
 
     private async Task<JobExecution> FindJobAsync(string jobId, CancellationToken cancellationToken)
-        => await storage.GetJobAsync(ParseJobId(jobId), cancellationToken) ?? throw new McpException($"No job with id '{jobId}'.");
+        => await storage.GetJobAsync(ParseJobId(jobId), cancellationToken) ?? throw NotFound($"No job with id '{jobId}'.");
 
     private static JobId ParseJobId(string jobId)
-        => JobId.TryParse(jobId, out var id) ? id : throw new McpException($"'{jobId}' is not a job id.");
+        => JobId.TryParse(jobId, out var id) ? id : throw Invalid($"'{jobId}' is not a job id.");
+
+    private const string FixArguments = "Fix the arguments (see the tool's input schema) and call again.";
+
+    internal static CronlynException Invalid(string message) => new(CronlynErrorCodes.InvalidRequest, message, FixArguments);
+
+    private static CronlynException NotFound(string message) => new(CronlynErrorCodes.NotFound, message, "Check the id or name with list_jobs or get_job.");
 
     private string? Redact(string? text) => text is null ? null : redactor.Redact(text);
 
     [McpServerTool(Name = McpToolNames.RetryJobs, Idempotent = true, UseStructuredContent = true)]
-    [Description("Replays the dead-lettered jobs that match the filters, oldest first, at most 50 per call with a fresh retry budget each. Call again while 'remaining' is above 0. dryRun=true changes nothing and lists the jobs that would be replayed.")]
+    [Description("Runs again the jobs that match the filters (dead-lettered when state is left out), oldest first, at most 50 per call with a fresh retry budget each. Call again with cursor set to nextCursor until it is null. dryRun=true changes nothing and lists the jobs that would be replayed.")]
+    [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "approvalRequestId is part of the tool schema; the approval filter reads it from the call arguments.")]
     public async Task<BulkRetryResult> RetryJobsAsync(
         [Description("Only jobs of this job name.")] string? jobName = null,
         [Description("Only jobs in this queue.")] string? queue = null,
         [Description("Only jobs created at or after this instant.")] DateTimeOffset? createdAtOrAfter = null,
         [Description("Only jobs created before this instant.")] DateTimeOffset? createdBefore = null,
+        [Description("Only jobs in this state: DeadLettered (the default), Cancelled, Expired or Skipped.")] JobState? state = null,
+        [Description("The nextCursor of the previous call, to continue the walk; null for the first call.")] string? cursor = null,
         [Description("Jobs per call, 1 to 50.")] int limit = PageSize,
         [Description("List only; nothing changes.")] bool dryRun = false,
+        [Description("The id of an approved approval request, when the operator's policy requires approval for this tool.")] long? approvalRequestId = null,
         CancellationToken cancellationToken = default)
     {
-        var query = new JobQuery
+        var filter = new JobFilter { JobName = jobName, Queue = queue, State = state, CreatedAtOrAfter = createdAtOrAfter, CreatedBefore = createdBefore };
+        if (filter.IsEmpty)
         {
-            JobName = jobName,
-            Queue = queue,
-            States = [JobState.DeadLettered],
-            CreatedAtOrAfter = createdAtOrAfter,
-            CreatedBefore = createdBefore,
+            throw Invalid("retry_jobs needs at least one filter: jobName, queue, state, createdAtOrAfter or createdBefore.");
+        }
+
+        if (state is { } s && !JobScheduler.Replayable.Contains(s))
+        {
+            throw Invalid($"retry_jobs does not apply to {s} jobs; use DeadLettered, Cancelled, Expired or Skipped.");
+        }
+
+        // The cursor carries the time of the first call, so a job replayed by one call is never replayed by the next ones, and a job
+        // created meanwhile is left out. Jobs the Authorize rules hide from this caller are skipped: a page can then hold fewer jobs.
+        var (pinned, after) = cursor is null ? (clock.GetUtcNow().AddTicks(1), null) : ParseCursor(cursor);
+        var query = JobScheduler.ToQuery(filter, [JobState.DeadLettered]) with
+        {
+            CreatedBefore = createdBefore is { } before && before < pinned ? before : pinned,
             OldestFirst = true,
+            Cursor = after,
+            Limit = Math.Clamp(limit, 1, PageSize),
         };
-
-        // Only the jobs the Authorize rules let this caller retry count: the others are neither replayed nor reported as remaining.
-        // Without rules, one page and a count; with rules, the matching jobs stream in chunks of 500 (keeping one page) to count the allowed ones.
-        var take = Math.Clamp(limit, 1, PageSize);
-        var page = new List<JobExecution>();
-        long matching = 0;
-        if (authorization.Rules.Count == 0)
-        {
-            page.AddRange((await storage.QueryJobsAsync(query with { Limit = take }, cancellationToken)).Items);
-            matching = await storage.CountJobsAsync(query, cancellationToken);
-        }
-
-        string? next = null;
-        while (authorization.Rules.Count > 0)
-        {
-            var chunk = await storage.QueryJobsAsync(query with { Cursor = next, Limit = 500 }, cancellationToken);
-            foreach (var job in chunk.Items.Where(j => Allows(CronlynAction.Retry, j)))
-            {
-                matching++;
-                if (page.Count < take)
-                {
-                    page.Add(job);
-                }
-            }
-
-            next = chunk.NextCursor;
-            if (next is null)
-            {
-                break;
-            }
-        }
+        var page = await storage.QueryJobsAsync(query, cancellationToken);
 
         var replayed = new List<string>();
-        foreach (var job in page)
+        foreach (var job in page.Items.Where(j => Allows(CronlynAction.Retry, j)))
         {
             if (dryRun)
             {
@@ -387,18 +393,31 @@ internal sealed class CronlynMcpTools(
                 continue;
             }
 
-            try
+            // A job replayed (or deleted) by someone else since the query is skipped.
+            if (await scheduler.RetryAsync(job.Id, cancellationToken))
             {
-                await scheduler.RetryAsync(job.Id, cancellationToken);
                 replayed.Add(job.Id.ToString());
-            }
-            catch (InvalidOperationException)
-            {
-                // Replayed (or deleted) by someone else since the query: nothing to do.
             }
         }
 
-        return new BulkRetryResult(dryRun, replayed, Math.Max(0, matching - replayed.Count));
+        return new BulkRetryResult(dryRun, replayed, page.NextCursor is { } next ? FormatCursor(pinned, next) : null);
+    }
+
+    private static string FormatCursor(DateTimeOffset pinned, string after)
+        => Convert.ToBase64String(Encoding.UTF8.GetBytes(FormattableString.Invariant($"{pinned.UtcTicks}|{after}")));
+
+    private static (DateTimeOffset Pinned, string After) ParseCursor(string cursor)
+    {
+        try
+        {
+            var text = Encoding.UTF8.GetString(Convert.FromBase64String(cursor));
+            var bar = text.IndexOf('|', StringComparison.Ordinal);
+            return (new DateTimeOffset(long.Parse(text.AsSpan(0, bar), CultureInfo.InvariantCulture), TimeSpan.Zero), text[(bar + 1)..]);
+        }
+        catch (Exception e) when (e is FormatException or ArgumentOutOfRangeException or OverflowException)
+        {
+            throw Invalid("cursor is not a nextCursor of retry_jobs; pass the nextCursor of the previous call as it is, or no cursor to start over.");
+        }
     }
 }
 
@@ -414,7 +433,8 @@ internal sealed record DiagnosisResult(string JobName, string? JobId, IReadOnlyL
 internal sealed record DiagnosisItem(string Check, string Message);
 
 /// <summary>The result of <c>backfill_job</c>: the range's occurrences and how many executions were created (0 for a dry run).</summary>
-internal sealed record BackfillJobResult(string Name, bool DryRun, IReadOnlyList<DateTimeOffset> Occurrences, int Created);
+/// <remarks>With <see cref="ApprovalRequestId"/>, the call needs a human approval first and nothing was created.</remarks>
+internal sealed record BackfillJobResult(string Name, bool DryRun, IReadOnlyList<DateTimeOffset> Occurrences, int Created, long? ApprovalRequestId = null);
 
 internal sealed record JobDetails(
     string Id, string Name, JobState State, string Queue, string? Payload, DateTimeOffset CreatedAt, DateTimeOffset DueAt,
@@ -430,14 +450,17 @@ internal sealed record ExecutionLogs(string JobId, IReadOnlyList<ExecutionLogLin
 internal sealed record ExecutionLogLine(int Attempt, DateTimeOffset Timestamp, string Level, string? Category, string Message, string? Exception);
 
 /// <summary>The result of <c>schedule_job</c>. With <see cref="DryRun"/>, nothing was scheduled.</summary>
-internal sealed record ScheduleJobResult(bool DryRun, bool Valid, IReadOnlyList<string> Errors, string? JobId, IReadOnlyList<DateTimeOffset> NextOccurrences);
+/// <remarks>With <see cref="ApprovalRequestId"/>, the call needs a human approval first and nothing was scheduled.</remarks>
+internal sealed record ScheduleJobResult(bool DryRun, bool Valid, IReadOnlyList<string> Errors, string? JobId, IReadOnlyList<DateTimeOffset> NextOccurrences, long? ApprovalRequestId = null);
 
 /// <summary>The result of <c>retry_job</c>, <c>pause_job</c> and <c>delete_job</c>. With <see cref="DryRun"/>, nothing changed.</summary>
 /// <remarks>With <see cref="ApprovalRequestId"/>, the call needs a human approval first and nothing changed.</remarks>
 internal sealed record ActionResult(string Target, bool DryRun, bool Valid, IReadOnlyList<string> Errors, long? ApprovalRequestId = null);
 
 /// <summary>The result of <c>retry_jobs</c>: the jobs replayed by this call (with <see cref="DryRun"/>, the jobs that would be), and how many more match.</summary>
-internal sealed record BulkRetryResult(bool DryRun, IReadOnlyList<string> JobIds, long Remaining);
+/// <remarks>With <see cref="ApprovalRequestId"/>, the call needs a human approval first and nothing was replayed.</remarks>
+/// <summary>A page of <c>retry_jobs</c>: pass <see cref="NextCursor"/> back as <c>cursor</c> for the next page; null once every job was walked.</summary>
+internal sealed record BulkRetryResult(bool DryRun, IReadOnlyList<string> JobIds, string? NextCursor, long? ApprovalRequestId = null);
 
 /// <summary>A page of <c>list_approvals</c>: pass <see cref="NextCursor"/> back for the next page; null on the last page.</summary>
 internal sealed record ApprovalList(IReadOnlyList<ApprovalSummary> Items, string? NextCursor);

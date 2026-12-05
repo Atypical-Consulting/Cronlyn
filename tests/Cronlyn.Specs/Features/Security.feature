@@ -47,7 +47,7 @@ Feature: Security
     When a user in the role "ops" retries "charge-card" from the dashboard
     Then the dashboard refuses it
     When an agent in the role "ops" calls "retry_job" for "charge-card"
-    Then the call is refused with code "CRN-MCP-FORBIDDEN"
+    Then the call is refused with code "CRN-FORBIDDEN"
     And both refusals are recorded in the audit log
     And "charge-card" is still dead-lettered
     And the dashboard's executions and "list_jobs" show "sync-invoices" but not "charge-card"
@@ -63,7 +63,7 @@ Feature: Security
   Scenario: Without security configuration the defaults are unchanged
     Given no security is configured
     Then the dashboard answers local requests and refuses remote ones
-    And an authenticated agent can call "list_jobs" but "retry_job" is refused with code "CRN-MCP-FORBIDDEN"
+    And an authenticated agent can call "list_jobs" but "retry_job" is refused with code "CRN-FORBIDDEN"
     And only a user in the role "CronlynApprover" can approve a request
 
   Scenario: Turnkey OpenID Connect sign-in for the dashboard

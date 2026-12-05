@@ -7,7 +7,7 @@ namespace Cronlyn.Storage;
 /// The reference implementation of <see cref="IJobStorage"/>: every method runs under one lock, which makes each of them atomic, so
 /// several in-process nodes sharing one instance get the same guarantees as nodes sharing a database. Other providers mirror its semantics.
 /// </remarks>
-public sealed class InMemoryJobStorage : IJobStorage
+internal sealed class InMemoryJobStorage : IJobStorage
 {
     // ponytail: one global lock and linear scans; fine for tests and single-process tools, not for large backlogs.
     private readonly Lock _lock = new();
@@ -280,7 +280,7 @@ public sealed class InMemoryJobStorage : IJobStorage
     {
         lock (_lock)
         {
-            if (!_jobs.TryGetValue(jobId, out var stored) || stored.Job.State != JobState.DeadLettered)
+            if (!_jobs.TryGetValue(jobId, out var stored) || stored.Job.State is not (JobState.DeadLettered or JobState.Cancelled or JobState.Expired or JobState.Skipped))
             {
                 return Task.FromResult(false);
             }
@@ -293,6 +293,7 @@ public sealed class InMemoryJobStorage : IJobStorage
                 RetryBudgetStart = stored.Job.Attempt,
                 ErrorCode = null,
                 CancelRequested = false,
+                ExpiresAt = null,
             };
             return Task.FromResult(true);
         }

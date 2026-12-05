@@ -93,7 +93,7 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
     /// <summary>Renders the dashboard's approval list and checks that it shows the request, linking to its page.</summary>
     public async Task AssertApprovalListedAsync(long id, string link)
     {
-        var list = await RenderAsync<Cronlyn.Dashboard.Components.Pages.ApprovalsPage>();
+        var list = await RenderAsync<Cronlyn.Dashboard.Internal.Pages.ApprovalsPage>();
         var row = list.FindAll($"tr[data-approval-id='{id}']");
         row.Count.ShouldBe(1, $"Approval request {id} is not listed in the dashboard:\n{list.Markup}");
         (row[0].QuerySelector("a")?.GetAttribute("href")).ShouldBe(link);
@@ -136,13 +136,13 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
         builder.Services.AddCronlynClient(cronlyn =>
         {
             cronlyn.UseInMemory();
+            cronlyn.AddDashboard();
             context.ApplySecurity(cronlyn);
         });
         builder.Services.RemoveAll<IJobStorage>();
         builder.Services.AddSingleton<IJobStorage>(context.IsStarted ? context.JobStorage : context.SharedInMemoryStorage);
         builder.Services.AddAuthentication(TestUserHandler.Scheme).AddScheme<AuthenticationSchemeOptions, TestUserHandler>(TestUserHandler.Scheme, null);
         builder.Services.AddAuthorization();
-        builder.Services.AddCronlynDashboard();
 
         var app = builder.Build();
         app.MapCronlynDashboard();

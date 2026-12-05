@@ -73,7 +73,7 @@ The fan-in policy decides when the merge job runs:
 
 `FanOutStatus` has the fan-out's `State` (`Running`, `Succeeded` once the merge job is enqueued, `Failed`, `Cancelled`), its `Branches` (job ids, in the order of the payloads), its `FailedBranches` and its `MergeJobId`. Each branch is an ordinary job: it follows its own retry policy, and a dead-lettered branch can be replayed from the dashboard. The merge job is enqueued at most once, even when several branches finish at the same time.
 
-`EnqueueAsync` stores the branches in one atomic batch: either all 10 are stored or none is, so a storage failure half-way never leaves 6 branches running for a fan-out that will never merge. When the storage refuses the batch, for example because a job with the same id already exists, `EnqueueAsync` throws `InvalidOperationException`, no branch is stored and there is no fan-out to cancel. Every provider stores a batch atomically: in-memory under its lock, EF Core in one transaction (inside yours behind a savepoint, so a refused batch leaves the rest of your transaction usable), Redis in one Lua script. A custom provider implements `IJobStorage.EnqueueBatchAsync`; without it, `EnqueueAsync` throws `NotSupportedException` rather than store a batch that could stop half-way.
+`EnqueueAsync` stores the branches in one atomic batch: either all 10 are stored or none is, so a storage failure half-way never leaves 6 branches running for a fan-out that will never merge. When the storage refuses the batch, for example because a job with the same id already exists, `EnqueueAsync` throws `InvalidOperationException`, no branch is stored and there is no fan-out to cancel. Every provider stores a batch atomically: in-memory under its lock, EF Core in one transaction (inside yours behind a savepoint, so a refused batch leaves the rest of your transaction usable), Redis in one Lua script.
 
 Cancel a whole fan-out with its id:
 
@@ -131,6 +131,8 @@ WorkflowInstance? run = await workflows.GetAsync(workflowId);
 
 A workflow runs as a job of its name. `AddWorkflow` takes the same options as a job (`job => job.Retry = ...`), and never runs two executions of the same workflow run at once. `WorkflowInstance` has the run's `State` (`Running`, `WaitingForApproval`, `WaitingForEvent`, `Succeeded`, `Failed`), the `Version` it started with, the step it waits at, its pending `ApprovalRequestId`, and its `History`: `Started`, `StepCompleted`, `ApprovalRequested`, `Approved`, `Rejected`, `ApprovalExpired`, `EventReceived`, `Succeeded`, `Failed`.
 
+Step results, event payloads and the workflow's input go through reflection-based JSON: `AddWorkflow`, `StepAsync`, `WaitForEventAsync<TPayload>`, `StartAsync<TWorkflow>` and `PublishEventAsync` carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`, so a trimmed or NativeAOT app gets a warning where it calls them. Workflows are not for NativeAOT apps yet; the core package and its jobs are.
+
 ### Resume after a crash
 
 `RunAsync` is replayed from the start each time the workflow resumes: a step that has completed returns its stored result and does not run again. A workflow with steps `fetch`, `summarize` and `publish`, where the first two have completed, resumes at `publish` after a crash and restart. `summarize` is not executed again.
@@ -162,8 +164,8 @@ The versions of a name share one job: its options (retry policy, queue, timeout)
 
 `WaitForApprovalAsync` creates an approval request and puts the workflow in `WaitingForApproval`. The execution ends, so it does not occupy a worker while it waits. The request is available:
 
-- from code: `run.ApprovalRequestId`, and `ApprovalService` (`GetAsync`, `ListAsync`, `QueryAsync` for a state and a page, `ApproveAsync`, `RejectAsync`);
-- from the dashboard: its approval list, at `<dashboard path>/approvals/<id>` (`ApprovalRequest.Link`);
+- from code: `run.ApprovalRequestId`, and `ApprovalService` (`GetAsync`, `QueryAsync(state, cursor, limit)` for a page, `ApproveAsync`, `RejectAsync`);
+- from the dashboard: its approval list, and each request's page at `<dashboard path>/approvals/<id>`;
 - from the MCP server: the `list_approvals` tool.
 
 ```csharp
@@ -171,7 +173,7 @@ WorkflowInstance? run = await workflows.GetAsync(workflowId);
 ApprovalRequest request = await approvals.ApproveAsync(run!.ApprovalRequestId!.Value, user, comment: "OK to publish");
 ```
 
-When an authorized user approves, for example with the comment "OK to publish", the workflow resumes and the next step receives the decision and the comment (`ApprovalDecision`: `State`, `DecidedBy`, `Comment`, `DecidedAt`). Only a user with the permission `approvals:decide` can decide (without `cronlyn.Security`, a user in the role `CronlynApprover`); see [Security](security.md). To let only some users decide for one workflow, add a rule: the job it sees is the workflow, for example `s.Authorize((user, action, job) => action is not (CronlynAction.Approve or CronlynAction.Reject) || job.Name != "publish-article" || user.IsInRole("editors"))`. An approval from anyone else is refused with code `CRN-APPROVAL-FORBIDDEN`, and the workflow keeps waiting. Every approval, rejection and refusal is recorded in the audit log.
+When an authorized user approves, for example with the comment "OK to publish", the workflow resumes and the next step receives the decision and the comment (`ApprovalDecision`: `State`, `DecidedBy`, `Comment`, `DecidedAt`). Only a user with the permission `approvals:decide` can decide (without `cronlyn.AddSecurity`, a user in the role `CronlynApprover`); see [Security](security.md). To let only some users decide for one workflow, add a rule: the job it sees is the workflow, for example `s.Authorize((user, action, job) => action is not (CronlynAction.Approve or CronlynAction.Reject) || job.Name != "publish-article" || user.IsInRole("editors"))`. An approval from anyone else is refused with code `CRN-APPROVAL-FORBIDDEN`, and the workflow keeps waiting. Every approval, rejection and refusal is recorded in the audit log.
 
 A rejection (`approvals.RejectAsync(id, user, comment: "Not this week")`, or **Reject** in the dashboard) also resumes the workflow: `WaitForApprovalAsync` returns a decision with `State` `Rejected` and `IsApproved` false, the next step decides what to do with it, and the workflow's history records `Rejected` with the comment.
 

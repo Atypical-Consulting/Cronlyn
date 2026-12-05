@@ -9,12 +9,24 @@ public sealed class McpApprovalSteps(CronlynTestContext context, V2Scenario scen
 {
     private const string Job = "nightly-report";
 
-    [Given(@"^the policy requires approval for ""([^""]+)""$")]
-    public async Task GivenThePolicyRequiresApprovalFor(string tool)
+    [Given(@"^the security requires approval for the action ""([^""]+)""$")]
+    public async Task GivenTheSecurityRequiresApprovalFor(CronlynAction action)
     {
-        context.McpConfiguration.Add(mcp => mcp.RequireApproval(tool));
-        await context.EnqueueAsync(Job); // the job the agent will try to delete
-        await context.WaitUntilIdleAsync();
+        context.McpConfiguration.Add(s => s.RequireApproval(action));
+        if (action == CronlynAction.Delete)
+        {
+            await context.EnqueueAsync(Job); // the job the agent will try to delete
+            await context.WaitUntilIdleAsync();
+        }
+    }
+
+    [Then(@"^no job is replayed$")]
+    public async Task ThenNoJobIsReplayed()
+    {
+        var jobs = (await context.JobStorage.QueryJobsAsync(new Cronlyn.Storage.JobQuery { JobName = "sync-invoices", Limit = 500 })).Items;
+        jobs.ShouldNotBeEmpty();
+        jobs.ShouldAllBe(j => j.State == JobState.DeadLettered);
+        (await context.JobStorage.QueryAuditAsync(new Cronlyn.Storage.AuditQuery { Action = "retry", Limit = 500 })).Items.ShouldBeEmpty();
     }
 
     [Then(@"^the job is not deleted$")]
@@ -24,20 +36,21 @@ public sealed class McpApprovalSteps(CronlynTestContext context, V2Scenario scen
     [Then(@"^an approval request is created and shown in the dashboard$")]
     public async Task ThenAnApprovalRequestIsCreatedAndShownInTheDashboard()
     {
-        var approval = (await scenario.Approvals.ListAsync()).ShouldHaveSingleItem();
+        var approval = (await scenario.Approvals.QueryAsync(ApprovalState.Pending)).Items.ShouldHaveSingleItem();
         (approval.Source, approval.RequestedBy, approval.Action, approval.Target).ShouldBe(("mcp", CronlynTestContext.McpAgentName, "delete_job", context.LastJobId!.Value.ToString()));
         approval.State.ShouldBe(ApprovalState.Pending);
 
         // Shown in the dashboard: its approval list page renders it.
-        await dashboard.AssertApprovalListedAsync(approval.Id, approval.Link);
+        await dashboard.AssertApprovalListedAsync(approval.Id, $"approvals/{approval.Id}");
     }
 
-    [Then(@"^the tool returns the approval request id$")]
+    [Then(@"^the tool returns (?:the|an) approval request id$")]
     public async Task ThenTheToolReturnsTheApprovalRequestId()
     {
         var result = context.ResultAs<CallToolResult>();
         result.IsError.ShouldNotBe(true, string.Join("\n", result.Content.OfType<TextContentBlock>().Select(t => t.Text)));
         var id = JsonNode.Parse(result.StructuredContent!.Value.GetRawText())!["approvalRequestId"]!.GetValue<long>();
-        id.ShouldBe((await scenario.Approvals.ListAsync()).ShouldHaveSingleItem().Id);
+        await context.EnsureStartedAsync(); // the approvals are read through a node, over the storage the MCP host wrote them to
+        id.ShouldBe((await scenario.Approvals.QueryAsync(ApprovalState.Pending)).Items.ShouldHaveSingleItem().Id);
     }
 }

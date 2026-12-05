@@ -1,44 +1,7 @@
 #nullable enable
-Cronlyn.Storage.IJobStorage.AcquireBatchAsync(Cronlyn.Storage.AcquireRequest! request, int maxJobs, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.Storage.JobLease!>!>!
-Cronlyn.Storage.JobQuery.NodeId.get -> string?
-Cronlyn.Storage.JobQuery.NodeId.init -> void
-Cronlyn.IJobScheduler.RetryManyAsync(Cronlyn.RetryFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
-Cronlyn.JobBuilder.RequireSuccessWithin(System.TimeSpan window) -> Cronlyn.JobBuilder!
 Cronlyn.JobBuilder.SuccessWindow.get -> System.TimeSpan?
-Cronlyn.RetryFilter
-Cronlyn.RetryFilter.<Clone>$() -> Cronlyn.RetryFilter!
-Cronlyn.RetryFilter.CreatedAtOrAfter.get -> System.DateTimeOffset?
-Cronlyn.RetryFilter.CreatedAtOrAfter.init -> void
-Cronlyn.RetryFilter.CreatedBefore.get -> System.DateTimeOffset?
-Cronlyn.RetryFilter.CreatedBefore.init -> void
-Cronlyn.RetryFilter.Equals(Cronlyn.RetryFilter? other) -> bool
-Cronlyn.RetryFilter.JobName.get -> string?
-Cronlyn.RetryFilter.JobName.init -> void
-Cronlyn.RetryFilter.Queue.get -> string?
-Cronlyn.RetryFilter.Queue.init -> void
-Cronlyn.RetryFilter.RetryFilter() -> void
-Cronlyn.Storage.AuditQuery.Action.get -> string?
-Cronlyn.Storage.AuditQuery.Action.init -> void
-Cronlyn.Storage.AuditQuery.Actor.get -> string?
-Cronlyn.Storage.AuditQuery.Actor.init -> void
-Cronlyn.Storage.AuditQuery.AtOrAfter.get -> System.DateTimeOffset?
-Cronlyn.Storage.AuditQuery.AtOrAfter.init -> void
-Cronlyn.Storage.AuditQuery.Before.get -> System.DateTimeOffset?
-Cronlyn.Storage.AuditQuery.Before.init -> void
-Cronlyn.Storage.AuditQuery.Source.get -> string?
-Cronlyn.Storage.AuditQuery.Source.init -> void
-Cronlyn.Storage.JobQuery.CreatedAtOrAfter.get -> System.DateTimeOffset?
-Cronlyn.Storage.JobQuery.CreatedAtOrAfter.init -> void
-Cronlyn.Storage.JobQuery.CreatedBefore.get -> System.DateTimeOffset?
-Cronlyn.Storage.JobQuery.CreatedBefore.init -> void
 const Cronlyn.CronlynTelemetry.HealthCheckTag = "cronlyn" -> string!
 const Cronlyn.CronlynTelemetry.JobHealthCheckPrefix = "cronlyn-job:" -> string!
-override Cronlyn.RetryFilter.Equals(object? obj) -> bool
-override Cronlyn.RetryFilter.GetHashCode() -> int
-override Cronlyn.RetryFilter.ToString() -> string!
-static Cronlyn.RetryFilter.operator !=(Cronlyn.RetryFilter? left, Cronlyn.RetryFilter? right) -> bool
-static Cronlyn.RetryFilter.operator ==(Cronlyn.RetryFilter? left, Cronlyn.RetryFilter? right) -> bool
-Cronlyn.ApprovalService.ApprovalService(Cronlyn.Storage.IJobStorage! storage, Cronlyn.IJobScheduler! jobs, System.TimeProvider! clock, Cronlyn.CronlynActor! actor, Cronlyn.CronlynAuthorization! authorization, Cronlyn.JobRegistry! registry) -> void
 Cronlyn.CronlynAction
 Cronlyn.CronlynAction.Approve = 9 -> Cronlyn.CronlynAction
 Cronlyn.CronlynAction.Cancel = 3 -> Cronlyn.CronlynAction
@@ -54,8 +17,6 @@ Cronlyn.CronlynAction.Trigger = 4 -> Cronlyn.CronlynAction
 Cronlyn.CronlynAuthorization
 Cronlyn.CronlynAuthorization.GetPermissions(System.Security.Claims.ClaimsPrincipal! user) -> Cronlyn.CronlynPermissions
 Cronlyn.CronlynAuthorization.IsAllowed(System.Security.Claims.ClaimsPrincipal! user, Cronlyn.CronlynAction action, Cronlyn.JobTarget! job) -> bool
-Cronlyn.CronlynAuthorization.IsConfigured.get -> bool
-Cronlyn.CronlynBuilder.Security(System.Action<Cronlyn.CronlynSecurityBuilder!>! configure) -> Cronlyn.CronlynBuilder!
 Cronlyn.CronlynPermissions
 Cronlyn.CronlynPermissions.All = Cronlyn.CronlynPermissions.JobsRead | Cronlyn.CronlynPermissions.JobsWrite | Cronlyn.CronlynPermissions.JobsDelete | Cronlyn.CronlynPermissions.ApprovalsDecide | Cronlyn.CronlynPermissions.AuditRead -> Cronlyn.CronlynPermissions
 Cronlyn.CronlynPermissions.ApprovalsDecide = 8 -> Cronlyn.CronlynPermissions
@@ -94,41 +55,13 @@ static Cronlyn.JobTarget.operator ==(Cronlyn.JobTarget? left, Cronlyn.JobTarget?
 *REMOVED*Cronlyn.NewApprovalRequest.ApproverRole.init -> void
 Cronlyn.ApprovalRequest.Arguments.get -> string?
 Cronlyn.ApprovalRequest.Arguments.init -> void
-Cronlyn.ApprovalService.QueryAsync(Cronlyn.Storage.ApprovalQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Storage.Page<Cronlyn.ApprovalRequest!>!>!
 Cronlyn.NewApprovalRequest.Arguments.get -> string?
 Cronlyn.NewApprovalRequest.Arguments.init -> void
-Cronlyn.Storage.ApprovalQuery
-Cronlyn.Storage.ApprovalQuery.<Clone>$() -> Cronlyn.Storage.ApprovalQuery!
-Cronlyn.Storage.ApprovalQuery.ApprovalQuery() -> void
-Cronlyn.Storage.ApprovalQuery.Cursor.get -> string?
-Cronlyn.Storage.ApprovalQuery.Cursor.init -> void
-Cronlyn.Storage.ApprovalQuery.Equals(Cronlyn.Storage.ApprovalQuery? other) -> bool
-Cronlyn.Storage.ApprovalQuery.Limit.get -> int
-Cronlyn.Storage.ApprovalQuery.Limit.init -> void
-Cronlyn.Storage.ApprovalQuery.State.get -> Cronlyn.ApprovalState?
-Cronlyn.Storage.ApprovalQuery.State.init -> void
-Cronlyn.Storage.IJobStorage.GetApprovalAsync(long id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.ApprovalRequest?>!
-Cronlyn.Storage.IJobStorage.GetJobsAsync(System.Collections.Generic.IReadOnlyCollection<Cronlyn.JobId>! jobIds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.JobExecution!>!>!
-Cronlyn.Storage.IJobStorage.QueryApprovalsAsync(Cronlyn.Storage.ApprovalQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Storage.Page<Cronlyn.ApprovalRequest!>!>!
-Cronlyn.Storage.IJobStorage.SaveApprovalAsync(Cronlyn.ApprovalRequest! approval, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-Cronlyn.Storage.InMemoryJobStorage.GetApprovalAsync(long id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.ApprovalRequest?>!
-Cronlyn.Storage.InMemoryJobStorage.GetJobsAsync(System.Collections.Generic.IReadOnlyCollection<Cronlyn.JobId>! jobIds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.JobExecution!>!>!
-Cronlyn.Storage.InMemoryJobStorage.QueryApprovalsAsync(Cronlyn.Storage.ApprovalQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Storage.Page<Cronlyn.ApprovalRequest!>!>!
-Cronlyn.Storage.InMemoryJobStorage.SaveApprovalAsync(Cronlyn.ApprovalRequest! approval, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-override Cronlyn.Storage.ApprovalQuery.Equals(object? obj) -> bool
-override Cronlyn.Storage.ApprovalQuery.GetHashCode() -> int
-override Cronlyn.Storage.ApprovalQuery.ToString() -> string!
-static Cronlyn.Storage.ApprovalQuery.operator !=(Cronlyn.Storage.ApprovalQuery? left, Cronlyn.Storage.ApprovalQuery? right) -> bool
-static Cronlyn.Storage.ApprovalQuery.operator ==(Cronlyn.Storage.ApprovalQuery? left, Cronlyn.Storage.ApprovalQuery? right) -> bool
-const Cronlyn.CronlynErrorCodes.McpApprovalInvalid = "CRN-MCP-APPROVAL-INVALID" -> string!
 Cronlyn.CronlynSecurityBuilder.DashboardRevalidationInterval.get -> System.TimeSpan
 Cronlyn.CronlynSecurityBuilder.DashboardRevalidationInterval.set -> void
 Cronlyn.CronlynSecurityBuilder.RevalidateDashboardUser(System.Func<System.Security.Claims.ClaimsPrincipal!, System.IServiceProvider!, System.Threading.CancellationToken, System.Threading.Tasks.Task<bool>!>! isValid) -> Cronlyn.CronlynSecurityBuilder!
 Cronlyn.EnqueueOptions.Debounce.get -> bool
 Cronlyn.EnqueueOptions.Debounce.init -> void
-Cronlyn.Storage.NewJob.Debounce.get -> bool
-Cronlyn.Storage.NewJob.Debounce.init -> void
-Cronlyn.JobBuilder.RateLimit(int executions, System.TimeSpan per) -> Cronlyn.JobBuilder!
 Cronlyn.JobBuilder<TPayload>.RateLimitKey(System.Func<TPayload, string!>! key) -> Cronlyn.JobBuilder<TPayload>!
 Cronlyn.IJobScheduler.GetQueuesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.QueueStatus!>!>!
 Cronlyn.IJobScheduler.PauseQueueAsync(string! queue, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
@@ -147,12 +80,9 @@ override Cronlyn.QueueStatus.GetHashCode() -> int
 override Cronlyn.QueueStatus.ToString() -> string!
 static Cronlyn.QueueStatus.operator !=(Cronlyn.QueueStatus? left, Cronlyn.QueueStatus? right) -> bool
 static Cronlyn.QueueStatus.operator ==(Cronlyn.QueueStatus? left, Cronlyn.QueueStatus? right) -> bool
-const Cronlyn.CronlynErrorCodes.McpRateLimited = "CRN-MCP-RATE-LIMITED" -> string!
 Cronlyn.CronlynSecurityBuilder.PayloadPermission.get -> Cronlyn.CronlynPermissions
 Cronlyn.CronlynSecurityBuilder.PayloadPermission.set -> void
 Cronlyn.CronlynBuilder.AddCalendar(string! name, System.Collections.Generic.IEnumerable<System.DateOnly>! dates) -> Cronlyn.CronlynBuilder!
-Cronlyn.JobBuilder.SkipOn(params System.DateOnly[]! dates) -> Cronlyn.JobBuilder!
-Cronlyn.JobBuilder.SkipOn(string! calendar) -> Cronlyn.JobBuilder!
 const Cronlyn.CronlynErrorCodes.BackfillRange = "CRN-BACKFILL-RANGE" -> string!
 Cronlyn.IJobScheduler.BackfillAsync(string! name, System.DateTimeOffset first, System.DateTimeOffset last, bool dryRun = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.BackfillResult!>!
 Cronlyn.BackfillResult
@@ -169,7 +99,6 @@ override Cronlyn.BackfillResult.GetHashCode() -> int
 override Cronlyn.BackfillResult.ToString() -> string!
 static Cronlyn.BackfillResult.operator !=(Cronlyn.BackfillResult? left, Cronlyn.BackfillResult? right) -> bool
 static Cronlyn.BackfillResult.operator ==(Cronlyn.BackfillResult? left, Cronlyn.BackfillResult? right) -> bool
-Cronlyn.IJobScheduler.DiagnoseAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.JobDiagnosis!>!
 Cronlyn.IJobScheduler.DiagnoseAsync(string! jobName, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.JobDiagnosis!>!
 Cronlyn.DiagnosisCheck
 Cronlyn.DiagnosisCheck.ConcurrencyLimit = 6 -> Cronlyn.DiagnosisCheck
@@ -217,12 +146,440 @@ static Cronlyn.JobDiagnosis.operator !=(Cronlyn.JobDiagnosis? left, Cronlyn.JobD
 static Cronlyn.JobDiagnosis.operator ==(Cronlyn.JobDiagnosis? left, Cronlyn.JobDiagnosis? right) -> bool
 const Cronlyn.CronlynErrorCodes.WorkflowVersionMissing = "CRN-WORKFLOW-VERSION-MISSING" -> string!
 Cronlyn.FanOutState.Cancelled = 3 -> Cronlyn.FanOutState
-Cronlyn.Storage.InMemoryJobStorage.EnqueueBatchAsync(System.Collections.Generic.IReadOnlyList<Cronlyn.Storage.NewJob!>! jobs, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.Storage.EnqueueResult!>!>!
 Cronlyn.FanOutScheduler.CancelAsync(System.Guid id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
-Cronlyn.Storage.IJobStorage.EnqueueBatchAsync(System.Collections.Generic.IReadOnlyList<Cronlyn.Storage.NewJob!>! jobs, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.Storage.EnqueueResult!>!>!
-Cronlyn.Storage.NewJob.Tenant.get -> string?
-Cronlyn.Storage.NewJob.Tenant.init -> void
 Cronlyn.EnqueueOptions.Tenant.get -> string?
 Cronlyn.EnqueueOptions.Tenant.init -> void
 Cronlyn.JobExecution.Tenant.get -> string?
 Cronlyn.JobExecution.Tenant.init -> void
+*REMOVED*const Cronlyn.CronlynErrorCodes.McpJobNotExposed = "CRN-MCP-JOB-NOT-EXPOSED" -> string!
+*REMOVED*const Cronlyn.CronlynErrorCodes.McpForbidden = "CRN-MCP-FORBIDDEN" -> string!
+const Cronlyn.CronlynErrorCodes.Forbidden = "CRN-FORBIDDEN" -> string!
+const Cronlyn.CronlynErrorCodes.NotFound = "CRN-NOT-FOUND" -> string!
+const Cronlyn.CronlynErrorCodes.ApprovalInvalid = "CRN-APPROVAL-INVALID" -> string!
+const Cronlyn.CronlynErrorCodes.RateLimited = "CRN-RATE-LIMITED" -> string!
+const Cronlyn.CronlynErrorCodes.JobState = "CRN-JOB-STATE" -> string!
+const Cronlyn.CronlynErrorCodes.JobNotExposed = "CRN-JOB-NOT-EXPOSED" -> string!
+const Cronlyn.CronlynErrorCodes.ApprovalRequired = "CRN-APPROVAL-REQUIRED" -> string!
+const Cronlyn.CronlynErrorCodes.LlmToolNotAllowed = "CRN-LLM-TOOL-NOT-ALLOWED" -> string!
+const Cronlyn.CronlynErrorCodes.InvalidRequest = "CRN-INVALID-REQUEST" -> string!
+*REMOVED*Cronlyn.RetentionOptions.RetentionOptions() -> void
+*REMOVED*Cronlyn.RetentionOptions.Finished.get -> System.TimeSpan
+*REMOVED*Cronlyn.ClusterOptions
+*REMOVED*Cronlyn.CronlynBuilder.Retention.get -> Cronlyn.RetentionOptions!
+*REMOVED*Cronlyn.CronlynBuilder.Cluster.get -> Cronlyn.ClusterOptions!
+*REMOVED*Cronlyn.RetentionOptions.Finished.set -> void
+*REMOVED*Cronlyn.RetentionOptions
+*REMOVED*Cronlyn.ClusterOptions.NodeTimeout.get -> System.TimeSpan
+*REMOVED*Cronlyn.ClusterOptions.ClusterOptions() -> void
+*REMOVED*Cronlyn.ClusterOptions.NodeTimeout.set -> void
+Cronlyn.CronlynBuilder.NodeTimeout.set -> void
+Cronlyn.CronlynBuilder.Retention.get -> System.TimeSpan
+Cronlyn.CronlynBuilder.Retention.set -> void
+Cronlyn.CronlynBuilder.NodeTimeout.get -> System.TimeSpan
+Cronlyn.CronlynBuilder.AddSecurity(System.Action<Cronlyn.CronlynSecurityBuilder!>! configure) -> Cronlyn.CronlynBuilder!
+Cronlyn.CronlynSecurityBuilder.MaxChangesPerMinute.get -> int?
+Cronlyn.CronlynSecurityBuilder.MaxChangesPerMinute.set -> void
+Cronlyn.CronlynSecurityBuilder.RequireApproval(params Cronlyn.CronlynAction[]! actions) -> Cronlyn.CronlynSecurityBuilder!
+Cronlyn.CronlynSecurityBuilder.ExposeJobs(params string![]! jobNames) -> Cronlyn.CronlynSecurityBuilder!
+*REMOVED*Cronlyn.IJobScheduler.RetryAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+*REMOVED*Cronlyn.Storage.CancelResult.Requested = 2 -> Cronlyn.Storage.CancelResult
+*REMOVED*Cronlyn.Storage.CancelResult
+*REMOVED*Cronlyn.Storage.CancelResult.Cancelled = 1 -> Cronlyn.Storage.CancelResult
+*REMOVED*Cronlyn.Storage.CancelResult.AlreadyFinished = 3 -> Cronlyn.Storage.CancelResult
+*REMOVED*Cronlyn.Storage.IJobStorage.RequestCancellationAsync(Cronlyn.JobId jobId, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Storage.CancelResult>!
+*REMOVED*Cronlyn.IJobScheduler.CancelAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.RequestCancellationAsync(Cronlyn.JobId jobId, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Storage.CancelResult>!
+*REMOVED*Cronlyn.Storage.CancelResult.NotFound = 0 -> Cronlyn.Storage.CancelResult
+Cronlyn.CancelResult.NotFound = 0 -> Cronlyn.CancelResult
+Cronlyn.CancelResult.Requested = 2 -> Cronlyn.CancelResult
+Cronlyn.CancelResult.Cancelled = 1 -> Cronlyn.CancelResult
+Cronlyn.CancelResult.AlreadyFinished = 3 -> Cronlyn.CancelResult
+Cronlyn.IJobScheduler.DiagnoseAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.JobDiagnosis?>!
+Cronlyn.IJobScheduler.CancelAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.CancelResult>!
+Cronlyn.CancelResult
+Cronlyn.IJobScheduler.RetryAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+*REMOVED*Cronlyn.Storage.Page<T>.Items.get -> System.Collections.Generic.IReadOnlyList<T>!
+*REMOVED*Cronlyn.IJobScheduler.GetExecutionsAsync(string! jobName, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.JobExecution!>!>!
+*REMOVED*override Cronlyn.Storage.Page<T>.GetHashCode() -> int
+*REMOVED*Cronlyn.Storage.IJobStorage.QueryAuditAsync(Cronlyn.Storage.AuditQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Storage.Page<Cronlyn.AuditEntry!>!>!
+*REMOVED*Cronlyn.Storage.Page<T>.NextCursor.init -> void
+*REMOVED*Cronlyn.Storage.Page<T>.NextCursor.get -> string?
+*REMOVED*static Cronlyn.Storage.Page<T>.operator ==(Cronlyn.Storage.Page<T>? left, Cronlyn.Storage.Page<T>? right) -> bool
+*REMOVED*Cronlyn.Storage.Page<T>.Equals(Cronlyn.Storage.Page<T>? other) -> bool
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.QueryAuditAsync(Cronlyn.Storage.AuditQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Storage.Page<Cronlyn.AuditEntry!>!>!
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.QueryJobsAsync(Cronlyn.Storage.JobQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Storage.Page<Cronlyn.JobExecution!>!>!
+*REMOVED*Cronlyn.Storage.Page<T>.Items.init -> void
+*REMOVED*Cronlyn.Storage.Page<T>.<Clone>$() -> Cronlyn.Storage.Page<T>!
+*REMOVED*Cronlyn.Storage.Page<T>.Page(System.Collections.Generic.IReadOnlyList<T>! Items, string? NextCursor) -> void
+*REMOVED*static Cronlyn.Storage.Page<T>.operator !=(Cronlyn.Storage.Page<T>? left, Cronlyn.Storage.Page<T>? right) -> bool
+*REMOVED*Cronlyn.Storage.Page<T>.Deconstruct(out System.Collections.Generic.IReadOnlyList<T>! Items, out string? NextCursor) -> void
+*REMOVED*Cronlyn.Storage.IJobStorage.QueryJobsAsync(Cronlyn.Storage.JobQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Storage.Page<Cronlyn.JobExecution!>!>!
+*REMOVED*Cronlyn.Storage.Page<T>
+*REMOVED*override Cronlyn.Storage.Page<T>.Equals(object? obj) -> bool
+*REMOVED*override Cronlyn.Storage.Page<T>.ToString() -> string!
+Cronlyn.Page<T>.Deconstruct(out System.Collections.Generic.IReadOnlyList<T>! Items, out string? NextCursor) -> void
+Cronlyn.IJobScheduler.RetryManyAsync(Cronlyn.JobFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Cronlyn.JobFilter.CreatedBefore.init -> void
+static Cronlyn.Page<T>.operator ==(Cronlyn.Page<T>? left, Cronlyn.Page<T>? right) -> bool
+Cronlyn.JobFilter.State.init -> void
+Cronlyn.JobFilter.CreatedAtOrAfter.get -> System.DateTimeOffset?
+Cronlyn.Page<T>.Items.get -> System.Collections.Generic.IReadOnlyList<T>!
+Cronlyn.JobFilter.<Clone>$() -> Cronlyn.JobFilter!
+Cronlyn.IJobScheduler.QueryJobsAsync(Cronlyn.JobFilter! filter, string? cursor = null, int limit = 50, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Page<Cronlyn.JobExecution!>!>!
+Cronlyn.JobFilter.JobName.get -> string?
+Cronlyn.JobFilter
+static Cronlyn.Page<T>.operator !=(Cronlyn.Page<T>? left, Cronlyn.Page<T>? right) -> bool
+Cronlyn.Page<T>
+Cronlyn.JobFilter.JobName.init -> void
+Cronlyn.JobFilter.NodeId.init -> void
+Cronlyn.IJobScheduler.DeleteManyAsync(Cronlyn.JobFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Cronlyn.Page<T>.Items.init -> void
+Cronlyn.JobFilter.CreatedBefore.get -> System.DateTimeOffset?
+static Cronlyn.JobFilter.operator !=(Cronlyn.JobFilter? left, Cronlyn.JobFilter? right) -> bool
+Cronlyn.Page<T>.Equals(Cronlyn.Page<T>? other) -> bool
+Cronlyn.JobFilter.State.get -> Cronlyn.JobState?
+override Cronlyn.Page<T>.Equals(object? obj) -> bool
+Cronlyn.JobFilter.RecurringJobName.init -> void
+Cronlyn.JobFilter.CreatedAtOrAfter.init -> void
+override Cronlyn.JobFilter.Equals(object? obj) -> bool
+Cronlyn.JobFilter.Queue.init -> void
+Cronlyn.JobFilter.JobFilter() -> void
+Cronlyn.JobFilter.Equals(Cronlyn.JobFilter? other) -> bool
+static Cronlyn.JobFilter.operator ==(Cronlyn.JobFilter? left, Cronlyn.JobFilter? right) -> bool
+Cronlyn.JobFilter.NodeId.get -> string?
+Cronlyn.Page<T>.<Clone>$() -> Cronlyn.Page<T>!
+Cronlyn.IJobScheduler.CancelManyAsync(Cronlyn.JobFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+override Cronlyn.JobFilter.GetHashCode() -> int
+Cronlyn.JobFilter.RecurringJobName.get -> string?
+override Cronlyn.Page<T>.GetHashCode() -> int
+Cronlyn.Page<T>.Page(System.Collections.Generic.IReadOnlyList<T>! Items, string? NextCursor) -> void
+Cronlyn.Page<T>.NextCursor.init -> void
+override Cronlyn.Page<T>.ToString() -> string!
+Cronlyn.Page<T>.NextCursor.get -> string?
+Cronlyn.JobFilter.Queue.get -> string?
+override Cronlyn.JobFilter.ToString() -> string!
+*REMOVED*Cronlyn.JobBuilder.RequireRole(string! role) -> Cronlyn.JobBuilder!
+static Cronlyn.JobBuilderExtensions.RequireSuccessWithin<T>(this T! job, System.TimeSpan window) -> T!
+static Cronlyn.JobBuilderExtensions.SkipOn<T>(this T! job, params System.DateOnly[]! dates) -> T!
+static Cronlyn.JobBuilderExtensions.SkipOn<T>(this T! job, string! calendar) -> T!
+static Cronlyn.JobBuilderExtensions.RateLimit<T>(this T! job, int executions, System.TimeSpan per) -> T!
+static Cronlyn.JobBuilderExtensions.RequireRole<T>(this T! job, string! role) -> T!
+Cronlyn.JobBuilderExtensions
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.GetRecurringJobAsync(string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.RecurringJob?>!
+*REMOVED*Cronlyn.Storage.NewJob.OccurrenceKey.init -> void
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.PromoteDueJobsAsync(System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+*REMOVED*Cronlyn.Storage.RecurringJobSeed.Name.init -> void
+*REMOVED*Cronlyn.Storage.AuditQuery
+*REMOVED*override Cronlyn.Storage.JobLease.ToString() -> string!
+*REMOVED*Cronlyn.Storage.JobQuery.States.get -> System.Collections.Generic.IReadOnlyCollection<Cronlyn.JobState>?
+*REMOVED*static Cronlyn.Storage.NewJob.operator !=(Cronlyn.Storage.NewJob? left, Cronlyn.Storage.NewJob? right) -> bool
+*REMOVED*Cronlyn.Storage.IJobStorage.GetValueAsync(string! scope, string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string?>!
+*REMOVED*override Cronlyn.Storage.RecurringJobSeed.GetHashCode() -> int
+*REMOVED*Cronlyn.Storage.NewJob.SkipIfRecurringJobRunning.get -> bool
+*REMOVED*Cronlyn.Storage.JobQuery.Limit.init -> void
+*REMOVED*Cronlyn.Storage.AttemptCompletion.NewState.init -> void
+*REMOVED*Cronlyn.Storage.AttemptCompletion.Result.get -> string?
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage
+*REMOVED*Cronlyn.Storage.EnqueueResult.Created.get -> bool
+*REMOVED*override Cronlyn.Storage.ConcurrencyLimit.Equals(object? obj) -> bool
+*REMOVED*Cronlyn.Storage.RecurringJobSeed.Payload.init -> void
+*REMOVED*Cronlyn.Storage.NewJob.ExpiresAt.init -> void
+*REMOVED*Cronlyn.Storage.ConcurrencyLimit.MaxPerKey.init -> void
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.GetRecurringJobsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.RecurringJob!>!>!
+*REMOVED*Cronlyn.FanOutScheduler.FanOutScheduler(Cronlyn.IJobScheduler! jobs, Cronlyn.Storage.IJobStorage! storage, System.TimeProvider! clock) -> void
+*REMOVED*Cronlyn.Storage.AttemptCompletion.NewState.get -> Cronlyn.JobState
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.SetValueAsync(string! scope, string! key, string! value, System.DateTimeOffset? expiresAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+*REMOVED*Cronlyn.Storage.IJobStorage.GetAttemptsAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.JobAttempt!>!>!
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.UpdateRecurringJobAsync(Cronlyn.Storage.RecurringJobUpdate! update, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+*REMOVED*Cronlyn.Storage.AttemptCompletion.ExceptionMessage.init -> void
+*REMOVED*Cronlyn.Storage.NewJob.RecurringJobName.get -> string?
+*REMOVED*Cronlyn.Storage.RecurringJobUpdate.Now.get -> System.DateTimeOffset
+*REMOVED*override Cronlyn.Storage.RecurringJobUpdate.ToString() -> string!
+*REMOVED*override Cronlyn.Storage.AuditQuery.Equals(object? obj) -> bool
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.IncrementCounterAsync(string! key, long delta, System.DateTimeOffset expiresAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<long>!
+*REMOVED*Cronlyn.Storage.JobLease.Equals(Cronlyn.Storage.JobLease? other) -> bool
+*REMOVED*Cronlyn.Storage.NewJob.SkipIfRecurringJobRunning.init -> void
+*REMOVED*Cronlyn.Storage.NewJob.Id.get -> Cronlyn.JobId
+*REMOVED*static Cronlyn.Storage.JobQuery.operator !=(Cronlyn.Storage.JobQuery? left, Cronlyn.Storage.JobQuery? right) -> bool
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.DeleteJobAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+*REMOVED*Cronlyn.Storage.NewJob.NewJob() -> void
+*REMOVED*Cronlyn.Storage.RecurringJobSeed
+*REMOVED*Cronlyn.Storage.NewJob.<Clone>$() -> Cronlyn.Storage.NewJob!
+*REMOVED*Cronlyn.Storage.ConcurrencyLimit.MaxConcurrency.get -> int?
+*REMOVED*Cronlyn.Storage.IJobStorage.IncrementCounterAsync(string! key, long delta, System.DateTimeOffset expiresAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<long>!
+*REMOVED*Cronlyn.Storage.NewJob.State.get -> Cronlyn.JobState
+*REMOVED*Cronlyn.Storage.RecurringJobSeed.TimeZone.get -> string?
+*REMOVED*Cronlyn.Storage.IJobStorage.SetValueAsync(string! scope, string! key, string! value, System.DateTimeOffset? expiresAt = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+*REMOVED*static Cronlyn.Storage.JobLease.operator ==(Cronlyn.Storage.JobLease? left, Cronlyn.Storage.JobLease? right) -> bool
+*REMOVED*Cronlyn.Storage.ConcurrencyLimit.Deconstruct(out int? MaxConcurrency, out int? MaxPerKey) -> void
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.RemoveRecurringJobsExceptAsync(System.Collections.Generic.IReadOnlyCollection<string!>! keep, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string!>!>!
+*REMOVED*Cronlyn.Storage.NewJob.Payload.init -> void
+*REMOVED*override Cronlyn.Storage.JobLease.Equals(object? obj) -> bool
+*REMOVED*static Cronlyn.Storage.RecurringJobSeed.operator !=(Cronlyn.Storage.RecurringJobSeed? left, Cronlyn.Storage.RecurringJobSeed? right) -> bool
+*REMOVED*Cronlyn.Storage.NewJob.RequiredRoles.get -> System.Collections.Generic.IReadOnlyList<string!>!
+*REMOVED*static Cronlyn.Storage.ConcurrencyLimit.operator ==(Cronlyn.Storage.ConcurrencyLimit? left, Cronlyn.Storage.ConcurrencyLimit? right) -> bool
+*REMOVED*Cronlyn.Storage.RecurringJobUpdate.Name.get -> string!
+*REMOVED*Cronlyn.Storage.NewJob.IdempotencyKey.init -> void
+*REMOVED*Cronlyn.Storage.RecurringJobSeed.Equals(Cronlyn.Storage.RecurringJobSeed? other) -> bool
+*REMOVED*override Cronlyn.Storage.AttemptCompletion.Equals(object? obj) -> bool
+*REMOVED*Cronlyn.Storage.AcquireRequest.JobNames.init -> void
+*REMOVED*Cronlyn.Storage.JobQuery.JobName.get -> string?
+*REMOVED*Cronlyn.Storage.IJobStorage.GetNodesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.NodeInfo!>!>!
+*REMOVED*Cronlyn.Storage.AcquireRequest.Now.init -> void
+*REMOVED*override Cronlyn.Storage.RecurringJobUpdate.Equals(object? obj) -> bool
+*REMOVED*Cronlyn.Storage.AcquireRequest
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.StopNodeAsync(string! nodeId, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+*REMOVED*Cronlyn.Storage.IJobStorage.EnqueueAsync(Cronlyn.Storage.NewJob! job, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Storage.EnqueueResult!>!
+*REMOVED*Cronlyn.Storage.IJobStorage.ReplayAsync(Cronlyn.JobId jobId, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+*REMOVED*Cronlyn.Storage.EnqueueResult.Id.get -> Cronlyn.JobId
+*REMOVED*Cronlyn.Storage.AttemptCompletion.FollowUpJobs.init -> void
+*REMOVED*Cronlyn.Storage.NewJob.JobName.init -> void
+*REMOVED*Cronlyn.Storage.AttemptCompletion.ExceptionDetails.init -> void
+*REMOVED*Cronlyn.Storage.JobQuery.Equals(Cronlyn.Storage.JobQuery? other) -> bool
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.ReplayAsync(Cronlyn.JobId jobId, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+*REMOVED*Cronlyn.Storage.NewJob.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+*REMOVED*Cronlyn.Storage.JobQuery.JobName.init -> void
+*REMOVED*Cronlyn.Storage.IJobStorage
+*REMOVED*Cronlyn.Storage.JobQuery.OldestFirst.init -> void
+*REMOVED*Cronlyn.Storage.AcquireRequest.<Clone>$() -> Cronlyn.Storage.AcquireRequest!
+*REMOVED*Cronlyn.Storage.NewJob.Queue.get -> string!
+*REMOVED*override Cronlyn.Storage.NewJob.GetHashCode() -> int
+*REMOVED*override Cronlyn.Storage.EnqueueResult.ToString() -> string!
+*REMOVED*Cronlyn.Storage.RecurringJobSeed.Name.get -> string!
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.TryAdvanceRecurringJobAsync(string! name, System.DateTimeOffset? expectedLastOccurrence, System.DateTimeOffset occurrence, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+*REMOVED*Cronlyn.Storage.NewJob.DueAt.init -> void
+*REMOVED*Cronlyn.Storage.AuditQuery.Limit.get -> int
+*REMOVED*Cronlyn.Storage.JobQuery.OldestFirst.get -> bool
+*REMOVED*Cronlyn.Storage.AttemptCompletion.ExceptionType.get -> string?
+*REMOVED*Cronlyn.Storage.EnqueueResult.<Clone>$() -> Cronlyn.Storage.EnqueueResult!
+*REMOVED*Cronlyn.Storage.RecurringJobUpdate.Now.init -> void
+*REMOVED*static Cronlyn.Storage.AcquireRequest.operator !=(Cronlyn.Storage.AcquireRequest? left, Cronlyn.Storage.AcquireRequest? right) -> bool
+*REMOVED*Cronlyn.Storage.AuditQuery.Equals(Cronlyn.Storage.AuditQuery? other) -> bool
+*REMOVED*static Cronlyn.Storage.AuditQuery.operator !=(Cronlyn.Storage.AuditQuery? left, Cronlyn.Storage.AuditQuery? right) -> bool
+*REMOVED*Cronlyn.Storage.JobQuery.RecurringJobName.init -> void
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.SeedRecurringJobAsync(Cronlyn.Storage.RecurringJobSeed! seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.RecurringJob!>!
+*REMOVED*Cronlyn.Storage.ConcurrencyLimit.<Clone>$() -> Cronlyn.Storage.ConcurrencyLimit!
+*REMOVED*override Cronlyn.Storage.AcquireRequest.GetHashCode() -> int
+*REMOVED*Cronlyn.Storage.RecurringJobUpdate.IsPaused.init -> void
+*REMOVED*Cronlyn.Storage.AttemptCompletion
+*REMOVED*Cronlyn.Storage.IJobStorage.PingAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+*REMOVED*Cronlyn.Storage.NewJob.Id.init -> void
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.GetLogsAsync(Cronlyn.JobId jobId, int? attempt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.ExecutionLogEntry!>!>!
+*REMOVED*Cronlyn.Storage.NewJob.PayloadVersion.get -> int
+*REMOVED*Cronlyn.Storage.IJobStorage.GetRecurringJobAsync(string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.RecurringJob?>!
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.CompleteAttemptAsync(Cronlyn.Storage.JobLease! lease, Cronlyn.Storage.AttemptCompletion! completion, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+*REMOVED*static Cronlyn.Storage.RecurringJobSeed.operator ==(Cronlyn.Storage.RecurringJobSeed? left, Cronlyn.Storage.RecurringJobSeed? right) -> bool
+*REMOVED*Cronlyn.Storage.EnqueueResult.Id.init -> void
+*REMOVED*Cronlyn.Storage.IJobStorage.AppendLogsAsync(System.Collections.Generic.IReadOnlyList<Cronlyn.ExecutionLogEntry!>! entries, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+*REMOVED*override Cronlyn.Storage.ConcurrencyLimit.ToString() -> string!
+*REMOVED*Cronlyn.Storage.JobQuery.Cursor.init -> void
+*REMOVED*Cronlyn.Storage.AttemptCompletion.ExceptionMessage.get -> string?
+*REMOVED*Cronlyn.Storage.JobLease.Attempt.init -> void
+*REMOVED*Cronlyn.Storage.AttemptCompletion.AttemptCompletion() -> void
+*REMOVED*Cronlyn.Storage.AttemptCompletion.Outcome.init -> void
+*REMOVED*Cronlyn.Storage.IJobStorage.CountJobsAsync(Cronlyn.Storage.JobQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<long>!
+*REMOVED*Cronlyn.Storage.AcquireRequest.Now.get -> System.DateTimeOffset
+*REMOVED*Cronlyn.Storage.JobLease.Attempt.get -> int
+*REMOVED*Cronlyn.Storage.JobQuery
+*REMOVED*override Cronlyn.Storage.AcquireRequest.ToString() -> string!
+*REMOVED*Cronlyn.Storage.IJobStorage.ExpireJobsAsync(System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.JobId>!>!
+*REMOVED*Cronlyn.Storage.NewJob.Payload.get -> string?
+*REMOVED*Cronlyn.Storage.NewJob.JobName.get -> string!
+*REMOVED*Cronlyn.Storage.JobQuery.DueAtOrBefore.get -> System.DateTimeOffset?
+*REMOVED*Cronlyn.Storage.JobQuery.Limit.get -> int
+*REMOVED*Cronlyn.Storage.RecurringJobUpdate.<Clone>$() -> Cronlyn.Storage.RecurringJobUpdate!
+*REMOVED*Cronlyn.Storage.AuditQuery.<Clone>$() -> Cronlyn.Storage.AuditQuery!
+*REMOVED*Cronlyn.Storage.RecurringJobSeed.Now.get -> System.DateTimeOffset
+*REMOVED*Cronlyn.Storage.IJobStorage.UpdateRecurringJobAsync(Cronlyn.Storage.RecurringJobUpdate! update, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+*REMOVED*Cronlyn.Storage.NewJob.ConcurrencyKey.init -> void
+*REMOVED*Cronlyn.Storage.RecurringJobSeed.Payload.get -> string?
+*REMOVED*Cronlyn.Storage.JobQuery.Queue.get -> string?
+*REMOVED*Cronlyn.Storage.IJobStorage.MarkDeadNodesAsync(System.DateTimeOffset silentSince, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.JobId>!>!
+*REMOVED*override Cronlyn.Storage.JobQuery.Equals(object? obj) -> bool
+*REMOVED*Cronlyn.Storage.AttemptCompletion.AttemptMetadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+*REMOVED*Cronlyn.Storage.ConcurrencyLimit.ConcurrencyLimit(int? MaxConcurrency, int? MaxPerKey) -> void
+*REMOVED*Cronlyn.Storage.IJobStorage.GetJobAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.JobExecution?>!
+*REMOVED*static Cronlyn.Storage.NewJob.operator ==(Cronlyn.Storage.NewJob? left, Cronlyn.Storage.NewJob? right) -> bool
+*REMOVED*Cronlyn.Storage.AttemptCompletion.AttemptMetadata.init -> void
+*REMOVED*Cronlyn.Storage.RecurringJobUpdate.UpdatedBy.get -> string?
+*REMOVED*Cronlyn.Storage.AttemptCompletion.Equals(Cronlyn.Storage.AttemptCompletion? other) -> bool
+*REMOVED*Cronlyn.Storage.JobQuery.Cursor.get -> string?
+*REMOVED*Cronlyn.Storage.AttemptCompletion.CountsTowardRetries.init -> void
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.PingAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+*REMOVED*Cronlyn.Storage.AttemptCompletion.Outcome.get -> Cronlyn.AttemptOutcome
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.EnqueueAsync(Cronlyn.Storage.NewJob! job, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Storage.EnqueueResult!>!
+*REMOVED*Cronlyn.Storage.AcquireRequest.Equals(Cronlyn.Storage.AcquireRequest? other) -> bool
+*REMOVED*Cronlyn.Storage.EnqueueResult.Created.init -> void
+*REMOVED*Cronlyn.Storage.EnqueueResult.EnqueueResult(Cronlyn.JobId Id, bool Created) -> void
+*REMOVED*Cronlyn.Storage.NewJob.RequiredRoles.init -> void
+*REMOVED*Cronlyn.Storage.JobLease.Job.get -> Cronlyn.JobExecution!
+*REMOVED*Cronlyn.Storage.IJobStorage.SetProgressAsync(Cronlyn.JobId jobId, int percent, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+*REMOVED*override Cronlyn.Storage.AcquireRequest.Equals(object? obj) -> bool
+*REMOVED*Cronlyn.Storage.IJobStorage.SeedRecurringJobAsync(Cronlyn.Storage.RecurringJobSeed! seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.RecurringJob!>!
+*REMOVED*Cronlyn.Storage.NewJob.ExpiresAt.get -> System.DateTimeOffset?
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.GetJobAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.JobExecution?>!
+*REMOVED*override Cronlyn.Storage.AuditQuery.GetHashCode() -> int
+*REMOVED*Cronlyn.ApprovalService.ListAsync(Cronlyn.ApprovalState? state = Cronlyn.ApprovalState.Pending, int limit = 50, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.ApprovalRequest!>!>!
+*REMOVED*Cronlyn.Storage.AttemptCompletion.CountsTowardRetries.get -> bool
+*REMOVED*override Cronlyn.Storage.AttemptCompletion.ToString() -> string!
+*REMOVED*Cronlyn.Storage.AcquireRequest.Roles.init -> void
+*REMOVED*static Cronlyn.Storage.AttemptCompletion.operator !=(Cronlyn.Storage.AttemptCompletion? left, Cronlyn.Storage.AttemptCompletion? right) -> bool
+*REMOVED*Cronlyn.Storage.AttemptCompletion.ErrorCode.init -> void
+*REMOVED*Cronlyn.Storage.AcquireRequest.NodeId.get -> string!
+*REMOVED*Cronlyn.Storage.JobLease.NodeId.get -> string!
+*REMOVED*Cronlyn.Storage.AuditQuery.Target.init -> void
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.InMemoryJobStorage() -> void
+*REMOVED*Cronlyn.Storage.RecurringJobSeed.Cron.get -> string!
+*REMOVED*Cronlyn.Storage.IJobStorage.CompleteAttemptAsync(Cronlyn.Storage.JobLease! lease, Cronlyn.Storage.AttemptCompletion! completion, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.GetNodesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.NodeInfo!>!>!
+*REMOVED*static Cronlyn.Storage.AttemptCompletion.operator ==(Cronlyn.Storage.AttemptCompletion? left, Cronlyn.Storage.AttemptCompletion? right) -> bool
+*REMOVED*Cronlyn.Storage.ConcurrencyLimit.MaxConcurrency.init -> void
+*REMOVED*Cronlyn.Storage.AuditQuery.Cursor.init -> void
+*REMOVED*Cronlyn.Storage.AttemptCompletion.FinishedAt.get -> System.DateTimeOffset
+*REMOVED*Cronlyn.Storage.NewJob.PayloadVersion.init -> void
+*REMOVED*Cronlyn.Storage.JobLease.Deconstruct(out Cronlyn.JobExecution! Job, out string! NodeId, out int Attempt) -> void
+*REMOVED*Cronlyn.Storage.EnqueueResult.Deconstruct(out Cronlyn.JobId Id, out bool Created) -> void
+*REMOVED*Cronlyn.Storage.RecurringJobUpdate.Name.init -> void
+*REMOVED*Cronlyn.Storage.AcquireRequest.Queues.init -> void
+*REMOVED*Cronlyn.Storage.AuditQuery.Limit.init -> void
+*REMOVED*static Cronlyn.Storage.RecurringJobUpdate.operator ==(Cronlyn.Storage.RecurringJobUpdate? left, Cronlyn.Storage.RecurringJobUpdate? right) -> bool
+*REMOVED*override Cronlyn.Storage.RecurringJobSeed.Equals(object? obj) -> bool
+*REMOVED*Cronlyn.Storage.JobLease.NodeId.init -> void
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.PurgeFinishedJobsAsync(System.DateTimeOffset finishedBefore, System.Collections.Generic.IReadOnlyCollection<Cronlyn.JobState>! states, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+*REMOVED*Cronlyn.Storage.AttemptCompletion.ExceptionDetails.get -> string?
+*REMOVED*Cronlyn.Storage.JobQuery.<Clone>$() -> Cronlyn.Storage.JobQuery!
+*REMOVED*Cronlyn.Storage.RecurringJobSeed.Cron.init -> void
+*REMOVED*override Cronlyn.Storage.AttemptCompletion.GetHashCode() -> int
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.MarkDeadNodesAsync(System.DateTimeOffset silentSince, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.JobId>!>!
+*REMOVED*Cronlyn.Storage.RecurringJobUpdate.Cron.get -> string?
+*REMOVED*override Cronlyn.Storage.JobLease.GetHashCode() -> int
+*REMOVED*Cronlyn.Storage.NewJob.State.init -> void
+*REMOVED*Cronlyn.Storage.JobQuery.RecurringJobName.get -> string?
+*REMOVED*Cronlyn.Storage.RecurringJobUpdate.UpdatedBy.init -> void
+*REMOVED*Cronlyn.Storage.IJobStorage.PurgeFinishedJobsAsync(System.DateTimeOffset finishedBefore, System.Collections.Generic.IReadOnlyCollection<Cronlyn.JobState>! states, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+*REMOVED*Cronlyn.Storage.AttemptCompletion.NextDueAt.init -> void
+*REMOVED*override Cronlyn.Storage.EnqueueResult.GetHashCode() -> int
+*REMOVED*Cronlyn.Storage.AuditQuery.AuditQuery() -> void
+*REMOVED*Cronlyn.Storage.JobLease
+*REMOVED*Cronlyn.Storage.IJobStorage.GetRecurringJobsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.RecurringJob!>!>!
+*REMOVED*static Cronlyn.Storage.JobLease.operator !=(Cronlyn.Storage.JobLease? left, Cronlyn.Storage.JobLease? right) -> bool
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.SetProgressAsync(Cronlyn.JobId jobId, int percent, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+*REMOVED*override Cronlyn.Storage.NewJob.ToString() -> string!
+*REMOVED*Cronlyn.Storage.EnqueueResult.Equals(Cronlyn.Storage.EnqueueResult? other) -> bool
+*REMOVED*Cronlyn.Storage.IJobStorage.GetLogsAsync(Cronlyn.JobId jobId, int? attempt = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.ExecutionLogEntry!>!>!
+*REMOVED*Cronlyn.Storage.JobQuery.States.init -> void
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.AppendLogsAsync(System.Collections.Generic.IReadOnlyList<Cronlyn.ExecutionLogEntry!>! entries, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.TryAcquireAsync(Cronlyn.Storage.AcquireRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Storage.JobLease?>!
+*REMOVED*Cronlyn.Storage.AttemptCompletion.ErrorCode.get -> string?
+*REMOVED*Cronlyn.Storage.RecurringJobSeed.Now.init -> void
+*REMOVED*Cronlyn.Storage.ConcurrencyLimit.Equals(Cronlyn.Storage.ConcurrencyLimit? other) -> bool
+*REMOVED*Cronlyn.Storage.RecurringJobUpdate.TimeZone.get -> string?
+*REMOVED*override Cronlyn.Storage.JobQuery.GetHashCode() -> int
+*REMOVED*Cronlyn.Storage.AuditQuery.Cursor.get -> string?
+*REMOVED*Cronlyn.Storage.JobLease.Job.init -> void
+*REMOVED*Cronlyn.Storage.NewJob.IdempotencyKey.get -> string?
+*REMOVED*Cronlyn.Storage.IJobStorage.TryAdvanceRecurringJobAsync(string! name, System.DateTimeOffset? expectedLastOccurrence, System.DateTimeOffset occurrence, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.AppendAuditAsync(Cronlyn.AuditEntry! entry, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+*REMOVED*Cronlyn.Storage.IJobStorage.AppendAuditAsync(Cronlyn.AuditEntry! entry, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+*REMOVED*static Cronlyn.Storage.JobQuery.operator ==(Cronlyn.Storage.JobQuery? left, Cronlyn.Storage.JobQuery? right) -> bool
+*REMOVED*override Cronlyn.Storage.RecurringJobSeed.ToString() -> string!
+*REMOVED*override Cronlyn.Storage.RecurringJobUpdate.GetHashCode() -> int
+*REMOVED*Cronlyn.Storage.IJobStorage.HeartbeatAsync(Cronlyn.NodeInfo! node, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.JobId>!>!
+*REMOVED*Cronlyn.Storage.AttemptCompletion.FollowUpJobs.get -> System.Collections.Generic.IReadOnlyList<Cronlyn.Storage.NewJob!>!
+*REMOVED*Cronlyn.Storage.NewJob.DueAt.get -> System.DateTimeOffset
+*REMOVED*static Cronlyn.Storage.RecurringJobUpdate.operator !=(Cronlyn.Storage.RecurringJobUpdate? left, Cronlyn.Storage.RecurringJobUpdate? right) -> bool
+*REMOVED*Cronlyn.Storage.IJobStorage.TryAcquireAsync(Cronlyn.Storage.AcquireRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Storage.JobLease?>!
+*REMOVED*Cronlyn.Storage.RecurringJobUpdate.RecurringJobUpdate() -> void
+*REMOVED*override Cronlyn.Storage.NewJob.Equals(object? obj) -> bool
+*REMOVED*override Cronlyn.Storage.ConcurrencyLimit.GetHashCode() -> int
+*REMOVED*Cronlyn.Storage.IJobStorage.PromoteDueJobsAsync(System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.GetAttemptsAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.JobAttempt!>!>!
+*REMOVED*Cronlyn.Storage.NewJob.CreatedAt.init -> void
+*REMOVED*Cronlyn.Storage.ConcurrencyLimit
+*REMOVED*Cronlyn.Storage.AttemptCompletion.ExceptionType.init -> void
+*REMOVED*Cronlyn.Storage.RecurringJobUpdate.Equals(Cronlyn.Storage.RecurringJobUpdate? other) -> bool
+*REMOVED*Cronlyn.Storage.AcquireRequest.Roles.get -> System.Collections.Generic.IReadOnlyList<string!>!
+*REMOVED*Cronlyn.Storage.NewJob.RecurringJobName.init -> void
+*REMOVED*Cronlyn.Storage.EnqueueResult
+*REMOVED*Cronlyn.Storage.IJobStorage.DeleteJobAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+*REMOVED*Cronlyn.Storage.AttemptCompletion.FinishedAt.init -> void
+*REMOVED*Cronlyn.Storage.AttemptCompletion.NextDueAt.get -> System.DateTimeOffset?
+*REMOVED*Cronlyn.Storage.JobQuery.Queue.init -> void
+*REMOVED*Cronlyn.Storage.RecurringJobSeed.RecurringJobSeed() -> void
+*REMOVED*static Cronlyn.Storage.AuditQuery.operator ==(Cronlyn.Storage.AuditQuery? left, Cronlyn.Storage.AuditQuery? right) -> bool
+*REMOVED*Cronlyn.Storage.NewJob.OccurrenceKey.get -> string?
+*REMOVED*Cronlyn.Storage.IJobStorage.StopNodeAsync(string! nodeId, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+*REMOVED*Cronlyn.Storage.NewJob.Metadata.init -> void
+*REMOVED*Cronlyn.Storage.JobQuery.JobQuery() -> void
+*REMOVED*Cronlyn.Storage.NewJob.IdempotencyWindowStart.init -> void
+*REMOVED*Cronlyn.Storage.AcquireRequest.Limits.init -> void
+*REMOVED*Cronlyn.Storage.RecurringJobUpdate.IsPaused.get -> bool?
+*REMOVED*Cronlyn.Storage.AcquireRequest.Limits.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Cronlyn.Storage.ConcurrencyLimit!>!
+*REMOVED*Cronlyn.Storage.AttemptCompletion.Result.init -> void
+*REMOVED*Cronlyn.Storage.AcquireRequest.NodeId.init -> void
+*REMOVED*Cronlyn.Storage.AttemptCompletion.<Clone>$() -> Cronlyn.Storage.AttemptCompletion!
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.ExpireJobsAsync(System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.JobId>!>!
+*REMOVED*Cronlyn.Storage.RecurringJobUpdate.TimeZone.init -> void
+*REMOVED*Cronlyn.Storage.AcquireRequest.JobNames.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+*REMOVED*Cronlyn.Storage.NewJob.Queue.init -> void
+*REMOVED*static Cronlyn.Storage.AcquireRequest.operator ==(Cronlyn.Storage.AcquireRequest? left, Cronlyn.Storage.AcquireRequest? right) -> bool
+*REMOVED*Cronlyn.Storage.RecurringJobUpdate.LastOccurrence.get -> System.DateTimeOffset?
+*REMOVED*Cronlyn.Storage.RecurringJobSeed.<Clone>$() -> Cronlyn.Storage.RecurringJobSeed!
+*REMOVED*Cronlyn.Storage.NewJob.CreatedAt.get -> System.DateTimeOffset
+*REMOVED*Cronlyn.Storage.RecurringJobSeed.TimeZone.init -> void
+*REMOVED*override Cronlyn.Storage.AuditQuery.ToString() -> string!
+*REMOVED*static Cronlyn.Storage.ConcurrencyLimit.operator !=(Cronlyn.Storage.ConcurrencyLimit? left, Cronlyn.Storage.ConcurrencyLimit? right) -> bool
+*REMOVED*Cronlyn.Storage.NewJob
+*REMOVED*Cronlyn.Storage.AcquireRequest.AcquireRequest() -> void
+*REMOVED*static Cronlyn.Storage.EnqueueResult.operator ==(Cronlyn.Storage.EnqueueResult? left, Cronlyn.Storage.EnqueueResult? right) -> bool
+*REMOVED*Cronlyn.Storage.NewJob.Equals(Cronlyn.Storage.NewJob? other) -> bool
+*REMOVED*Cronlyn.Storage.RecurringJobUpdate.Cron.init -> void
+*REMOVED*Cronlyn.Storage.JobQuery.DueAtOrBefore.init -> void
+*REMOVED*override Cronlyn.Storage.JobQuery.ToString() -> string!
+*REMOVED*Cronlyn.Storage.RecurringJobUpdate
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.HeartbeatAsync(Cronlyn.NodeInfo! node, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.JobId>!>!
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.GetValueAsync(string! scope, string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string?>!
+*REMOVED*override Cronlyn.Storage.EnqueueResult.Equals(object? obj) -> bool
+*REMOVED*Cronlyn.Storage.ConcurrencyLimit.MaxPerKey.get -> int?
+*REMOVED*static Cronlyn.Storage.EnqueueResult.operator !=(Cronlyn.Storage.EnqueueResult? left, Cronlyn.Storage.EnqueueResult? right) -> bool
+*REMOVED*Cronlyn.Storage.IJobStorage.RemoveRecurringJobsExceptAsync(System.Collections.Generic.IReadOnlyCollection<string!>! keep, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string!>!>!
+*REMOVED*Cronlyn.Storage.RecurringJobUpdate.LastOccurrence.init -> void
+*REMOVED*Cronlyn.Storage.AuditQuery.Target.get -> string?
+*REMOVED*Cronlyn.Storage.JobLease.<Clone>$() -> Cronlyn.Storage.JobLease!
+*REMOVED*Cronlyn.Storage.NewJob.IdempotencyWindowStart.get -> System.DateTimeOffset?
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.CountJobsAsync(Cronlyn.Storage.JobQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<long>!
+*REMOVED*Cronlyn.Storage.AcquireRequest.Queues.get -> System.Collections.Generic.IReadOnlyList<string!>!
+*REMOVED*Cronlyn.Storage.NewJob.ConcurrencyKey.get -> string?
+*REMOVED*Cronlyn.Storage.JobLease.JobLease(Cronlyn.JobExecution! Job, string! NodeId, int Attempt) -> void
+Cronlyn.ApprovalService.QueryAsync(Cronlyn.ApprovalState? state = null, string? cursor = null, int limit = 50, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Page<Cronlyn.ApprovalRequest!>!>!
+*REMOVED*Cronlyn.SecretRedactor.SecretRedactor(System.Collections.Generic.IEnumerable<System.Text.RegularExpressions.Regex!>! extraPatterns) -> void
+*REMOVED*Cronlyn.JobDefinition.ResultType.get -> System.Type?
+*REMOVED*Cronlyn.JobDefinition.ResultTypeInfo.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo?
+*REMOVED*Cronlyn.CronlynActor.Name.get -> string!
+*REMOVED*Cronlyn.JobDefinition.PayloadTypeInfo.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo?
+*REMOVED*const Cronlyn.SecretRedactor.Replacement = "[REDACTED]" -> string!
+*REMOVED*Cronlyn.JobDefinition.Options.get -> Cronlyn.JobBuilder!
+*REMOVED*Cronlyn.CronlynActor.Name.set -> void
+*REMOVED*Cronlyn.RuleBasedScheduleParser.ParseAsync(string! text, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.ScheduleParseResult!>!
+*REMOVED*Cronlyn.JobRegistry.Find(System.Type! jobType) -> Cronlyn.JobDefinition?
+*REMOVED*Cronlyn.JobRegistry.All.get -> System.Collections.Generic.IReadOnlyCollection<Cronlyn.JobDefinition!>!
+*REMOVED*Cronlyn.CronlynActor.Source.set -> void
+*REMOVED*Cronlyn.JobBuilder.Properties.get -> System.Collections.Generic.IDictionary<string!, object?>!
+*REMOVED*Cronlyn.JobDefinition
+*REMOVED*Cronlyn.JobDefinition.PayloadType.get -> System.Type?
+*REMOVED*Cronlyn.ApprovalRequest.Link.get -> string!
+*REMOVED*Cronlyn.JobRegistry.JobRegistry(System.Collections.Generic.IEnumerable<Cronlyn.JobDefinition!>! jobs) -> void
+*REMOVED*Cronlyn.RuleBasedScheduleParser.RuleBasedScheduleParser(System.TimeProvider! timeProvider) -> void
+*REMOVED*Cronlyn.RuleBasedScheduleParser
+*REMOVED*Cronlyn.CronlynActor.Source.get -> string!
+*REMOVED*Cronlyn.JobDefinition.Name.get -> string!
+*REMOVED*Cronlyn.SecretRedactor.Redact(string! text) -> string!
+*REMOVED*Cronlyn.IJobScheduler.Registry.get -> Cronlyn.JobRegistry!
+*REMOVED*Cronlyn.RuleBasedScheduleParser.Describe(string! cron) -> string!
+*REMOVED*Cronlyn.JobRegistry.Find(string! name) -> Cronlyn.JobDefinition?
+*REMOVED*Cronlyn.CronlynActor
+*REMOVED*Cronlyn.CronlynBuilder.Jobs.get -> System.Collections.Generic.IReadOnlyList<Cronlyn.JobDefinition!>!
+*REMOVED*Cronlyn.CronlynActor.CronlynActor() -> void
+*REMOVED*Cronlyn.JobRegistry.Get<TJob>() -> Cronlyn.JobDefinition!
+*REMOVED*Cronlyn.JobRegistry
+*REMOVED*Cronlyn.SecretRedactor

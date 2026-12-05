@@ -1,14 +1,6 @@
 #nullable enable
-Cronlyn.Dashboard.Components.Pages.AuditPage
-Cronlyn.Dashboard.Components.Pages.AuditPage.AuditPage() -> void
-override Cronlyn.Dashboard.Components.Pages.AuditPage.LoadAsync() -> System.Threading.Tasks.Task!
-~override Cronlyn.Dashboard.Components.Pages.AuditPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 Cronlyn.CronlynOidcExtensions
-Cronlyn.Dashboard.Components.ExecutionActions.CanDelete.get -> bool
-Cronlyn.Dashboard.Components.ExecutionActions.CanDelete.set -> void
 static Cronlyn.CronlynOidcExtensions.AddOidc(this Cronlyn.CronlynSecurityBuilder! security, string! scheme, System.Action<Microsoft.AspNetCore.Authentication.OpenIdConnect.OpenIdConnectOptions!>! configure) -> Cronlyn.CronlynSecurityBuilder!
-static Microsoft.AspNetCore.Builder.CronlynDashboardEndpointExtensions.MapCronlynDashboard(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
-static Microsoft.AspNetCore.Builder.CronlynDashboardEndpointExtensions.MapCronlynDashboard(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! path) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
 *REMOVED*Cronlyn.Dashboard.CronlynDashboardOptions
 *REMOVED*Cronlyn.Dashboard.CronlynDashboardOptions.AdminPolicy.get -> string?
 *REMOVED*Cronlyn.Dashboard.CronlynDashboardOptions.AdminPolicy.set -> void
@@ -17,38 +9,177 @@ static Microsoft.AspNetCore.Builder.CronlynDashboardEndpointExtensions.MapCronly
 *REMOVED*Cronlyn.Dashboard.CronlynDashboardOptions.ViewerPolicy.set -> void
 *REMOVED*static Microsoft.AspNetCore.Builder.CronlynDashboardEndpointExtensions.MapCronlynDashboard(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, System.Action<Cronlyn.Dashboard.CronlynDashboardOptions!>? configure = null) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
 *REMOVED*static Microsoft.AspNetCore.Builder.CronlynDashboardEndpointExtensions.MapCronlynDashboard(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! path, System.Action<Cronlyn.Dashboard.CronlynDashboardOptions!>? configure = null) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
-~override Cronlyn.Dashboard.Components.Alert.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
-~override Cronlyn.Dashboard.Components.PageHeader.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
-~override Cronlyn.Dashboard.Components.PendingApprovals.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
-Cronlyn.Dashboard.Components.Alert
-Cronlyn.Dashboard.Components.Alert.Alert() -> void
-Cronlyn.Dashboard.Components.Alert.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
-Cronlyn.Dashboard.Components.Alert.ChildContent.set -> void
-Cronlyn.Dashboard.Components.Alert.Kind.get -> string!
-Cronlyn.Dashboard.Components.Alert.Kind.set -> void
-Cronlyn.Dashboard.Components.DashboardLayout.AtSectionRoot.get -> bool
-Cronlyn.Dashboard.Components.DashboardLayout.AtSectionRoot.set -> void
-Cronlyn.Dashboard.Components.DashboardLayout.Section.get -> string!
-Cronlyn.Dashboard.Components.DashboardLayout.Section.set -> void
-Cronlyn.Dashboard.Components.ExecutionActions.Compact.get -> bool
-Cronlyn.Dashboard.Components.ExecutionActions.Compact.set -> void
-Cronlyn.Dashboard.Components.PageHeader
-Cronlyn.Dashboard.Components.PageHeader.Badges.get -> Microsoft.AspNetCore.Components.RenderFragment?
-Cronlyn.Dashboard.Components.PageHeader.Badges.set -> void
-Cronlyn.Dashboard.Components.PageHeader.Current.get -> string?
-Cronlyn.Dashboard.Components.PageHeader.Current.set -> void
-Cronlyn.Dashboard.Components.PageHeader.Mono.get -> bool
-Cronlyn.Dashboard.Components.PageHeader.Mono.set -> void
-Cronlyn.Dashboard.Components.PageHeader.PageHeader() -> void
-Cronlyn.Dashboard.Components.PageHeader.Subtitle.get -> string?
-Cronlyn.Dashboard.Components.PageHeader.Subtitle.set -> void
-Cronlyn.Dashboard.Components.PageHeader.TabTitle.get -> string?
-Cronlyn.Dashboard.Components.PageHeader.TabTitle.set -> void
-Cronlyn.Dashboard.Components.PageHeader.Title.get -> string!
-Cronlyn.Dashboard.Components.PageHeader.Title.set -> void
-Cronlyn.Dashboard.Components.PageHeader.Trail.get -> System.Collections.Generic.IReadOnlyList<(string! Text, string! Href)>?
-Cronlyn.Dashboard.Components.PageHeader.Trail.set -> void
-Cronlyn.Dashboard.Components.PendingApprovals
-Cronlyn.Dashboard.Components.PendingApprovals.PendingApprovals() -> void
-override Cronlyn.Dashboard.Components.ExecutionActions.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
-override Cronlyn.Dashboard.Components.PendingApprovals.LoadAsync() -> System.Threading.Tasks.Task!
+*REMOVED*Microsoft.Extensions.DependencyInjection.CronlynDashboardServiceCollectionExtensions
+*REMOVED*static Microsoft.Extensions.DependencyInjection.CronlynDashboardServiceCollectionExtensions.AddCronlynDashboard(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Cronlyn.CronlynDashboardExtensions
+static Cronlyn.CronlynDashboardExtensions.AddDashboard(this Cronlyn.CronlynBuilder! cronlyn) -> Cronlyn.CronlynBuilder!
+static Microsoft.AspNetCore.Builder.CronlynDashboardEndpointExtensions.MapCronlynDashboard(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! path = "/cronlyn") -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+*REMOVED*Cronlyn.Dashboard.Components.Pages.ApprovalsPage.ApprovalsPage() -> void
+*REMOVED*~override Cronlyn.Dashboard.Components.Pages.ApprovalsPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+*REMOVED*Cronlyn.Dashboard.Components.App.App() -> void
+*REMOVED*Cronlyn.Dashboard.Components.ExecutionActions.OnAction.set -> void
+*REMOVED*override Cronlyn.Dashboard.Components.LivePage.OnAfterRender(bool firstRender) -> void
+*REMOVED*Cronlyn.Dashboard.Components.Pages.ApprovalsPage
+*REMOVED*Cronlyn.Dashboard.Components.DashboardLayout
+*REMOVED*~override Cronlyn.Dashboard.Components.ExecutionActions.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+*REMOVED*Cronlyn.Dashboard.Components.Pages.JobPage.JobPage() -> void
+*REMOVED*override Cronlyn.Dashboard.Components.Pages.ApprovalsPage.LoadAsync() -> System.Threading.Tasks.Task!
+*REMOVED*Cronlyn.Dashboard.Components.StateBadge.StateBadge() -> void
+*REMOVED*Cronlyn.Dashboard.Components.Pages.ExecutionPage.Id.set -> void
+*REMOVED*abstract Cronlyn.Dashboard.Components.LivePage.LoadAsync() -> System.Threading.Tasks.Task!
+*REMOVED*Cronlyn.Dashboard.Components.ExecutionActions.ExecutionActions() -> void
+*REMOVED*Cronlyn.Dashboard.Components.Pages.ApprovalPage.Id.get -> string!
+*REMOVED*Cronlyn.Dashboard.Components.DashboardRouter.Dispose() -> void
+*REMOVED*~override Cronlyn.Dashboard.Components.App.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+*REMOVED*override Cronlyn.Dashboard.Components.DashboardRouter.OnInitialized() -> void
+*REMOVED*~override Cronlyn.Dashboard.Components.Pages.Home.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+*REMOVED*~override Cronlyn.Dashboard.Components.DashboardRouter.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+*REMOVED*Cronlyn.Dashboard.Components.DashboardRouter
+*REMOVED*Cronlyn.Dashboard.Components.ExecutionActions
+*REMOVED*Cronlyn.Dashboard.Components.DashboardLayout.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
+*REMOVED*Cronlyn.Dashboard.Components.Pages.ExecutionPage.ExecutionPage() -> void
+*REMOVED*Cronlyn.Dashboard.Components.LivePage.LivePage() -> void
+*REMOVED*Cronlyn.Dashboard.Components.StateBadge.State.set -> void
+*REMOVED*~override Cronlyn.Dashboard.Components.Pages.JobPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+*REMOVED*Cronlyn.Dashboard.Components._Imports.Execute() -> void
+*REMOVED*Cronlyn.Dashboard.Components.StateBadge
+*REMOVED*Cronlyn.Dashboard.Components.StateBadge.State.get -> Cronlyn.JobState
+*REMOVED*Cronlyn.Dashboard.Components.LivePage.Dispose() -> void
+*REMOVED*Cronlyn.Dashboard.Components.DashboardLayout.DashboardLayout() -> void
+*REMOVED*Cronlyn.Dashboard.Components.DashboardEndpoint
+*REMOVED*Cronlyn.Dashboard.Components.Pages.ApprovalPage.ApprovalPage() -> void
+*REMOVED*~override Cronlyn.Dashboard.Components.Pages.ExecutionPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+*REMOVED*override Cronlyn.Dashboard.Components.Pages.ExecutionPage.LoadAsync() -> System.Threading.Tasks.Task!
+*REMOVED*Cronlyn.Dashboard.Components.Pages.JobPage.Name.get -> string!
+*REMOVED*Cronlyn.Dashboard.Components.Pages.Home
+*REMOVED*~override Cronlyn.Dashboard.Components.Pages.ApprovalPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+*REMOVED*Cronlyn.Dashboard.Components.Pages.JobPage
+*REMOVED*override Cronlyn.Dashboard.Components.LivePage.OnParametersSetAsync() -> System.Threading.Tasks.Task!
+*REMOVED*Cronlyn.Dashboard.Components.ExecutionActions.Job.get -> Cronlyn.JobExecution!
+*REMOVED*Cronlyn.Dashboard.Components.DashboardLayout.ChildContent.set -> void
+*REMOVED*Cronlyn.Dashboard.Components.App
+*REMOVED*Cronlyn.Dashboard.Components.ExecutionActions.OnAction.get -> Microsoft.AspNetCore.Components.EventCallback<string!>
+*REMOVED*Cronlyn.Dashboard.Components.DashboardRouter.DashboardRouter() -> void
+*REMOVED*~override Cronlyn.Dashboard.Components.StateBadge.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+*REMOVED*Cronlyn.Dashboard.Components.DashboardEndpoint.DashboardEndpoint() -> void
+*REMOVED*override Cronlyn.Dashboard.Components.Pages.Home.LoadAsync() -> System.Threading.Tasks.Task!
+*REMOVED*Cronlyn.Dashboard.Components.LivePage
+*REMOVED*Cronlyn.Dashboard.Components.LivePage.CanChange.get -> bool
+*REMOVED*override Cronlyn.Dashboard.Components.Pages.JobPage.LoadAsync() -> System.Threading.Tasks.Task!
+*REMOVED*Cronlyn.Dashboard.Components.Pages.JobPage.Name.set -> void
+*REMOVED*Cronlyn.Dashboard.Components.Pages.ApprovalPage.Id.set -> void
+*REMOVED*Cronlyn.Dashboard.Components.Pages.ExecutionPage
+*REMOVED*Cronlyn.Dashboard.Components.ExecutionActions.Job.set -> void
+*REMOVED*override Cronlyn.Dashboard.Components.Pages.ApprovalPage.LoadAsync() -> System.Threading.Tasks.Task!
+*REMOVED*Cronlyn.Dashboard.Components._Imports._Imports() -> void
+*REMOVED*Cronlyn.Dashboard.Components.Pages.ApprovalPage
+*REMOVED*~override Cronlyn.Dashboard.Components.DashboardLayout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+*REMOVED*Cronlyn.Dashboard.Components.Pages.Home.Home() -> void
+*REMOVED*Cronlyn.Dashboard.Components._Imports
+*REMOVED*Cronlyn.Dashboard.Components.Pages.ExecutionPage.Id.get -> string!
+*REMOVED*Cronlyn.Dashboard.Components.LivePage.Error.get -> string?
+Cronlyn.Dashboard.Internal.PageHeader.Mono.set -> void
+Cronlyn.Dashboard.Internal.StateBadge
+Cronlyn.Dashboard.Internal._Imports.Execute() -> void
+Cronlyn.Dashboard.Internal.LivePage.CanChange.get -> bool
+Cronlyn.Dashboard.Internal.Pages.JobPage.Name.set -> void
+Cronlyn.Dashboard.Internal.Pages.ApprovalPage.Id.set -> void
+Cronlyn.Dashboard.Internal.Pages.JobPage
+Cronlyn.Dashboard.Internal.ExecutionActions.ExecutionActions() -> void
+Cronlyn.Dashboard.Internal._Imports._Imports() -> void
+~override Cronlyn.Dashboard.Internal.PendingApprovals.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+override Cronlyn.Dashboard.Internal.DashboardRouter.OnInitialized() -> void
+Cronlyn.Dashboard.Internal._Imports
+Cronlyn.Dashboard.Internal.Pages.ExecutionPage.Id.set -> void
+Cronlyn.Dashboard.Internal.PageHeader.Trail.get -> System.Collections.Generic.IReadOnlyList<(string! Text, string! Href)>?
+Cronlyn.Dashboard.Internal.StateBadge.State.get -> Cronlyn.JobState
+Cronlyn.Dashboard.Internal.PageHeader.Title.get -> string!
+Cronlyn.Dashboard.Internal.LivePage.Dispose() -> void
+override Cronlyn.Dashboard.Internal.Pages.ApprovalPage.LoadAsync() -> System.Threading.Tasks.Task!
+Cronlyn.Dashboard.Internal.PageHeader.Current.get -> string?
+override Cronlyn.Dashboard.Internal.Pages.Home.LoadAsync() -> System.Threading.Tasks.Task!
+~override Cronlyn.Dashboard.Internal.PageHeader.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Internal.App.App() -> void
+Cronlyn.Dashboard.Internal.Pages.ExecutionPage
+~override Cronlyn.Dashboard.Internal.Pages.AuditPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Internal.PageHeader.Badges.set -> void
+Cronlyn.Dashboard.Internal.PageHeader.Subtitle.set -> void
+Cronlyn.Dashboard.Internal.Pages.ApprovalPage.Id.get -> string!
+Cronlyn.Dashboard.Internal.Pages.JobPage.Name.get -> string!
+Cronlyn.Dashboard.Internal.Alert.ChildContent.set -> void
+Cronlyn.Dashboard.Internal.ExecutionActions.Compact.set -> void
+Cronlyn.Dashboard.Internal.ExecutionActions.CanDelete.set -> void
+~override Cronlyn.Dashboard.Internal.Pages.ExecutionPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Internal.StateBadge.StateBadge() -> void
+Cronlyn.Dashboard.Internal.DashboardLayout
+Cronlyn.Dashboard.Internal.PageHeader.PageHeader() -> void
+Cronlyn.Dashboard.Internal.PageHeader.Trail.set -> void
+Cronlyn.Dashboard.Internal.DashboardEndpoint
+~override Cronlyn.Dashboard.Internal.StateBadge.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Internal.Pages.AuditPage
+~override Cronlyn.Dashboard.Internal.ExecutionActions.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+override Cronlyn.Dashboard.Internal.ExecutionActions.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
+Cronlyn.Dashboard.Internal.DashboardLayout.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
+abstract Cronlyn.Dashboard.Internal.LivePage.LoadAsync() -> System.Threading.Tasks.Task!
+Cronlyn.Dashboard.Internal.PageHeader.TabTitle.set -> void
+Cronlyn.Dashboard.Internal.DashboardEndpoint.DashboardEndpoint() -> void
+Cronlyn.Dashboard.Internal.LivePage
+~override Cronlyn.Dashboard.Internal.DashboardRouter.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Internal.Pages.ApprovalsPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Internal.PendingApprovals
+Cronlyn.Dashboard.Internal.ExecutionActions.OnAction.get -> Microsoft.AspNetCore.Components.EventCallback<string!>
+override Cronlyn.Dashboard.Internal.Pages.ExecutionPage.LoadAsync() -> System.Threading.Tasks.Task!
+Cronlyn.Dashboard.Internal.Pages.ApprovalPage.ApprovalPage() -> void
+Cronlyn.Dashboard.Internal.DashboardLayout.AtSectionRoot.set -> void
+Cronlyn.Dashboard.Internal.PageHeader
+Cronlyn.Dashboard.Internal.LivePage.Error.get -> string?
+~override Cronlyn.Dashboard.Internal.Pages.Home.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Internal.Pages.AuditPage.AuditPage() -> void
+~override Cronlyn.Dashboard.Internal.DashboardLayout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Internal.Pages.ExecutionPage.Id.get -> string!
+Cronlyn.Dashboard.Internal.DashboardRouter
+Cronlyn.Dashboard.Internal.PageHeader.Mono.get -> bool
+Cronlyn.Dashboard.Internal.PendingApprovals.PendingApprovals() -> void
+Cronlyn.Dashboard.Internal.DashboardLayout.Section.set -> void
+Cronlyn.Dashboard.Internal.App
+Cronlyn.Dashboard.Internal.Pages.JobPage.JobPage() -> void
+Cronlyn.Dashboard.Internal.DashboardLayout.AtSectionRoot.get -> bool
+Cronlyn.Dashboard.Internal.Pages.ExecutionPage.ExecutionPage() -> void
+~override Cronlyn.Dashboard.Internal.Pages.ApprovalPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Internal.Alert.Alert() -> void
+Cronlyn.Dashboard.Internal.Pages.Home
+Cronlyn.Dashboard.Internal.PageHeader.Title.set -> void
+Cronlyn.Dashboard.Internal.PageHeader.Badges.get -> Microsoft.AspNetCore.Components.RenderFragment?
+Cronlyn.Dashboard.Internal.DashboardLayout.ChildContent.set -> void
+Cronlyn.Dashboard.Internal.DashboardRouter.DashboardRouter() -> void
+Cronlyn.Dashboard.Internal.DashboardLayout.Section.get -> string!
+Cronlyn.Dashboard.Internal.DashboardLayout.DashboardLayout() -> void
+Cronlyn.Dashboard.Internal.PageHeader.Current.set -> void
+Cronlyn.Dashboard.Internal.Alert.Kind.set -> void
+Cronlyn.Dashboard.Internal.ExecutionActions.OnAction.set -> void
+Cronlyn.Dashboard.Internal.StateBadge.State.set -> void
+~override Cronlyn.Dashboard.Internal.App.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Internal.Pages.ApprovalPage
+~override Cronlyn.Dashboard.Internal.Alert.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Internal.ExecutionActions.Compact.get -> bool
+Cronlyn.Dashboard.Internal.Alert
+override Cronlyn.Dashboard.Internal.LivePage.OnParametersSetAsync() -> System.Threading.Tasks.Task!
+Cronlyn.Dashboard.Internal.ExecutionActions.Job.get -> Cronlyn.JobExecution!
+override Cronlyn.Dashboard.Internal.Pages.JobPage.LoadAsync() -> System.Threading.Tasks.Task!
+Cronlyn.Dashboard.Internal.LivePage.LivePage() -> void
+Cronlyn.Dashboard.Internal.ExecutionActions.Job.set -> void
+Cronlyn.Dashboard.Internal.Pages.Home.Home() -> void
+override Cronlyn.Dashboard.Internal.Pages.ApprovalsPage.LoadAsync() -> System.Threading.Tasks.Task!
+Cronlyn.Dashboard.Internal.DashboardRouter.Dispose() -> void
+Cronlyn.Dashboard.Internal.Pages.ApprovalsPage.ApprovalsPage() -> void
+Cronlyn.Dashboard.Internal.Pages.ApprovalsPage
+Cronlyn.Dashboard.Internal.Alert.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
+~override Cronlyn.Dashboard.Internal.Pages.JobPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Internal.Alert.Kind.get -> string!
+Cronlyn.Dashboard.Internal.ExecutionActions.CanDelete.get -> bool
+override Cronlyn.Dashboard.Internal.LivePage.OnAfterRender(bool firstRender) -> void
+override Cronlyn.Dashboard.Internal.PendingApprovals.LoadAsync() -> System.Threading.Tasks.Task!
+Cronlyn.Dashboard.Internal.ExecutionActions
+Cronlyn.Dashboard.Internal.PageHeader.Subtitle.get -> string?
+override Cronlyn.Dashboard.Internal.Pages.AuditPage.LoadAsync() -> System.Threading.Tasks.Task!
+Cronlyn.Dashboard.Internal.PageHeader.TabTitle.get -> string?

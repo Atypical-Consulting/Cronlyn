@@ -729,13 +729,15 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
     {
         var id = Key(jobId);
         var t = Ticks(now);
-        return await Db.Set<JobRow>().Where(j => j.Id == id && j.State == JobState.DeadLettered)
+        return await Db.Set<JobRow>()
+            .Where(j => j.Id == id && (j.State == JobState.DeadLettered || j.State == JobState.Cancelled || j.State == JobState.Expired || j.State == JobState.Skipped))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(j => j.State, JobState.Enqueued)
                 .SetProperty(j => j.DueAt, t)
                 .SetProperty(j => j.RetryBudgetStart, j => j.Attempt)
                 .SetProperty(j => j.ErrorCode, (string?)null)
                 .SetProperty(j => j.FinishedAt, (long?)null)
+                .SetProperty(j => j.ExpiresAt, (long?)null)
                 .SetProperty(j => j.CancelRequested, false), cancellationToken) == 1;
     }
 

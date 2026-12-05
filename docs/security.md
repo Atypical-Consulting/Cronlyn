@@ -3,7 +3,7 @@
 The dashboard, the MCP server and `ApprovalService` share one permission model. You map your users' roles, OAuth scopes or claims to Cronlyn permissions, from any ASP.NET Core authentication scheme (cookies, JWT bearer, OpenID Connect...). Apps without authentication of their own get two turnkey schemes: API keys for agents and automation, and an OpenID Connect sign-in for the dashboard. A rule of your own can refuse any action on any job, and the server enforces it everywhere.
 
 ```csharp
-builder.Services.AddCronlyn(cronlyn => cronlyn.Security(s =>
+builder.Services.AddCronlyn(cronlyn => cronlyn.AddSecurity(s =>
 {
     s.MapRole("ops-admin", CronlynPermissions.All);                              // any ASP.NET Core scheme
     s.MapScope("cronlyn.read", CronlynPermissions.JobsRead);                     // OAuth scope of a JWT
@@ -26,8 +26,8 @@ builder.Services.AddCronlyn(cronlyn => cronlyn.Security(s =>
 | Permission | Name | Grants |
 | --- | --- | --- |
 | `JobsRead` | `jobs:read` | Open the dashboard; see jobs, executions, logs, failure explanations and diagnoses; the MCP read tools (`list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `diagnose_job`, `list_approvals`) |
-| `JobsWrite` | `jobs:write` | Schedule, retry (one or in bulk), cancel, trigger, pause and resume jobs, change schedules |
-| `JobsDelete` | `jobs:delete` | Delete jobs |
+| `JobsWrite` | `jobs:write` | Schedule, retry (one or in bulk), cancel (one or in bulk), trigger, pause and resume jobs, change schedules |
+| `JobsDelete` | `jobs:delete` | Delete jobs (one or in bulk) |
 | `ApprovalsDecide` | `approvals:decide` | Approve or reject approval requests, in the dashboard or with `ApprovalService` |
 | `AuditRead` | `audit:read` | Read the dashboard's [audit page](dashboard.md#audit-log) |
 | `All` | | Every permission above |
@@ -61,7 +61,7 @@ A user has the union of the permissions of every rule they match. Only authentic
 
 ## Defaults
 
-Without `cronlyn.Security(...)`, Cronlyn behaves as it always has:
+Without `cronlyn.AddSecurity(...)`, Cronlyn behaves as it always has:
 
 | Where | Without `Security` | With `Security` |
 | --- | --- | --- |
@@ -144,9 +144,28 @@ Write rules that fail closed: treat a null `Queue` as the most protected queue, 
 
 The rules run on the server, wherever an action happens: every dashboard action, every MCP tool, and `ApprovalService.ApproveAsync` and `RejectAsync` called from your code. For an approval, the job is the one the request is about: the execution or recurring job an agent's call names, or the workflow.
 
-A job the rules refuse for `CronlynAction.Read` is left out of lists: the dashboard's executions, recurring jobs, history, approval list and audit page (the entries about that job), and the MCP tools `list_jobs` and `list_approvals`; its pages show "not found". The lists are filtered after paging, so a page can hold fewer items than its size. Bulk replays (**Retry all**, `retry_jobs`) only replay, and only count, the jobs the rules let the user retry. An MCP refusal names the job id or name the caller gave, never the name of a job it resolves to.
+A job the rules refuse for `CronlynAction.Read` is left out of lists: the dashboard's executions, recurring jobs, history, approval list and audit page (the entries about that job), and the MCP tools `list_jobs` and `list_approvals`; its pages show "not found". The lists are filtered after paging, so a page can hold fewer items than its size. Bulk calls (**Retry all**, `retry_jobs`) only change, and only count, the jobs the rules let the user act on. An MCP refusal names the job id or name the caller gave, never the name of a job it resolves to.
 
-A refusal keeps the usual answer: `CRN-MCP-FORBIDDEN` for an MCP tool, `CRN-APPROVAL-FORBIDDEN` for an approval, an error on the dashboard page. Every refusal is recorded in the audit log as a failed action, with the user's identity.
+A refusal keeps the usual answer: `CRN-FORBIDDEN` for an MCP tool, `CRN-APPROVAL-FORBIDDEN` for an approval, an error on the dashboard page. Every refusal is recorded in the audit log as a failed action, with the user's identity.
+
+## Agents and automation
+
+Three settings limit what agents (the MCP server, never the dashboard or your own code) may do, whatever their permissions. They sit here, with the permissions, so every endpoint that takes remote calls applies them the same way:
+
+```csharp
+cronlyn.AddSecurity(s =>
+{
+    s.ExposeJobs("send-reminder", "generate-pdf");            // the job types agents may schedule
+    s.RequireApproval(CronlynAction.Delete, CronlynAction.Retry); // a person approves these first
+    s.MaxChangesPerMinute = 20;                                 // per caller
+});
+```
+
+- `ExposeJobs`: `schedule_job` accepts these job types only; any other is refused with `CRN-JOB-NOT-EXPOSED`. None by default. See [Exposed job types](mcp.md#exposed-job-types).
+- `RequireApproval`: a call that performs one of these actions creates an approval request instead, whatever tool performs it (bulk ones included). See [Human approval](mcp.md#human-approval).
+- `MaxChangesPerMinute`: see [Cap changes per caller](mcp.md#cap-changes-per-caller).
+
+These three settings alone do not turn the permission model on: `cronlyn.AddSecurity(s => s.ExposeJobs("heartbeat"))` keeps the [defaults](#defaults), so the dashboard still answers local requests and agents still have `jobs:read` only. Any other setting (a role, a scope, a claim, an API key, a rule, a dashboard sign-in) turns it on.
 
 ## Four-eyes approvals
 
@@ -160,7 +179,7 @@ A Blazor dashboard keeps the user of the request that opened it: its circuit nev
 - your own checks, every `DashboardRevalidationInterval` (1 minute by default):
 
 ```csharp
-cronlyn.Security(s =>
+cronlyn.AddSecurity(s =>
 {
     s.DashboardRevalidationInterval = TimeSpan.FromMinutes(1);
     // IUserDirectory is your user store (ASP.NET Core Identity's UserManager, your database...), resolved from the circuit's services.
@@ -177,10 +196,10 @@ Secrets in logs, exception messages and audit entries are replaced by `[REDACTED
 
 ## Payloads
 
-A job's payload often holds personal data: an email address, an order, a customer id. Only users with `jobs:write` see it, on an execution's dashboard page and in the MCP tool `get_job`, with its secrets redacted as above. Users without it, read-only viewers and agents with `jobs:read`, see `[REDACTED]` in place of the whole payload. Without `cronlyn.Security`, MCP callers have `jobs:read` only, so agents never see payloads, while local dashboard requests do.
+A job's payload often holds personal data: an email address, an order, a customer id. Only users with `jobs:write` see it, on an execution's dashboard page and in the MCP tool `get_job`, with its secrets redacted as above. Users without it, read-only viewers and agents with `jobs:read`, see `[REDACTED]` in place of the whole payload. Without `cronlyn.AddSecurity`, MCP callers have `jobs:read` only, so agents never see payloads, while local dashboard requests do.
 
 ```csharp
-cronlyn.Security(s => s.PayloadPermission = CronlynPermissions.JobsRead); // every reader sees payloads
+cronlyn.AddSecurity(s => s.PayloadPermission = CronlynPermissions.JobsRead); // every reader sees payloads
 ```
 
 ## Migrating from earlier previews
@@ -193,6 +212,10 @@ Earlier previews configured the dashboard, the MCP server and approvals separate
 | `d.ViewerPolicy = "CronlynViewer"` | `s.MapRole("<viewer role>", CronlynPermissions.JobsRead \| CronlynPermissions.AuditRead)` |
 | `mcp.GrantWrite(policy: ...)`, `mcp.GrantDelete(policy: ...)` | `MapRole`, `MapScope`, `MapClaim` or an API key with `jobs:write`, `jobs:delete` |
 | `McpPermissions.Read`, `Write`, `Delete` | `CronlynPermissions.JobsRead`, `JobsWrite`, `JobsDelete` |
+| `cronlyn.Security(...)` | `cronlyn.AddSecurity(...)` |
+| `mcp.ExposeJobs(...)`, `mcp.MaxChangesPerMinute` | `s.ExposeJobs(...)`, `s.MaxChangesPerMinute` in `AddSecurity` |
+| `mcp.RequireApproval(McpToolNames.DeleteJob, ...)` | `s.RequireApproval(CronlynAction.Delete, ...)`: by action, so every tool that performs it is held |
+| `CRN-MCP-FORBIDDEN`, `CRN-MCP-RATE-LIMITED`, `CRN-MCP-APPROVAL-INVALID`, `CRN-MCP-JOB-NOT-EXPOSED` | `CRN-FORBIDDEN`, `CRN-RATE-LIMITED`, `CRN-APPROVAL-INVALID`, `CRN-JOB-NOT-EXPOSED` |
 | `mcp.ApproverRole`, `WaitForApprovalAsync(..., approverRole: ...)`, `ApprovalRequest.ApproverRole` | `approvals:decide`, plus an `Authorize` rule on `CronlynAction.Approve` and `Reject` for per-workflow approvers |
 
 A policy that only required a role maps one to one. A policy with other requirements becomes a claim (`MapClaim`) or an `Authorize` rule.

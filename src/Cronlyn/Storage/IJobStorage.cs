@@ -13,7 +13,7 @@ namespace Cronlyn.Storage;
 /// so a <c>FakeTimeProvider</c> drives every time-based rule.</para>
 /// <para>The provider stores facts; the engine decides policy (retry delays, misfires, overlap, throttling).</para>
 /// </remarks>
-public interface IJobStorage
+internal interface IJobStorage
 {
     /// <summary>Throws when the storage is unreachable. Used by the <c>cronlyn-storage</c> health check.</summary>
     Task PingAsync(CancellationToken cancellationToken = default);
@@ -131,9 +131,10 @@ public interface IJobStorage
     Task<CancelResult> RequestCancellationAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Replays a <see cref="JobState.DeadLettered"/> job. <b>Atomic</b>, and only from that state (returns false otherwise): the job becomes
+    /// Replays a <see cref="JobState.DeadLettered"/>, <see cref="JobState.Cancelled"/>, <see cref="JobState.Expired"/> or
+    /// <see cref="JobState.Skipped"/> job. <b>Atomic</b>, and only from these states (returns false otherwise): the job becomes
     /// <see cref="JobState.Enqueued"/> with <c>DueAt = now</c>, <see cref="JobExecution.RetryBudgetStart"/> = <see cref="JobExecution.Attempt"/>
-    /// (a fresh budget; the attempt number keeps counting) and its error code cleared.
+    /// (a fresh budget; the attempt number keeps counting), its error code cleared and no time-to-live left (<see cref="JobExecution.ExpiresAt"/> null).
     /// </summary>
     Task<bool> ReplayAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken = default);
 

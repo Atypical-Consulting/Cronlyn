@@ -1,5 +1,5 @@
 using Bunit;
-using Cronlyn.Dashboard.Components.Pages;
+using Cronlyn.Dashboard.Internal.Pages;
 
 namespace Cronlyn.Specs.Steps.Dashboard;
 

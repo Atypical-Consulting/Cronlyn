@@ -4,7 +4,7 @@ using System.Web;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
 
-namespace Cronlyn.Dashboard.Components;
+namespace Cronlyn.Dashboard.Internal;
 
 /// <summary>
 /// A dashboard page: loads its data from storage, then reloads it every second once interactive, so a job that starts,
@@ -12,6 +12,7 @@ namespace Cronlyn.Dashboard.Components;
 /// Its filters live in the query string, so a filtered page is a link that can be shared; it reloads when the address changes.
 /// </summary>
 /// <remarks>ponytail: one storage poll per open page per second; push from engine notifications if that load ever matters.</remarks>
+[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 [SuppressMessage("Design", "CA1063:Implement IDisposable Correctly", Justification = "A Blazor component with no unmanaged state; Dispose(bool) would add public API for no finalizer.")]
 [SuppressMessage("Usage", "CA1816:Dispose methods should call SuppressFinalize", Justification = "No finalizer here or in the dashboard pages that derive from it.")]
 public abstract class LivePage : ComponentBase, IDisposable

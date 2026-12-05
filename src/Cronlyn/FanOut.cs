@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Cronlyn.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Cronlyn;
@@ -72,7 +73,7 @@ public sealed class FanOut
     /// <summary>The job that runs once with the branches' outputs (an array, in the order of the payloads), according to <paramref name="policy"/>.</summary>
     public FanOut FanIn<TJob>(FanInPolicy policy = FanInPolicy.AllMustSucceed) where TJob : class
     {
-        _merge = _scheduler.Jobs.Registry.Get<TJob>();
+        _merge = _scheduler.Scheduler.Registry.Get<TJob>();
         _policy = policy;
         return this;
     }
@@ -85,35 +86,41 @@ public sealed class FanOut
 /// <summary>
 /// Starts fan-outs and reads their state. Registered as a scoped service by <see cref="FanOutExtensions.AddFanOut"/>.
 /// </summary>
-public sealed class FanOutScheduler(IJobScheduler jobs, IJobStorage storage, TimeProvider clock)
+public sealed class FanOutScheduler
 {
+    private readonly IJobStorage _storage;
+    private readonly TimeProvider _clock;
+
+    internal FanOutScheduler(IJobScheduler jobs, IJobStorage storage, TimeProvider clock)
+        => (Jobs, _storage, _clock) = (jobs, storage, clock);
+
     internal const string FanInJobName = "cronlyn-fan-in";
     private const string Scope = "cronlyn:fan-out";
     private const string KeyPrefix = "cronlyn-fan-out:";
 
-    internal IJobScheduler Jobs => jobs;
+    internal IJobScheduler Jobs { get; }
 
-    private Engine.JobScheduler Scheduler => (Engine.JobScheduler)jobs;
+    internal Engine.JobScheduler Scheduler => (Engine.JobScheduler)Jobs;
 
     /// <summary>Starts a fan-out: one <typeparamref name="TJob"/> per payload, run in parallel. Finish it with <see cref="FanOut.FanIn{TJob}"/>.</summary>
     public FanOut FanOut<TJob>(IEnumerable<object> payloads) where TJob : class
-        => new(this, jobs.Registry.Get<TJob>(), [.. payloads]);
+        => new(this, Scheduler.Registry.Get<TJob>(), [.. payloads]);
 
     /// <summary>The state of fan-out <paramref name="id"/>, or null when there is none (or its branches are still being enqueued).</summary>
     public async Task<FanOutStatus?> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var json = await storage.GetValueAsync(Scope, id.ToString("N"), cancellationToken);
+        var json = await _storage.GetValueAsync(Scope, id.ToString("N"), cancellationToken);
         return json is null ? null : JsonSerializer.Deserialize(json, FanOutJsonContext.Default.FanOutStatus);
     }
 
     internal async Task<Guid> EnqueueAsync(JobDefinition branch, IReadOnlyList<object> payloads, JobDefinition merge, FanInPolicy policy, CancellationToken cancellationToken)
     {
-        if (jobs.Registry.Find(FanInJobName) is null)
+        if (Scheduler.Registry.Find(FanInJobName) is null)
         {
             throw new InvalidOperationException("Fan-out needs its fan-in support: call cronlyn.AddFanOut() in AddCronlyn.");
         }
 
-        var id = Guid.CreateVersion7(clock.GetUtcNow());
+        var id = Guid.CreateVersion7(_clock.GetUtcNow());
         var batch = payloads.Select((p, i) => (branch, branch.SerializePayload(p), (EnqueueOptions?)new EnqueueOptions { IdempotencyKey = $"{KeyPrefix}{id:N}:{i}" })).ToList();
         var branches = await Scheduler.EnqueueBatchAsync(batch, cancellationToken);
         await SaveAsync(new FanOutStatus { Id = id, State = FanOutState.Running, Policy = policy, MergeJobName = merge.Name, Branches = branches }, cancellationToken);
@@ -139,19 +146,19 @@ public sealed class FanOutScheduler(IJobScheduler jobs, IJobStorage storage, Tim
         var running = new List<JobId>();
         foreach (var branch in status.Branches)
         {
-            if ((await jobs.GetJobAsync(branch, cancellationToken))?.State == JobState.Running)
+            if ((await Jobs.GetJobAsync(branch, cancellationToken))?.State == JobState.Running)
             {
                 running.Add(branch);
             }
             else
             {
-                await jobs.CancelAsync(branch, cancellationToken);
+                await Jobs.CancelAsync(branch, cancellationToken);
             }
         }
 
         foreach (var branch in running)
         {
-            await jobs.CancelAsync(branch, cancellationToken);
+            await Jobs.CancelAsync(branch, cancellationToken);
         }
 
         return true;
@@ -164,7 +171,7 @@ public sealed class FanOutScheduler(IJobScheduler jobs, IJobStorage storage, Tim
     internal static string MergeKey(Guid id) => $"{KeyPrefix}{id:N}:merge";
 
     internal Task SaveAsync(FanOutStatus status, CancellationToken cancellationToken)
-        => storage.SetValueAsync(Scope, status.Id.ToString("N"), JsonSerializer.Serialize(status, FanOutJsonContext.Default.FanOutStatus), null, cancellationToken);
+        => _storage.SetValueAsync(Scope, status.Id.ToString("N"), JsonSerializer.Serialize(status, FanOutJsonContext.Default.FanOutStatus), null, cancellationToken);
 }
 
 /// <summary>Registers fan-out/fan-in on <see cref="CronlynBuilder"/>.</summary>
@@ -181,7 +188,8 @@ public static class FanOutExtensions
             return cronlyn;
         }
 
-        cronlyn.Services.TryAddScoped<FanOutScheduler>();
+        cronlyn.Services.TryAddScoped(services => new FanOutScheduler(
+            services.GetRequiredService<IJobScheduler>(), services.GetRequiredService<IJobStorage>(), services.GetRequiredService<TimeProvider>()));
         cronlyn.AddJob<FanInJob, FanInCheck>(FanOutScheduler.FanInJobName, FanOutJsonContext.Default.FanInCheck);
         return cronlyn.UseMiddleware<FanOutMiddleware>();
     }

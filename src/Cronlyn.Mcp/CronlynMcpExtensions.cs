@@ -18,13 +18,15 @@ namespace Cronlyn
     /// <summary>Registers Cronlyn's MCP server (<c>AddMcp</c>).</summary>
     public static class CronlynMcpExtensions
     {
-        /// <summary>Adds the MCP server's tools, permissions and audit.</summary>
-        public static CronlynBuilder AddMcp(this CronlynBuilder cronlyn, Action<CronlynMcpOptions>? configure = null)
+        /// <summary>
+        /// Adds the MCP server's tools, with the permissions, exposed job types, approvals and change cap of <c>cronlyn.AddSecurity</c>, and
+        /// the audit; map the endpoint with <c>app.MapCronlynMcp()</c>.
+        /// </summary>
+        public static CronlynBuilder AddMcp(this CronlynBuilder cronlyn)
         {
-            var options = new CronlynMcpOptions();
-            configure?.Invoke(options);
-            cronlyn.Services.AddSingleton(options);
-            cronlyn.Services.TryAddScoped<ApprovalService>();
+            ArgumentNullException.ThrowIfNull(cronlyn);
+            cronlyn.Services.TryAddSingleton<McpRegistration>();
+            cronlyn.Services.TryAddScoped(ApprovalService.Create);
             cronlyn.Services.AddAuthorization();
             cronlyn.Services
                 .AddMcpServer()
@@ -54,6 +56,7 @@ namespace Cronlyn
             var arguments = request.Params?.Arguments;
             var action = ActionOf(tool, arguments);
             var refused = false;
+            var reserved = 0;
             CallToolResult result;
             try
             {
@@ -65,21 +68,33 @@ namespace Cronlyn
                     throw CronlynMcpTools.Forbidden(tool, permission, authorization.IsConfigured);
                 }
 
+                RefuseUndeclaredArguments(request.MatchedPrimitive as McpServerTool, arguments);
+
                 if (await TargetAsync(services, tool, arguments, cancellationToken) is { } target && !authorization.RulesAllow(user, action, target))
                 {
                     refused = true;
                     throw CronlynMcpTools.ForbiddenByRule(tool, target);
                 }
 
-                var options = services.GetRequiredService<CronlynMcpOptions>();
-                if (action != CronlynAction.Read && options.MaxChangesPerMinute is { } limit && Argument(arguments, "dryRun") is not { ValueKind: JsonValueKind.True })
+                // retry_jobs counts one change per job it may replay (its limit), and gives back the ones it did not use.
+                var changes = tool == McpToolNames.RetryJobs ? BulkLimit(arguments) : 1;
+                if (action != CronlynAction.Read && authorization.MaxChangesPerMinute is { } limit && Argument(arguments, "dryRun") is not { ValueKind: JsonValueKind.True })
                 {
-                    await TakeChangeAsync(services, caller, limit, cancellationToken);
+                    await TakeChangeAsync(services, caller, limit, changes, cancellationToken);
+                    reserved = changes;
                 }
 
-                result = options.ApprovalRequiredTools.Contains(tool, StringComparer.Ordinal)
+                // A call that carries an approval is checked against it even when its action is not held (a resume with the approval of a
+                // pause, for example): an approval is good only for the call it approved.
+                result = action != CronlynAction.Read && (authorization.ApprovalActions.Contains(action) || Argument(arguments, "approvalRequestId") is { ValueKind: JsonValueKind.Number })
                     ? await RequireApprovalAsync(services, caller, tool, request.Params?.Arguments, cancellationToken) ?? await next(request, cancellationToken)
                     : await next(request, cancellationToken);
+
+                if (reserved > 1)
+                {
+                    var used = result.IsError != true && result.StructuredContent is { } content && content.TryGetProperty("jobIds", out var ids) ? ids.GetArrayLength() : 0;
+                    await GiveBackChangesAsync(services, caller, reserved - used);
+                }
             }
             catch (CronlynException e)
             {
@@ -95,23 +110,61 @@ namespace Cronlyn
             return result;
         }
 
-        /// <summary>Counts one change of the caller in the current minute, or refuses the call when the caller already made <paramref name="limit"/>.</summary>
-        private static async Task TakeChangeAsync(IServiceProvider services, string caller, int limit, CancellationToken cancellationToken)
+        /// <summary>
+        /// Refuses a call with an argument the tool does not declare (compared without regard to case, as the SDK binds them): a typo such as
+        /// <c>jobNmae</c> would otherwise be ignored and widen a filter to every job.
+        /// </summary>
+        private static void RefuseUndeclaredArguments(McpServerTool? tool, IDictionary<string, JsonElement>? arguments)
         {
-            var storage = services.GetRequiredService<IJobStorage>();
-            var minute = RateLimiter.WindowStart(services.GetRequiredService<TimeProvider>().GetUtcNow(), OneMinute);
-            var counter = RateLimiter.Counter("mcp", caller, minute);
-            if (await RateLimiter.AddAsync(storage, counter, 1, minute, OneMinute, cancellationToken) <= limit)
+            if (tool is null || arguments is null || !tool.ProtocolTool.InputSchema.TryGetProperty("properties", out var properties))
             {
                 return;
             }
 
-            await RateLimiter.AddAsync(storage, counter, -1, minute, OneMinute, CancellationToken.None);
-            throw new CronlynException(
-                CronlynErrorCodes.McpRateLimited,
-                $"'{caller}' made {limit} changes this minute, the limit (MaxChangesPerMinute); call again from {minute + OneMinute:O}.",
-                "Wait for the next minute, replay many jobs in one retry_jobs call, or raise CronlynMcpOptions.MaxChangesPerMinute.");
+            var declared = properties.EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var unknown = arguments.Keys.Where(k => !declared.Contains(k)).ToList();
+            if (unknown.Count > 0)
+            {
+                throw CronlynMcpTools.Invalid(
+                    $"The tool '{tool.ProtocolTool.Name}' has no argument {string.Join(", ", unknown.Select(u => $"'{u}'"))}; it takes {string.Join(", ", declared)}.");
+            }
         }
+
+        /// <summary>Counts one change of the caller in the current minute, or refuses the call when the caller already made <paramref name="limit"/>.</summary>
+        private static async Task TakeChangeAsync(IServiceProvider services, string caller, int limit, int changes, CancellationToken cancellationToken)
+        {
+            var storage = services.GetRequiredService<IJobStorage>();
+            var minute = RateLimiter.WindowStart(services.GetRequiredService<TimeProvider>().GetUtcNow(), OneMinute);
+            var counter = RateLimiter.Counter("mcp", caller, minute);
+            if (await RateLimiter.AddAsync(storage, counter, changes, minute, OneMinute, cancellationToken) <= limit)
+            {
+                return;
+            }
+
+            await RateLimiter.AddAsync(storage, counter, -changes, minute, OneMinute, CancellationToken.None);
+            throw new CronlynException(
+                CronlynErrorCodes.RateLimited,
+                changes == 1
+                    ? $"'{caller}' made {limit} changes this minute, the limit (MaxChangesPerMinute); call again from {minute + OneMinute:O}."
+                    : $"This call may make {changes} changes, more than '{caller}' has left this minute under the limit of {limit} (MaxChangesPerMinute).",
+                changes == 1
+                    ? "Wait for the next minute, or raise MaxChangesPerMinute in cronlyn.AddSecurity(...)."
+                    : "Pass a lower limit, wait for the next minute, or raise MaxChangesPerMinute in cronlyn.AddSecurity(...).");
+        }
+
+        /// <summary>Gives back changes a call reserved and did not make (a bulk call that replayed fewer jobs than its limit).</summary>
+        private static async Task GiveBackChangesAsync(IServiceProvider services, string caller, int changes)
+        {
+            if (changes > 0)
+            {
+                var minute = RateLimiter.WindowStart(services.GetRequiredService<TimeProvider>().GetUtcNow(), OneMinute);
+                await RateLimiter.AddAsync(services.GetRequiredService<IJobStorage>(), RateLimiter.Counter("mcp", caller, minute), -changes, minute, OneMinute, CancellationToken.None);
+            }
+        }
+
+        /// <summary>How many jobs a <c>retry_jobs</c> call may replay: its <c>limit</c>, 1 to 50, 50 by default.</summary>
+        private static int BulkLimit(IDictionary<string, JsonElement>? arguments)
+            => Argument(arguments, "limit") is { ValueKind: JsonValueKind.Number } value && value.TryGetInt32(out var limit) ? Math.Clamp(limit, 1, 50) : 50;
 
         private static readonly TimeSpan OneMinute = TimeSpan.FromMinutes(1);
 
@@ -167,7 +220,7 @@ namespace Cronlyn
         /// <summary>
         /// A call to a tool that requires approval: without <c>approvalRequestId</c>, creates an approval request for the call's exact
         /// arguments and returns its id (null: none created, the call goes on). With the id of an unused request this caller asked for, approved
-        /// for the same tool and the same arguments, the call goes on; any other id is refused with <see cref="CronlynErrorCodes.McpApprovalInvalid"/>.
+        /// for the same tool and the same arguments, the call goes on; any other id is refused with <see cref="CronlynErrorCodes.ApprovalInvalid"/>.
         /// </summary>
         private static async Task<CallToolResult?> RequireApprovalAsync(
             IServiceProvider services, string caller, string tool, IDictionary<string, JsonElement>? arguments, CancellationToken cancellationToken)
@@ -193,7 +246,7 @@ namespace Cronlyn
                 }
 
                 throw new CronlynException(
-                    CronlynErrorCodes.McpApprovalInvalid,
+                    CronlynErrorCodes.ApprovalInvalid,
                     $"Approval request {id} is not an unused approved request of this caller for {tool} with these arguments (state: {approved?.State.ToString() ?? "not found"}); nothing changed.",
                     $"Call {tool} again without approvalRequestId to ask for a new approval, then repeat the same call with the new id once a user approves it.");
             }
@@ -206,11 +259,18 @@ namespace Cronlyn
                 Target = target,
                 Arguments = canonical,
             }, cancellationToken);
-            var pending = new ActionResult(target ?? "", DryRun: false, Valid: true, [], approval.Id);
+            // The tool's own result shape, so the structured content matches the tool's output schema.
+            object pending = tool switch
+            {
+                McpToolNames.ScheduleJob => new ScheduleJobResult(DryRun: false, Valid: true, [], JobId: null, [], approval.Id),
+                McpToolNames.BackfillJob => new BackfillJobResult(target ?? "", DryRun: false, [], Created: 0, approval.Id),
+                McpToolNames.RetryJobs => new BulkRetryResult(DryRun: false, [], NextCursor: null, approval.Id),
+                _ => new ActionResult(target ?? "", DryRun: false, Valid: true, [], approval.Id),
+            };
             return new CallToolResult
             {
                 Content = [new TextContentBlock { Text = $"Approval request {approval.Id} was created; nothing changed. Once a user approves it, call {tool} again with the same arguments and approvalRequestId={approval.Id}." }],
-                StructuredContent = JsonSerializer.SerializeToElement(pending, CronlynMcpTools.SerializerOptions),
+                StructuredContent = JsonSerializer.SerializeToElement(pending, pending.GetType(), CronlynMcpTools.SerializerOptions),
             };
         }
 
@@ -227,7 +287,7 @@ namespace Cronlyn
                 if (key is not ("approvalrequestid" or "dryrun") && !bound.TryAdd(key, value))
                 {
                     throw new CronlynException(
-                        CronlynErrorCodes.McpApprovalInvalid,
+                        CronlynErrorCodes.ApprovalInvalid,
                         $"The argument '{name}' is given twice, in different cases; nothing changed.",
                         "Give each argument once.");
                 }
@@ -279,16 +339,30 @@ namespace Cronlyn
     }
 }
 
+namespace Cronlyn.Mcp
+{
+    /// <summary>Registered by <c>AddMcp</c>, so <c>MapCronlynMcp</c> can tell it was called.</summary>
+    internal sealed class McpRegistration;
+}
+
 namespace Microsoft.AspNetCore.Builder
 {
     /// <summary>Maps Cronlyn's MCP endpoint (<c>MapCronlynMcp</c>).</summary>
     public static class CronlynMcpEndpointExtensions
     {
-        /// <summary>Maps the MCP endpoint (Streamable HTTP), which always requires an authenticated caller.</summary>
+        /// <summary>Maps the MCP endpoint (Streamable HTTP) at <paramref name="path"/>; it always requires an authenticated caller.</summary>
+        /// <exception cref="InvalidOperationException">Cronlyn, or its MCP server (<c>cronlyn.AddMcp()</c>), is not registered.</exception>
         [SuppressMessage("Usage", "VSTHRD002:Avoid problematic synchronous waits", Justification = "Endpoint mapping is synchronous; the scheme provider answers from options without awaiting anything.")]
-        public static IEndpointConventionBuilder MapCronlynMcp(this IEndpointRouteBuilder endpoints, string pattern = "/cronlyn/mcp")
+        public static IEndpointConventionBuilder MapCronlynMcp(this IEndpointRouteBuilder endpoints, string path = "/cronlyn/mcp")
         {
-            var group = endpoints.MapGroup(pattern);
+            ArgumentNullException.ThrowIfNull(endpoints);
+            Cronlyn.CronlynRegistration.EnsureRegistered(endpoints.ServiceProvider, nameof(MapCronlynMcp));
+            if (endpoints.ServiceProvider.GetService<McpRegistration>() is null)
+            {
+                throw new InvalidOperationException("The Cronlyn MCP server is not registered: call cronlyn.AddMcp() in AddCronlyn.");
+            }
+
+            var group = endpoints.MapGroup(path);
             group.WithMetadata(new McpEndpointMetadata());
             group.MapMcp();
 

@@ -319,8 +319,8 @@ internal static class RedisScripts
     /// <summary>ARGV: id, now. Returns 1 when replayed.</summary>
     public const string Replay = Prelude + """
         local j = load(ARGV[1])
-        if not j or j.state ~= '7' then return 0 end
-        update(ARGV[1], j, { state = '1', due = ARGV[2], budget = j.attempt, err = false, finished = false, cancel = '0' })
+        if not j or not (j.state == '4' or j.state == '5' or j.state == '6' or j.state == '7') then return 0 end
+        update(ARGV[1], j, { state = '1', due = ARGV[2], budget = j.attempt, err = false, finished = false, cancel = '0', expires = false })
         return 1
         """;
 

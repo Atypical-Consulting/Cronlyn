@@ -101,7 +101,7 @@ public class MisfireTests
 
         public Action? AfterEmptyAcquire { get; set; }
 
-        public AcquireHook Wrap(IJobStorage inner)
+        internal AcquireHook Wrap(IJobStorage inner)
         {
             _inner = inner;
             return this;

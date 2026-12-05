@@ -90,4 +90,4 @@ A stored payload whose version has no migration path to the current one goes str
 
 The `Cronlyn` package is compatible with NativeAOT and trimming: an app published with `PublishAot=true` schedules and runs jobs, and the publish step emits no trimming or AOT warnings from Cronlyn.
 
-EF Core and the Blazor Server dashboard are not fully AOT-compatible. An AOT app runs the dashboard in a separate, non-AOT process that shares the same storage.
+EF Core and the Blazor Server dashboard are not fully AOT-compatible. Nor are [durable workflows](workflows.md#durable-workflows-cronlynworkflows): their methods carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`, so the compiler warns where an AOT app calls them. An AOT app runs the dashboard in a separate, non-AOT process that shares the same storage.

@@ -78,7 +78,7 @@ public enum CronlynAction
 /// <param name="Id">The execution's id, when the action is about one execution.</param>
 public sealed record JobTarget(string Name, string? Queue, JobId? Id = null);
 
-/// <summary>Configures <see cref="CronlynAuthorization"/> inside <c>cronlyn.Security(s => ...)</c>.</summary>
+/// <summary>Configures <see cref="CronlynAuthorization"/> inside <c>cronlyn.AddSecurity(s => ...)</c>.</summary>
 public sealed class CronlynSecurityBuilder
 {
     internal CronlynSecurityBuilder(IServiceCollection services, CronlynAuthorization authorization)
@@ -154,6 +154,50 @@ public sealed class CronlynSecurityBuilder
         return this;
     }
 
+    /// <summary>
+    /// Adds job types (by name) that remote callers, such as MCP agents, may schedule; scheduling any other is refused with
+    /// <c>CRN-JOB-NOT-EXPOSED</c>. None by default. Every job can still be read.
+    /// </summary>
+    public CronlynSecurityBuilder ExposeJobs(params string[] jobNames)
+    {
+        ArgumentNullException.ThrowIfNull(jobNames);
+        Authorization.ExposedJobs.UnionWith(jobNames);
+        return this;
+    }
+
+    /// <summary>
+    /// A remote caller's call that performs one of <paramref name="actions"/> changes nothing: it creates an approval request, and goes ahead
+    /// once a user with <c>approvals:decide</c> approves it. It holds every tool that performs the action, bulk ones included; the dashboard
+    /// and code are never held.
+    /// </summary>
+    public CronlynSecurityBuilder RequireApproval(params CronlynAction[] actions)
+    {
+        ArgumentNullException.ThrowIfNull(actions);
+        foreach (var action in actions)
+        {
+            if (action is CronlynAction.Read or CronlynAction.Approve or CronlynAction.Reject || !Enum.IsDefined(action))
+            {
+                throw new ArgumentOutOfRangeException(nameof(actions), action, "Only an action that changes a job can require approval.");
+            }
+        }
+
+        Authorization.ApprovalActions.UnionWith(actions);
+        return this;
+    }
+
+    /// <summary>
+    /// At most this many changes per remote caller per minute (fixed windows aligned on the UTC clock, counted across all nodes), one per job a
+    /// bulk call changes, dry runs excepted; a call over the limit changes nothing and is refused with <c>CRN-RATE-LIMITED</c>. Null, the
+    /// default: no limit.
+    /// </summary>
+    public int? MaxChangesPerMinute
+    {
+        get => Authorization.MaxChangesPerMinute;
+        set => Authorization.MaxChangesPerMinute = value is <= 0
+            ? throw new ArgumentOutOfRangeException(nameof(value), value, "The limit must be positive.")
+            : value;
+    }
+
     /// <summary>Adds a source of permissions (the API keys of <c>Cronlyn.Mcp</c> use it).</summary>
     internal CronlynSecurityBuilder Grant(Func<ClaimsPrincipal, CronlynPermissions> grant)
     {
@@ -168,7 +212,7 @@ with(StringComparer.OrdinalIgnoreCase),         "scope", "scp", "http://schemas.
 }
 
 /// <summary>
-/// The permission model, configured with <c>cronlyn.Security(...)</c>. Without it, the defaults apply: any authenticated caller has
+/// The permission model, configured with <c>cronlyn.AddSecurity(...)</c>. Without it, the defaults apply: any authenticated caller has
 /// <c>jobs:read</c>, users in the role <see cref="ApprovalService.DefaultApproverRole"/> have <c>approvals:decide</c>, and the dashboard
 /// answers local requests only. With it, a user has exactly the permissions of the rules they match, and nothing else.
 /// </summary>
@@ -201,8 +245,8 @@ public sealed class CronlynAuthorization
     /// <summary>The schemes the MCP endpoint authenticates with on top of the app's default scheme (API keys).</summary>
     internal List<string> McpSchemes { get; } = [];
 
-    /// <summary>True once <c>cronlyn.Security(...)</c> is called.</summary>
-    public bool IsConfigured { get; internal set; }
+    /// <summary>True once <c>cronlyn.AddSecurity(...)</c> is called.</summary>
+    internal bool IsConfigured { get; set; }
 
     /// <summary>The permissions of <paramref name="user"/>. An unauthenticated user has none.</summary>
     public CronlynPermissions GetPermissions(ClaimsPrincipal user)
@@ -256,6 +300,22 @@ public sealed class CronlynAuthorization
         ["approvals:decide"] = CronlynPermissions.ApprovalsDecide,
         ["audit:read"] = CronlynPermissions.AuditRead,
     };
+
+    /// <summary>
+    /// What the permission settings look like, to tell whether an <c>AddSecurity</c> call changed them: the agent settings (exposed job
+    /// types, approvals, change cap) alone do not turn the permission model on.
+    /// </summary>
+    internal object PermissionSettings()
+        => (Grants.Count, Rules.Count, DashboardSchemes.Count, McpSchemes.Count, DashboardRevalidations.Count, PayloadPermission, DashboardRevalidationInterval);
+
+    /// <summary>The job types remote callers may schedule (<c>s.ExposeJobs</c>).</summary>
+    internal HashSet<string> ExposedJobs { get; } = [with(StringComparer.Ordinal)];
+
+    /// <summary>The actions a remote caller's call needs a human approval for (<c>s.RequireApproval</c>).</summary>
+    internal HashSet<CronlynAction> ApprovalActions { get; } = [];
+
+    /// <summary>The changes a remote caller may make per minute (<c>s.MaxChangesPerMinute</c>); null: no limit.</summary>
+    internal int? MaxChangesPerMinute { get; set; }
 }
 
 /// <summary>What an action applies to, resolved from storage and registrations, for <see cref="CronlynAuthorization"/>.</summary>

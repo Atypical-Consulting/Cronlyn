@@ -3,3 +3,12 @@
 *REMOVED*static Cronlyn.CronlynAIExtensions.RateLimitKey<TPayload>(this Cronlyn.JobBuilder<TPayload>! job, System.Func<TPayload, string!>! key) -> Cronlyn.JobBuilder<TPayload>!
 *REMOVED*Cronlyn.CronlynAIExtensions.extension<TPayload>(Cronlyn.JobBuilder<TPayload>!).RateLimitKey(System.Func<TPayload, string!>! key) -> Cronlyn.JobBuilder<TPayload>!
 *REMOVED*Cronlyn.CronlynAIExtensions.extension<TPayload>(Cronlyn.JobBuilder<TPayload>!)
+*REMOVED*const Cronlyn.CronlynAIExtensions.ToolNotAllowed = "CRN-LLM-TOOL-NOT-ALLOWED" -> string!
+*REMOVED*Cronlyn.CronlynAIExtensions.Keys
+*REMOVED*const Cronlyn.CronlynAIExtensions.Keys.TokenBudget = "Cronlyn.AI.TokenBudget" -> string!
+*REMOVED*const Cronlyn.CronlynAIExtensions.Keys.BatchWindow = "Cronlyn.AI.BatchWindow" -> string!
+*REMOVED*const Cronlyn.CronlynAIExtensions.Keys.Model = "Cronlyn.AI.Model" -> string!
+*REMOVED*const Cronlyn.CronlynAIExtensions.Keys.StructuredOutputRetries = "Cronlyn.AI.StructuredOutputRetries" -> string!
+*REMOVED*const Cronlyn.CronlynAIExtensions.Keys.Mode = "Cronlyn.AI.Mode" -> string!
+*REMOVED*const Cronlyn.CronlynAIExtensions.Keys.ToolDescription = "Cronlyn.AI.ToolDescription" -> string!
+*REMOVED*Cronlyn.AI.LlmModelOptions.LlmModelOptions(string! alias, object? chatClientKey) -> void

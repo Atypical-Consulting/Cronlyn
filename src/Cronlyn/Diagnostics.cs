@@ -38,7 +38,7 @@ public static class CronlynTelemetry
     /// <summary>The name of the storage health check: <c>Unhealthy</c> when the storage provider is unreachable.</summary>
     public const string HealthCheckName = "cronlyn-storage";
 
-    /// <summary>The prefix of the per-job health checks: <c>cronlyn-job:&lt;job name&gt;</c>, one per job with <see cref="JobBuilder.RequireSuccessWithin"/>.</summary>
+    /// <summary>The prefix of the per-job health checks: <c>cronlyn-job:&lt;job name&gt;</c>, one per job with <see cref="JobBuilderExtensions.RequireSuccessWithin{T}"/>.</summary>
     public const string JobHealthCheckPrefix = "cronlyn-job:";
 
     /// <summary>The tag every Cronlyn health check carries, to filter them in <c>MapHealthChecks</c>.</summary>
@@ -242,7 +242,7 @@ internal sealed class RuleBasedFailureExplainer(IJobStorage storage, SecretRedac
 }
 
 /// <summary>Replaces secrets (connection-string passwords, bearer tokens, API keys, plus <see cref="CronlynBuilder.Redaction"/>) with <c>[REDACTED]</c>.</summary>
-public sealed partial class SecretRedactor(IEnumerable<Regex> extraPatterns)
+internal sealed partial class SecretRedactor(IEnumerable<Regex> extraPatterns)
 {
     /// <summary>The text a secret is replaced with.</summary>
     public const string Replacement = "[REDACTED]";

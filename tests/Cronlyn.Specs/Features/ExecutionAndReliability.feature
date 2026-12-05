@@ -38,6 +38,63 @@ Feature: Execution and reliability
     And the other dead-lettered jobs are left as they are
     And each replay is recorded in the audit log
 
+  Scenario: Run a cancelled job again
+    Given "import-catalog" was cancelled before it started
+    When I retry "import-catalog" through IJobScheduler
+    Then the call returns true
+    And "import-catalog" is enqueued again
+    And the action is recorded in the audit log
+
+  Scenario: A succeeded job is not replayed in place
+    Given "import-catalog" succeeded after 1 attempt
+    When I retry "import-catalog" through IJobScheduler
+    Then the call returns false
+    And "import-catalog" is still succeeded with its result
+
+  Scenario: Cancelling reports what it did
+    Given "import-catalog" is running
+    And "send-newsletter" is enqueued
+    And "sync-invoices" succeeded after 1 attempt
+    When I cancel each of them through IJobScheduler
+    Then the results are "Requested" for "import-catalog", "Cancelled" for "send-newsletter" and "AlreadyFinished" for "sync-invoices"
+
+  Scenario: Retrying a job that has not finished does nothing
+    Given "import-catalog" is running
+    When I retry "import-catalog" through IJobScheduler
+    Then the call returns false
+    And "import-catalog" is still running
+
+  Scenario: Cancel the waiting jobs that match a filter
+    Given 3 "send-newsletter" jobs are enqueued
+    And 1 "send-invoice-reminder" job is enqueued
+    When I cancel the "send-newsletter" jobs through IJobScheduler
+    Then the call returns 3
+    And the 3 "send-newsletter" jobs are cancelled
+    And "send-invoice-reminder" is still enqueued
+    And each cancellation is recorded in the audit log
+
+  Scenario: Delete the jobs that match a filter
+    Given these jobs:
+      | job            | state        | created at           |
+      | import-catalog | Succeeded    | 2026-12-01T10:00:00Z |
+      | import-catalog | DeadLettered | 2026-12-02T10:00:00Z |
+      | import-catalog | Succeeded    | 2026-12-04T10:00:00Z |
+    When I delete the "import-catalog" jobs created before 2026-12-03T00:00:00Z through IJobScheduler
+    Then the call returns 2
+    And only the "import-catalog" job created at 2026-12-04T10:00:00Z is still stored
+
+  Scenario: Bulk calls refuse an empty filter
+    Given 3 "send-newsletter" jobs are enqueued
+    When I delete the jobs that match an empty filter through IJobScheduler
+    Then a CronlynException is thrown with code "CRN-INVALID-REQUEST"
+    And the 3 jobs are still enqueued
+
+  Scenario: Read jobs a page at a time, newest first
+    Given 120 "import-catalog" jobs were created one second apart
+    When I query the "import-catalog" jobs through IJobScheduler with a limit of 50
+    Then the first page has the 50 newest jobs and a cursor
+    And following the cursors returns the 120 jobs once each, newest first
+
   Scenario: Deduplicate with an idempotency key
     Given the current time is 2026-12-04T10:00:00Z
     And "charge-order" was enqueued with idempotency key "order-981"
@@ -55,6 +112,10 @@ Feature: Execution and reliability
     Then "reindex-document" has not run
     When the clock advances to 2026-12-04T10:00:40Z
     Then "reindex-document" has run 1 time, with payload { "version": 2 }
+
+  Scenario: Debounce without an idempotency key is refused
+    When I enqueue "reindex-document" with Debounce and no idempotency key
+    Then a CronlynException is thrown with code "CRN-INVALID-REQUEST"
 
   Scenario: Debounce creates a new job once the existing one has started
     Given "reindex-document" is running with payload { "version": 1 } and debounce key "doc-42"

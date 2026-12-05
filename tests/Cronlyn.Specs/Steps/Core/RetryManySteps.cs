@@ -11,7 +11,7 @@ public sealed class RetryManySteps(CronlynTestContext context, BulkRetryState st
     {
         var filter = (name, BulkRetryState.Today(context, from), BulkRetryState.Today(context, to));
         state.Filter = filter;
-        var replayed = await context.Scheduler.RetryManyAsync(new RetryFilter
+        var replayed = await context.Scheduler.RetryManyAsync(new JobFilter
         {
             JobName = name,
             CreatedAtOrAfter = filter.Item2,

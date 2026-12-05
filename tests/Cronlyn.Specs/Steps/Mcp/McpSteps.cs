@@ -31,7 +31,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
         context.AgentPermissions.Add("jobs:write");
     }
 
-    [Given(@"^the MCP server exposes job types (.+) only$")]
+    [Given(@"^the security exposes job types (.+) only$")]
     public void GivenTheMcpServerExposesJobTypes(string names) => context.McpExposedJobs = Quoted(names);
 
     [Given(@"^there are (\d+) jobs$")]
@@ -84,6 +84,24 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
         context.LastResult = await context.CallMcpToolAsync(tool, arguments);
     }
 
+    [When(@"^the agent calls ""([^""]+)"" with the arguments (\{.*\})$")]
+    public async Task WhenTheAgentCallsWithTheArguments(string tool, string json)
+    {
+        var arguments = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json)!.ToDictionary(a => a.Key, a => (object?)a.Value);
+        context.LastResult = await context.CallMcpToolAsync(tool, arguments);
+    }
+
+    [When(@"^the agent calls ""([^""]+)"" for an id that no job has$")]
+    public async Task WhenTheAgentCallsForAnUnknownId(string tool)
+        => context.LastResult = await context.CallMcpToolAsync(tool, new Dictionary<string, object?> { ["jobId"] = Guid.CreateVersion7().ToString("N") });
+
+    [Then(@"^the call is refused with code ""([^""]+)"" naming ""([^""]+)""$")]
+    public void ThenTheCallIsRefusedWithCodeNaming(string code, string name)
+    {
+        ThenTheCallIsRefusedWithCode(code);
+        Error(context.ResultAs<CallToolResult>())["message"]!.GetValue<string>().ShouldContain($"'{name}'", Case.Sensitive);
+    }
+
     [When(@"^the agent calls ""([^""]+)"" for ""([^""]+)""$")]
     public async Task WhenTheAgentCallsFor(string tool, string jobName)
     {
@@ -123,7 +141,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
     public async Task WhenTheAgentCallsForTheQueue(string tool, string queue)
         => context.LastResult = await context.CallMcpToolAsync(tool, new Dictionary<string, object?> { ["queue"] = queue });
 
-    [Given(@"^the MCP server allows (\d+) changes per minute per caller$")]
+    [Given(@"^the security allows (\d+) changes per minute per caller$")]
     public void GivenMaxChangesPerMinute(int limit) => context.McpConfiguration.Add(mcp => mcp.MaxChangesPerMinute = limit);
 
     [When(@"^the agent calls ""([^""]+)"" for the queue ""([^""]+)"" (\d+) times$")]
@@ -148,7 +166,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
     {
         var audit = await Storage.QueryAuditAsync(new AuditQuery { Source = "mcp", Action = context.LastMcpTool });
         var refusal = audit.Items.Where(e => !e.Succeeded).ShouldHaveSingleItem();
-        (refusal.Actor, refusal.Result!.Contains(CronlynErrorCodes.McpRateLimited, StringComparison.Ordinal)).ShouldBe((CronlynTestContext.McpAgentName, true));
+        (refusal.Actor, refusal.Result!.Contains(CronlynErrorCodes.RateLimited, StringComparison.Ordinal)).ShouldBe((CronlynTestContext.McpAgentName, true));
     }
 
     [Then(@"^the call succeeds$")]
@@ -286,26 +304,50 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
         response["dryRun"]!.GetValue<bool>().ShouldBeTrue();
         response["jobIds"]!.AsArray().Select(i => i!.GetValue<string>()).ShouldBe(bulk.Matching.Select(id => id.ToString()));
         bulk.Matching.Count.ShouldBe(count);
-        response["remaining"]!.GetValue<long>().ShouldBe(0);
+        response["nextCursor"].ShouldBeNull();
         foreach (var job in bulk.Jobs)
         {
             (await Storage.GetJobAsync(job.Id)).ShouldNotBeNull().RetryBudgetStart.ShouldBe(0);
         }
     }
 
-    [Then(@"^(\d+) jobs are replayed and the response reports (\d+) more to retry$")]
-    public async Task ThenJobsAreReplayedAndMoreRemain(int count, int remaining)
+    [Then(@"^(\d+) jobs are replayed and the response has a cursor for the next page$")]
+    public Task ThenJobsAreReplayedWithACursor(int count) => AssertPageReplayedAsync(count, hasNext: true);
+
+    [Then(@"^the other (\d+) jobs are replayed and the response has no next cursor$")]
+    public Task ThenTheOtherJobsAreReplayed(int count) => AssertPageReplayedAsync(count, hasNext: false);
+
+    [When(@"^the agent calls ""retry_jobs"" with that cursor$")]
+    public async Task WhenTheAgentCallsRetryJobsWithThatCursor()
+    {
+        var arguments = new Dictionary<string, object?>(LastArguments.Select(a => KeyValuePair.Create<string, object?>(a.Key, a.Value?.DeepClone())))
+        {
+            ["cursor"] = _retryCursor ?? throw new InvalidOperationException("The previous retry_jobs call returned no cursor."),
+        };
+        context.LastResult = await context.CallMcpToolAsync(McpToolNames.RetryJobs, arguments);
+    }
+
+    private string? _retryCursor;
+    private readonly HashSet<JobId> _replayed = [];
+
+    /// <summary>The last retry_jobs call replayed <paramref name="count"/> jobs never replayed before, and its cursor is set or null.</summary>
+    private async Task AssertPageReplayedAsync(int count, bool hasNext)
     {
         var response = Structured(context.ResultAs<CallToolResult>());
         var ids = response["jobIds"]!.AsArray().Select(i => JobId.Parse(i!.GetValue<string>(), CultureInfo.InvariantCulture)).ToList();
-        (response["dryRun"]!.GetValue<bool>(), ids.Count, response["remaining"]!.GetValue<long>()).ShouldBe((false, count, (long)remaining));
+        _retryCursor = response["nextCursor"]?.GetValue<string>();
+        (response["dryRun"]!.GetValue<bool>(), ids.Count, _retryCursor is not null).ShouldBe((false, count, hasNext));
         await context.WaitUntilIdleAsync();
         foreach (var id in ids)
         {
+            _replayed.Add(id).ShouldBeTrue($"{id} was replayed twice.");
             await Shared.BulkRetrySteps.AssertReplayedAsync(context, id);
         }
 
-        bulk.Jobs.Count(j => !ids.Contains(j.Id)).ShouldBe(remaining);
+        if (!hasNext)
+        {
+            _replayed.ShouldBe(bulk.Jobs.Select(j => j.Id), ignoreOrder: true);
+        }
     }
 
     /// <summary>The recurring job is seeded through the storage SPI when the nodes already run (they seed only the jobs registered before they start).</summary>

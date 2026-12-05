@@ -4,7 +4,7 @@ using System.Text.Json;
 using Bunit;
 using Bunit.TestDoubles;
 using Cronlyn.Dashboard;
-using Cronlyn.Dashboard.Components.Pages;
+using Cronlyn.Dashboard.Internal.Pages;
 using Cronlyn.Mcp;
 using Cronlyn.Specs.Regression;
 using Cronlyn.Specs.Steps.Dashboard;
@@ -146,7 +146,11 @@ public sealed class HardeningSteps(CronlynTestContext context, DashboardDriver d
             o.ExpireTimeSpan = lifetime;
             o.TimeProvider = context.Clock;
         });
-        builder.Services.AddCronlynDashboard();
+        builder.Services.AddCronlynClient(cronlyn =>
+        {
+            cronlyn.UseInMemory();
+            cronlyn.AddDashboard();
+        });
         await using var app = builder.Build();
         app.MapGet("/signin", (HttpContext http) => http.SignInAsync(
             new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, User), new Claim(ClaimTypes.Role, role)], CookieAuthenticationDefaults.AuthenticationScheme))));

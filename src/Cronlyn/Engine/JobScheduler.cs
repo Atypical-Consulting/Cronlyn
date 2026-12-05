@@ -20,7 +20,7 @@ internal sealed class JobScheduler(
     internal const string ChainKey = "cronlyn.chain";
     internal const string CompensationKey = "cronlyn.compensation";
 
-    public JobRegistry Registry { get; } = registry;
+    internal JobRegistry Registry { get; } = registry;
 
     public Task<JobId> EnqueueAsync<TJob>(object payload, EnqueueOptions? options = null, CancellationToken cancellationToken = default)
         where TJob : class
@@ -122,11 +122,10 @@ internal sealed class JobScheduler(
         return JobDiagnoser.DiagnoseAsync(storage, Registry, timeProvider.GetUtcNow(), jobName, null, cancellationToken);
     }
 
-    public async Task<JobDiagnosis> DiagnoseAsync(JobId jobId, CancellationToken cancellationToken = default)
-    {
-        var job = await storage.GetJobAsync(jobId, cancellationToken) ?? throw new InvalidOperationException($"No execution has the id {jobId}.");
-        return await JobDiagnoser.DiagnoseAsync(storage, Registry, timeProvider.GetUtcNow(), job.JobName, job, cancellationToken);
-    }
+    public async Task<JobDiagnosis?> DiagnoseAsync(JobId jobId, CancellationToken cancellationToken = default)
+        => await storage.GetJobAsync(jobId, cancellationToken) is { } job
+            ? await JobDiagnoser.DiagnoseAsync(storage, Registry, timeProvider.GetUtcNow(), job.JobName, job, cancellationToken)
+            : null;
 
     public async Task<BackfillResult> BackfillAsync(string name, DateTimeOffset first, DateTimeOffset last, bool dryRun = false, CancellationToken cancellationToken = default)
     {
@@ -201,7 +200,7 @@ internal sealed class JobScheduler(
         return queues;
     }
 
-    public async Task CancelAsync(JobId jobId, CancellationToken cancellationToken = default)
+    public async Task<CancelResult> CancelAsync(JobId jobId, CancellationToken cancellationToken = default)
     {
         var result = await storage.RequestCancellationAsync(jobId, timeProvider.GetUtcNow(), cancellationToken);
         if (result == CancelResult.Requested)
@@ -210,18 +209,19 @@ internal sealed class JobScheduler(
         }
 
         await AuditAsync("cancel", jobId.ToString(), null, cancellationToken, result.ToString(), result is CancelResult.Cancelled or CancelResult.Requested);
+        return result;
     }
 
-    public async Task RetryAsync(JobId jobId, CancellationToken cancellationToken = default)
+    public async Task<bool> RetryAsync(JobId jobId, CancellationToken cancellationToken = default)
     {
         var replayed = await storage.ReplayAsync(jobId, timeProvider.GetUtcNow(), cancellationToken);
-        await AuditAsync("retry", jobId.ToString(), null, cancellationToken, replayed ? "replayed" : "not dead-lettered", replayed);
-        if (!replayed)
+        await AuditAsync("retry", jobId.ToString(), null, cancellationToken, replayed ? "replayed" : "not replayable", replayed);
+        if (replayed)
         {
-            throw new InvalidOperationException($"Job {jobId} is not dead-lettered; only dead-lettered jobs can be replayed.");
+            engine.Wake();
         }
 
-        engine.Wake();
+        return replayed;
     }
 
     public async Task<bool> DeleteAsync(JobId jobId, CancellationToken cancellationToken = default)
@@ -234,19 +234,15 @@ internal sealed class JobScheduler(
 
     public Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken = default) => storage.GetJobAsync(jobId, cancellationToken);
 
-    public async Task<IReadOnlyList<JobExecution>> GetExecutionsAsync(string jobName, CancellationToken cancellationToken = default)
+    public Task<Page<JobExecution>> QueryJobsAsync(JobFilter filter, string? cursor = null, int limit = 50, CancellationToken cancellationToken = default)
     {
-        var all = new List<JobExecution>();
-        string? cursor = null;
-        do
+        ArgumentNullException.ThrowIfNull(filter);
+        if (limit is < 1 or > MaxPage)
         {
-            var page = await storage.QueryJobsAsync(new JobQuery { JobName = jobName, OldestFirst = true, Cursor = cursor, Limit = 500 }, cancellationToken);
-            all.AddRange(page.Items);
-            cursor = page.NextCursor;
+            throw InvalidRequest($"The limit must be between 1 and {MaxPage}; it is {limit}.", $"Pass a limit between 1 and {MaxPage}, and follow NextCursor for the next pages.");
         }
-        while (cursor is not null);
 
-        return all;
+        return storage.QueryJobsAsync(ToQuery(filter, null) with { Cursor = cursor, Limit = limit }, cancellationToken);
     }
 
     public Task WaitUntilIdleAsync(CancellationToken cancellationToken = default) => engine.WaitUntilIdleAsync(null, cancellationToken);
@@ -301,6 +297,14 @@ internal sealed class JobScheduler(
     /// <summary>Builds a job to insert from its definition: queue, time-to-live, roles, payload version, concurrency key, idempotency window and the current trace.</summary>
     internal static NewJob CreateJob(JobDefinition definition, string? payload, EnqueueOptions? enqueue, CronlynBuilder cronlyn, TimeProvider timeProvider, DateTimeOffset? runAt = null)
     {
+        if (enqueue is { Debounce: true, IdempotencyKey: null })
+        {
+            throw new CronlynException(
+                CronlynErrorCodes.InvalidRequest,
+                $"Debounce needs an idempotency key: the call to enqueue '{definition.Name}' has none.",
+                "Set EnqueueOptions.IdempotencyKey to the key the debounced calls share, for example the id of the document they change.");
+        }
+
         var now = timeProvider.GetUtcNow();
         var due = runAt is { } at && at > now ? at : now;
         var timeToLive = enqueue?.TimeToLive ?? definition.Options.TimeToLive;
@@ -328,7 +332,7 @@ internal sealed class JobScheduler(
             IdempotencyKey = enqueue?.IdempotencyKey,
             Tenant = enqueue?.Tenant is { } tenant ? (string.IsNullOrWhiteSpace(tenant) ? throw new ArgumentException("A tenant cannot be empty.", nameof(enqueue)) : tenant) : null,
             IdempotencyWindowStart = enqueue?.IdempotencyKey is null ? null : now - cronlyn.IdempotencyWindow,
-            Debounce = enqueue is { IdempotencyKey: not null, Debounce: true },
+            Debounce = enqueue?.Debounce == true,
             ConcurrencyKey = definition.Options.ConcurrencyKeySelector is { } selector
                 ? selector(payload is null || definition.PayloadTypeInfo is null ? null : JsonSerializer.Deserialize(payload, definition.PayloadTypeInfo))
                 : null,
@@ -391,29 +395,18 @@ internal sealed class JobScheduler(
         return json;
     }
 
-    public async Task<int> RetryManyAsync(RetryFilter filter, CancellationToken cancellationToken = default)
+    /// <summary>The largest page <see cref="QueryJobsAsync"/> reads, and the page size of the bulk calls' walk.</summary>
+    internal const int MaxPage = 500;
+
+    /// <summary>The states <see cref="RetryAsync"/> accepts.</summary>
+    internal static readonly JobState[] Replayable = [JobState.DeadLettered, JobState.Cancelled, JobState.Expired, JobState.Skipped];
+
+    private static readonly JobState[] Cancellable = [JobState.Scheduled, JobState.Enqueued, JobState.Running];
+
+    public async Task<int> RetryManyAsync(JobFilter filter, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(filter);
-        var query = ToQuery(filter);
-        var replayed = 0;
-        string? cursor = null;
-        do
-        {
-            // One page at a time: the cursor is keyset (creation time, id), so replaying the jobs of a page never shifts the next one.
-            var page = await storage.QueryJobsAsync(query with { Cursor = cursor, Limit = 500 }, cancellationToken);
-            foreach (var job in page.Items)
-            {
-                if (await storage.ReplayAsync(job.Id, timeProvider.GetUtcNow(), cancellationToken))
-                {
-                    replayed++;
-                    await AuditAsync("retry", job.Id.ToString(), null, cancellationToken, "replayed");
-                }
-            }
-
-            cursor = page.NextCursor;
-        }
-        while (cursor is not null);
-
+        var replayed = await ChangeManyAsync(filter, "retry", Replayable, [JobState.DeadLettered], async job =>
+            await storage.ReplayAsync(job.Id, timeProvider.GetUtcNow(), cancellationToken) ? "replayed" : null, cancellationToken);
         if (replayed > 0)
         {
             engine.Wake();
@@ -422,15 +415,90 @@ internal sealed class JobScheduler(
         return replayed;
     }
 
-    internal static JobQuery ToQuery(RetryFilter filter) => new()
+    public Task<int> CancelManyAsync(JobFilter filter, CancellationToken cancellationToken = default)
+        => ChangeManyAsync(filter, "cancel", Cancellable, Cancellable, async job =>
+        {
+            var result = await storage.RequestCancellationAsync(job.Id, timeProvider.GetUtcNow(), cancellationToken);
+            if (result == CancelResult.Requested)
+            {
+                engine.CancelLocal(job.Id);
+            }
+
+            return result is CancelResult.Cancelled or CancelResult.Requested ? result.ToString() : null;
+        }, cancellationToken);
+
+    public Task<int> DeleteManyAsync(JobFilter filter, CancellationToken cancellationToken = default)
+        => ChangeManyAsync(filter, "delete", null, null, async job =>
+        {
+            var deleted = await storage.DeleteJobAsync(job.Id, cancellationToken);
+            engine.CancelLocal(job.Id);
+            return deleted ? "deleted" : null;
+        }, cancellationToken);
+
+    /// <summary>
+    /// Changes every job that matches <paramref name="filter"/> (in <paramref name="states"/> when the filter has no state), oldest first, a page
+    /// at a time. The cursor is keyset (creation time, id) and <c>CreatedBefore</c> is pinned to the call, so a job changed once is behind the
+    /// cursor and never changed again, and a job created meanwhile is left out. <paramref name="change"/> returns the audit result of a job it
+    /// changed, or null for one someone else changed meanwhile (skipped, not counted, not audited).
+    /// </summary>
+    private async Task<int> ChangeManyAsync(
+        JobFilter filter, string action, JobState[]? allowed, JobState[]? states, Func<JobExecution, Task<string?>> change, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        if (filter.IsEmpty)
+        {
+            throw InvalidRequest(
+                $"A bulk {action} needs at least one criterion in its filter.",
+                "Set JobName, State, Queue, NodeId, RecurringJobName or a creation range: changing every job has to be spelled out.");
+        }
+
+        if (filter.State is { } state && allowed is not null && !allowed.Contains(state))
+        {
+            throw InvalidRequest($"A bulk {action} does not apply to {state} jobs.", $"Use one of these states, or none: {string.Join(", ", allowed)}.");
+        }
+
+        // One tick past the call: under a fake clock, jobs created at the same instant as the call are included.
+        var pinned = timeProvider.GetUtcNow().AddTicks(1);
+        var query = ToQuery(filter, states) with
+        {
+            CreatedBefore = filter.CreatedBefore is { } before && before < pinned ? before : pinned,
+            OldestFirst = true,
+            Limit = MaxPage,
+        };
+        var changed = 0;
+        string? cursor = null;
+        do
+        {
+            var page = await storage.QueryJobsAsync(query with { Cursor = cursor }, cancellationToken);
+            foreach (var job in page.Items)
+            {
+                if (await change(job) is { } result)
+                {
+                    changed++;
+                    await AuditAsync(action, job.Id.ToString(), null, cancellationToken, result);
+                }
+            }
+
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+
+        return changed;
+    }
+
+    /// <summary>The storage query of <paramref name="filter"/>; <paramref name="states"/> applies when the filter has no state.</summary>
+    internal static JobQuery ToQuery(JobFilter filter, IReadOnlyCollection<JobState>? states) => new()
     {
         JobName = filter.JobName,
+        States = filter.State is { } state ? [state] : states,
         Queue = filter.Queue,
-        States = [JobState.DeadLettered],
+        NodeId = filter.NodeId,
+        RecurringJobName = filter.RecurringJobName,
         CreatedAtOrAfter = filter.CreatedAtOrAfter,
         CreatedBefore = filter.CreatedBefore,
-        OldestFirst = true,
     };
+
+    private static CronlynException InvalidRequest(string message, string fix) => new(CronlynErrorCodes.InvalidRequest, message, fix);
 
     /// <summary>One occurrence of a recurring job, keyed by its occurrence (created once, by a node or a backfill); on a date the job skips, created Skipped with the reason.</summary>
     internal static NewJob CreateOccurrence(JobDefinition definition, RecurringJob recurring, DateTimeOffset occurrence, CronlynBuilder cronlyn, TimeProvider timeProvider)

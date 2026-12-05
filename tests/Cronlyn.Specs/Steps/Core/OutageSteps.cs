@@ -100,7 +100,7 @@ public class FailingCompletions : DispatchProxy
 
     public int FailedCompletions => Volatile.Read(ref _failed);
 
-    public static IJobStorage Wrap(IJobStorage inner)
+    internal static IJobStorage Wrap(IJobStorage inner)
     {
         var proxy = Create<IJobStorage, FailingCompletions>();
         ((FailingCompletions)(object)proxy)._inner = inner;

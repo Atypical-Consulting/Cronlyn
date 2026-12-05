@@ -33,9 +33,9 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | [Observability](observability.md) | Traces, metrics, logs, health checks |
 | [Aspire](aspire.md) | Dashboard link in the AppHost, Cronlyn telemetry in the Aspire dashboard |
 | [Dashboard](dashboard.md) | Mapping, authorization, live activity, logs and progress |
-| [Security](security.md) | One permission model for the dashboard and the MCP server: roles, scopes, claims, API keys, OIDC sign-in, rules per job |
+| [Security](security.md) | One permission model for the dashboard and the MCP server: roles, scopes, claims, API keys, OIDC sign-in, rules per job, exposed job types, approvals |
 | [LLM jobs](llm-jobs.md) | `LlmJob`, budgets, rate limits, costs, fallback, jobs as LLM tools |
-| [MCP server](mcp.md) | Tools, permissions, dry runs, failure diagnosis, secret redaction |
+| [MCP server](mcp.md) | Tools, permissions, dry runs, approvals, failure diagnosis, secret redaction |
 | [Testing](testing.md) | Fake clock, in-memory storage |
 | [Reference](reference.md) | Error codes, analyzers, metrics, defaults, docs for coding assistants, project and item templates |
 

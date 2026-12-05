@@ -4,6 +4,11 @@ Feature: MCP server
   I want to inspect and operate the scheduler through MCP tools
   So that I can help operators without custom integration code
 
+  Scenario: Mapping the MCP endpoint without registering it says which call is missing
+    Given an application that calls AddCronlyn without AddMcp
+    When it calls app.MapCronlynMcp()
+    Then startup fails with "The Cronlyn MCP server is not registered: call cronlyn.AddMcp() in AddCronlyn."
+
   Scenario: List the available tools
     Given the MCP endpoint is mapped at "/cronlyn/mcp"
     When an MCP client lists the tools
@@ -13,7 +18,7 @@ Feature: MCP server
   Scenario: Read-only access by default
     Given the MCP server is configured with default permissions
     When the agent calls "retry_job"
-    Then the call is refused with code "CRN-MCP-FORBIDDEN"
+    Then the call is refused with code "CRN-FORBIDDEN"
     And the error names the permission "jobs:write"
 
   Scenario: Answer GET on the MCP endpoint with 405
@@ -68,11 +73,21 @@ Feature: MCP server
     And the other dead-lettered jobs are left as they are
     And each replay is recorded in the audit log with the agent's identity
 
+  Scenario: A bulk retry counts one change per job it may replay
+    Given 3 "sync-invoices" jobs are dead-lettered
+    And the security allows 2 changes per minute per caller
+    And the agent has the permission "jobs:write"
+    When the agent calls "retry_jobs" for "sync-invoices"
+    Then the call is refused with code "CRN-RATE-LIMITED"
+    And no job is replayed
+
   Scenario: Retry at most one page of dead-lettered jobs per call
     Given 60 "sync-invoices" jobs are dead-lettered
     And the agent has the permission "jobs:write"
     When the agent calls "retry_jobs" for "sync-invoices"
-    Then 50 jobs are replayed and the response reports 10 more to retry
+    Then 50 jobs are replayed and the response has a cursor for the next page
+    When the agent calls "retry_jobs" with that cursor
+    Then the other 10 jobs are replayed and the response has no next cursor
 
   @v2
   Scenario: Pause a queue
@@ -84,10 +99,10 @@ Feature: MCP server
 
   Scenario: Cap the changes an agent makes per minute
     Given the current time is 2026-12-04T10:00:00Z
-    And the MCP server allows 2 changes per minute per caller
+    And the security allows 2 changes per minute per caller
     And the agent has the permission "jobs:write"
     When the agent calls "pause_queue" for the queue "emails" 3 times
-    Then the last call is refused with code "CRN-MCP-RATE-LIMITED" and the queue "emails" was changed 2 times
+    Then the last call is refused with code "CRN-RATE-LIMITED" and the queue "emails" was changed 2 times
     And the refusal is recorded in the audit log with the agent's identity
     When the clock advances to 2026-12-04T10:01:00Z
     And the agent calls "pause_queue" for the queue "emails"
@@ -105,7 +120,7 @@ Feature: MCP server
     And the audit log records the backfill of "hourly-sync" by the agent
 
   Scenario: Require human approval for destructive actions
-    Given the policy requires approval for "delete_job"
+    Given the security requires approval for the action "Delete"
     And the agent has the permission "jobs:delete"
     When the agent calls "delete_job" for "nightly-report"
     Then the job is not deleted
@@ -114,35 +129,35 @@ Feature: MCP server
 
   @v2
   Scenario: A used approval cannot be redeemed again
-    Given the policy requires approval for "pause_job"
+    Given the security requires approval for the action "Pause"
     And the agent has the permission "jobs:write"
     And a user approved the agent's call to "pause_job" for the recurring job "nightly-report"
     When the agent repeats the call with the approval request id
     Then "nightly-report" is paused
     When the agent repeats the call with the approval request id
-    Then the call is refused with code "CRN-MCP-APPROVAL-INVALID"
+    Then the call is refused with code "CRN-APPROVAL-INVALID"
 
   @v2
   Scenario: An approval belongs to the agent that asked for it
-    Given the policy requires approval for "pause_job"
+    Given the security requires approval for the action "Pause"
     And the agent has the permission "jobs:write"
     And a user approved the agent's call to "pause_job" for the recurring job "nightly-report"
     When another agent with the permission "jobs:write" repeats the call with the approval request id
-    Then the call is refused with code "CRN-MCP-APPROVAL-INVALID"
+    Then the call is refused with code "CRN-APPROVAL-INVALID"
     And "nightly-report" is not paused
 
   @v2
   Scenario: An approval is good only for the arguments it approved
-    Given the policy requires approval for "pause_job"
+    Given the security requires approval for the action "Pause"
     And the agent has the permission "jobs:write"
     And a user approved the agent's call to "pause_job" for the recurring job "nightly-report"
     When the agent calls "pause_job" for "nightly-report" with resume=true and the approval request id
-    Then the call is refused with code "CRN-MCP-APPROVAL-INVALID"
+    Then the call is refused with code "CRN-APPROVAL-INVALID"
     And "nightly-report" is not paused
 
   @v2
   Scenario: An agent cannot approve its own request
-    Given the policy requires approval for "pause_job"
+    Given the security requires approval for the action "Pause"
     And the agent has the permission "jobs:write"
     And the agent's identity may also decide approvals
     When the agent calls "pause_job" for the recurring job "nightly-report"
@@ -151,10 +166,10 @@ Feature: MCP server
     And the approval request is still pending
 
   Scenario: Only expose allowed job types
-    Given the MCP server exposes job types "send-reminder" and "generate-report" only
+    Given the security exposes job types "send-reminder" and "generate-report" only
     And the agent has the permission "jobs:write"
     When the agent calls "schedule_job" for "charge-order"
-    Then the call is refused with code "CRN-MCP-JOB-NOT-EXPOSED"
+    Then the call is refused with code "CRN-JOB-NOT-EXPOSED"
 
   Scenario: Audit every agent action
     Given the agent has the permission "jobs:write"
@@ -196,3 +211,51 @@ Feature: MCP server
     When the agent calls "list_jobs"
     Then at most 50 items are returned with a cursor for the next page
     And each item contains only the job id, name, state and next run time
+
+  Scenario: Every tool that changes something can require approval
+    Given 3 "sync-invoices" jobs are dead-lettered
+    And the security requires approval for the action "Retry"
+    And the agent has the permission "jobs:write"
+    When the agent calls "retry_jobs" for "sync-invoices"
+    Then no job is replayed
+    And the tool returns an approval request id
+
+  Scenario: Scheduling a job can require approval
+    Given the security requires approval for the action "Schedule"
+    And the security exposes job types "send-reminder" only
+    And the agent has the permission "jobs:write"
+    When the agent calls "schedule_job" for "send-reminder"
+    Then nothing is scheduled
+    And the tool returns an approval request id
+
+  Scenario: Refuse an argument the tool does not declare
+    Given 2 "sync-invoices" jobs are dead-lettered
+    And the agent has the permission "jobs:write"
+    When the agent calls "retry_jobs" with the arguments {"jobNmae":"sync-invoices"}
+    Then the call is refused with code "CRN-INVALID-REQUEST" naming "jobNmae"
+    And no job is replayed
+
+  Scenario: An unknown job id is reported as not found
+    When the agent calls "get_job" for an id that no job has
+    Then the call is refused with code "CRN-NOT-FOUND"
+
+  Scenario: A backfill can require approval
+    Given the current time is 2026-12-04T10:00:00Z
+    And "hourly-sync" runs with cron "0 * * * *"
+    And the security requires approval for the action "Trigger"
+    And the agent has the permission "jobs:write"
+    When the agent calls "backfill_job" for "hourly-sync" from 2026-12-04T05:00:00Z to 2026-12-04T08:00:00Z with dryRun=false
+    Then "hourly-sync" has no execution
+    And the tool returns an approval request id
+
+  Scenario: An agent runs an expired job again
+    Given "send-otp" expired before it started
+    And the agent has the permission "jobs:write"
+    When the agent calls "retry_job" for "send-otp"
+    Then "send-otp" is enqueued again
+
+  Scenario: An agent cannot replay a succeeded job
+    Given "import-catalog" succeeded after 1 attempt
+    And the agent has the permission "jobs:write"
+    When the agent calls "retry_job" for "import-catalog"
+    Then the call is refused with code "CRN-JOB-STATE"
