@@ -13,7 +13,7 @@ namespace Cronlyn.E2E;
 public sealed class McpTests(WorkerApp app)
 {
     private static readonly string[] Tools =
-        ["delete_job", "explain_failure", "get_execution_logs", "get_job", "list_approvals", "list_jobs", "pause_job", "retry_job", "retry_jobs", "schedule_job"];
+        ["backfill_job", "delete_job", "diagnose_job", "explain_failure", "get_execution_logs", "get_job", "list_approvals", "list_jobs", "pause_job", "pause_queue", "retry_job", "retry_jobs", "schedule_job"];
 
     [Fact]
     public async Task Lists_the_tools_with_their_input_and_output_schemas()
