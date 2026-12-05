@@ -52,6 +52,8 @@ jobs:
       - run: npm ci
       # markdownlint-cli2, gherklin, ESLint and Stylelint (package.json).
       - run: npm run lint
+      # The factory floor's pure layout (the dashboard's scene-layout.js), checked with Node's assert.
+      - run: node tests/js/scene-layout.check.mjs
 
   build:
     name: Build and test

@@ -5,7 +5,7 @@ import globals from 'globals';
 export default [
   {
     // .nuget: the package cache CI keeps in the workspace (NUGET_PACKAGES), full of third-party bundles.
-    ignores: ['.claude/**', '.nuget/**', '**/node_modules/**', '**/bin/**', '**/obj/**', '_site/**', 'site/vendor/**', '**/*.min.js'],
+    ignores: ['.claude/**', '.nuget/**', '**/node_modules/**', '**/bin/**', '**/obj/**', '_site/**', 'site/vendor/**', 'src/Cronlyn.Dashboard/wwwroot/vendor/**', '**/*.min.js'],
   },
   js.configs.recommended,
   {
@@ -25,8 +25,16 @@ export default [
     },
   },
   {
-    // Build scripts and checks of the site and the brand, run by Node.
-    files: ['site/**/*.mjs', 'brand/**/*.mjs'],
+    // The factory floor's ES modules (QueuesScene.razor imports scene.js, which imports the layout and the vendored three.js).
+    files: ['src/Cronlyn.Dashboard/wwwroot/scene/*.js'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: { ...globals.browser },
+    },
+  },
+  {
+    // Build scripts and checks of the site and the brand, and the dashboard's script checks (tests/js), run by Node.
+    files: ['site/**/*.mjs', 'brand/**/*.mjs', 'tests/js/*.mjs'],
     languageOptions: {
       sourceType: 'module',
       globals: { ...globals.node },

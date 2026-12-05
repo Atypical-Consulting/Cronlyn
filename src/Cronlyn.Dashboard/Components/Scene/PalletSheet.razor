@@ -1,0 +1,69 @@
+@* The side sheet of one pallet of the factory floor: the dead letters of one error code, their jobs, and Retry. *@
+<DaisyBlazor.Modal Open="@(Code is not null)" OpenChanged="@(open => open ? Task.CompletedTask : OnClose.InvokeAsync())" Title="@Code" Class="sheet" CloseOnEscapeKey="true" BackdropClick="true">
+    @if (Code is { } shown)
+    {
+        var wrapped = Count / PerPallet;
+        <button type="button" class="btn btn-ghost btn-square sheet-close" aria-label="Close" @onclick="OnClose">@Ui.Icon("x")</button>
+        <div class="sheet-body" data-sheet-pallet="@shown">
+            <dl>
+                <dt>Dead-lettered</dt>
+                <dd class="num" title="@Ui.Exact(Count)">@Ui.Metric(Count)</dd>
+                <dt>On the dock</dt>
+                <dd>@(wrapped > 0 ? $"{wrapped} wrapped pallet{(wrapped > 1 ? "s" : "")} of {PerPallet}, " : "")@(Count % PerPallet) on the open one</dd>
+            </dl>
+            @if (Total > Grouped)
+            {
+                <p class="hint" data-grouped>Grouped from the newest @Ui.Metric(Grouped) of @Ui.Metric(Total) dead letters.</p>
+            }
+            <div>
+                <h4>Jobs</h4>
+                <ul class="run-list">
+                    @foreach (var (job, count) in Jobs)
+                    {
+                        <li @key="job" data-job="@job">
+                            @Ui.Icon("octagon-x")
+                            <a class="mono strong" href="jobs/@Uri.EscapeDataString(job)">@job</a>
+                            <span class="num" title="@Ui.Exact(count)">@Ui.Metric(count)</span>
+                        </li>
+                    }
+                </ul>
+            </div>
+            <div class="actions">
+                @if (CanRetry)
+                {
+                    <button type="button" class="btn btn-primary" data-act="retry" @onclick="@(() => OnRetry.InvokeAsync())">@Ui.Icon("rotate-ccw")Retry @Ui.Metric(Count)</button>
+                }
+                <a class="btn btn-ghost" href="dead-letters">All dead letters @Ui.Icon("arrow-right")</a>
+            </div>
+        </div>
+    }
+</DaisyBlazor.Modal>
+
+@code {
+    /// <summary>The dead letters one pallet holds before it is wrapped: one Retry page.</summary>
+    internal const int PerPallet = 50;
+
+    /// <summary>The pallet's error code; null closes the sheet.</summary>
+    [Parameter] public string? Code { get; set; }
+
+    /// <summary>The dead letters on the pallet.</summary>
+    [Parameter] public long Count { get; set; }
+
+    /// <summary>Each job with dead letters on the pallet, most first.</summary>
+    [Parameter] public IReadOnlyList<(string Job, long Count)> Jobs { get; set; } = [];
+
+    /// <summary>How many of the newest dead letters were grouped.</summary>
+    [Parameter] public long Grouped { get; set; }
+
+    /// <summary>Every dead letter: past the grouped share, the sheet says so.</summary>
+    [Parameter] public long Total { get; set; }
+
+    /// <summary>Whether the user may retry; without <c>jobs:write</c>, Retry is hidden (and refused by the server).</summary>
+    [Parameter] public bool CanRetry { get; set; }
+
+    /// <summary>Retries the pallet's executions.</summary>
+    [Parameter] public EventCallback OnRetry { get; set; }
+
+    /// <summary>Closes the sheet.</summary>
+    [Parameter] public EventCallback OnClose { get; set; }
+}

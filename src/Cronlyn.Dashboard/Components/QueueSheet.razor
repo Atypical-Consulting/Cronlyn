@@ -1,0 +1,94 @@
+@* The side sheet of one queue: a modal dialog at the right edge (cronlyn.css .sheet), opened from the Queues page and from a belt of the
+   factory floor. An action closes it first, so its toast is not under the backdrop. *@
+<DaisyBlazor.Modal Open="@(Queue is not null)" OpenChanged="@(open => open ? Task.CompletedTask : OnClose.InvokeAsync())" Title="@Queue?.Name" Class="sheet" CloseOnEscapeKey="true" BackdropClick="true">
+    @if (Queue is { } sheet)
+    {
+        <button type="button" class="btn btn-ghost btn-square sheet-close" aria-label="Close" @onclick="OnClose">@Ui.Icon("x")</button>
+        <div class="sheet-body" data-sheet-queue="@sheet.Name">
+            <div>
+                @if (sheet.IsPaused)
+                {
+                    <DaisyBlazor.Chip Class="chip s-expired">@Ui.Icon("pause")Paused</DaisyBlazor.Chip>
+                }
+                else
+                {
+                    <DaisyBlazor.Chip Class="chip s-running">@Ui.Icon("play")Active</DaisyBlazor.Chip>
+                }
+            </div>
+            @if (sheet.IsPaused)
+            {
+                <div class="err" data-queue-pause>Paused@(sheet.PausedBy is { } by ? $" by {by} " : " ")@Ui.When(sheet.PausedAt, Now)@(sheet.PauseReason is { } why ? $": {why}" : null)</div>
+            }
+            <dl>
+                <dt>Priority</dt>
+                <dd class="num" data-queue-priority>@Priority of @QueueCount</dd>
+                @if (Waiting is { } waiting)
+                {
+                    <dt>Waiting</dt>
+                    <dd class="num" title="@Ui.Exact(waiting)">@Ui.Metric(waiting)</dd>
+                }
+            </dl>
+            @if (!sheet.IsPaused && CanPause)
+            {
+                <label class="field">Reason (optional) <input name="reason" class="input" maxlength="500" autocomplete="off" value="@_reason" @onchange="@(e => _reason = e.Value as string)" /></label>
+            }
+            <div class="actions">
+                @if (sheet.IsPaused && CanResume)
+                {
+                    <button type="button" class="btn btn-primary" @onclick="@(() => OnResume.InvokeAsync())">@Ui.Icon("play")Resume queue</button>
+                }
+                else if (!sheet.IsPaused && CanPause)
+                {
+                    <button type="button" class="btn" @onclick="PauseAsync">@Ui.Icon("pause")Pause queue</button>
+                }
+                <a class="btn btn-ghost" href="runs?queue=@Uri.EscapeDataString(sheet.Name)">All runs in @sheet.Name@Ui.Icon("arrow-right")</a>
+            </div>
+        </div>
+    }
+</DaisyBlazor.Modal>
+
+@code {
+    private string? _reason;
+    private string? _shown;
+
+    /// <summary>The queue shown; null closes the sheet.</summary>
+    [Parameter] public QueueStatus? Queue { get; set; }
+
+    /// <summary>The queue's rank, 1 for the highest priority.</summary>
+    [Parameter] public int Priority { get; set; }
+
+    /// <summary>How many queues the user may see.</summary>
+    [Parameter] public int QueueCount { get; set; }
+
+    /// <summary>The jobs waiting in the queue; null while Authorize rules may hide jobs, since a count would reveal them.</summary>
+    [Parameter] public long? Waiting { get; set; }
+
+    /// <summary>The time of the page's last load: the pause's age is measured from it.</summary>
+    [Parameter] public DateTimeOffset Now { get; set; }
+
+    /// <summary>Whether the user may pause the queue: without, the reason field and Pause queue are hidden.</summary>
+    [Parameter] public bool CanPause { get; set; }
+
+    /// <summary>Whether the user may resume the queue: without, Resume queue is hidden.</summary>
+    [Parameter] public bool CanResume { get; set; }
+
+    /// <summary>Pauses the queue with the reason typed, or none.</summary>
+    [Parameter] public EventCallback<string?> OnPause { get; set; }
+
+    /// <summary>Resumes the queue.</summary>
+    [Parameter] public EventCallback OnResume { get; set; }
+
+    /// <summary>Closes the sheet.</summary>
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>Starts each queue's sheet with an empty reason.</summary>
+    protected override void OnParametersSet()
+    {
+        if (Queue?.Name != _shown)
+        {
+            (_shown, _reason) = (Queue?.Name, null);
+        }
+    }
+
+    private Task PauseAsync() => OnPause.InvokeAsync(string.IsNullOrWhiteSpace(_reason) ? null : _reason.Trim());
+}

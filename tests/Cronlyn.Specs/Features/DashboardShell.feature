@@ -182,9 +182,9 @@ Feature: Dashboard shell
   Scenario: Move through the command palette with the arrow keys and open with Enter
     When an operator opens the command palette
     And they press the down arrow twice
-    Then "Dead letters" is selected, linking to "dead-letters"
+    Then "Runs" is selected, linking to "runs"
     When they press Enter
-    Then the dashboard goes to "dead-letters" and the command palette is closed
+    Then the dashboard goes to "runs" and the command palette is closed
 
   Scenario: The command palette says when nothing matches
     When an operator opens the command palette and types "zzz"

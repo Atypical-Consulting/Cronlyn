@@ -9,6 +9,15 @@
     <Alert>@Error</Alert>
 }
 
+<section class="panel scene-panel" aria-labelledby="queues-scene">
+    <div class="ph">
+        <h2 id="queues-scene">Factory floor</h2>
+        <span class="sub">Click a belt, a machine or a pallet</span>
+        <a class="btn btn-sm btn-ghost btn-square" href="floor" aria-label="Open the factory floor" title="Open the factory floor">@Ui.Icon("maximize-2")</a>
+    </div>
+    <QueuesScene Tall="true" />
+</section>
+
 <section class="panel" aria-labelledby="queues">
     <div class="panel-head">
         <h2 id="queues">All queues</h2>
@@ -91,54 +100,10 @@
     }
 </section>
 
-@* The side sheet of one queue: a modal dialog at the right edge (cronlyn.css .sheet). An action closes it first, so its toast is not under the backdrop. *@
-<DaisyBlazor.Modal Open="@(SheetQueue is not null)" OpenChanged="@(open => _sheet = open ? _sheet : null)" Title="@_sheet" Class="sheet" CloseOnEscapeKey="true" BackdropClick="true">
-    @if (SheetQueue is { } sheet)
-    {
-        <button type="button" class="btn btn-ghost btn-square sheet-close" aria-label="Close" @onclick="@(() => _sheet = null)">@Ui.Icon("x")</button>
-        <div class="sheet-body" data-sheet-queue="@sheet.Name">
-            <div>
-                @if (sheet.IsPaused)
-                {
-                    <DaisyBlazor.Chip Class="chip s-expired">@Ui.Icon("pause")Paused</DaisyBlazor.Chip>
-                }
-                else
-                {
-                    <DaisyBlazor.Chip Class="chip s-running">@Ui.Icon("play")Active</DaisyBlazor.Chip>
-                }
-            </div>
-            @if (sheet.IsPaused)
-            {
-                <div class="err" data-queue-pause>@PauseLine(sheet)</div>
-            }
-            <dl>
-                <dt>Priority</dt>
-                <dd class="num" data-queue-priority>@(_queues.IndexOf(sheet) + 1) of @_queues.Count</dd>
-                @if (_waiting is not null)
-                {
-                    var waiting = _waiting.GetValueOrDefault(sheet.Name);
-                    <dt>Waiting</dt>
-                    <dd class="num" title="@Ui.Exact(waiting)">@Ui.Metric(waiting)</dd>
-                }
-            </dl>
-            @if (!sheet.IsPaused && Can(CronlynAction.Pause, DashboardActions.QueueTarget(sheet.Name)))
-            {
-                <label class="field">Reason (optional) <input name="reason" class="input" maxlength="500" autocomplete="off" value="@_reason" @onchange="@(e => _reason = e.Value as string)" /></label>
-            }
-            <div class="actions">
-                @if (sheet.IsPaused && Can(CronlynAction.Resume, DashboardActions.QueueTarget(sheet.Name)))
-                {
-                    <button type="button" class="btn btn-primary" @onclick="@(() => ResumeAsync(sheet.Name))">@Ui.Icon("play")Resume queue</button>
-                }
-                else if (!sheet.IsPaused && Can(CronlynAction.Pause, DashboardActions.QueueTarget(sheet.Name)))
-                {
-                    <button type="button" class="btn" @onclick="@(() => PauseAsync(sheet.Name, _reason))">@Ui.Icon("pause")Pause queue</button>
-                }
-                <a class="btn btn-ghost" href="runs?queue=@Uri.EscapeDataString(sheet.Name)">All runs in @sheet.Name@Ui.Icon("arrow-right")</a>
-            </div>
-        </div>
-    }
-</DaisyBlazor.Modal>
+<QueueSheet Queue="@SheetQueue" Priority="@(SheetQueue is { } q ? _queues.IndexOf(q) + 1 : 0)" QueueCount="@_queues.Count" Waiting="@(SheetQueue is { } w ? _waiting?.GetValueOrDefault(w.Name) : null)" Now="@Now"
+            CanPause="@(SheetQueue is { IsPaused: false } p && Can(CronlynAction.Pause, DashboardActions.QueueTarget(p.Name)))"
+            CanResume="@(SheetQueue is { IsPaused: true } r && Can(CronlynAction.Resume, DashboardActions.QueueTarget(r.Name)))"
+            OnPause="@(reason => PauseAsync(_sheet!, reason))" OnResume="@(() => ResumeAsync(_sheet!))" OnClose="@(() => _sheet = null)" />
 
 @code {
     /// <summary>The rows shown before "Show N more queues".</summary>

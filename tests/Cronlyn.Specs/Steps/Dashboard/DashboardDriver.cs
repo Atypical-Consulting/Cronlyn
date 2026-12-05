@@ -59,6 +59,9 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
 
         var bunit = new BunitContext();
         bunit.JSInterop.Mode = JSRuntimeMode.Loose;
+        SceneModule = bunit.JSInterop.SetupModule(ScenePath);
+        SceneModule.Mode = JSRuntimeMode.Loose;
+        SceneMount = _sceneMount;
         bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<IJobStorage>());
         bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<IJobScheduler>());
         bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<CronlynActor>());
@@ -76,6 +79,39 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
         bunit.Renderer.SetRendererInfo(new RendererInfo("Server", isInteractive: true)); // as in the live circuit: the top bar reads "Live"
         return _bunit = bunit;
     }
+
+    /// <summary>The factory floor's module, as the scene imports it.</summary>
+    public const string ScenePath = "./_content/Cronlyn.Dashboard/scene/scene.js";
+
+    private (bool Webgl, bool ReducedMotion) _sceneMount = (true, false);
+
+    /// <summary>The fake scene module: its <c>mount</c> answers <see cref="SceneMount"/>; <c>update</c> and <c>view</c> are recorded.</summary>
+    public BunitJSModuleInterop? SceneModule { get; private set; }
+
+    /// <summary>What the fake <c>mount</c> of the scene module reports: WebGL and reduced motion. Set it before the page opens.</summary>
+    public (bool Webgl, bool ReducedMotion) SceneMount
+    {
+        get => _sceneMount;
+        set
+        {
+            _sceneMount = value;
+            SceneModule?.Setup<Cronlyn.Dashboard.Internal.Scene.SceneSupport?>("mount", _ => true).SetResult(new(value.Webgl, value.ReducedMotion));
+        }
+    }
+
+    /// <summary>Every frame the scene passed to the module's <c>update</c>, as the JSON the browser receives.</summary>
+    public IReadOnlyList<System.Text.Json.JsonElement> SceneFrames
+        => SceneModule is null
+            ? []
+            : [.. SceneModule.Invocations.Where(i => i.Identifier == "update")
+                .Select(i => System.Text.Json.JsonSerializer.SerializeToElement(i.Arguments[1], System.Text.Json.JsonSerializerOptions.Web))];
+
+    /// <summary>The last frame passed to <c>update</c>.</summary>
+    public System.Text.Json.JsonElement? LastSceneFrame => SceneFrames is [.., var last] ? last : null;
+
+    /// <summary>Every move the camera toolbar asked the module's <c>view</c> for.</summary>
+    public IReadOnlyList<string> SceneMoves
+        => SceneModule is null ? [] : [.. SceneModule.Invocations.Where(i => i.Identifier == "view").Select(i => (string)i.Arguments[1]!)];
 
     public async Task<IRenderedComponent<ContainerFragment>> RenderAsync<TPage>(params (string Name, object Value)[] parameters)
         where TPage : IComponent

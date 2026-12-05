@@ -51,6 +51,7 @@ Every page has its own address under the dashboard's path, and the sidebar group
 | Group | Page | Address | What it shows |
 | ----- | ---- | ------- | ------------- |
 | Monitor | Overview | `/cronlyn` | The [health, the load and what runs next](#overview), and what the LLM jobs spent |
+| Monitor | Factory floor | `/cronlyn/floor` | The [factory floor](#factory-floor) full size: queues, workers, shipped jobs and dead letters, with a camera |
 | Monitor | Runs | `/cronlyn/runs` | Every execution, newest first, with [state tabs and a filter bar](#runs-and-dead-letters) |
 | Monitor | Dead letters | `/cronlyn/dead-letters` | Only the dead-lettered executions, [by execution or by error](#by-error), with **Retry all** |
 | Configure | Schedules | `/cronlyn/schedules` | The [recurring jobs](#schedules), soonest first, and **Run now** |
@@ -87,7 +88,7 @@ The dashboard's root answers "is the scheduler fine, and if not, what do I do" o
 
 Every count from 1 000 up is written in metric form with one decimal (`490.2k`), the exact value on hover (`490 163`).
 
-**Queues.** Each queue with its status (Active, or Paused with who paused it, when and why), the executions waiting in it and one action, **Pause** or **Resume**; the first 12, then **Show N more queues**. **All queues** opens the Queues page.
+**Queues.** The [factory floor](#factory-floor): at most 5 belts, 4 machines and 3 pallets. **All queues** opens the Queues page and the corner button, "Open the factory floor", the floor page. On a phone (below 600 px) the panel lists the queues instead: each with its status (Active, or Paused with who paused it, when and why), the executions waiting in it and one action, **Pause** or **Resume**; the first 12, then **Show N more queues**.
 
 **Needs attention.** One row per subject: a glyph, the subject (a link to its page) over a meta line, and one action. A failing job shows its newest error code and how long it has been failing ("HttpRequestException · 6 min") and carries its dead letters: **Retry 3** replays them. A paused queue or recurring job offers **Resume**, a pending approval request **Review**. Failing jobs come first, then the approval requests, the other items most serious first, and the jobs that only have dead letters; 6 rows, then **View all N**. Without `jobs:write` the actions are hidden ("3 dead" stands in for **Retry 3**), and the server refuses them and records the refusal in the [audit log](#audit-log). The items are the answer of `IJobScheduler.GetHealthAsync()`, the same as the MCP tool [`get_health`](mcp.md#health) and `GET /cronlyn/api/v1/health`: jobs whose alert rules are broken (failing, slow, a missed deadline, no success within their `RequireSuccessWithin` window), waiting jobs no live node can run, dead-lettered jobs per job name, paused recurring jobs and queues, and nodes that died in the last 24 hours. With nothing to report, the panel says "Nothing needs attention."
 
@@ -98,6 +99,30 @@ Every count from 1 000 up is written in metric form with one decimal (`490.2k`),
 While [rules for single jobs](security.md#rules-for-single-jobs) are set, the Running, Succeeded and Dead-lettered tiles show "–", the headline carries no count of them, Throughput is hidden (a count would reveal the jobs a rule hides), and Needs attention, Queues and Next runs list only what you may see.
 
 On a phone, Needs attention comes first, the tiles go in pairs without their sparklines, and every panel takes the full width. The LLM spend of the last 7 days follows the Overview, as described in [LLM cost](#llm-cost).
+
+## Factory floor
+
+The scheduler drawn as a working floor, from what the storage says. It fills the Overview's Queues panel and the Queues page's first panel, and the **Factory floor** page (`<dashboard path>/floor`, in the sidebar under **Monitor**, in the command palette, and behind the panels' "Open the factory floor" button) shows it full size.
+
+| Object | Is | Label |
+| ------ | -- | ----- |
+| Belt | A queue, highest priority at the back; it stops and turns translucent while the queue is paused. Its waiting jobs pack against the gate at the machine end, two rows past 12, 24 at most drawn | The queue's name (opens the [queue sheet](#queues)), "14 waiting" or a **Paused** chip whose tooltip says who paused it, when and why, and **Pause** or **Resume** for users who may |
+| Machine | A live worker, or one lost in the last 24 hours (translucent, its lamp in the warning colour); its running jobs sit on top, 6 at most drawn | The worker's id (opens the [worker sheet](#workers)) and "3 running", or "Lost 3 h ago". With more than 3 machines, one label: "6 live workers" (a link to the Workers page), "12 running · 1 lost" |
+| Shipping belt | Where succeeded jobs leave the floor | "Shipped" (a link to the succeeded runs) and "2.3k succeeded" |
+| Pallet | One per error code: the attempt's error code, else the short name of the exception its last attempt threw, else "Unknown". A pallet holds 50, one Retry page; a full one is wrapped and a new one goes on top, three wrapped high at most | The code and its count; past the limit the smallest codes share one "Other (4 codes)" pallet |
+| Tray | Stands in for the dock while nothing is dead-lettered | "Dead-lettered 18" (opens the tray sheet), and **Retry all** (to Dead letters) for users with `jobs:write` |
+
+The overview and the Queues page draw at most 5 belts, 4 machines and 3 pallets (the top two codes and Other); the floor page 12, 12 and 9. The other queues are behind a "+3 queues" link to the Queues page.
+
+**Sheets.** Each label is a button over a drawing hidden from assistive technology, so the floor is reachable with the keyboard; a click on the object opens the same sheet as its label. A pallet's sheet shows its count, "2 wrapped pallets of 50, 37 on the open one", the jobs it holds (each linking to its job page) and **Retry N**, which retries each of its executions (each checked and audited as `retry`) and whose toast offers **Cancel them**. The tray sheet lists the dead letters by job, each with **Retry N**, or says "The tray is empty.". The dead letters are grouped from the newest 1 000; past that the sheets say "Grouped from the newest 1.0k of 1.2k dead letters.".
+
+**Motion is real.** Every second the page reads the storage again and compares it with the previous read: one crate moves for each execution that succeeded or was dead-lettered since, at most 2 per belt per second, dead letters first (to their pallet), then successes (to the shipping belt); the rest only change the counts. Nothing moves when nothing changed, and the first read after the page opens moves nothing. A crate rides through a live machine serving its queue, which is not necessarily the worker that ran it: the counts are exact, the path is illustrative.
+
+**Camera.** On the floor page, drag to turn, right-drag to move and scroll to zoom, or use the toolbar in the scene's corner: **Turn left**, **Turn right**, **Zoom in**, **Zoom out** and **Reset the view**. A drag of more than 5 px never opens a sheet. The labels follow the camera, and one that would cover another or leave the scene waits hidden until the view clears; at the reset view every label fits (below 520 px wide, colliding labels hide until you zoom).
+
+**Fallbacks.** Without WebGL, the scene draws a 2D plan of the same floor, with the same labels and sheets and no camera toolbar. Under `prefers-reduced-motion` it draws still frames and moves no crate, and the counts still update. While the live connection is down, the floor stills and dims. The 3D floor uses three.js 0.160.0 and its OrbitControls (MIT), shipped inside the package and loaded only when a scene is on screen: the dashboard makes no CDN request.
+
+While [rules for single jobs](security.md#rules-for-single-jobs) are set, the belts carry no waiting count, the machines no running count and the shipping belt no succeeded count, and the pallets hold only the dead letters you may see.
 
 ## Live activity
 
@@ -221,7 +246,7 @@ From top to bottom, the sheet shows:
 - **Run now** a job with no recurring job, from its page's header: a new execution is enqueued on the job's queue, without a payload. It needs `jobs:write` (the action `Schedule`) and is recorded in the audit log as `run-now`. A job that takes a payload shows **Run now** disabled, with "This job takes a payload: open one of its executions and use Run again or Retry." on hover, and the server refuses it with the same message.
 - **Why it does not run**: a job's page lists what holds it back (paused, queue paused, missed occurrence, skipped or postponed by a calendar, ended, no node with its role, a limit, not due yet), checked every second; see [Job page](#job-page) and [Why didn't a job run?](execution.md#why-didnt-a-job-run). Read-only.
 - **Backfill…** a past range of a recurring job from its page: times in UTC, **Preview** says how many occurrences the range holds, and **Backfill**, disabled with "Preview the range first" until the range shown was previewed, creates the missing executions; see [Backfill a past range](scheduling.md#backfill-a-past-range).
-- **Pause** or **resume** a whole queue from the [Queues page](#queues); see [Pause a queue](execution.md#pause-a-queue).
+- **Pause** or **resume** a whole queue from the [Queues page](#queues), its sheet, or its belt's label on the [factory floor](#factory-floor); see [Pause a queue](execution.md#pause-a-queue).
 - **Approve or reject** an approval request: an agent's destructive call, see [MCP server](mcp.md#human-approval), or a workflow's approval step, see [Workflows](workflows.md#wait-for-human-approval). The approval list shows the pending requests, newest first, and each request has its page at `<dashboard path>/approvals/<id>`. Only a user with `approvals:decide` (without `cronlyn.AddSecurity`: a user in the role `CronlynApprover`) sees the **Approve** and **Reject** buttons, with an optional comment, and the server refuses anyone else with `CRN-APPROVAL-FORBIDDEN`.
 - **Explain** a failure, from a failed or dead-lettered execution's sheet: its summary, probable cause and suggested fixes, written by the registered `IFailureExplainer` (an LLM with `Cronlyn.AI`, rules otherwise, secrets redacted); see [Failure diagnosis](mcp.md#failure-diagnosis). It changes nothing, so `jobs:read` is enough.
 
@@ -231,7 +256,7 @@ Retry and Trigger now are the main actions of their page or panel; an action tha
 
 ## Queues
 
-The Queues page (`<dashboard path>/queues`) lists every queue the app knows, in the order workers claim from them (`IJobScheduler.GetQueuesAsync`: highest priority first), 12 rows and then **Show N more queues**. Each row says whether the queue is **Active** or **Paused**, never "Running", which is a word for executions; a paused queue reads "Paused by `alice@example.com` 2 h ago: Mail provider outage" (without the author or the reason when the pause has none). **Waiting** counts the queue's waiting (`Enqueued`) jobs, read from the storage's backlog without scanning the jobs: scheduled jobs that are not due yet are not counted. From 1 000 up it reads "1.5k waiting", with the exact value on hover (`1 500`). A queue's name opens its side sheet: its status, its priority, and a link to its runs.
+The Queues page (`<dashboard path>/queues`) opens on the [factory floor](#factory-floor), then lists every queue the app knows, in the order workers claim from them (`IJobScheduler.GetQueuesAsync`: highest priority first), 12 rows and then **Show N more queues**. Each row says whether the queue is **Active** or **Paused**, never "Running", which is a word for executions; a paused queue reads "Paused by `alice@example.com` 2 h ago: Mail provider outage" (without the author or the reason when the pause has none). **Waiting** counts the queue's waiting (`Enqueued`) jobs, read from the storage's backlog without scanning the jobs: scheduled jobs that are not due yet are not counted. From 1 000 up it reads "1.5k waiting", with the exact value on hover (`1 500`). A queue's name opens its side sheet: its status, its priority, and a link to its runs.
 
 With `jobs:write`, **Pause** opens a form in the row, with "Reason (optional)" (500 characters at most) and **Pause queue**: running jobs finish, nothing new is claimed. Its toast offers **Resume**. **Resume** acts at once, and its toast, "Resumed emails.", offers **Pause again**. Both are recorded in the audit log as `pause-queue` and `resume-queue`. Without `jobs:write` the buttons are hidden, and the server refuses both calls and records the refusal.
 

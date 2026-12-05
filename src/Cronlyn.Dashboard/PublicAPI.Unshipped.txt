@@ -395,3 +395,80 @@ Cronlyn.Dashboard.Internal.ExecutionActions.CanWrite.get -> bool
 Cronlyn.Dashboard.Internal.ExecutionActions.CanWrite.set -> void
 Cronlyn.Dashboard.Internal.Pages.ExecutionPage.Run.get -> string?
 Cronlyn.Dashboard.Internal.Pages.ExecutionPage.Run.set -> void
+~override Cronlyn.Dashboard.Internal.Pages.FloorPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Internal.QueueSheet.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Internal.Scene.PalletSheet.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Internal.Scene.QueuesScene.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Internal.Scene.TraySheet.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Internal.Pages.FloorPage.FloorPage() -> void
+Cronlyn.Dashboard.Internal.Pages.FloorPage
+Cronlyn.Dashboard.Internal.QueueSheet.CanPause.get -> bool
+Cronlyn.Dashboard.Internal.QueueSheet.CanPause.set -> void
+Cronlyn.Dashboard.Internal.QueueSheet.CanResume.get -> bool
+Cronlyn.Dashboard.Internal.QueueSheet.CanResume.set -> void
+Cronlyn.Dashboard.Internal.QueueSheet.Now.get -> System.DateTimeOffset
+Cronlyn.Dashboard.Internal.QueueSheet.Now.set -> void
+Cronlyn.Dashboard.Internal.QueueSheet.OnClose.get -> Microsoft.AspNetCore.Components.EventCallback
+Cronlyn.Dashboard.Internal.QueueSheet.OnClose.set -> void
+Cronlyn.Dashboard.Internal.QueueSheet.OnPause.get -> Microsoft.AspNetCore.Components.EventCallback<string?>
+Cronlyn.Dashboard.Internal.QueueSheet.OnPause.set -> void
+Cronlyn.Dashboard.Internal.QueueSheet.OnResume.get -> Microsoft.AspNetCore.Components.EventCallback
+Cronlyn.Dashboard.Internal.QueueSheet.OnResume.set -> void
+Cronlyn.Dashboard.Internal.QueueSheet.Priority.get -> int
+Cronlyn.Dashboard.Internal.QueueSheet.Priority.set -> void
+Cronlyn.Dashboard.Internal.QueueSheet.Queue.get -> Cronlyn.QueueStatus?
+Cronlyn.Dashboard.Internal.QueueSheet.Queue.set -> void
+Cronlyn.Dashboard.Internal.QueueSheet.QueueCount.get -> int
+Cronlyn.Dashboard.Internal.QueueSheet.QueueCount.set -> void
+Cronlyn.Dashboard.Internal.QueueSheet.QueueSheet() -> void
+Cronlyn.Dashboard.Internal.QueueSheet.Waiting.get -> long?
+Cronlyn.Dashboard.Internal.QueueSheet.Waiting.set -> void
+Cronlyn.Dashboard.Internal.QueueSheet
+Cronlyn.Dashboard.Internal.Scene.PalletSheet.CanRetry.get -> bool
+Cronlyn.Dashboard.Internal.Scene.PalletSheet.CanRetry.set -> void
+Cronlyn.Dashboard.Internal.Scene.PalletSheet.Code.get -> string?
+Cronlyn.Dashboard.Internal.Scene.PalletSheet.Code.set -> void
+Cronlyn.Dashboard.Internal.Scene.PalletSheet.Count.get -> long
+Cronlyn.Dashboard.Internal.Scene.PalletSheet.Count.set -> void
+Cronlyn.Dashboard.Internal.Scene.PalletSheet.Grouped.get -> long
+Cronlyn.Dashboard.Internal.Scene.PalletSheet.Grouped.set -> void
+Cronlyn.Dashboard.Internal.Scene.PalletSheet.Jobs.get -> System.Collections.Generic.IReadOnlyList<(string! Job, long Count)>!
+Cronlyn.Dashboard.Internal.Scene.PalletSheet.Jobs.set -> void
+Cronlyn.Dashboard.Internal.Scene.PalletSheet.OnClose.get -> Microsoft.AspNetCore.Components.EventCallback
+Cronlyn.Dashboard.Internal.Scene.PalletSheet.OnClose.set -> void
+Cronlyn.Dashboard.Internal.Scene.PalletSheet.OnRetry.get -> Microsoft.AspNetCore.Components.EventCallback
+Cronlyn.Dashboard.Internal.Scene.PalletSheet.OnRetry.set -> void
+Cronlyn.Dashboard.Internal.Scene.PalletSheet.PalletSheet() -> void
+Cronlyn.Dashboard.Internal.Scene.PalletSheet.Total.get -> long
+Cronlyn.Dashboard.Internal.Scene.PalletSheet.Total.set -> void
+Cronlyn.Dashboard.Internal.Scene.PalletSheet
+Cronlyn.Dashboard.Internal.Scene.QueuesScene.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Cronlyn.Dashboard.Internal.Scene.QueuesScene.Floor.get -> bool
+Cronlyn.Dashboard.Internal.Scene.QueuesScene.Floor.set -> void
+Cronlyn.Dashboard.Internal.Scene.QueuesScene.MotionChangedAsync(bool reduced) -> System.Threading.Tasks.Task!
+Cronlyn.Dashboard.Internal.Scene.QueuesScene.OpenAsync(string! key) -> System.Threading.Tasks.Task!
+Cronlyn.Dashboard.Internal.Scene.QueuesScene.QueuesScene() -> void
+Cronlyn.Dashboard.Internal.Scene.QueuesScene.Tall.get -> bool
+Cronlyn.Dashboard.Internal.Scene.QueuesScene.Tall.set -> void
+Cronlyn.Dashboard.Internal.Scene.QueuesScene
+Cronlyn.Dashboard.Internal.Scene.TraySheet.CanRetry.get -> bool
+Cronlyn.Dashboard.Internal.Scene.TraySheet.CanRetry.set -> void
+Cronlyn.Dashboard.Internal.Scene.TraySheet.DeadLettered.get -> long
+Cronlyn.Dashboard.Internal.Scene.TraySheet.DeadLettered.set -> void
+Cronlyn.Dashboard.Internal.Scene.TraySheet.Grouped.get -> long
+Cronlyn.Dashboard.Internal.Scene.TraySheet.Grouped.set -> void
+Cronlyn.Dashboard.Internal.Scene.TraySheet.Jobs.get -> System.Collections.Generic.IReadOnlyList<(string! Job, long Count)>!
+Cronlyn.Dashboard.Internal.Scene.TraySheet.Jobs.set -> void
+Cronlyn.Dashboard.Internal.Scene.TraySheet.OnClose.get -> Microsoft.AspNetCore.Components.EventCallback
+Cronlyn.Dashboard.Internal.Scene.TraySheet.OnClose.set -> void
+Cronlyn.Dashboard.Internal.Scene.TraySheet.OnRetry.get -> Microsoft.AspNetCore.Components.EventCallback<string!>
+Cronlyn.Dashboard.Internal.Scene.TraySheet.OnRetry.set -> void
+Cronlyn.Dashboard.Internal.Scene.TraySheet.Open.get -> bool
+Cronlyn.Dashboard.Internal.Scene.TraySheet.Open.set -> void
+Cronlyn.Dashboard.Internal.Scene.TraySheet.Total.get -> long
+Cronlyn.Dashboard.Internal.Scene.TraySheet.Total.set -> void
+Cronlyn.Dashboard.Internal.Scene.TraySheet.TraySheet() -> void
+Cronlyn.Dashboard.Internal.Scene.TraySheet
+override Cronlyn.Dashboard.Internal.QueueSheet.OnParametersSet() -> void
+override Cronlyn.Dashboard.Internal.Scene.QueuesScene.LoadAsync() -> System.Threading.Tasks.Task!
+override Cronlyn.Dashboard.Internal.Scene.QueuesScene.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!

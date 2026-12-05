@@ -1,10 +1,14 @@
-@* The Overview's Queues panel. Today the queue table the mock uses on phones; the factory floor lot puts its scene above 600 px and keeps
-   this table below. Its parameters are the contract that lot keeps. *@
+@* The Overview's Queues panel: the factory floor's scene from 600 px up, and the queue table the mock uses on phones below 600 px. *@
 <section class="panel" aria-labelledby="queues-panel" data-panel="queues">
     <div class="ph">
         <h2 id="queues-panel">Queues</h2>
         <span class="sub">@Plural(Queues.Count, "queue") · @Plural(Workers, "worker")</span>
         <a class="btn btn-sm btn-ghost" href="queues">All queues @Ui.Icon("arrow-right")</a>
+        <a class="btn btn-sm btn-ghost btn-square floor-link" href="floor" aria-label="Open the factory floor" title="Open the factory floor">@Ui.Icon("maximize-2")</a>
+    </div>
+    @* The factory floor from 600 px up; the table below it on phones (cronlyn.css). *@
+    <div class="queues-scene">
+        <QueuesScene />
     </div>
     @if (Queues.Count == 0)
     {
@@ -12,7 +16,7 @@
     }
     else
     {
-        <div class="table-wrap">
+        <div class="table-wrap queues-table">
             <table class="table queues" aria-label="Queues">
                 <thead><tr><th scope="col">Queue</th><th scope="col">Status</th><th scope="col" class="n">Waiting</th><th scope="col" class="n"><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>
