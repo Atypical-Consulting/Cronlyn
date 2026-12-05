@@ -34,6 +34,8 @@ When Cronlyn refuses an input or fails an operation, it throws a `CronlynExcepti
 | `CRN-APPROVAL-REQUIRED` | The [remote client](api.md#remote-client) made a call the server holds for approval; the exception carries `ApprovalRequestId`; nothing changes | [HTTP API](api.md#remote-client) |
 | `CRN-WORKFLOW-VERSION-MISSING` | A durable workflow run resumes but the version it started with is no longer registered; its job is dead-lettered without retries and the run is `Failed` | [Chaining and workflows](workflows.md#change-a-workflows-code-versions) |
 | `CRN-ALERT-FAILED` | A test alert (`AlertService.SendTestAsync`, the dashboard's **Send test alert**) was refused by its channel or got no answer within 10 seconds; the error names the channel and the HTTP status, never the webhook URL | [Alerts](alerts.md#send-a-test-alert) |
+| `CRN-SCRIPT-NOT-FOUND` | A [Python job](python-jobs.md)'s script does not exist at startup (the host does not start; the error names the full path), or uv or the interpreter cannot be started (the attempt fails and is retried; the error names the command and says to install uv or set `python.Interpreter`) | [Python jobs](python-jobs.md#uv-or-an-interpreter) |
+| `CRN-SCRIPT-EXIT` | A [Python job](python-jobs.md)'s script exited with a code other than 0; the error gives the exit code and the last 20 lines of standard error; the retry policy applies | [Python jobs](python-jobs.md#the-scripts-contract) |
 | `CRN-DELIVERY-REFUSED` | A [result delivery](integrations.md#what-the-target-answers) got an answer retrying cannot fix: a `3xx` or `4xx` other than `408` and `429`, or a followed redirect that turned the POST into a `GET`; the `<job>:send` job is dead-lettered without retries; the error names the HTTP status (or the redirect) and the client | [Integrations](integrations.md#what-the-target-answers) |
 | `CRN-WEBHOOK-SIGNATURE` | A [webhook](integrations.md#answers) request failed its verifier: a missing or wrong signature, a Standard Webhooks timestamp more than 5 minutes away, a missing or unknown API key, or a `Verify` rule that returned `false`; nothing is enqueued; the error never shows the expected signature or the secret; HTTP 401 | [Integrations](integrations.md#verify-the-sender) |
 | `CRN-WEBHOOK-TOO-LARGE` | A [webhook](integrations.md#answers) body is over `hook.MaxBodySize` (1 MiB by default); Cronlyn stops reading at the limit; nothing is enqueued; HTTP 413 | [Integrations](integrations.md#answers) |
@@ -61,6 +63,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Metric tags | `cronlyn.job.name`, `cronlyn.queue.name`, `cronlyn.storage.operation`, `cronlyn.alert.channel`, `error.type` |
 | Storage spans | `cronlyn.storage.<operation>`, only under a current span |
 | Log scope properties | `JobId`, `JobName`, `Attempt` |
+| Script span attribute | `cronlyn.script.exit_code` ([Python jobs](python-jobs.md)) |
 | Health checks | `cronlyn-storage`; `cronlyn-job:<name>` for each job with `RequireSuccessWithin` or `RequireSuccessBy` |
 | Health check tag | `cronlyn` |
 | LLM span attributes | `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`; with `RecordContent`, `gen_ai.input.messages` and `gen_ai.output.messages` |
@@ -157,6 +160,8 @@ The analyzers ship inside the `Cronlyn` package.
 | Model fallback | After 3 consecutive attempts with the provider unavailable (HTTP 429 and invalid output excluded) |
 | LLM prompt and response in traces | Off |
 | LLM spend per UTC day | Recorded for models with a price, kept 32 days; the dashboard shows the last 7 days |
+| Python jobs (`cronlyn.AddPython`) | `uv run --script <full path>` (`UvPath` `"uv"`, looked up on `PATH`); with `Interpreter`, `<Interpreter> <full path>`; working directory `ContentRootPath`; log lines cut at 4,000 characters; the last 20 lines of standard error in a `CRN-SCRIPT-EXIT` error |
+| Stopping a Python job (`StopGracePeriod`) | 10 seconds between `SIGTERM` and killing the process tree (Windows: killed at once) |
 | LLM job mode | `Realtime`; with `Batch`, a batch window of 10 minutes |
 
 ## Configuration keys

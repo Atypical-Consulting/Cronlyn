@@ -40,6 +40,7 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | [Scheduling](scheduling.md) | Enqueue, delay, cron and intervals, several recurring jobs per job, time zones and DST, misfires, overlaps, calendars, backfill, runtime changes, configuration, natural language |
 | [Execution and reliability](execution.md) | Job states, retries, dead letter, idempotency and debounce, timeouts, cancellation, concurrency and rate limits, queues, why a job did not run, middleware, enqueue filters, job events |
 | [Chaining and workflows](workflows.md) | Continuations, compensation, fan-out/fan-in, durable workflows |
+| [Python jobs](python-jobs.md) | Python scripts as jobs: uv and PEP 723 dependencies, payload on standard input, output in the logs, exit code, run report, stopping |
 | [Testing](testing.md) | Fake clock, in-memory storage |
 
 ### Run in production
@@ -83,6 +84,7 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | `Cronlyn.Api` | HTTP API (REST, OpenAPI) and the API key scheme |
 | `Cronlyn.Mcp` | MCP server for agents |
 | `Cronlyn.Workflows` | Durable workflows, human approval, external events |
+| `Cronlyn.Scripts` | Python scripts as jobs, one supervised process per execution |
 | `Cronlyn.Aspire.Hosting` | Aspire AppHost integration: a link to the Cronlyn dashboard |
 | `Cronlyn.Templates` | `dotnet new cronlyn-worker`, `cronlyn-job` and `cronlyn-llm-job` templates |
 
@@ -90,7 +92,7 @@ In-memory storage ships in `Cronlyn` for tests and single-process apps.
 
 ## Out of scope
 
-- Orchestrating containers or jobs written outside .NET.
+- Orchestrating containers, or jobs written in languages other than .NET and Python ([Python jobs](python-jobs.md) run scripts fixed in code).
 - Running arbitrary scripts sent by an agent.
 - Managed hosting. A Cronlyn Cloud would be a separate project.
 - Migration tools from TickerQ or Hangfire.
