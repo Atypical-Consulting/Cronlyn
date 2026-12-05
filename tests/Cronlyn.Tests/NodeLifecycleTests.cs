@@ -27,7 +27,7 @@ public class NodeLifecycleTests
                 ? AfterAsync((Task<bool>)next()!, probe.Started.Task)
                 : next(),
             services => services.AddSingleton(probe));
-        await using var _host = host;
+        await using var disposeHost = host;
         var ct = TestContext.Current.CancellationToken;
         var engine = host.Host.Services.GetRequiredService<CronlynHostedService>();
         try
@@ -63,7 +63,7 @@ public class NodeLifecycleTests
             (name, args, next) => name == nameof(IJobStorage.GetAttemptsAsync) && Interlocked.Increment(ref reads) == 1
                 ? Fail<IReadOnlyList<JobAttempt>>(new IOException("storage unavailable"))
                 : next());
-        await using var _host = host;
+        await using var disposeHost = host;
         var ct = TestContext.Current.CancellationToken;
 
         var id = await host.Jobs.EnqueueAsync<Flaky>(new Ticket("x", level: 1), cancellationToken: ct);
@@ -83,7 +83,7 @@ public class NodeLifecycleTests
         var (host, _) = await StartAsync(
             cronlyn => cronlyn.AddHourlyJob(),
             (name, args, next) => name == nameof(IJobStorage.AcquireBatchAsync) ? LoseFirstClaimAsync((Task<IReadOnlyList<JobLease>>)next()!) : next());
-        await using var _host = host;
+        await using var disposeHost = host;
         var ct = TestContext.Current.CancellationToken;
 
         var id = await host.Jobs.EnqueueAsync<Hourly>(cancellationToken: ct);
@@ -111,7 +111,7 @@ public class NodeLifecycleTests
             (name, args, next) => name == nameof(IJobStorage.PromoteDueJobsAsync) && Interlocked.Increment(ref thrown) == 1
                 ? Fail<int>(new ObjectDisposedException("a pooled connection"))
                 : next());
-        await using var _host = host;
+        await using var disposeHost = host;
         var ct = TestContext.Current.CancellationToken;
         await host.Clock.UntilAsync(() => Task.FromResult(logs.Events.Contains("CycleFailed")), "the failed cycle is logged");
 
@@ -141,7 +141,7 @@ public class NodeLifecycleTests
 
             return next();
         });
-        await using var _host = host;
+        await using var disposeHost = host;
         try
         {
             await host.Clock.UntilAsync(() => Task.FromResult(Volatile.Read(ref purging) == 1), "the first cycle purges");
@@ -179,7 +179,7 @@ public class NodeLifecycleTests
 
                 return next();
             });
-        await using var _host = host;
+        await using var disposeHost = host;
         clock = host.Clock;
         var ct = TestContext.Current.CancellationToken;
 
