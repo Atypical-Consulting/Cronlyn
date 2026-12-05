@@ -47,7 +47,8 @@ public abstract partial class EntityFrameworkCoreStorageTests
             var leases = await storage.AcquireBatchAsync(Acquire(now: T0.AddMinutes(1)), 20, Ct);
 
             leases.Select(l => l.Job.Id).ShouldBe([enqueued.Id, scheduled.Id]);
-            statements.ShouldBe(["BEGIN", "SELECT", "SELECT", .. ClaimStatements(2), "COMMIT"]);
+            // No read of the tenants: the candidates' read finds nothing once the queue has tenant rows, and here it found jobs.
+            statements.ShouldBe(["BEGIN", "SELECT", .. ClaimStatements(2), "COMMIT"]);
         }
     }
 
@@ -72,8 +73,9 @@ public abstract partial class EntityFrameworkCoreStorageTests
             leases.Select(l => l.Job.Tenant).ShouldBe([.. Enumerable.Range(0, 20).Select(i => $"tenant-{i % 10}")]);
             leases.Select(l => l.Job.DueAt).ShouldBe([.. Enumerable.Range(0, 20).Select(i => T0.AddSeconds(i))]);
 
-            // The tenants' turns, the candidates of all ten, the claim, the turns of the ten served (one statement).
-            statements.ShouldBe(["BEGIN", "SELECT", "SELECT", .. ClaimStatements(20), "UPDATE", "COMMIT"]);
+            // The read for a queue without tenants (it finds nothing), the tenants' turns, the candidates of all ten, the claim, the turns of
+            // the ten served (one statement).
+            statements.ShouldBe(["BEGIN", "SELECT", "SELECT", "SELECT", .. ClaimStatements(20), "UPDATE", "COMMIT"]);
         }
     }
 

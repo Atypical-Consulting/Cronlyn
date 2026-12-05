@@ -412,15 +412,21 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             return true;
         }
 
-        // Claims up to `most` jobs of the queue, in (DueAt, Id) order, a page of candidates at a time; returns how many.
-        async Task<int> ClaimFromAsync(string queue, int most)
+        // Claims up to `most` jobs of a queue without tenants, in (DueAt, Id) order, a page of candidates at a time. False when its first read
+        // found nothing: the queue is empty, or it has tenants (that read finds nothing once the queue has held a job with a tenant).
+        async Task<bool> ClaimFromAsync(string queue, int most)
         {
             var claimed = 0;
             (long Due, string Id)? after = null;
             while (claimed < most && names.Count > 0)
             {
                 var take = most - claimed;
-                var (page, exhausted) = Page(await LockCandidatesAsync(queue, names, request.Roles, now, [new CandidatePart(null, after)], take, cancellationToken), take);
+                var (page, exhausted) = Page(await LockCandidatesAsync(queue, names, request.Roles, now, [new CandidatePart(null, after)], take, cancellationToken, unlessTenants: after is null), take);
+                if (after is null && page.Count == 0)
+                {
+                    return false;
+                }
+
                 var chosen = new List<JobRow>();
                 foreach (var job in page)
                 {
@@ -441,18 +447,26 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
                 after = (page[^1].DueAt, page[^1].Id);
             }
 
-            return claimed;
+            return true;
         }
 
-        // One read for every queue: a queue without rows (no tenant job ever) is claimed as before.
-        var queues = request.Queues.ToList();
-        var tenantRows = await Db.Set<TenantRow>().AsNoTracking().Where(t => queues.Contains(t.Queue)).ToListAsync(cancellationToken);
+        // A queue that never held a job with a tenant (no tenant rows) is claimed in due order, read straight away; the tenants of a queue
+        // are read only when that first read finds nothing, so a busy queue without tenants costs no read of them.
         foreach (var queue in request.Queues)
         {
-            var turns = tenantRows.Where(t => t.Queue == queue).ToDictionary(t => t.Tenant, t => t.Turn, StringComparer.Ordinal);
+            if (leases.Count >= maxJobs || names.Count == 0)
+            {
+                break;
+            }
+
+            if (await ClaimFromAsync(queue, maxJobs - leases.Count))
+            {
+                continue;
+            }
+
+            var turns = await Db.Set<TenantRow>().AsNoTracking().Where(t => t.Queue == queue).ToDictionaryAsync(t => t.Tenant, t => t.Turn, StringComparer.Ordinal, cancellationToken);
             if (turns.Count == 0)
             {
-                await ClaimFromAsync(queue, maxJobs - leases.Count);
                 continue;
             }
 
@@ -549,8 +563,9 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
     /// Up to <paramref name="take"/> claimable jobs of each part and each state (Enqueued, and Scheduled already due but not promoted yet: two
     /// index ranges in (DueAt, Id) order), locked for this transaction, in one statement; rows other nodes hold are skipped. Jobs that need a
     /// role the node lacks are left out in SQL, so that it never locks, and hides from the nodes that could run them, rows it cannot claim.
+    /// With <c>unlessTenants</c>, it reads nothing if the queue has tenant rows (it has held a job with a tenant).
     /// </summary>
-    private Task<List<JobRow>> LockCandidatesAsync(string queue, IReadOnlyCollection<string> names, IReadOnlyCollection<string> roles, long now, IReadOnlyList<CandidatePart> parts, int take, CancellationToken cancellationToken)
+    private Task<List<JobRow>> LockCandidatesAsync(string queue, IReadOnlyCollection<string> names, IReadOnlyCollection<string> roles, long now, IReadOnlyList<CandidatePart> parts, int take, CancellationToken cancellationToken, bool unlessTenants = false)
     {
         var (table, column) = Table<JobRow>();
         var args = new List<object>();
@@ -573,6 +588,12 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         }
 
         where += $" AND REPLACE({requiredRoles}, {P(",")}, {P("")}) = {P("[]")}";
+        if (unlessTenants)
+        {
+            var (tenants, tenantColumn) = Table<TenantRow>();
+            where += $" AND NOT EXISTS (SELECT 1 FROM {tenants} WHERE {tenantColumn(nameof(TenantRow.Queue))} = {P(queue)})";
+        }
+
         var state = column(nameof(JobRow.State));
         var dueAt = column(nameof(JobRow.DueAt));
         var id = column(nameof(JobRow.Id));
