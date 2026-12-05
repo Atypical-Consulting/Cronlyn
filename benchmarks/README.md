@@ -16,6 +16,16 @@ Both write under `benchmarks/results/`. Always run them in Release.
 - Results depend on the machine and on what else runs on it, other containers included. Record the machine with the results (the load harness writes it into `load.jsonl`; BenchmarkDotNet writes it at the top of each report) and compare runs made on the same machine.
 - Measure on an idle machine: check that `uptime` shows a load average well under the core count before a run, and run the runs you compare one after another under the same conditions. Figures taken while builds, test runs or other containers compete for the CPU or the disk are not comparable and are not published.
 
+## 0.2.0 against 0.1.0
+
+On 2026-12-05 (UTC 09:57 to 10:50), the three tools measured the 0.2.0 candidate, commit `7b2eecc8131384538a007e0517c0f319e646532a`, against 0.1.0, tag `v0.1.0`, commit `3b011af92723e098ff3422632f79822a89b38313`. Both ran on the same machine in the same session: a Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 11.0.0, OrbStack (Docker Engine 29.8.2, 10 CPUs and 16 GB for its VM). Each version was checked out in its own worktree and built in Release (`dotnet build -c Release benchmarks/Cronlyn.Benchmarks`). The 0.2.0 candidate was built with `-p:Version=0.2.0-candidate.7b2eecc`, so that its results do not read `0.1.0`, the version in `src/Directory.Build.props` until release-please bumps it.
+
+- **micro**: each version ran its own `StorageBenchmarks` (the class is the same on both), three runs each, alternating.
+- **load**: the 0.2.0 harness ran both versions: the 0.2.0 chaos worker (`label=0.2.0`) and the `v0.1.0` chaos worker (`label=0.1.0 worker=...`). There were three rounds of the four providers, and the order of each pair alternated every round.
+- **compare**: Cronlyn 0.2.0, Hangfire, Quartz.NET and TickerQ ran from the 0.2.0 harness. Cronlyn 0.1.0 ran from the `v0.1.0` harness (`compare lib=Cronlyn`), whose scenario code is the same; it has only moved into `CompareScenarios.cs` since. That harness registers 0.1.0's DbContext with `AddDbContext`, as 0.1.0's documentation did. The 0.2.0 one uses `AddDbContextPool`, the registration 0.2.0's documentation shows. Its runs were appended to `compare.jsonl` and `compare.md` in time order.
+
+The micro and load runs went through a driver script that waited before every run until the 1-minute load average was under 8, as the compare harness does. It logged the load at the start and sampled it every 5 seconds during the run. The micro and load runs are in `benchmarks/results/rounds-2026-12-05.log`, with the load at the start and the sampled range (`during=`) of every run; the compare runs are there too, with their load also recorded in `compare.jsonl`. Every figure is the median of the rounds with the lowest and highest run, never a single run.
+
 ## Micro-benchmarks
 
 ```sh
@@ -32,18 +42,22 @@ CRONLYN_BENCH_PROVIDERS=PostgreSQL,Redis dotnet run -c Release --project benchma
 
 Reports: `benchmarks/results/micro/results/*-report-github.md` (Markdown) and `*-report-full.json`. Only the Markdown report is committed: the JSON one (every iteration, about 600 KB) stays local.
 
-The committed `StorageBenchmarks` report was taken on 2026-12-05 on the machine of the comparison below (Mac Studio, Apple M1 Max, 10 cores, macOS 27.0.1, .NET 11.0.0, OrbStack), every provider in one run of 5 minutes, with the 1-minute load average between 2.9 and 4.9. Per job, mean:
+The 0.2.0 figures below compare 0.2.0 with 0.1.0 on the same machine in one session (see [0.2.0 against 0.1.0](#020-against-010) for the method). `StorageBenchmarks` ran three times on each version, alternating (0.1.0, 0.2.0; 0.2.0, 0.1.0; 0.1.0, 0.2.0), every provider in one run of about 5 minutes, from UTC 09:57 to 10:28. The six reports are in `benchmarks/results/micro/2026-12-05/` (`StorageBenchmarks-v0.1.0-r1.md` and so on). The report at the usual path, `results/Cronlyn.Benchmarks.StorageBenchmarks-report-github.md`, is the last 0.2.0 run. Per job, the median of the three runs' means, with the lowest and highest in brackets:
 
-| Provider | `Claim` (one per call) | `ClaimBatch` (20 per call) | `ClaimBatchTenants` (20 per call, 10 tenants) |
-| --- | --- | --- | --- |
-| InMemory | 264 µs | 137 µs | 219 µs |
-| SQLite | 477 µs | 133 µs | 264 µs |
-| PostgreSQL | 1,349 µs | 146 µs | 1,239 µs |
-| SQL Server | 7,386 µs | 821 µs | 3,712 µs |
-| MySQL | 4,185 µs | 802 µs | 1,843 µs |
-| Redis | 265 µs | 47 µs | 69 µs |
+| Provider | `Claim` 0.1.0 | `Claim` 0.2.0 | `ClaimBatch` 0.1.0 | `ClaimBatch` 0.2.0 | `ClaimBatchTenants` 0.1.0 | `ClaimBatchTenants` 0.2.0 |
+| --- | --- | --- | --- | --- | --- | --- |
+| InMemory | 224 µs (216-278) | 250 µs (247-397) | 140 µs (138-141) | 177 µs (173-178) | 225 µs (219-233) | 274 µs (273-275) |
+| SQLite | 451 µs (431-499) | 431 µs (426-459) | 135 µs (132-150) | 134 µs (129-142) | 289 µs (289-317) | 237 µs (230-238) |
+| PostgreSQL | 1,793 µs (1,454-1,920) | 1,074 µs (1,007-1,156) | 174 µs (151-175) | 136 µs (121-137) | 1,490 µs (1,433-1,761) | 325 µs (316-337) |
+| SQL Server | 7,730 µs (7,098-7,796) | 6,141 µs (5,254-6,421) | 759 µs (753-794) | 934 µs (652-944) | 3,663 µs (3,404-4,053) | 1,416 µs (1,275-1,600) |
+| MySQL | 4,571 µs (4,393-4,604) | 4,463 µs (4,151-5,014) | 392 µs (369-418) | 414 µs (401-474) | 1,576 µs (1,567-2,276) | 540 µs (522-552) |
+| Redis | 233 µs (231-239) | 244 µs (241-272) | 53 µs (49-60) | 51 µs (51-53) | 79 µs (73-80) | 76 µs (76-81) |
 
-Claiming 20 jobs per call costs a fraction of claiming them one by one on every provider. Round-robin between tenants costs more per job than a plain batch: about 1.5 times on Redis and in memory, 2 to 2.3 times on SQLite and MySQL, 4.5 times on SQL Server and 8.5 times on PostgreSQL, where it stays close to the cost of a single claim. The InMemory `Claim` figure has a wide error (±119 µs); see the report for every error and deviation.
+The biggest change is round-robin between tenants. It costs 2.6 to 4.6 times less in 0.2.0 on PostgreSQL, SQL Server and MySQL. On PostgreSQL it was 8.6 times the cost of a plain batch and is now 2.4 times. With 0.2.0, a tenant batch costs 1.3 to 2.4 times a plain batch on every provider. Single claims are faster on PostgreSQL (40%) and SQL Server (21%).
+
+0.2.0 is slower in memory. Every in-memory operation went up: `ClaimBatch` by 26%, `ClaimBatchTenants` by 22%, `Claim` by 12%, and `Enqueue` (1.0 to 1.4 µs) and `Complete` (0.59 to 0.80 µs) too. The spreads do not overlap, except for `Claim` (wide on both versions) and `Complete`. `Claim` on Redis is 5% slower (spreads do not overlap). `ClaimBatch` on SQL Server (759 to 934 µs) and on MySQL (392 to 414 µs) has a higher median, but the spreads overlap. The other operations of the reports (`Enqueue`, `Complete`, `ClaimAndComplete`) are in the reports themselves. Before each run, the 1-minute load average was under 8 (between 3.6 and 7.1). During the runs it went from 3.1 to 11.5, raised mostly by the run itself: four database containers and the benchmark process. `benchmarks/results/rounds-2026-12-05.log` gives the load at the start and the range sampled during every run.
+
+The 0.1.0 report published before (one run, the night before, from commit `33caa6f`) gave `ClaimBatchTenants` on PostgreSQL 8.5 times a plain batch. These runs measured 8.6 times for 0.1.0.
 
 ## Load harness
 
@@ -85,6 +99,17 @@ The committed `load.md` holds one run per row: three rounds of the four pairs, t
 | Redis | 3,876 (3,488.4-4,491) | 3,432.5 (3,080.1-3,588.5) |
 
 On Redis, `before` was faster in each of the three rounds, but each run lasts under half a second, so the difference rests on very short runs. No run started a job twice.
+
+The rows labelled `0.1.0` and `0.2.0` (UTC 2026-12-05 10:28 to 10:35) compare 0.2.0 with 0.1.0 (see [0.2.0 against 0.1.0](#020-against-010)). The settings are the same as above (`nodes=4 workers=20 jobs=1500 ms=10`, backlog mode) and so is the harness, the 0.2.0 one. `0.2.0` runs the chaos worker of the 0.2.0 candidate, which registers its DbContext with `AddDbContextPool`. `0.1.0` runs the chaos worker of tag `v0.1.0`, built in Release and passed as `worker=`, which registers it with `AddDbContext`, as 0.1.0's documentation did. There are three rounds of the four providers, and the order of each pair alternates every round. Before each run the 1-minute load average was under 8 (between 2.9 and 7.3). During the runs it went from 2.9 to 9.8; `benchmarks/results/rounds-2026-12-05.log` gives it for every run. Medians of the three rounds, jobs/s (lowest-highest):
+
+| Provider | 0.1.0 | 0.2.0 |
+| --- | --- | --- |
+| PostgreSQL | 1,535.3 (1,509.1-1,536.9) | 2,196.2 (1,549.6-2,199.4) |
+| SQL Server | 808.2 (635.6-853.7) | 809.9 (792.4-871.6) |
+| MySQL | 791.6 (647.1-870.1) | 951.2 (860.6-1,165.5) |
+| Redis | 3,488.4 (3,260.9-3,778.3) | 5,281.7 (4,573.2-5,434.8) |
+
+0.2.0 was faster on PostgreSQL and Redis in each round. In the third round on PostgreSQL the gap was small (1,549.6 against 1,535.3). On MySQL, 0.2.0 was faster in two rounds of three. On SQL Server the medians are the same, and 0.1.0 was faster in two rounds of three (808.2 against 792.4, and 853.7 against 809.9): on SQL Server, 0.2.0 does not process a backlog faster. 0.2.0 makes two to four times as many claim calls as 0.1.0 for the same 1,500 jobs (PostgreSQL: 296 to 397 against 110 to 168), so it claims smaller batches more often. The runs remain very short (0.3 to 2.4 s), as in the earlier rounds. No run started a job twice.
 
 ### Measuring another scheduler
 
@@ -129,7 +154,23 @@ Versions (in `Directory.Packages.props`, referenced by the benchmark projects on
 
 ### Results
 
-`compare.md` holds every run, taken on 2026-12-05 (UTC 2026-12-04 23:40 to 23:49) from commit `33caa6f`, on a Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 11.0.0, OrbStack (Docker Engine 29.8.2, 10 CPUs and 16 GB for its VM), PostgreSQL 17.12. Five rounds, the libraries in a different order each round, one after another. The 1-minute load average stayed between 2.7 and 6.8 during the published runs. One Hangfire latency run reached 8.21 (something else ran for a moment); it is marked excluded in the raw files and was replaced by a sixth run.
+`compare.md` holds every run. The latest, taken on 2026-12-05 (UTC 10:35 to 10:50), compare Cronlyn 0.2.0 (commit `7b2eecc`), Cronlyn 0.1.0 (tag `v0.1.0`, commit `3b011af`), Hangfire, Quartz.NET and TickerQ 10.4.0. The machine is the one described below. There were five rounds of the five libraries, enqueue then latency, the order rotated every round, one run after another. See [0.2.0 against 0.1.0](#020-against-010) for how 0.1.0 was run. Before each run the 1-minute load average was under 8 (between 3.2 and 7.9). The harness's own sampling recorded 3.1 to 10.4 during the runs. In the raw files, the 0.2.0 candidate's version reads `0.2.0-candidate.7b2eecc`.
+
+| Scenario | Cronlyn 0.2.0 | Cronlyn 0.1.0 | Hangfire | Quartz.NET | TickerQ 10.4.0 |
+| --- | --- | --- | --- | --- | --- |
+| Enqueue 10,000 jobs, jobs/s, median (lowest-highest) | 9,271 (9,020-11,141) | 3,933 (3,597-4,634) | 2,339 (2,225-2,483) | 370 (345-376) | 9,959 (9,596-10,071) |
+| Enqueue to start, median latency in ms, median of runs (lowest-highest) | 5.44 (5.05-6.11) | 8.96 (8.34-9.33) | 10.41 (10.10-12.33) | 9.82 (8.46-13.73) | 9.41 (8.74-10.57) |
+| Enqueue to start, p95 latency in ms, median of runs (lowest-highest) | 17.1 (15.2-17.9) | 21.8 (19.3-26.2) | 21.4 (20.1-25.4) | 23.6 (21.3-28.9) | 22.2 (20.8-24.2) |
+
+Cronlyn 0.2.0 enqueues 2.4 times as fast as 0.1.0 in this session. TickerQ 10.4.0 enqueues faster than Cronlyn 0.2.0 by median (9,959 against 9,271 jobs/s, 7% more). Cronlyn's spread is wider and its best run is the highest of all (11,141), so the two overlap. Cronlyn 0.2.0 has the lowest median latency and the lowest 95th percentile. Its slowest run (6.11 ms median, 17.9 ms p95) is faster than the fastest run of every other library, 0.1.0 included. In the 0.1.0 session below, Cronlyn's 95th percentile was the highest of the three libraries measured.
+
+These runs were made in daytime, with the owner's other containers running. Hangfire and Quartz.NET measure slower than in the night session below on both scenarios (Hangfire's p95 latency, for example, is 21.4 ms against 16.8 ms), and Cronlyn 0.1.0 enqueues slower (3,933 against 4,978 jobs/s). Compare figures within one session, not across sessions. The harness does not profile the libraries, so it does not say why one is faster than another.
+
+During a few runs the load went over 8: Quartz.NET enqueue in rounds 3 and 4, Cronlyn 0.2.0 enqueue in round 3 and Hangfire latency in round 5. The process samples, taken every 5 seconds, show the harness and the OrbStack VM at work. The per-container samples, one per run, show the run's own PostgreSQL container and none of the other containers above 3% CPU. A run is excluded only when something other than the benchmark and its containers uses significant CPU during it, and the same rule applies to every library. No run was excluded.
+
+#### 0.1.0, the night before
+
+These runs were taken on 2026-12-05 (UTC 2026-12-04 23:40 to 23:49) from commit `33caa6f`, on a Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 11.0.0, OrbStack (Docker Engine 29.8.2, 10 CPUs and 16 GB for its VM), PostgreSQL 17.12. Five rounds, the libraries in a different order each round, one after another. The 1-minute load average stayed between 2.7 and 6.8 during the published runs. One Hangfire latency run reached 8.21 (something else ran for a moment); it is marked excluded in the raw files and was replaced by a sixth run.
 
 | Scenario | Cronlyn | Hangfire | Quartz.NET |
 | --- | --- | --- | --- |
@@ -139,4 +180,4 @@ Versions (in `Directory.Packages.props`, referenced by the benchmark projects on
 
 The median latencies are within half a millisecond of each other and their spreads overlap; this test does not tell them apart. Cronlyn's 95th percentile is the highest of the three. The harness does not profile the libraries, so it does not say why one enqueues faster than another.
 
-`site/data/benchmarks.json` carries these medians and spreads to the site.
+`site/data/benchmarks.json` carries the medians and spreads of the latest session to the site.
