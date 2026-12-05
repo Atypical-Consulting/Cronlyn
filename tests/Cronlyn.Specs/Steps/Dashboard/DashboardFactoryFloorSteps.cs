@@ -131,6 +131,19 @@ public sealed partial class DashboardFactoryFloorSteps(CronlynTestContext contex
     [Given(@"^the browser asks for reduced motion$")]
     public void GivenTheBrowserAsksForReducedMotion() => dashboard.SceneMount = (true, true);
 
+    [Given(@"^the overview's scene is hidden, as on a phone$")]
+    public void GivenTheScenesHostIsHidden() => dashboard.SceneHidden = true;
+
+    [Given(@"^the scene's module fails to start$")]
+    public void GivenTheScenesModuleFails() => dashboard.FailSceneMount();
+
+    [Given(@"^""([^""]+)"" may change jobs$")]
+    public void GivenAUserMayChangeJobs(string user)
+    {
+        context.ConfigureSecurity(s => s.MapRole("ops", CronlynPermissions.All).MapRole("reader", CronlynPermissions.JobsRead));
+        _roles[user] = "ops";
+    }
+
     [Given(@"^the user ""([^""]+)"" has ""([^""]+)"" only$")]
     public void GivenTheUserHasOnly(string user, string permission)
     {
@@ -199,11 +212,40 @@ public sealed partial class DashboardFactoryFloorSteps(CronlynTestContext contex
         await ClickButtonAsync("[data-sheet-pallet] button", button);
     }
 
-    [When(@"^they click the belt label ""([^""]+)""$")]
-    public Task WhenTheyClickTheBeltLabel(string queue) => ClickLabelAsync("belt", queue);
+    [When(@"^they click the (belt|pallet) label ""([^""]+)""$")]
+    public Task WhenTheyClickTheLabel(string kind, string name) => ClickLabelAsync(kind, name);
 
     [When(@"^they click the tray label$")]
     public Task WhenTheyClickTheTrayLabel() => ClickAsync("[data-scene-label='tray:0'] button.lk");
+
+    [When(@"^they close it and click the tray label$")]
+    public async Task WhenTheyCloseItAndClickTheTrayLabel()
+    {
+        await ClickAsync("dialog[open] .sheet-close");
+        await WhenTheyClickTheTrayLabel();
+    }
+
+    [When(@"^""([^""]+)"" loses ""jobs:write"" and clicks the Pause button of the belt label ""([^""]+)""$")]
+    public async Task WhenAUserLosesWriteAndClicksPause(string user, string queue)
+    {
+        // The page still shows the button: the next load would hide it, but the click reaches the server first, which refuses it.
+        Wait(() => dashboard.Page!.Find($"[data-scene-queue='{queue}'] [data-act='pause']"));
+        dashboard.Authorization!.SetAuthorized(user).SetRoles("reader");
+        await ClickAsync($"[data-scene-queue='{queue}'] [data-act='pause']");
+    }
+
+    [When(@"^(\d+) of the (\d+) executions are retried from code before they click ""([^""]+)""$")]
+    public async Task WhenSomeAreRetriedBeforeTheyClick(int retried, int total, string button)
+    {
+        var ids = await DeadLetteredIdsAsync();
+        ids.Count.ShouldBe(total);
+        foreach (var id in ids.Take(retried))
+        {
+            (await context.Scheduler.RetryAsync(id)).ShouldBeTrue();
+        }
+
+        await ClickButtonAsync("[data-sheet-pallet] button", button);
+    }
 
     [When(@"^they close it and click the Pause button of the belt label ""([^""]+)""$")]
     public async Task WhenTheyCloseItAndClickPause(string queue)
@@ -221,6 +263,17 @@ public sealed partial class DashboardFactoryFloorSteps(CronlynTestContext contex
 
     [When(@"^the scene reports that the browser no longer asks for reduced motion$")]
     public Task WhenTheSceneReportsMotion() => dashboard.Page!.InvokeAsync(() => Scene().MotionChangedAsync(false));
+
+    [When(@"^the scene reports that its 3D renderer could not start$")]
+    public Task WhenTheSceneReportsTheRendererFailed() => dashboard.Page!.InvokeAsync(() => Scene().PlanAsync());
+
+    [When(@"^the scene reports that it shows again and the clock advances by 1 second$")]
+    public async Task WhenTheSceneReportsItShows()
+    {
+        Mark();
+        await dashboard.Page!.InvokeAsync(() => Scene().HiddenChangedAsync(false));
+        await context.AdvanceAsync(TimeSpan.FromSeconds(1));
+    }
 
     // ---------------------------------------------------------------- changes between two polls
 
@@ -284,6 +337,14 @@ public sealed partial class DashboardFactoryFloorSteps(CronlynTestContext contex
         Mark();
         (await context.Scheduler.RetryManyAsync(new JobFilter { State = JobState.DeadLettered })).ShouldBe(count);
         await context.AdvanceAsync(TimeSpan.FromSeconds(1));
+    }
+
+    [When(@"^1 of the 9 executions is retried from code and an execution of ""([^""]+)"" is dead-lettered with the error code ""([^""]+)""$")]
+    public async Task WhenOneIsRetriedAndAnotherIsDeadLettered(string queue, string code)
+    {
+        Mark();
+        (await context.Scheduler.RetryAsync((await DeadLetteredIdsAsync())[0])).ShouldBeTrue();
+        await FinishAsync(1, SpecJob, queue, JobState.DeadLettered, code: code);
     }
 
     [When(@"^the viewer's session asks to retry the pallet ""([^""]+)"" anyway$")]
@@ -541,6 +602,16 @@ public sealed partial class DashboardFactoryFloorSteps(CronlynTestContext contex
     [Then(@"^the sheet says ""([^""]+)""$")]
     public void ThenTheSheetSays(string text) => Wait(() => Text(OpenSheet().QuerySelector("[data-grouped]")!).ShouldBe(text));
 
+    [Then(@"^the sheet does not say how many dead letters it grouped$")]
+    public void ThenTheSheetDoesNotSayGrouped()
+    {
+        Wait(() => OpenSheet());
+        OpenSheet().QuerySelectorAll("[data-grouped]").ShouldBeEmpty();
+    }
+
+    [Then(@"^the floor shows the error ""(.+)""$")]
+    public void ThenTheFloorShowsTheError(string message) => Wait(() => Text(dashboard.Page!.Find(".alert")).ShouldBe(message));
+
     [Then(@"^it shows ""Running"" ""([^""]+)"" and lists ""([^""]+)"" and ""([^""]+)"" under ""Running now""$")]
     public void ThenItShowsRunning(string count, string first, string second)
     {
@@ -577,6 +648,13 @@ public sealed partial class DashboardFactoryFloorSteps(CronlynTestContext contex
         var entries = (await context.JobStorage.QueryAuditAsync(new AuditQuery { Action = action, Limit = 500 })).Items;
         entries.Count.ShouldBe(count);
         entries.ShouldAllBe(e => e.Actor == actor && e.Source == source && e.Succeeded);
+    }
+
+    [Then(@"^(\d+) executions of ""([^""]+)"" are cancelled and (\d+) are enqueued$")]
+    public async Task ThenExecutionsAreCancelledAndEnqueued(int cancelled, string name, int enqueued)
+    {
+        (await context.JobStorage.CountJobsAsync(new JobQuery { JobName = name, States = [JobState.Cancelled] })).ShouldBe(cancelled);
+        (await context.JobStorage.CountJobsAsync(new JobQuery { JobName = name, States = [JobState.Enqueued] })).ShouldBe(enqueued);
     }
 
     [Then(@"^no execution of ""([^""]+)"" is enqueued again$")]
@@ -642,6 +720,21 @@ public sealed partial class DashboardFactoryFloorSteps(CronlynTestContext contex
 
     [Then(@"^the scene receives no crate$")]
     public void ThenTheSceneReceivesNoCrate() => Arrivals().ShouldBeEmpty();
+
+    [Then(@"^the scene receives no frame and the shipping label reads ""([^""]+)"" ""([^""]+)""$")]
+    public void ThenTheSceneReceivesNoFrame(string name, string detail)
+    {
+        ThenTheShippingLabelReads(name, detail);
+        dashboard.SceneFrames.Count.ShouldBe(_seen);
+    }
+
+    [Then(@"^the scene receives a moving frame with no crate$")]
+    public void ThenTheSceneReceivesAMovingFrameWithNoCrate()
+    {
+        var frame = NextFrame();
+        frame.GetProperty("still").GetBoolean().ShouldBeFalse();
+        Arrivals(frame).ShouldBeEmpty();
+    }
 
     [Then(@"^the scene receives a still frame with no crate$")]
     public void ThenTheSceneReceivesAStillFrame()

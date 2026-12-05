@@ -10,8 +10,8 @@ namespace Cronlyn.Dashboard.Internal.Scene;
 /// <param name="Codes">The codes it holds: one, or every code merged into <c>Other</c>.</param>
 internal sealed record PalletGroup(string Code, long Count, IReadOnlyList<(string Job, long Count)> Jobs, IReadOnlyList<JobId> Ids, IReadOnlyList<string> Codes)
 {
-    /// <summary>How many codes this group merges; 0 for a group of one code.</summary>
-    public int OtherCodes => Code == PalletGroups.Other ? Codes.Count : 0;
+    /// <summary>How many codes this group merges; 0 for a group of one code, even one whose code is <c>Other</c>.</summary>
+    public int OtherCodes => Codes.Count > 1 ? Codes.Count : 0;
 }
 
 /// <summary>The newest dead letters the user may see, grouped by error code, most first.</summary>
@@ -21,10 +21,11 @@ internal sealed record PalletGroup(string Code, long Count, IReadOnlyList<(strin
 /// <param name="Grouped">How many dead letters were read (at most <see cref="PalletGroups.Max"/>).</param>
 /// <param name="Visible">How many of them the user may see.</param>
 /// <param name="Total">Every dead letter in storage.</param>
+/// <param name="Newest">The newest dead letter read, or null for none: with <paramref name="Total"/>, what tells a stale grouping.</param>
 internal sealed record PalletGrouping(
-    IReadOnlyList<PalletGroup> Groups, IReadOnlyList<(string Job, long Count)> Jobs, IReadOnlyDictionary<string, long> ByQueue, long Grouped, long Visible, long Total)
+    IReadOnlyList<PalletGroup> Groups, IReadOnlyList<(string Job, long Count)> Jobs, IReadOnlyDictionary<string, long> ByQueue, long Grouped, long Visible, long Total, JobId? Newest)
 {
-    public static readonly PalletGrouping Empty = new([], [], new Dictionary<string, long>(StringComparer.Ordinal), 0, 0, 0);
+    public static readonly PalletGrouping Empty = new([], [], new Dictionary<string, long>(StringComparer.Ordinal), 0, 0, 0, null);
 
     /// <summary>The pallets to draw: every group up to <paramref name="max"/>, else the first <paramref name="max"/> − 1 and one <c>Other</c>.</summary>
     public IReadOnlyList<PalletGroup> Pallets(int max)
@@ -116,7 +117,7 @@ internal static class PalletGroups
             .ThenBy(g => g.Code, StringComparer.Ordinal)
             .ToList();
         var byQueue = visible.GroupBy(j => j.Queue, StringComparer.Ordinal).ToDictionary(g => g.Key, g => (long)g.Count(), StringComparer.Ordinal);
-        return new PalletGrouping(groups, PalletGrouping.Merge(visible.Select(j => (j.JobName, 1L))), byQueue, read.Count, visible.Count, total);
+        return new PalletGrouping(groups, PalletGrouping.Merge(visible.Select(j => (j.JobName, 1L))), byQueue, read.Count, visible.Count, total, read.Count > 0 ? read[0].Id : null);
     }
 
     /// <summary><c>System.TimeoutException</c> becomes <c>TimeoutException</c>.</summary>

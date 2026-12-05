@@ -449,7 +449,9 @@ Cronlyn.Dashboard.Internal.Scene.PalletSheet
 Cronlyn.Dashboard.Internal.Scene.QueuesScene.DisposeAsync() -> System.Threading.Tasks.ValueTask
 Cronlyn.Dashboard.Internal.Scene.QueuesScene.Floor.get -> bool
 Cronlyn.Dashboard.Internal.Scene.QueuesScene.Floor.set -> void
+Cronlyn.Dashboard.Internal.Scene.QueuesScene.HiddenChangedAsync(bool hidden) -> System.Threading.Tasks.Task!
 Cronlyn.Dashboard.Internal.Scene.QueuesScene.MotionChangedAsync(bool reduced) -> System.Threading.Tasks.Task!
+Cronlyn.Dashboard.Internal.Scene.QueuesScene.PlanAsync() -> System.Threading.Tasks.Task!
 Cronlyn.Dashboard.Internal.Scene.QueuesScene.OpenAsync(string! key) -> System.Threading.Tasks.Task!
 Cronlyn.Dashboard.Internal.Scene.QueuesScene.QueuesScene() -> void
 Cronlyn.Dashboard.Internal.Scene.QueuesScene.Tall.get -> bool

@@ -16,6 +16,10 @@
     var nodes = _snapshot.Nodes.Take(_limits.Machines).ToList();
     var pallets = Pallets;
 }
+@if (Error is not null)
+{
+    <Alert>@Error</Alert>
+}
 <div class="scene @(Floor ? "floor" : Tall ? "tall" : belts.Count <= 2 ? "small" : null)" data-renderer="@_renderer" @ref="_host">
     <div class="draw" aria-hidden="true"></div>
     <div class="ov">
@@ -118,9 +122,9 @@
             CanResume="@(OpenQueue is { IsPaused: true } r && Can(CronlynAction.Resume, DashboardActions.QueueTarget(r.Name)))"
             OnPause="@(reason => PauseAsync(_open.Name, reason))" OnResume="@(() => ResumeAsync(_open.Name))" OnClose="Close" />
 <WorkerSheet Node="@OpenNode" Now="@Now" Running="@_sheetRunning" RunningCount="@(OpenNode is { Status: NodeStatus.Active } n ? _sheetRunningCount : null)" OnClose="Close" />
-<PalletSheet Code="@OpenPallet?.Code" Count="@(OpenPallet?.Count ?? 0)" Jobs="@(OpenPallet?.Jobs ?? [])" Grouped="@_snapshot.Grouping.Grouped" Total="@_snapshot.Grouping.Total"
+<PalletSheet Code="@OpenPallet?.Code" Count="@(OpenPallet?.Count ?? 0)" Jobs="@(OpenPallet?.Jobs ?? [])" Grouped="@_snapshot.Grouping.Grouped" Total="@GroupedOf"
              CanRetry="@CanRetry(OpenPallet)" OnRetry="@(() => RetryPalletAsync(OpenPallet!))" OnClose="Close" />
-<TraySheet Open="@(_open.Kind == "tray")" Jobs="@_snapshot.Grouping.Jobs" Grouped="@_snapshot.Grouping.Grouped" Total="@_snapshot.Grouping.Total" DeadLettered="@_snapshot.DeadLettered" CanRetry="@CanChange" OnRetry="RetryJobAsync" OnClose="Close" />
+<TraySheet Open="@(_open.Kind == "tray")" Jobs="@_snapshot.Grouping.Jobs" Grouped="@_snapshot.Grouping.Grouped" Total="@GroupedOf" DeadLettered="@_snapshot.DeadLettered" CanRetry="@CanChange" OnRetry="RetryJobAsync" OnClose="Close" />
 
 @code {
     private static readonly (string Move, string Glyph, string Label)[] Moves =
@@ -135,6 +139,7 @@
     private DotNetObjectReference<QueuesScene>? _self;
     private string? _renderer;
     private bool _still;
+    private bool _hidden;
     private bool _loaded;
     private (string? Kind, string Name) _open;
     private IReadOnlyList<JobExecution> _sheetRunning = [];
@@ -148,6 +153,9 @@
 
     private IReadOnlyList<PalletGroup> Pallets => _snapshot.Grouping.Pallets(_limits.Pallets);
 
+    /// <summary>The dead letters the grouping was read from, for the sheets' "Grouped from the newest N of M"; 0 under rules, where it would count hidden jobs.</summary>
+    private long GroupedOf => Actions.HasRules ? 0 : _snapshot.Grouping.Total;
+
     private QueueStatus? OpenQueue => _open.Kind == "queue" ? _snapshot.Queues.FirstOrDefault(q => q.Name == _open.Name) : null;
 
     private NodeInfo? OpenNode => _open.Kind == "worker" ? _snapshot.Nodes.FirstOrDefault(n => n.NodeId == _open.Name) : null;
@@ -157,6 +165,11 @@
     /// <summary>Reads the storage, then builds the frame with the crates that moved since the previous read.</summary>
     protected override async Task LoadAsync()
     {
+        if (_hidden)
+        {
+            return;
+        }
+
         _limits = Floor ? SceneLimits.Floor : SceneLimits.Overview;
         var previous = _loaded ? _snapshot : null;
         _snapshot = await SceneReader.ReadAsync(
@@ -194,15 +207,23 @@
         {
             if (firstRender)
             {
-                _module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Cronlyn.Dashboard/scene/scene.js");
+                var module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Cronlyn.Dashboard/scene/scene.js");
+                if (Disposed)
+                {
+                    await module.DisposeAsync(); // the page closed while the module loaded: DisposeAsync found nothing to release
+                    return;
+                }
+
+                _module = module;
                 _self = DotNetObjectReference.Create(this);
                 var support = await _module.InvokeAsync<SceneSupport?>("mount", _host, _self);
                 _renderer = support is { Webgl: false } ? "svg" : "webgl";
                 _still = support?.ReducedMotion ?? false;
+                Hide(support?.Hidden ?? false);
                 StateHasChanged();
             }
 
-            if (_module is not null && _pending is { } frame)
+            if (_module is not null && !_hidden && _pending is { } frame)
             {
                 _pending = null;
                 await _module.InvokeVoidAsync("update", _host, frame with { Still = _still, Arrivals = _still ? [] : frame.Arrivals });
@@ -211,6 +232,10 @@
         catch (JSDisconnectedException)
         {
             // The circuit is gone: nothing is left to draw on.
+        }
+        catch (JSException)
+        {
+            // The module failed to load or start, or the page closed meanwhile: the labels stay, without a drawing.
         }
     }
 
@@ -225,6 +250,25 @@
     /// <summary>Called by the module when the browser starts or stops asking for reduced motion: still frames carry no crate.</summary>
     [JSInvokable]
     public Task MotionChangedAsync(bool reduced) => InvokeAsync(() => _still = reduced);
+
+    /// <summary>Called by the module when its 3D renderer could not start: it draws the 2D plan, without the camera toolbar.</summary>
+    [JSInvokable]
+    public Task PlanAsync() => InvokeAsync(() =>
+    {
+        _renderer = "svg";
+        StateHasChanged();
+    });
+
+    /// <summary>Called by the module when the scene hides or shows (the overview hides it on phones).</summary>
+    [JSInvokable]
+    public Task HiddenChangedAsync(bool hidden) => InvokeAsync(() => Hide(hidden));
+
+    /// <summary>A hidden scene reads nothing and sends no frame; once it shows, its first read moves no crate (nothing was seen meanwhile).</summary>
+    private void Hide(bool hidden)
+    {
+        _hidden = hidden;
+        _loaded &= !hidden;
+    }
 
     private async Task OpenCoreAsync(string key)
     {
@@ -311,27 +355,19 @@
         }
     }
 
-    /// <summary>Retries a pallet's executions one by one, each permission-checked and audited; the toast cancels the same ones.</summary>
+    /// <summary>
+    /// Retries the pallet's executions that are still dead-lettered, each permission-checked and audited; the toast counts them, and its
+    /// Cancel cancels only those that are still waiting or running.
+    /// </summary>
     private async Task RetryPalletAsync(PalletGroup group)
     {
         Close();
-        var ids = group.Ids;
-        await RunAsync(async a =>
-        {
-            foreach (var id in ids)
-            {
-                await a.RetryAsync(id);
-            }
-        });
+        IReadOnlyList<JobExecution> retried = [];
+        await RunAsync(async a => retried = await a.ChangeAsync(BulkKind.Retry, group.Ids));
         if (Error is null)
         {
-            ShowToast($"{Ui.Metric(ids.Count)} retried", ("Cancel them", async () =>
-            {
-                foreach (var id in ids)
-                {
-                    await Actions.CancelAsync(id);
-                }
-            }, $"Cancelled {Ui.Metric(ids.Count)}."));
+            JobId[] ids = [.. retried.Select(j => j.Id)];
+            ShowToast($"{Ui.Metric(ids.Length)} retried", ("Cancel them", async () => $"Cancelled {Ui.Metric((await Actions.ChangeAsync(BulkKind.Cancel, ids)).Count)}."));
         }
     }
 

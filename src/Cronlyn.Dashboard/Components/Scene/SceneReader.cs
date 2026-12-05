@@ -10,8 +10,11 @@ internal sealed record SceneLimits(int Belts, int Machines, int Pallets)
     public static readonly SceneLimits Floor = new(12, 12, 9);
 }
 
-/// <summary>What the browser reports when the scene mounts: whether it draws with WebGL, and whether it asks for reduced motion.</summary>
-internal sealed record SceneSupport(bool Webgl, bool ReducedMotion);
+/// <summary>
+/// What the browser reports when the scene mounts: whether it draws with WebGL, whether it asks for reduced motion, and whether the scene is
+/// hidden (the overview's, on a phone).
+/// </summary>
+internal sealed record SceneSupport(bool Webgl, bool ReducedMotion, bool Hidden = false);
 
 /// <summary>A belt (a queue) as the module draws it; <see cref="Waiting"/> is null while Authorize rules may hide jobs.</summary>
 internal sealed record SceneBelt(string Key, bool Paused, long? Waiting);
@@ -72,7 +75,7 @@ internal static class SceneReader
 
     /// <summary>
     /// Reads queues, backlog, workers, counts per drawn belt and machine, and totals. The dead letters are grouped again only when their
-    /// total changed since <paramref name="previous"/>. ponytail: about 40 reads per second per open floor page; move the per-belt counts to
+    /// total or the newest of them changed since <paramref name="previous"/> (one retried and another dead-lettered leave the total as it was). ponytail: about 40 reads per second per open floor page; move the per-belt counts to
     /// the per-minute counters or a grouped count if that load shows.
     /// </summary>
     public static async Task<SceneSnapshot> ReadAsync(
@@ -87,7 +90,8 @@ internal static class SceneReader
             .ToList();
 
         var total = await storage.CountJobsAsync(new JobQuery { States = [JobState.DeadLettered] });
-        var grouping = previous is not null && previous.Grouping.Total == total
+        var newest = total == 0 ? null : (await storage.QueryJobsAsync(new JobQuery { States = [JobState.DeadLettered], Limit = 1 })).Items is [var first, ..] ? first.Id : (JobId?)null;
+        var grouping = previous is not null && previous.Grouping.Total == total && previous.Grouping.Newest == newest
             ? previous.Grouping
             : total == 0 ? PalletGrouping.Empty : await PalletGroups.ReadAsync(storage, canSee, keys, total);
 
