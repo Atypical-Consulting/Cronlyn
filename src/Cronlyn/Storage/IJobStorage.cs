@@ -63,6 +63,14 @@ internal interface IJobStorage
     Task<IReadOnlyList<JobAttempt>> GetAttemptsAsync(JobId jobId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// The job changes recorded at or after <paramref name="since"/>, in <see cref="JobChangeCursor"/> order, at most <paramref name="limit"/>:
+    /// built from what the storage already holds with <see cref="JobChanges.Of"/> (an attempt's start and end, a job finished without an
+    /// attempt). The HTTP API's event stream reads it every second. The default throws <see cref="NotSupportedException"/>.
+    /// </summary>
+    Task<IReadOnlyList<JobEvent>> ReadChangesAsync(DateTimeOffset since, int limit, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException($"{GetType().Name} cannot read the job changes: implement IJobStorage.ReadChangesAsync.");
+
+    /// <summary>
     /// A page of jobs matching the query, newest first: by <see cref="JobExecution.CreatedAt"/> descending, to the tick, then, for jobs created at
     /// the same instant, by <see cref="JobExecution.Id"/> descending, comparing the ids' 32-hex-digit <c>"N"</c> strings ordinally. With
     /// <see cref="JobQuery.OldestFirst"/> the order is exactly reversed. Insertion order plays no part: every provider returns the same order.

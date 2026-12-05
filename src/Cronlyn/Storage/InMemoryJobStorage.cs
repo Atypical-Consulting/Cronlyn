@@ -86,6 +86,16 @@ internal sealed class InMemoryJobStorage : IJobStorage
     }
 
     /// <inheritdoc />
+    public Task<IReadOnlyList<JobEvent>> ReadChangesAsync(DateTimeOffset since, int limit, CancellationToken cancellationToken = default)
+    {
+        // ponytail: scans every job each call; fine for development and tests, which is what this storage is for.
+        lock (_lock)
+        {
+            return Task.FromResult(JobChanges.Page(_jobs.Values.SelectMany(s => JobChanges.Of(s.Job, _attempts.GetValueOrDefault(s.Job.Id) ?? [], since)), limit));
+        }
+    }
+
+    /// <inheritdoc />
     public Task<Page<JobExecution>> QueryJobsAsync(JobQuery query, CancellationToken cancellationToken = default)
     {
         lock (_lock)
