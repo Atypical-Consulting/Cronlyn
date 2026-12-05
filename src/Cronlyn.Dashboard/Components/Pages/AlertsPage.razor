@@ -1,57 +1,102 @@
 @inherits LivePage
 
-<PageHeader Title="Alerts" Subtitle="Cronlyn posts to a channel when a job keeps failing, misses its deadline or runs too long, and again when it recovers. What is wrong right now is in Needs attention." />
+<PageHeader Title="Alerts" Subtitle="Cronlyn posts to a channel when a job keeps failing, misses its deadline or runs too long, and again when it recovers. What is wrong right now is in Needs attention.">
+    <Actions>
+        <a class="btn btn-ghost" href="./"><span>Needs attention</span>@Ui.Icon("arrow-right")</a>
+    </Actions>
+</PageHeader>
 
 @if (Error is not null)
 {
     <Alert>@Error</Alert>
 }
 
-@* Channels by name and type only: their URLs are secrets. *@
-<section class="panel" aria-labelledby="alerts">
-    <div class="panel-head">
-        <h2 id="alerts">Channels</h2>
-    </div>
-    @if (Actions.AlertChannels is not { Count: > 0 } channels)
+@* Channels by name and type only: their URLs are secrets and never reach the page. *@
+<section class="panel" aria-label="Alert channels">
+    @if (_channels.Count == 0)
     {
-        <p class="empty">No alert channel. Add one in code with <code>cronlyn.AddAlerts(alerts =&gt; alerts.AddSlack("ops", webhookUrl))</code>.</p>
+        <div class="empty alerts-empty">
+            @Ui.Icon("bell-off")
+            <p>No alert channel is configured in this app. Add one with <code>AddAlerts</code>:</p>
+        </div>
+        <pre class="code-block">cronlyn.AddAlerts(alerts =&gt;
+{
+    alerts.AddSlack("ops", builder.Configuration["Alerts:Slack"]!);
+    alerts.DefaultChannels = ["ops"];
+});</pre>
     }
     else
     {
-        <ul class="rec channels">
-            @foreach (var (name, type) in channels)
-            {
-                <li @key="name" data-channel="@name">
-                    <span><span class="mono strong">@name</span> <span class="tag" data-channel-type>@type</span></span>
-                    <span class="next">
-                        @if (_tested.Contains(name))
-                        {
-                            <span role="status">@Ui.Icon("check")Sent</span>
-                        }
-                        @if (CanChange)
-                        {
-                            <button type="button" class="btn btn-sm" @onclick="@(() => SendTestAlertAsync(name))">Send test alert<span class="sr-only"> to @name</span></button>
-                        }
-                    </span>
-                </li>
-            }
-        </ul>
+        <div class="table-wrap">
+            <table class="table channels" aria-label="Alert channels">
+                <thead>
+                    <tr>
+                        <th scope="col">Channel</th>
+                        <th scope="col">Type</th>
+                        <th scope="col" class="hide-p">Alerts for</th>
+                        <th scope="col" class="n"><span class="sr-only">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var (name, type, alertsFor) in _channels)
+                    {
+                        <tr @key="name" data-channel="@name">
+                            <td class="mono" data-label="Channel">@name</td>
+                            <td data-label="Type" data-channel-type>@type</td>
+                            <td class="hide-p hint" data-channel-for>@alertsFor</td>
+                            <td class="n row-actions">
+                                @if (CanChange)
+                                {
+                                    <button type="button" class="btn btn-sm" aria-label="Send a test alert to @name" @onclick="@(() => SendTestAlertAsync(name))">@Ui.Icon("send")Send test alert</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="hint">Webhook URLs are secrets: they stay in memory and are never shown here.</p>
     }
 </section>
 
 @code {
-    private readonly HashSet<string> _tested = new(StringComparer.Ordinal);
+    private IReadOnlyList<(string Name, string Type, string AlertsFor)> _channels = [];
 
-    protected override Task LoadAsync() => Task.CompletedTask;
+    protected override async Task LoadAsync()
+    {
+        var defaults = Actions.DefaultAlertChannels;
+        var channels = new List<(string, string, string)>();
+        foreach (var (name, type) in Actions.AlertChannels)
+        {
+            if (defaults.Contains(name, StringComparer.Ordinal))
+            {
+                channels.Add((name, type, "every job (default channel)"));
+                continue;
+            }
 
-    /// <summary>Posts a test message to the channel (jobs:write); a refusal shows as the page's error, with the channel's answer.</summary>
+            // A job name an Authorize rule hides from this user is left out.
+            var jobs = new List<string>();
+            foreach (var job in Actions.AlertedJobs(name))
+            {
+                if (!Actions.HasRules || Can(CronlynAction.Read, await Actions.TargetAsync(job)))
+                {
+                    jobs.Add(job);
+                }
+            }
+
+            channels.Add((name, type, jobs.Count == 0 ? "No job" : string.Join(", ", jobs)));
+        }
+
+        _channels = channels;
+    }
+
+    /// <summary>Posts a test message to the channel (jobs:write, the permission the server checks); a refusal shows as the page's error, verbatim.</summary>
     private async Task SendTestAlertAsync(string channel)
     {
-        _tested.Remove(channel);
         await RunAsync(actions => actions.SendTestAlertAsync(channel));
         if (Error is null)
         {
-            _tested.Add(channel);
+            ShowToast($"Test alert posted to {channel}.");
         }
     }
 }

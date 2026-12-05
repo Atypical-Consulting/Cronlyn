@@ -131,7 +131,7 @@ else
             <div class="kpi @(_retryable > 0 ? "bad" : null)" data-kpi="Next run">
                 <span class="l">Next run</span>
                 <span class="v">@(own.IsPaused ? "Paused" : own.NextDueAt is { } next ? Ui.Relative(next, Now) : "Ended")</span>
-                <span class="c" title="@Ui.Exact(_retryable)">@(_retryable > 0 ? $"{Ui.Metric(_retryable)} dead-lettered" : Describe(own.Schedule))</span>
+                <span class="c" title="@Ui.Exact(_retryable)">@(_retryable > 0 ? $"{Ui.Metric(_retryable)} dead-lettered" : Ui.Describe(Parser, own.Schedule))</span>
             </div>
         }
 
@@ -144,7 +144,7 @@ else
         @foreach (var recurring in _recurring)
         {
             var target = _targets[recurring.Name];
-            <SchedulePanel @key="recurring.Name" Recurring="recurring" Form="_forms[recurring.Name]" Words="@Describe(recurring.Schedule)"
+            <SchedulePanel @key="recurring.Name" Recurring="recurring" Form="_forms[recurring.Name]" Words="@Ui.Describe(Parser, recurring.Schedule)"
                            IsOwn="@(recurring == own)" ShowJob="@(_ofJob is null && recurring.JobName != Name)" Now="Now"
                            CanTrigger="@Can(CronlynAction.Trigger, target)" CanChangeSchedule="@Can(CronlynAction.ChangeSchedule, target)"
                            CanRemove="@Can(CronlynAction.Unschedule, target)" Class="@(recurring == own ? "span-7" : "span-all")"
@@ -249,7 +249,7 @@ else
     private IReadOnlyList<(string, string)> Trail => _ofJob is { } job ? [("Runs", "runs"), (job, $"jobs/{Uri.EscapeDataString(job)}")] : [("Runs", "runs")];
 
     private string? Subtitle => _hidden ? null
-        : Own is { } own ? $"{Describe(own.Schedule)} · {own.Schedule.TimeZone ?? "UTC"} · queue {Queue}"
+        : Own is { } own ? $"{Ui.Describe(Parser, own.Schedule)} · {own.Schedule.TimeZone ?? "UTC"} · queue {Queue}"
         : $"Runs on demand · queue {Queue}";
 
     /// <summary>Succeeded out of Succeeded and Dead-lettered, as a whole percentage; – when neither is among the runs read.</summary>
@@ -356,19 +356,6 @@ else
         finally
         {
             _explaining = false;
-        }
-    }
-
-    /// <summary>The schedule in words; the parser's own fallback for a cron expression it cannot phrase.</summary>
-    private string Describe(RecurringSchedule schedule)
-    {
-        try
-        {
-            return Parser.Describe(schedule);
-        }
-        catch (Exception exception) when (exception is ArgumentException or CronlynException or FormatException)
-        {
-            return Ui.Schedule(schedule);
         }
     }
 }

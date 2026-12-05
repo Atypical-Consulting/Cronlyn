@@ -125,7 +125,13 @@ internal sealed class DashboardActions(
 
     public async Task DeleteAsync(JobId jobId) => await ActAsync(CronlynAction.Delete, await TargetAsync(jobId), "delete", () => scheduler.DeleteAsync(jobId));
 
-    public async Task TriggerAsync(string name) => await ActAsync(CronlynAction.Trigger, await RecurringTargetAsync(name), "trigger", () => scheduler.TriggerRecurringAsync(name));
+    /// <summary>Triggers a recurring job at once (its next scheduled run does not move); returns the execution it enqueued.</summary>
+    public async Task<JobId> TriggerAsync(string name)
+    {
+        JobId id = default;
+        await ActAsync(CronlynAction.Trigger, await RecurringTargetAsync(name), "trigger", async () => id = await scheduler.TriggerRecurringAsync(name));
+        return id;
+    }
 
     public async Task PauseAsync(string name, string? reason = null)
         => await ActAsync(CronlynAction.Pause, await RecurringTargetAsync(name), "pause", () => scheduler.PauseRecurringAsync(name, reason));
@@ -235,9 +241,19 @@ internal sealed class DashboardActions(
     public IReadOnlyList<(string Name, string Type)> AlertChannels
         => services.GetService<CronlynBuilder>() is { } options ? [.. options.Alerts.Channels.Select(c => (c.Name, c.Type.ToString()))] : [];
 
-    /// <summary>Posts a test message to an alert channel; needs <c>jobs:write</c>. <see cref="AlertService"/> audits it with the operator as actor.</summary>
+    /// <summary>The registered jobs that send their alerts to <paramref name="channel"/> (<c>AlertChannels</c>), by name ordinal.</summary>
+    public IReadOnlyList<string> AlertedJobs(string channel)
+        => [.. registry.All.Where(j => j.Options.AlertChannels?.Contains(channel, StringComparer.Ordinal) == true).Select(j => j.Name).Order(StringComparer.Ordinal)];
+
+    /// <summary>The channels every job without channels of its own alerts (<c>DefaultChannels</c>).</summary>
+    public IReadOnlyList<string> DefaultAlertChannels => services.GetService<CronlynBuilder>()?.Alerts.DefaultChannels ?? [];
+
+    /// <summary>
+    /// Posts a test message to an alert channel; needs <c>jobs:write</c>. <see cref="AlertService"/> audits it with the operator as actor; a
+    /// refusal is audited here, with the channel as target.
+    /// </summary>
     public Task SendTestAlertAsync(string channel)
-        => ActAsync(CronlynAction.Trigger, null, "send-test-alert", () => services.GetRequiredService<AlertService>().SendTestAsync(channel));
+        => ActAsync(CronlynAction.Trigger, null, "send-test-alert", () => services.GetRequiredService<AlertService>().SendTestAsync(channel), channel);
 
     /// <summary>How many of the jobs that match <paramref name="filter"/> a bulk <paramref name="kind"/> would change for this user: with rules, only those they allow.</summary>
     public async Task<long> CountChangeableAsync(BulkKind kind, JobQuery filter)
@@ -430,8 +446,11 @@ internal sealed class DashboardActions(
     private async Task<JobTarget> TargetAsync(JobId jobId)
         => await storage.GetJobAsync(jobId) is { } job ? JobTargets.Of(job) : new JobTarget(jobId.ToString(), null, jobId);
 
-    /// <summary>Runs <paramref name="act"/> as the operator, or refuses it: <paramref name="target"/> null checks the permission only.</summary>
-    private async Task ActAsync(CronlynAction action, JobTarget? target, string auditAction, Func<Task> act)
+    /// <summary>
+    /// Runs <paramref name="act"/> as the operator, or refuses it: <paramref name="target"/> null checks the permission only, and a refusal is
+    /// audited with <paramref name="auditTarget"/> as its target.
+    /// </summary>
+    private async Task ActAsync(CronlynAction action, JobTarget? target, string auditAction, Func<Task> act, string? auditTarget = null)
     {
         var access = await AccessAsync();
         (actor.Name, actor.Source, actor.User) = (access.User.Identity?.Name ?? "local", Source, access.User);
@@ -447,7 +466,7 @@ internal sealed class DashboardActions(
                 Actor = actor.Name,
                 Source = Source,
                 Action = auditAction,
-                Target = target?.Id?.ToString() ?? (target is { Name: JobTargets.AnyJob } ? target.Queue : target?.RecurringJobName ?? target?.Name),
+                Target = target?.Id?.ToString() ?? (target is { Name: JobTargets.AnyJob } ? target.Queue : target?.RecurringJobName ?? target?.Name ?? auditTarget),
                 Result = message,
                 Succeeded = false,
             });

@@ -11,8 +11,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Cronlyn.Specs.Steps.Dashboard;
 
 /// <summary>
-/// EVENTS work package, dashboard part (Dashboard.feature): tags and run reports on the execution page, the health and Alerts panels of
-/// the home page. Also the run-report setup shared with MCPServer.feature.
+/// EVENTS work package, dashboard part (Dashboard.feature): tags and run reports on the execution page, the Needs attention panel of
+/// the home page and the Alerts page. Also the run-report setup shared with MCPServer.feature.
 /// </summary>
 [Binding]
 public sealed class DashboardEventsSteps(CronlynTestContext context, DashboardDriver dashboard)
@@ -63,15 +63,53 @@ public sealed class DashboardEventsSteps(CronlynTestContext context, DashboardDr
     /// them (<c>jobs:read</c>...), set here since the security must be configured before the nodes start.
     /// </summary>
     [Given(@"^a Slack channel ""([^""]+)"" and a webhook channel ""([^""]+)"" with fake webhooks$")]
-    public void GivenASlackAndAWebhookChannel(string slack, string webhook)
+    public void GivenASlackAndAWebhookChannel(string slack, string webhook) => AddChannels((AlertChannelType.Slack, slack), (AlertChannelType.Webhook, webhook));
+
+    [Given(@"^the alert channels Slack ""([^""]+)"", Teams ""([^""]+)"" and webhook ""([^""]+)"", with fake webhooks$")]
+    public void GivenTheAlertChannels(string slack, string teams, string webhook)
+        => AddChannels((AlertChannelType.Slack, slack), (AlertChannelType.Teams, teams), (AlertChannelType.Webhook, webhook));
+
+    [Given(@"^the default alert channel is ""([^""]+)""$")]
+    public void GivenTheDefaultAlertChannelIs(string channel) => context.CronlynConfiguration.Add(cronlyn => cronlyn.AddAlerts(alerts => alerts.DefaultChannels = [channel]));
+
+    [Given(@"^""([^""]+)"" and ""([^""]+)"" send their alerts to ""([^""]+)""$")]
+    public void GivenTheJobsSendTheirAlertsTo(string first, string second, string channel)
     {
-        _channels[slack] = new Uri($"https://hooks.slack.com/services/T000/B000/{slack}-secret");
-        _channels[webhook] = new Uri($"https://alerts.example.com/hooks/{webhook}-secret");
+        context.RegisterJob(first, job => job.AlertChannels = [channel]);
+        context.RegisterJob(second, job => job.AlertChannels = [channel]);
+    }
+
+    [Given(@"^the ""([^""]+)"" fake webhook answers HTTP (\d+)$")]
+    public void GivenTheFakeWebhookAnswers(string channel, int status)
+        => _endpoints!.Answer[_channels[channel]] = _ => new HttpResponseMessage((System.Net.HttpStatusCode)status);
+
+    /// <summary>Each channel posts to <see cref="FakeAlertEndpoints"/> at a URL whose host and path the pages must never show.</summary>
+    private void AddChannels(params (AlertChannelType Type, string Name)[] channels)
+    {
+        foreach (var (type, name) in channels)
+        {
+            _channels[name] = type switch
+            {
+                AlertChannelType.Slack => new Uri($"https://hooks.slack.com/services/T000/B000/{name}-secret"),
+                AlertChannelType.Teams => new Uri($"https://contoso.webhook.office.com/webhookb2/{name}-secret"),
+                _ => new Uri($"https://alerts.example.com/hooks/{name}-secret"),
+            };
+        }
+
         var endpoints = _endpoints = new FakeAlertEndpoints(context.Clock);
         context.ServiceConfiguration.Add(services => services.Replace(ServiceDescriptor.Singleton<AlertTransport>(endpoints)));
-        context.CronlynConfiguration.Add(cronlyn => cronlyn.AddAlerts(alerts => alerts
-            .AddSlack(slack, _channels[slack].ToString())
-            .AddWebhook(webhook, _channels[webhook].ToString())));
+        context.CronlynConfiguration.Add(cronlyn => cronlyn.AddAlerts(alerts =>
+        {
+            foreach (var (type, name) in channels)
+            {
+                _ = type switch
+                {
+                    AlertChannelType.Slack => alerts.AddSlack(name, _channels[name].ToString()),
+                    AlertChannelType.Teams => alerts.AddTeams(name, _channels[name].ToString()),
+                    _ => alerts.AddWebhook(name, _channels[name].ToString()),
+                };
+            }
+        }));
         context.ConfigureSecurity(security =>
         {
             foreach (var permission in (CronlynPermissions[])[CronlynPermissions.JobsRead, CronlynPermissions.JobsWrite])
@@ -115,33 +153,39 @@ public sealed class DashboardEventsSteps(CronlynTestContext context, DashboardDr
             .ShouldBe(first.FinishedAt.ShouldNotBeNull().UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
     }
 
-    [Then(@"^the Alerts page lists the channels ""([^""]+)"" \((\w+)\) and ""([^""]+)"" \((\w+)\) without their URLs$")]
-    public async Task ThenTheAlertsPageListsTheChannels(string first, string firstType, string second, string secondType)
-    {
-        var page = await dashboard.RenderAsync<AlertsPage>(); // as the user of the When step
-        page.FindAll("[data-channel]").Select(c => (c.GetAttribute("data-channel"), c.QuerySelector("[data-channel-type]")?.TextContent.Trim()))
-            .ShouldBe([(first, firstType), (second, secondType)]);
-        foreach (var url in _channels.Values)
-        {
-            page.Markup.ShouldNotContain(url.Host, Case.Insensitive);
-            page.Markup.ShouldNotContain(url.AbsolutePath, Case.Insensitive);
-        }
-    }
-
     [Then(@"^it shows no ""([^""]+)"" button$")]
     public void ThenItShowsNoButton(string label)
         => dashboard.Page!.FindAll("button").ShouldNotContain(b => b.TextContent.Trim().StartsWith(label, StringComparison.Ordinal));
 
-    [When(@"^a user with ""([^""]+)"" clicks ""([^""]+)"" for ""([^""]+)""$")]
-    public async Task WhenAUserClicksFor(string permissions, string label, string channel)
+    [When(@"^a user with ""([^""]+)"" opens the Alerts page$")]
+    public Task WhenAUserOpensTheAlertsPageStep(string permissions) => WhenAUserOpensTheAlertsPage(permissions);
+
+    [When(@"^a user with ""([^""]+)"" clicks ""Send test alert"" for ""([^""]+)"" on the Alerts page$")]
+    public async Task WhenAUserSendsATestAlert(string permissions, string channel)
     {
         var page = await WhenAUserOpensTheAlertsPage(permissions);
-        var button = page.Find($"[data-channel='{channel}'] button");
-        button.TextContent.ShouldStartWith(label, Case.Sensitive);
-        await button.ClickAsync(new MouseEventArgs());
-        page.FindAll(".alert").ShouldBeEmpty();
-        page.Find($"[data-channel='{channel}'] [role=status]").TextContent.Trim().ShouldBe("Sent");
+        await page.Find($"tr[data-channel='{channel}'] button[aria-label='Send a test alert to {channel}']").ClickAsync(new MouseEventArgs());
     }
+
+    [Then(@"^the channels table lists, in that order:$")]
+    public void ThenTheChannelsTableLists(DataTable table)
+        => dashboard.Page!.FindAll("tr[data-channel]")
+            .Select(r => (r.GetAttribute("data-channel"), r.QuerySelector("[data-channel-type]")!.TextContent.Trim(), r.QuerySelector("[data-channel-for]")!.TextContent.Trim()))
+            .ShouldBe(table.Rows.Select(r => ((string?)r["Channel"], r["Type"], r["Alerts for"])));
+
+    [Then(@"^the page shows none of the channels' URLs, hosts or paths$")]
+    public void ThenThePageShowsNoneOfTheChannelsUrls()
+    {
+        var markup = dashboard.Page!.Markup;
+        foreach (var url in _channels.Values)
+        {
+            markup.ShouldNotContain(url.Host, Case.Insensitive);
+            markup.ShouldNotContain(url.AbsolutePath, Case.Insensitive);
+        }
+    }
+
+    [Then(@"^the ""([^""]+)"" webhook has received no message$")]
+    public void ThenTheWebhookHasReceivedNoMessage(string channel) => _endpoints!.To(_channels[channel]).ShouldBeEmpty();
 
     [Then(@"^the ""([^""]+)"" webhook has received (\d+) test messages?$")]
     public void ThenTheWebhookHasReceivedTestMessages(string channel, int count)

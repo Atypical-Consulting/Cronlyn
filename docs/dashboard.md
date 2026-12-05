@@ -53,7 +53,7 @@ Every page has its own address under the dashboard's path, and the sidebar group
 | Monitor | Overview | `/cronlyn` | The [health, the load and what runs next](#overview), and what the LLM jobs spent |
 | Monitor | Runs | `/cronlyn/runs` | Every execution, newest first, with [state tabs and a filter bar](#runs-and-dead-letters) |
 | Monitor | Dead letters | `/cronlyn/dead-letters` | Only the dead-lettered executions, [by execution or by error](#by-error), with **Retry all** |
-| Configure | Schedules | `/cronlyn/schedules` | The [recurring jobs](#recurring-jobs), soonest first |
+| Configure | Schedules | `/cronlyn/schedules` | The [recurring jobs](#schedules), soonest first, and **Run now** |
 | Configure | Queues | `/cronlyn/queues` | The [queues](#queues), highest priority first, what waits in each; pause or resume one |
 | Configure | Workers | `/cronlyn/workers` | The live [workers](#workers) and those lost in the last 24 hours, and what each runs |
 | Configure | Alerts | `/cronlyn/alerts` | The [alert channels](#alerts) and **Send test alert** |
@@ -156,9 +156,21 @@ Open a running execution to see its `ILogger` lines and its progress (reported w
 
 Secrets in log lines, logged exceptions and attempt errors (passwords, keys and tokens in connection strings, headers or JSON) are replaced by `[REDACTED]` on the server, before the page is rendered, for every user, admins included; no permission reveals them. Add your own patterns with `cronlyn.Redaction`; see [Secret redaction](mcp.md#secret-redaction).
 
+## Schedules
+
+A job type can have several [recurring jobs](scheduling.md#recurring-jobs-and-their-names), one per customer for example. The Schedules page (`<dashboard path>/schedules`) lists every recurring job you may see (the first 500): those with a next run first, soonest first, then the paused ones, then the ended ones, each group by name. Each row shows:
+
+- **Job**: the recurring job's name, which opens its page, and under it the job type when it differs from the name, then where it comes from: **Declared in code**, **From configuration** or **Added at runtime**;
+- **Runs**: the schedule in words ("Every 5 minutes", "Every day at 03:00"), with the schedule as written and its time zone on hover (`0 3 * * * (Europe/Paris)`); a cron expression the dashboard cannot phrase shows as written;
+- **Expression**: the cron expression, or the interval (`every 00:45:00`), and **Time zone**: the schedule's own, `UTC` when it has none;
+- **Next run**: relative ("in 5 min"), with the exact UTC time on hover; when it is an hour or more away, the local time in the schedule's zone under it ("Sat 5 Dec, 03:00"). A paused recurring job shows **Paused**, with who paused it, when and why on hover ("Paused by `alice@example.com` 2 h ago: Waiting for the schema migration"); one past its end or its maximum number of occurrences shows **Ended**.
+
+With `jobs:write`, **Run now** triggers the recurring job at once ([`TriggerRecurringAsync`](scheduling.md#manage-recurring-jobs-at-runtime)): its next scheduled run does not move. The toast says "Triggered crm-sync now." and offers **Cancel it**, which cancels that execution. Both are recorded in the audit log, as `trigger` and `cancel`. Without `jobs:write` the button is hidden, and the server refuses the call and records the refusal. On a phone, the Expression and Time zone columns and **Run now** are hidden; a recurring job's page has them all.
+
+`<dashboard path>/schedules?name=<job name>` keeps the recurring jobs of that name and those of that job type, so `/cronlyn/schedules?name=sync-customer` also lists `sync-customer-42`. The filter shows as a chip, "name: sync-customer", whose × button clears it. A recurring job an [Authorize rule](security.md#rules-for-single-jobs) hides from you is not listed. Pause, resume, change schedule, backfill and remove are on the recurring job's page.
+
 ## Recurring jobs
 
-A job type can have several [recurring jobs](scheduling.md#recurring-jobs-and-their-names), one per customer for example. The Schedules page lists every recurring job, soonest first (the job type follows its name when they differ), with its schedule and time zone and its next run, **Paused** (the reason on hover, when one was given) or **Ended** once its end or its maximum number of occurrences is reached.
 A job's page, `<dashboard path>/jobs/<job name>`, has a **Schedule** panel per recurring job of the job type (the first 100), each with:
 
 - **Runs**: its schedule in words and its time zone ("Every day at 02:00 · UTC"), and **As written**: the cron expression, or the interval;
@@ -235,7 +247,11 @@ The executions an Authorize rule hides from you are not listed, and while rules 
 
 ## Alerts
 
-The Alerts page lists the [alert](alerts.md) channels by name and type (Slack, Teams, Webhook), never their URLs. What is wrong ("sync-invoices is failing") shows in the Overview's **Needs attention** panel, with the other [health items](alerts.md#what-alerts), each with when it started and a link to the job's page. A user with `jobs:write` sees **Send test alert** next to each channel: it posts a test message at once and shows the channel's answer; it is recorded in the audit log as `send-test-alert`, with the channel's name as its target.
+The Alerts page (`<dashboard path>/alerts`) lists the [alert](alerts.md) channels in the order they were registered, by name and type (Slack, Teams, Webhook). Webhook URLs are secrets: no URL, host or path of a channel ever reaches the page. **Alerts for** says which jobs a channel alerts: "every job (default channel)" for a channel in `DefaultChannels` (a job that names its own channels uses those instead), else the jobs that name it in `AlertChannels`, by name ("fraud-check, ledger-close"), or "No job". A job an [Authorize rule](security.md#rules-for-single-jobs) hides from you is left out.
+
+With `jobs:write`, **Send test alert** posts a test message to the channel at once. The toast says "Test alert posted to pager."; a channel that refuses it shows its answer verbatim ("The alert channel 'pager' answered HTTP 500."). Either way it is recorded in the audit log as `send-test-alert`, with the channel's name as its target. Without `jobs:write` the button is hidden, and the server refuses the call and records the refusal. With no channel, the page shows how to add one with `AddAlerts`.
+
+The page lists channels, not incidents: what is wrong right now ("sync-invoices is failing") shows in the Overview's **Needs attention** panel, which the page links to, with the other [health items](alerts.md#what-alerts), each with when it started and a link to the job's page.
 
 ## LLM cost
 

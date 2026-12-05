@@ -103,7 +103,7 @@ A job with no channel sends nothing: its health items still show, and alerts cos
 await alerts.SendTestAsync("ops");   // AlertService, from DI
 ```
 
-`AlertService.SendTestAsync` posts a test message to the channel at once and throws a `CronlynException` with code `CRN-ALERT-FAILED` when the channel refuses it, naming the channel and the HTTP status, or saying it got no answer within 10 seconds. A channel name that was never registered throws `CRN-INVALID-REQUEST`. It is recorded in the audit log as `send-test-alert`, with the channel's name as its target. The dashboard's Alerts panel lists the channels by name and type and has a **Send test alert** button for users with `jobs:write`.
+`AlertService.SendTestAsync` posts a test message to the channel at once and throws a `CronlynException` with code `CRN-ALERT-FAILED` when the channel refuses it, naming the channel and the HTTP status, or saying it got no answer within 10 seconds. A channel name that was never registered throws `CRN-INVALID-REQUEST`. It is recorded in the audit log as `send-test-alert`, with the channel's name as its target. The dashboard's [Alerts page](dashboard.md#alerts) lists the channels by name and type and has a **Send test alert** button for users with `jobs:write`.
 
 ## Webhook URLs are secrets
 
