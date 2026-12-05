@@ -695,9 +695,11 @@ internal static class RedisScripts
         return 1
         """;
 
-    /// <summary>ARGV: key, delta, expires. Returns the new value.</summary>
+    /// <summary>ARGV: key, delta, expires. Returns the new value; a delta of 0 on a missing counter returns 0 and stores nothing.</summary>
     public const string Increment = """
-        local value = redis.call('INCRBY', KEYS[1] .. 'counter:' .. ARGV[1], ARGV[2])
+        local key = KEYS[1] .. 'counter:' .. ARGV[1]
+        if ARGV[2] == '0' and redis.call('EXISTS', key) == 0 then return 0 end
+        local value = redis.call('INCRBY', key, ARGV[2])
         redis.call('ZADD', KEYS[1] .. 'counterexp', ARGV[3], ARGV[1])
         return value
         """;
