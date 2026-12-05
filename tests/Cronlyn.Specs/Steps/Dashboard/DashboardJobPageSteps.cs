@@ -97,19 +97,6 @@ public sealed class DashboardJobPageSteps(CronlynTestContext context, DashboardD
     [Given(@"^""([^""]+)"" has 1 enqueued execution$")]
     public Task GivenHasAnEnqueuedExecution(string name) => SeedAsync(name, JobState.Enqueued, context.Clock.GetUtcNow().AddMinutes(-1), TimeSpan.Zero);
 
-    // The newest's duration is captured with its words, because Reqnroll drops unmatched groups.
-    [Given(@"^""([^""]+)"" has (\d+) succeeded executions, one per hour until (\S+), (the newest lasting \d+ s and the others|each lasting) (\d+) s$")]
-    public async Task GivenHasHourlyExecutions(string name, int count, string until, string newestPart, int seconds)
-    {
-        var last = CronlynTestContext.ParseTime(until);
-        var newest = newestPart.StartsWith("the newest", StringComparison.Ordinal) ? int.Parse(newestPart.Split(' ')[3], CultureInfo.InvariantCulture) : seconds;
-        for (var i = count - 1; i >= 0; i--)
-        {
-            var duration = i == 0 ? newest : seconds;
-            await SeedAsync(name, JobState.Succeeded, last.AddHours(-i), TimeSpan.FromSeconds(duration));
-        }
-    }
-
     [Given(@"^1 live node claims every queue$")]
     public void GivenOneLiveNodeClaimsEveryQueue() => context.NodeCount.ShouldBe(1); // a node claims every queue unless Node.Queues says otherwise
 
@@ -498,34 +485,8 @@ public sealed class DashboardJobPageSteps(CronlynTestContext context, DashboardD
         }
     }
 
-    /// <summary>
-    /// Stores an execution created at <paramref name="createdAt"/> that ran for <paramref name="duration"/> and ended in <paramref name="state"/>
-    /// (Skipped and Enqueued ones never ran), straight into the storage the node starts on.
-    /// </summary>
-    private async Task<JobId> SeedAsync(string name, JobState state, DateTimeOffset createdAt, TimeSpan duration, string? queue = null, string? error = null)
-    {
-        var storage = context.SharedInMemoryStorage;
-        queue ??= _queues.GetValueOrDefault(name, "default");
-        var id = new JobId(Guid.CreateVersion7(createdAt));
-        var ran = state is not (JobState.Skipped or JobState.Enqueued);
-        await storage.EnqueueAsync(new NewJob { Id = id, JobName = name, Queue = queue, State = ran ? JobState.Enqueued : state, CreatedAt = createdAt, DueAt = createdAt });
-        if (!ran)
-        {
-            return id;
-        }
-
-        var lease = await storage.TryAcquireAsync(new AcquireRequest { NodeId = "seed", Queues = [queue], JobNames = [name], Now = createdAt })
-            ?? throw new InvalidOperationException($"The seeded execution of '{name}' was not acquired.");
-        await storage.CompleteAttemptAsync(lease, new AttemptCompletion
-        {
-            Outcome = state == JobState.Succeeded ? AttemptOutcome.Succeeded : AttemptOutcome.Failed,
-            NewState = state,
-            FinishedAt = createdAt + duration,
-            ExceptionType = error is null ? null : "System.InvalidOperationException",
-            ExceptionMessage = error,
-        });
-        return id;
-    }
+    private Task<JobId> SeedAsync(string name, JobState state, DateTimeOffset createdAt, TimeSpan duration, string? queue = null, string? error = null)
+        => DashboardSeedSteps.SeedAsync(context, name, state, createdAt, duration, queue ?? _queues.GetValueOrDefault(name, "default"), error);
 
     private void AddSlackChannel(string name)
     {
