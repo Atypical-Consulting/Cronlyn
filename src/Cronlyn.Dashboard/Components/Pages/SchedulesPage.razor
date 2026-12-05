@@ -73,7 +73,7 @@
                             <td class="n row-actions hide-p">
                                 @if (canTrigger)
                                 {
-                                    <button type="button" class="btn btn-sm btn-ghost" aria-label="Run @job.Name now" @onclick="@(() => RunNowAsync(job.Name))">@Ui.Icon("play")Run now</button>
+                                    <button type="button" class="btn btn-sm btn-ghost" aria-label="Run now: @job.Name" @onclick="@(() => RunNowAsync(job.Name))">@Ui.Icon("play")Run now</button>
                                 }
                             </td>
                         </tr>
