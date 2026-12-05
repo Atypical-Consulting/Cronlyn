@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using Cronlyn.Storage;
 
 namespace Cronlyn.Engine;
@@ -74,7 +76,8 @@ internal static class LlmSpend
     {
         var day = UtcDay(now);
         var expires = day + UsageRetention;
-        var row = UsageKey(day, job, model, currency);
+        var id = Encode(job, model, currency);
+        var row = RowKey(day, id);
         await storage.IncrementCounterAsync($"{row}:calls", 1, expires, cancellationToken);
         await storage.IncrementCounterAsync($"{row}:in", input, expires, cancellationToken);
         await storage.IncrementCounterAsync($"{row}:out", output, expires, cancellationToken);
@@ -83,18 +86,26 @@ internal static class LlmSpend
             await storage.IncrementCounterAsync($"{row}:cost", ToMicros(cost), expires, cancellationToken);
         }
 
-        // ponytail: the day's (job, model, currency) list is one value, read on every call; two nodes adding a new row at the same instant can
-        // drop one until its next call, like the currency list above. A set in storage if that ever matters.
-        await AddLineAsync(storage, day, "rows", string.Join('\t', job, model, currency ?? ""), keepFields: 3, cancellationToken);
+        await AddEntryAsync(storage, day, "rows", id, cancellationToken);
     }
 
     /// <summary>Records that <paramref name="job"/> stopped at its token budget: the tokens used and the budget, the job's last hit of the UTC day.</summary>
-    public static Task BudgetExceededAsync(IJobStorage storage, string job, DateTimeOffset now, long used, long limit, CancellationToken cancellationToken = default)
-        => AddLineAsync(storage, UtcDay(now), "budgets", string.Create(CultureInfo.InvariantCulture, $"{job}\t{used}\t{limit}"), keepFields: 1, cancellationToken);
+    public static async Task BudgetExceededAsync(IJobStorage storage, string job, DateTimeOffset now, long used, long limit, CancellationToken cancellationToken = default)
+    {
+        var day = UtcDay(now);
+        var id = Encode(job);
+        await storage.SetValueAsync(Scope, DataKey(day, "budgets", id), string.Create(CultureInfo.InvariantCulture, $"{used}:{limit}"), day + UsageRetention, cancellationToken);
+        await AddEntryAsync(storage, day, "budgets", id, cancellationToken);
+    }
 
     /// <summary>Records that <paramref name="queue"/> reached its daily cost limit on the UTC day of <paramref name="now"/>.</summary>
-    public static Task CostLimitReachedAsync(IJobStorage storage, string queue, DateTimeOffset now, decimal limit, string currency, CancellationToken cancellationToken = default)
-        => AddLineAsync(storage, UtcDay(now), "limits", $"{queue}\t{Format(limit)}\t{currency}", keepFields: 1, cancellationToken);
+    public static async Task CostLimitReachedAsync(IJobStorage storage, string queue, DateTimeOffset now, decimal limit, string currency, CancellationToken cancellationToken = default)
+    {
+        var day = UtcDay(now);
+        var id = Encode(queue);
+        await storage.SetValueAsync(Scope, DataKey(day, "limits", id), Encode(Format(limit), currency), day + UsageRetention, cancellationToken);
+        await AddEntryAsync(storage, day, "limits", id, cancellationToken);
+    }
 
     /// <summary>The usage of <paramref name="day"/>: one row per job, model and currency, the budget hits per job and the limits reached per queue.</summary>
     public static async Task<LlmUsage> ReadUsageAsync(IJobStorage storage, DateTimeOffset day, CancellationToken cancellationToken = default)
@@ -102,10 +113,11 @@ internal static class LlmSpend
         day = UtcDay(day);
         var expires = day + UsageRetention;
         var rows = new List<LlmUsageRow>();
-        foreach (var fields in await LinesAsync(storage, day, "rows", cancellationToken))
+        foreach (var id in await EntriesAsync(storage, day, "rows", cancellationToken))
         {
+            var fields = Decode(id);
             var currency = fields[2].Length == 0 ? null : fields[2];
-            var row = UsageKey(day, fields[0], fields[1], currency);
+            var row = RowKey(day, id);
             rows.Add(new LlmUsageRow(
                 fields[0],
                 fields[1],
@@ -116,36 +128,72 @@ internal static class LlmSpend
                 currency is null ? 0 : await storage.IncrementCounterAsync($"{row}:cost", 0, expires, cancellationToken) / 1_000_000m));
         }
 
-        var budgets = (await LinesAsync(storage, day, "budgets", cancellationToken)).ToDictionary(
-            f => f[0], f => (long.Parse(f[1], CultureInfo.InvariantCulture), long.Parse(f[2], CultureInfo.InvariantCulture)), StringComparer.Ordinal);
-        var limits = (await LinesAsync(storage, day, "limits", cancellationToken)).ToDictionary(
-            f => f[0], f => (decimal.Parse(f[1], CultureInfo.InvariantCulture), f[2]), StringComparer.Ordinal);
+        var budgets = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
+        foreach (var id in await EntriesAsync(storage, day, "budgets", cancellationToken))
+        {
+            if (await storage.GetValueAsync(Scope, DataKey(day, "budgets", id), cancellationToken) is { } data)
+            {
+                var hit = data.Split(':');
+                budgets[Decode(id)[0]] = (long.Parse(hit[0], CultureInfo.InvariantCulture), long.Parse(hit[1], CultureInfo.InvariantCulture));
+            }
+        }
+
+        var limits = new Dictionary<string, (decimal, string)>(StringComparer.Ordinal);
+        foreach (var id in await EntriesAsync(storage, day, "limits", cancellationToken))
+        {
+            if (await storage.GetValueAsync(Scope, DataKey(day, "limits", id), cancellationToken) is { } data)
+            {
+                var limit = Decode(data);
+                limits[Decode(id)[0]] = (decimal.Parse(limit[0], CultureInfo.InvariantCulture), limit[1]);
+            }
+        }
+
         return new LlmUsage(rows, budgets, limits);
     }
 
-    private static string UsageKey(DateTimeOffset day, string job, string model, string? currency) => $"{Scope}:usage:{day:yyyyMMdd}:{job}:{model}:{currency}";
+    // Each list of the day (rows, budgets, limits) is a set of entries written once, never read, changed and written back, so two nodes never
+    // drop each other's: a counter claims an entry for its identity, another numbers it, and the numbered value holds the identity. An entry's
+    // identity is its fields, each percent-encoded, joined by ':'; keys hold its SHA-256, so a colon, a tab or a long name changes nothing.
+    // ponytail: a node that stops between the claim and the write of the numbered value loses that entry until the next UTC day.
 
-    /// <summary>Adds a tab-separated line to a list of the day, replacing the line whose first <paramref name="keepFields"/> fields are the same.</summary>
-    private static async Task AddLineAsync(IJobStorage storage, DateTimeOffset day, string list, string line, int keepFields, CancellationToken cancellationToken)
+    private static string Encode(params string?[] fields) => string.Join(':', fields.Select(f => Uri.EscapeDataString(f ?? "")));
+
+    private static string[] Decode(string id) => [.. id.Split(':').Select(Uri.UnescapeDataString)];
+
+    private static string Hash(string id) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(id)));
+
+    private static string RowKey(DateTimeOffset day, string id) => $"{Scope}:usage:{day:yyyyMMdd}:row:{Hash(id)}";
+
+    private static string DataKey(DateTimeOffset day, string list, string id) => $"usage:{day:yyyyMMdd}:{list}:data:{Hash(id)}";
+
+    /// <summary>Adds <paramref name="id"/> to a list of the day, once, whichever node gets there first.</summary>
+    private static async Task AddEntryAsync(IJobStorage storage, DateTimeOffset day, string list, string id, CancellationToken cancellationToken)
     {
-        var key = $"usage:{day:yyyyMMdd}:{list}";
-        var known = await storage.GetValueAsync(Scope, key, cancellationToken);
-        var lines = known?.Split('\n').ToList() ?? [];
-        if (lines.Contains(line, StringComparer.Ordinal))
+        var expires = day + UsageRetention;
+        if (await storage.IncrementCounterAsync($"{Scope}:usage:{day:yyyyMMdd}:{list}:claim:{Hash(id)}", 1, expires, cancellationToken) != 1)
         {
             return;
         }
 
-        var identity = string.Join('\t', line.Split('\t').Take(keepFields));
-        lines.RemoveAll(l => string.Join('\t', l.Split('\t').Take(keepFields)) == identity);
-        lines.Add(line);
-        await storage.SetValueAsync(Scope, key, string.Join('\n', lines), day + UsageRetention, cancellationToken);
+        var slot = await storage.IncrementCounterAsync($"{Scope}:usage:{day:yyyyMMdd}:{list}:count", 1, expires, cancellationToken);
+        await storage.SetValueAsync(Scope, string.Create(CultureInfo.InvariantCulture, $"usage:{day:yyyyMMdd}:{list}:{slot}"), id, expires, cancellationToken);
     }
 
-    private static async Task<IEnumerable<string[]>> LinesAsync(IJobStorage storage, DateTimeOffset day, string list, CancellationToken cancellationToken)
-        => await storage.GetValueAsync(Scope, $"usage:{day:yyyyMMdd}:{list}", cancellationToken) is { Length: > 0 } value
-            ? value.Split('\n').Select(l => l.Split('\t'))
-            : [];
+    /// <summary>The identities of a list of the day, in the order they were added.</summary>
+    private static async Task<List<string>> EntriesAsync(IJobStorage storage, DateTimeOffset day, string list, CancellationToken cancellationToken)
+    {
+        var count = await storage.IncrementCounterAsync($"{Scope}:usage:{day:yyyyMMdd}:{list}:count", 0, day + UsageRetention, cancellationToken);
+        var ids = new List<string>();
+        for (var slot = 1; slot <= count; slot++)
+        {
+            if (await storage.GetValueAsync(Scope, string.Create(CultureInfo.InvariantCulture, $"usage:{day:yyyyMMdd}:{list}:{slot}"), cancellationToken) is { } id)
+            {
+                ids.Add(id);
+            }
+        }
+
+        return ids;
+    }
 }
 
 /// <summary>The LLM usage of one UTC day (internal, read by the dashboard's LLM usage page).</summary>
