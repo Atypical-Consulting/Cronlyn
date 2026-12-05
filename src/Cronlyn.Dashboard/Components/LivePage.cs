@@ -159,18 +159,25 @@ public abstract class LivePage : ComponentBase, IDisposable
     /// The toast: says what an action did, for 6 seconds, and offers its real inverse action when there is one (never an undo). The inverse
     /// says what it did in a toast of its own, or its error, redacted.
     /// </summary>
+    private protected void ShowToast(string message, (string Action, Func<Task> Inverse, string Done)? inverse = null)
+        => ShowToast(message, inverse is var (action, act, done) ? (action, async () =>
+        {
+            await act();
+            return done;
+        }) : null);
+
+    /// <summary>The toast, whose inverse action returns what it did (a count it only knows once done), shown in a toast of its own.</summary>
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Whatever the inverse action throws is shown to the operator in a toast, redacted.")]
-    private protected void ShowToast(string message, (string Action, Func<Task> Inverse, string Done)? inverse = null) => Toasts.Add(message, DaisyBlazor.Severity.Normal, o =>
+    private protected void ShowToast(string message, (string Action, Func<Task<string>> Inverse)? inverse) => Toasts.Add(message, DaisyBlazor.Severity.Normal, o =>
     {
-        if (inverse is var (action, act, done))
+        if (inverse is var (action, act))
         {
             o.Action = action;
             o.OnAction = async () =>
             {
                 try
                 {
-                    await act();
-                    Toasts.Add(done, DaisyBlazor.Severity.Normal, Quiet);
+                    Toasts.Add(await act(), DaisyBlazor.Severity.Normal, Quiet);
                 }
                 catch (Exception exception)
                 {

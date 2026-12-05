@@ -16,6 +16,15 @@ export function stack(count) {
   return { wrapped: Math.min(Math.floor(count / PER_PALLET), MAX_WRAPPED), open: count % PER_PALLET };
 }
 
+/**
+ * Counts a frame's crates bound for a pallet as on their way, by pallet key, before the frame draws: its counts already include them, and
+ * each is drawn when it lands. Crates to the shipping belt are not counted.
+ */
+export function reserve(inflight, arrivals) {
+  for (const a of arrivals) if (a.to !== 'ship') inflight.set(a.to, (inflight.get(a.to) ?? 0) + 1);
+  return inflight;
+}
+
 /** The waiting crates a belt draws: at most 24, two rows past 12. */
 export function backlog(waiting) {
   const cubes = Math.min(Math.max(waiting ?? 0, 0), MAX_BACKLOG);

@@ -9,7 +9,8 @@ Feature: Dashboard factory floor
   # the component passes to update(), "the browser has no WebGL" and "the browser asks for reduced motion" set what the fake mount()
   # reports, and "the scene reports" calls the component back as the module does.
   # Only these behaviours happen in the browser alone and are checked outside this file, by node tests/js/scene-layout.check.mjs
-  # (the layout) and in a real browser (scene/scene.js): a drag of more than 5 px never opens a sheet; at the reset view the camera
+  # (the layout, and a pallet's arriving crates counted as on their way before the frame that brings them draws, so a pallet at 49 shows 50
+  # once, not 51) and in a real browser (scene/scene.js): a scene closed while three.js loads frees its renderer; a drag of more than 5 px never opens a sheet; at the reset view the camera
   # refits up to three passes so every label stays inside the scene (skipped under 520 px, where colliding labels hide); after a
   # camera move, labels follow it and hide while they would cover another label or leave the view; while the live connection is lost
   # the scene stills and dims (no circuit is left to observe it).
@@ -53,6 +54,21 @@ Feature: Dashboard factory floor
     Then the scene is marked as drawn in 2D
     And the scene has no camera toolbar
     And the scene has the belt labels "critical" "0 waiting" and "default" "0 waiting", each name a button
+    When they click the belt label "default"
+    Then the queue sheet of "default" opens
+
+  Scenario: When the 3D renderer fails to start, the scene falls back to its 2D plan
+    And the queue "default"
+    When an operator opens "/cronlyn/floor"
+    And the scene reports that its 3D renderer could not start
+    Then the scene is marked as drawn in 2D
+    And the scene has no camera toolbar
+
+  Scenario: A scene module that fails to start leaves the page and its labels working
+    And the scene's module fails to start
+    And the queue "default"
+    When an operator opens "/cronlyn/floor"
+    Then the scene has the belt labels "default" "0 waiting"
     When they click the belt label "default"
     Then the queue sheet of "default" opens
 
@@ -100,6 +116,16 @@ Feature: Dashboard factory floor
     Then the scene has 8 belt labels and no "+N queues" link
     And the scene receives 8 belts and 6 machines
 
+  Scenario: On a phone the overview's hidden scene neither reads the storage nor draws, until it shows again
+    And the queue "default"
+    And the overview's scene is hidden, as on a phone
+    When an operator opens "/cronlyn"
+    And 3 executions of "default" succeed and the clock advances by 1 second
+    Then the scene receives no frame and the shipping label reads "Shipped" "0 succeeded"
+    When the scene reports that it shows again and the clock advances by 1 second
+    Then the scene receives a moving frame with no crate
+    And the shipping label reads "Shipped" "3 succeeded"
+
   Scenario: Each worker is a machine with its running jobs and its status
     And the live worker "node-a" running 2 jobs and the live worker "node-b" running none
     And the worker "node-c" marked dead, its last heartbeat at 2026-12-04T07:00:00Z
@@ -130,6 +156,13 @@ Feature: Dashboard factory floor
     When an operator opens "/cronlyn/floor"
     Then the scene has 9 pallet labels, the last one "Other (3 codes)" "3"
 
+  Scenario: An error code named Other is a pallet of its own
+    And 9 dead-lettered executions with the error code "Other"
+    When an operator opens "/cronlyn/floor"
+    Then the scene has the pallet label "Other" "9"
+    When they click the pallet label "Other"
+    Then a sheet opens with the title "Other"
+
   Scenario: A pallet holds 50; full ones are wrapped and stacked
     And 137 dead-lettered executions of "charge-legacy-gateway" whose last attempt threw "System.TimeoutException"
     When an operator opens "/cronlyn/floor" and clicks the pallet label "TimeoutException"
@@ -144,12 +177,30 @@ Feature: Dashboard factory floor
     Then the tray label reads "Dead-lettered 1.2k"
     And the sheet says "Grouped from the newest 1.0k of 1.2k dead letters."
 
+  Scenario: Rules for single jobs: the sheets say nothing of the dead letters left out of the grouping
+    And a rule hides "charge-legacy-gateway" from "bob@example.com"
+    And 1200 dead-lettered executions with the error code "CRN-LLM-INVALID-OUTPUT"
+    When "bob@example.com" opens "/cronlyn/floor"
+    And they click the pallet label "CRN-LLM-INVALID-OUTPUT"
+    Then a sheet opens with the title "CRN-LLM-INVALID-OUTPUT"
+    And the sheet does not say how many dead letters it grouped
+    When they close it and click the tray label
+    Then the sheet does not say how many dead letters it grouped
+
   Scenario: Retry a pallet from its sheet
     And 9 dead-lettered executions of "charge-legacy-gateway" whose last attempt threw "System.TimeoutException"
     When "alice@example.com" opens "/cronlyn/floor", clicks the pallet label "TimeoutException" and clicks "Retry 9"
     Then the 9 executions are enqueued again
     And the audit log has 9 "retry" entries by "alice@example.com" from "dashboard"
     And the toast says "9 retried" and offers "Cancel them"
+
+  Scenario: A pallet retries only what is still dead-lettered, and its toast cancels only those
+    And 9 dead-lettered executions of "charge-legacy-gateway" whose last attempt threw "System.TimeoutException"
+    When an operator opens "/cronlyn/floor" and clicks the pallet label "TimeoutException"
+    And 3 of the 9 executions are retried from code before they click "Retry 9"
+    Then the toast says "6 retried" and offers "Cancel them"
+    When they click "Cancel them" in the toast
+    Then 6 executions of "charge-legacy-gateway" are cancelled and 3 are enqueued
 
   Scenario: A belt opens the queue sheet, and its Pause button pauses the queue
     And 14 jobs wait in "default"
@@ -189,6 +240,14 @@ Feature: Dashboard factory floor
     When the viewer's session asks to retry the pallet "TimeoutException" anyway
     Then no execution of "charge-legacy-gateway" is enqueued again
     And the audit log records the refused "retry" of "charge-legacy-gateway" by "victor@example.com"
+
+  Scenario: An action the server refuses from the floor says why on the page
+    And the queue "emails" is active
+    And "alice@example.com" may change jobs
+    When "alice@example.com" opens "/cronlyn/floor"
+    And "alice@example.com" loses "jobs:write" and clicks the Pause button of the belt label "emails"
+    Then the queue "emails" is not paused
+    And the floor shows the error "'pause-queue' needs the permission 'jobs:write', which this user does not have."
 
   Scenario: Rules for single jobs: the floor shows no count and moves no crate that a hidden job would feed
     And a rule hides "charge-legacy-gateway" from "bob@example.com"
@@ -235,6 +294,13 @@ Feature: Dashboard factory floor
     When the 9 executions are retried from code and the clock advances by 1 second
     Then the scene receives no crate
     And the scene has no pallet label "TimeoutException"
+
+  Scenario: The pallets follow a dead letter that takes the place of another between two polls
+    And 9 dead-lettered executions of "charge-legacy-gateway" whose last attempt threw "System.TimeoutException"
+    And an operator has "/cronlyn/floor" open
+    When 1 of the 9 executions is retried from code and an execution of "default" is dead-lettered with the error code "CRN-LLM-INVALID-OUTPUT"
+    And the clock advances by 1 second
+    Then the scene has the pallet labels "TimeoutException" "8" and "CRN-LLM-INVALID-OUTPUT" "1"
 
   Scenario: An execution on a queue without a belt moves no crate, and its count still shows
     And the queues "q1", "q2", "q3", "q4", "q5", "q6" and "q7", highest priority first

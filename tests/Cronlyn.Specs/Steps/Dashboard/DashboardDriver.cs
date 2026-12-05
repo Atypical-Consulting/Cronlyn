@@ -61,7 +61,7 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
         bunit.JSInterop.Mode = JSRuntimeMode.Loose;
         SceneModule = bunit.JSInterop.SetupModule(ScenePath);
         SceneModule.Mode = JSRuntimeMode.Loose;
-        SceneMount = _sceneMount;
+        SetupMount();
         bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<IJobStorage>());
         bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<IJobScheduler>());
         bunit.Services.AddSingleton(scope.ServiceProvider.GetRequiredService<CronlynActor>());
@@ -95,7 +95,40 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
         set
         {
             _sceneMount = value;
-            SceneModule?.Setup<Cronlyn.Dashboard.Internal.Scene.SceneSupport?>("mount", _ => true).SetResult(new(value.Webgl, value.ReducedMotion));
+            SetupMount();
+        }
+    }
+
+    /// <summary>Whether the fake <c>mount</c> reports a hidden host, as the overview's scene is on a phone. Set it before the page opens.</summary>
+    public bool SceneHidden
+    {
+        get;
+        set
+        {
+            field = value;
+            SetupMount();
+        }
+    }
+
+    private bool _sceneFails;
+
+    /// <summary>Makes the fake <c>mount</c> throw, as a module that fails to start does in the browser. Set it before the page opens.</summary>
+    public void FailSceneMount()
+    {
+        _sceneFails = true;
+        SetupMount();
+    }
+
+    private void SetupMount()
+    {
+        var mount = SceneModule?.Setup<Cronlyn.Dashboard.Internal.Scene.SceneSupport?>("mount", _ => true);
+        if (_sceneFails)
+        {
+            mount?.SetException(new Microsoft.JSInterop.JSException("The scene could not start."));
+        }
+        else
+        {
+            mount?.SetResult(new(_sceneMount.Webgl, _sceneMount.ReducedMotion, SceneHidden));
         }
     }
 

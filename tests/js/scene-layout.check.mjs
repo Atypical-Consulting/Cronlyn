@@ -1,6 +1,6 @@
 // node tests/js/scene-layout.check.mjs: checks the factory floor's pure layout (src/Cronlyn.Dashboard/wwwroot/scene/scene-layout.js).
 import assert from 'node:assert/strict';
-import { anchors, backlog, layout, stack } from '../../src/Cronlyn.Dashboard/wwwroot/scene/scene-layout.js';
+import { anchors, backlog, layout, reserve, stack } from '../../src/Cronlyn.Dashboard/wwwroot/scene/scene-layout.js';
 
 const belts = n => Array.from({ length: n }, (_, i) => ({ key: `queue:${i}`, paused: false, waiting: 0 }));
 const machines = n => Array.from({ length: n }, (_, i) => ({ key: `worker:${i}`, lost: false, running: 0, belts: [] }));
@@ -37,5 +37,11 @@ assert.deepEqual(backlog(null), { cubes: 0, rows: 0 });
 const folded = anchors(layout({ belts: belts(2), machines: machines(4), pallets: [] }));
 assert.ok(folded.has('workers:0') && folded.has('queue:1') && folded.has('tray:0') && folded.has('ship:0') && folded.has('more:queues'));
 assert.ok(!anchors(layout({ belts: belts(1), machines: machines(3) })).has('workers:0'));
+
+// A frame's crates bound for a pallet are on their way before it draws: the pallet at 49 whose count reads 50 draws 49, then its crate
+// lands as the 50th. Crates to the shipping belt are not counted.
+const inflight = reserve(new Map([['pallet:1', 2]]), [{ belt: 'queue:0', to: 'pallet:0' }, { belt: 'queue:1', to: 'pallet:1' }, { belt: 'queue:0', to: 'ship' }]);
+assert.deepEqual([...inflight].sort(), [['pallet:0', 1], ['pallet:1', 3]]);
+assert.deepEqual(stack(50 - inflight.get('pallet:0')), { wrapped: 0, open: 49 });
 
 console.log('scene-layout: ok');

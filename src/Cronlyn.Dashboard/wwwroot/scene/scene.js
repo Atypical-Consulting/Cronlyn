@@ -3,23 +3,32 @@
 // places the labels (by data-scene-label) and reports a click on an object, which opens the same sheet as its label. Colours come from
 // the brand tokens. Under reduced motion, while the tab is hidden or the live connection is down, the floor is a still frame and no crate
 // moves. Ported from the approved mock (.impeccable/mocks/hifi/home.html).
-import { anchors, backlog, layout, stack, MAX_WRAPPED, PER_PALLET } from './scene-layout.js';
+import { anchors, backlog, layout, reserve, stack, MAX_WRAPPED, PER_PALLET } from './scene-layout.js';
 
 const scenes = new WeakMap();
 const NARROW = 520; // below this width labels keep their pixel size, so refitting never converges: colliding labels hide until a zoom
 let three; // the module promise, shared by every scene on the page
 
-/** Starts a scene on <paramref name="host">: reports whether the browser has WebGL and asks for reduced motion. */
+/**
+ * Starts a scene on <paramref name="host">: reports whether the browser has WebGL, asks for reduced motion, and the scene is hidden (the
+ * overview hides it on phones); then reports when it hides or shows, so a hidden scene neither reads the storage nor receives frames.
+ */
 export function mount(host, dotnet) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const s = { host, dotnet, draw: host.querySelector('.draw'), ov: host.querySelector('.ov'), frame: null, gl: null, webgl: hasWebgl(), reduced: motion.matches, motion };
+  const s = { host, dotnet, draw: host.querySelector('.draw'), ov: host.querySelector('.ov'), frame: null, gl: null, webgl: hasWebgl(), reduced: motion.matches, motion, hidden: !host.clientWidth };
   s.onMotion = () => {
     s.reduced = motion.matches;
     dotnet.invokeMethodAsync('MotionChangedAsync', s.reduced).catch(() => {});
     s.gl?.animate();
   };
   motion.addEventListener('change', s.onMotion);
-  s.resize = new ResizeObserver(() => draw(s));
+  s.resize = new ResizeObserver(() => {
+    if (s.hidden !== !host.clientWidth) {
+      s.hidden = !host.clientWidth;
+      dotnet.invokeMethodAsync('HiddenChangedAsync', s.hidden).catch(() => {});
+    }
+    draw(s);
+  });
   s.resize.observe(host);
   // A theme switch recolours the floor; a dropped connection stills it (CSS dims it).
   s.watch = new MutationObserver(() => { s.signature = null; draw(s); });
@@ -27,7 +36,7 @@ export function mount(host, dotnet) {
   // The labels' widths change once the web fonts load: refit then.
   document.fonts?.ready.then(() => { s.size = null; draw(s); });
   scenes.set(host, s);
-  return { webgl: s.webgl, reducedMotion: s.reduced };
+  return { webgl: s.webgl, reducedMotion: s.reduced, hidden: s.hidden };
 }
 
 /** Draws a frame. Its arrivals are the crates that moved since the previous poll; they are dropped when nobody can see them move. */
@@ -35,8 +44,7 @@ export async function update(host, frame) {
   const s = scenes.get(host);
   if (!s) return;
   s.frame = frame;
-  await draw(s);
-  if (s.gl && s.host.clientWidth && !still(s) && !document.hidden) for (const a of frame.arrivals ?? []) s.gl.send(a);
+  await draw(s, frame.arrivals ?? []);
 }
 
 /** Moves the floor page's camera: left, right, in, out or reset. */
@@ -48,6 +56,7 @@ export function view(host, move) {
 export function dispose(host) {
   const s = scenes.get(host);
   if (!s) return;
+  s.disposed = true; // a draw still waiting for three.js frees its renderer instead of starting it
   s.motion.removeEventListener('change', s.onMotion);
   s.resize.disconnect();
   s.watch.disconnect();
@@ -55,10 +64,12 @@ export function dispose(host) {
   scenes.delete(host);
 }
 
+/** Whether the browser has WebGL; the probe's context is released at once, so it does not count against the browser's limit. */
 function hasWebgl() {
   try {
-    const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+    const c = document.createElement('canvas'), gl = c.getContext('webgl2') || c.getContext('webgl');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return !!gl;
   } catch {
     return false;
   }
@@ -69,18 +80,25 @@ const still = s => s.reduced || s.frame?.still || offline();
 
 const css = (host, name) => getComputedStyle(host).getPropertyValue(name).trim() || '#888';
 
-/** Draws the last frame; three.js loads on the first draw of a visible host (the overview hides its scene on phones). */
-async function draw(s) {
-  if (!s.frame || !s.host.clientWidth) return; // a hidden host: the resize observer draws it once it shows
+/**
+ * Draws the last frame and sends its crates, when someone can see them move; three.js loads on the first draw of a visible host (the
+ * overview hides its scene on phones).
+ */
+async function draw(s, arrivals = []) {
+  if (s.disposed || !s.frame || !s.host.clientWidth) return; // a hidden host: the resize observer draws it once it shows
   if (s.webgl && !s.gl) {
     try {
-      s.gl = await (s.loading ??= floor3d(s)); // draws that come while three.js loads wait for the same renderer
+      const gl = await (s.loading ??= floor3d(s)); // draws that come while three.js loads wait for the same renderer
+      if (s.disposed) return gl.dispose(); // disposed while three.js loaded: free the renderer, never start its loop
+      s.gl = gl;
     } catch {
+      if (s.disposed) return;
       s.webgl = false; // the renderer could not start (a lost context, a blocked GPU): the plan works everywhere
       s.host.dataset.renderer = 'svg';
+      s.dotnet.invokeMethodAsync('PlanAsync').catch(() => {}); // Blazor drops the camera toolbar and keeps the 2D marker
     }
   }
-  if (s.gl) s.gl.show(s.frame);
+  if (s.gl) s.gl.show(s.frame, still(s) || document.hidden ? [] : arrivals);
   else plan(s);
 }
 
@@ -310,7 +328,8 @@ async function floor3d(s) {
       const shown = Math.max(0, t.count - (inflight.get(t.key) ?? 0)), { wrapped, open } = stack(shown);
       box(1.25, 0.03, 1.25, mats.dock, t.x, 0.015, t.z, t.key);
       for (let h = 0; h < wrapped; h++) wrapAt(t, h, t.key);
-      const T = { t, key: t.key, level: wrapped, shown, cubes: [], base: box(1.1, 0.1, 1.1, mats.pallet, t.x, 0.04 + wrapped * 0.5 + 0.05, t.z, t.key) };
+      // Its own material: a hover lights this pallet only.
+      const T = { t, key: t.key, level: wrapped, shown, cubes: [], base: box(1.1, 0.1, 1.1, mats.pallet.clone(), t.x, 0.04 + wrapped * 0.5 + 0.05, t.z, t.key) };
       heads.set(t.key, T.base);
       for (let i = 0; i < open; i++) addCube(T, i);
       towers.set(t.key, T);
@@ -399,7 +418,7 @@ async function floor3d(s) {
   /** Sends one crate that finished since the last poll from its belt, through a machine serving it, to the shipping belt or a pallet. */
   function send(arrival) {
     const l = lay.L.find(b => b.key === arrival.belt);
-    if (!l) return;
+    if (!l) return void (arrival.to !== 'ship' && land(arrival.to)); // no belt to start from: a crate show() reserved lands at once
     const live = lay.N.filter(n => !n.lost), n = live.find(m => m.belts?.includes(l.key)) ?? live[0];
     const now = performance.now(), wait = Math.max(0, 650 - (now - (laneT.get(l.key) ?? -1e9))) / 1000; // crates on one belt never overlap
     laneT.set(l.key, now + wait * 1000);
@@ -414,10 +433,10 @@ async function floor3d(s) {
     }
     const T = towers.get(arrival.to);
     if (T) {
-      inflight.set(T.key, (inflight.get(T.key) ?? 0) + 1);
-      const idx = T.shown + (inflight.get(T.key) - 1), c = cell(T.t, Math.min(Math.floor(idx / PER_PALLET), MAX_WRAPPED), idx % PER_PALLET);
+      // show() counted it in inflight before drawing the frame; it aims at the cell after the crates already flying to this pallet.
+      const idx = T.shown + flows.filter(f => f.to === T.key).length, c = cell(T.t, Math.min(Math.floor(idx / PER_PALLET), MAX_WRAPPED), idx % PER_PALLET);
       legs.push(act(() => m.material.color.copy(color('--cr-state-dead-lettered'))), hop(out, c, 1.4, 0.17 / 0.24));
-      flows.push({ m, t: 0, i: 0, legs, end: () => land(arrival.to) });
+      flows.push({ m, t: 0, i: 0, legs, to: T.key, end: () => land(arrival.to) });
     } else {
       const sh = lay.ship, a = V(Math.min(Math.max(out.x, sh.x0 + 0.3), sh.x1 - 0.6), y, sh.z), b = V(sh.x1 - 0.25, y, sh.z);
       legs.push(act(() => m.material.color.copy(color('--cr-state-succeeded'))), hop(out, a, 1.1), ride(a, b), fade());
@@ -476,8 +495,11 @@ async function floor3d(s) {
     if (!raf) { last = 0; raf = requestAnimationFrame(tick); }
   }
 
+  let gone = false;
   return {
-    show(frame) {
+    /** Draws a frame, then sends its crates; those bound for a pallet count as on their way first, since the frame's counts include them. */
+    show(frame, arrivals = []) {
+      reserve(inflight, arrivals);
       controls.enabled = !!frame.floor;
       renderer.domElement.style.touchAction = frame.floor ? 'none' : 'auto';
       const signature = JSON.stringify([frame.belts, frame.machines, frame.pallets]), changed = signature !== s.signature;
@@ -492,8 +514,8 @@ async function floor3d(s) {
       if (controls.enabled && lastP) relabel(s, lastP);
       animate();
       render();
+      for (const a of arrivals) send(a);
     },
-    send,
     animate,
     view(move) {
       s.moved = move !== 'reset';
@@ -509,6 +531,8 @@ async function floor3d(s) {
       if (lastP) relabel(s, lastP);
     },
     dispose() {
+      if (gone) return; // every draw that waited for three.js after a dispose frees it: once is enough
+      gone = true;
       cancelAnimationFrame(raf);
       controls.dispose();
       free(world);
