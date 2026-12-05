@@ -123,7 +123,7 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
         await GotoAsync(page, "/cronlyn/jobs/slow-progress");
         var before = await page.Locator("tr[data-job-id]").CountAsync();
 
-        await ClickUntilAsync(page, "Trigger", async () => await page.Locator("tr[data-job-id]").CountAsync() > before);
+        await ClickUntilAsync(page, "Trigger now", async () => await page.Locator("tr[data-job-id]").CountAsync() > before);
         var id = await page.Locator("tr[data-job-id]").First.GetAttributeAsync("data-job-id");
         await page.Locator($"a[href='executions/{id}']").ClickAsync();
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Logs" })).ToBeVisibleAsync();
@@ -172,14 +172,17 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
 
         // Trigger, pause, resume and change the schedule of the recurring job.
         await GotoAsync(page, "/cronlyn/jobs/always-fails");
-        var schedule = page.Locator("p:has(code)").First;
+        var schedule = page.Locator("[data-recurring-job] dl").First;
+        var paused = page.Locator("[data-recurring-job] .panel-head .chip", new() { HasText = "Paused" });
         var before = await page.Locator("tr[data-job-id]").CountAsync();
-        await ClickUntilAsync(page, "Trigger", async () => await page.Locator("tr[data-job-id]").CountAsync() > before);
-        await ClickUntilAsync(page, "Pause", async () => (await schedule.TextContentAsync())!.Contains("(paused)", StringComparison.Ordinal));
-        await ClickUntilAsync(page, "Resume", async () => !(await schedule.TextContentAsync())!.Contains("(paused)", StringComparison.Ordinal));
-        await page.GetByLabel("Cron").FillAsync("30 4 1 1 *");
+        await ClickUntilAsync(page, "Trigger now", async () => await page.Locator("tr[data-job-id]").CountAsync() > before);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Pause…", Exact = true }).ClickAsync();
+        await ClickUntilAsync(page, "Pause job", async () => await paused.CountAsync() == 1);
+        await ClickUntilAsync(page, "Resume", async () => await paused.CountAsync() == 0);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Change schedule…", Exact = true }).ClickAsync();
+        await page.GetByLabel("Cron expression").FillAsync("30 4 1 1 *");
         await page.GetByLabel("Time zone").FillAsync("Europe/Brussels");
-        await ClickUntilAsync(page, "Change schedule", async () => await schedule.Locator("code").TextContentAsync() == "30 4 1 1 *");
+        await ClickUntilAsync(page, "Save", async () => await schedule.Locator("code").TextContentAsync() == "30 4 1 1 *");
         await Expect(schedule).ToContainTextAsync("Europe/Brussels");
         await Expect(page.GetByRole(AriaRole.Alert)).ToHaveCountAsync(0);
 
@@ -200,8 +203,8 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
         var page = await PageAsync("vic");
 
         await GotoAsync(page, "/cronlyn/jobs/always-fails");
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "History" })).ToBeVisibleAsync();
-        foreach (var action in new[] { "Trigger", "Pause", "Resume", "Change schedule", "Retry", "Cancel", "Delete" })
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Recent runs" })).ToBeVisibleAsync();
+        foreach (var action in new[] { "Trigger now", "Pause…", "Resume", "Change schedule…", "Backfill…", "Run now", "Retry", "Cancel", "Delete" })
         {
             await Expect(page.GetByRole(AriaRole.Button, new() { Name = action, Exact = true })).ToHaveCountAsync(0);
         }

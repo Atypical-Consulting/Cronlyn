@@ -179,6 +179,34 @@ internal sealed class DashboardActions(
         });
     }
 
+    /// <summary>Why a job that takes a payload has no Run now: the page shows it on the disabled button, and the server refuses with it.</summary>
+    public const string RunNowNeedsNoPayload = "This job takes a payload: open one of its executions and use Run again or Retry.";
+
+    /// <summary>
+    /// "Run now" on an on-demand job: enqueues a new execution without a payload on the job's queue, audited as <c>run-now</c> on the job with
+    /// the new job's id. Needs <c>jobs:write</c>, like any enqueue; a job that takes a payload is refused, since there is none to give it.
+    /// </summary>
+    public async Task RunNowAsync(string jobName)
+        => await ActAsync(CronlynAction.Schedule, await TargetAsync(jobName), "run-now", async () =>
+        {
+            if (registry.Find(jobName) is { PayloadType: not null })
+            {
+                throw new InvalidOperationException(RunNowNeedsNoPayload);
+            }
+
+            var id = await scheduler.EnqueueAsync(jobName);
+            await storage.AppendAuditAsync(new AuditEntry
+            {
+                Timestamp = clock.GetUtcNow(),
+                Actor = actor.Name,
+                Source = Source,
+                Action = "run-now",
+                Target = jobName,
+                Result = id.ToString(),
+                Succeeded = true,
+            });
+        });
+
     public async Task ResumeQueueAsync(string queue) => await ActAsync(CronlynAction.Resume, QueueTarget(queue), "resume-queue", () => scheduler.ResumeQueueAsync(queue));
 
     /// <summary>Gives a recurring job with a cron schedule a new cron and time zone, keeping its payload and the rest of its schedule; an interval schedule is refused.</summary>

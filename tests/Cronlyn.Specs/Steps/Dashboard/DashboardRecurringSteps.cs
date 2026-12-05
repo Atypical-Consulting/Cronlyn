@@ -33,11 +33,11 @@ public sealed class DashboardRecurringSteps(CronlynTestContext context, Dashboar
     [Then(@"^""([^""]+)"" shows ""([^""]+)"", ""([^""]+)"" and the next run at (\S+)$")]
     public void ThenTheRecurringJobShows(string name, string description, string source, string next)
     {
-        var panel = Panel(name);
-        panel.QuerySelector(".schedule + .hint")!.TextContent.Trim().ShouldBe(description);
-        panel.QuerySelectorAll(".tags .tag").Select(t => t.TextContent.Trim()).ShouldBe([source]);
-        var nextRun = panel.QuerySelectorAll(".facts > div").Single(d => d.QuerySelector("dt")!.TextContent == "Next run");
-        nextRun.QuerySelector("time")!.GetAttribute("datetime").ShouldBe(CronlynTestContext.ParseTime(next).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture));
+        var facts = Panel(name).QuerySelector("dl")!;
+        IElement Fact(string label) => facts.QuerySelectorAll("dt").Single(dt => dt.TextContent == label).NextElementSibling!;
+        Fact("Runs").TextContent.Trim().ShouldBe($"{description} · UTC");
+        Fact("Source").TextContent.Trim().ShouldBe(source);
+        Fact("Next run").QuerySelector("time")!.GetAttribute("datetime").ShouldBe(CronlynTestContext.ParseTime(next).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Then(@"^""([^""]+)"" says ""([^""]+)""$")]

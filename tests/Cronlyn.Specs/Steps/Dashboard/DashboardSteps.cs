@@ -17,7 +17,7 @@ namespace Cronlyn.Specs.Steps.Dashboard;
 [Binding]
 public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver dashboard)
 {
-    private static readonly string[] Actions = ["Retry", "Cancel", "Delete", "Trigger", "Pause", "Resume", "Change schedule"];
+    private static readonly string[] Actions = ["Retry", "Cancel", "Delete", "Trigger now", "Pause…", "Change schedule…"];
 
     private const string Running = "import-catalog";
     private const string Succeeding = "send-welcome-email";
@@ -218,7 +218,7 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
     public void ThenTheyCanSeeItsHistory()
         => dashboard.Html!.ShouldContain($"data-job-id=\"{context.LastJobId}\"", Case.Sensitive);
 
-    [Then(@"^the ""Retry"", ""Cancel"", ""Delete"", ""Trigger"", ""Pause"", ""Resume"" and ""Change schedule"" actions are hidden$")]
+    [Then(@"^the ""Retry"", ""Cancel"", ""Delete"", ""Trigger now"", ""Pause…"" and ""Change schedule…"" actions are hidden$")]
     public async Task ThenTheActionsAreHidden()
     {
         // The page's content only: the reconnect dialog has its own Retry and Resume, for the connection, not for jobs.
@@ -345,11 +345,10 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
         var form = page.Find("form[aria-label='Backfill a past range']");
         form.QuerySelector("input[name='backfillFrom']")!.Change(Local(first));
         form.QuerySelector("input[name='backfillTo']")!.Change(Local(last));
-        await form.SubmitAsync();
+        // Backfill stays disabled until Preview counted the range.
+        await page.FindAll("form[aria-label='Backfill a past range'] button").Single(b => b.TextContent.Trim() == "Preview").ClickAsync(new MouseEventArgs());
+        await page.Find("form[aria-label='Backfill a past range']").SubmitAsync();
         await context.WaitUntilIdleAsync();
-
-        // What a datetime-local input sends: the UTC time the operator typed, without an offset.
-        static string Local(string time) => CronlynTestContext.ParseTime(time).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     [Then(@"^the page reports ""([^""]+)""$")]
@@ -367,7 +366,7 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
     public void ThenThePageExplains(string message)
     {
         var page = dashboard.Page!;
-        page.WaitForAssertion(() => page.FindAll("[data-diagnosis] li").Select(li => li.Children[1].TextContent).ShouldContain(message));
+        page.WaitForAssertion(() => page.FindAll("[data-diagnosis] li .v").Select(v => v.TextContent).ShouldContain(message));
     }
 
     // ---------------------------------------------------------------- reconnect dialog
@@ -419,4 +418,7 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
             ?? throw new InvalidOperationException($"The page has no reconnect dialog:\n{dashboard.Html}");
 
     private static string[] QuotedTexts(string list) => [.. list.Split('"').Where((_, i) => i % 2 == 1)];
+
+    /// <summary>What a datetime-local input sends: the UTC time the operator typed, without an offset.</summary>
+    internal static string Local(string time) => CronlynTestContext.ParseTime(time).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 }

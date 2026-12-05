@@ -1,17 +1,54 @@
 @inherits LivePage
+@using Cronlyn.Dashboard.Internal.Job
 @inject IJobStorage Storage
 @inject IJobScheduler Scheduler
 @inject IScheduleParser Parser
+@inject JobRegistry Registry
+@inject IServiceProvider Services
 
 @*
     A job type and its recurring jobs (several per job type: one per customer, for example), or one recurring job whose name is not its
-    job type's (/jobs/sync-customer-42), which approval and audit links point to.
+    job type's (/jobs/sync-customer-42), which approval and audit links point to. It answers, top to bottom: is it fine, what holds it back,
+    how is it scheduled, and how did its last runs go.
 *@
-<PageHeader Title="@Name" Mono="true" Trail="@Trail" Subtitle="@Subtitle" />
+<PageHeader Title="@Name" Mono="true" Trail="@Trail" Subtitle="@Subtitle">
+    <Badges>
+        @if (!_hidden)
+        {
+            @if (_failing is { } failing)
+            {
+                <span class="chip s-dead-lettered" data-health-chip>@Ui.Icon("octagon-x")Failing for @Ui.Duration(Now - (failing.At ?? Now))</span>
+            }
+            else
+            {
+                <span class="chip s-succeeded" data-health-chip>@Ui.Icon("circle-check")Healthy</span>
+            }
+        }
+    </Badges>
+    <Actions>
+        @if (!_hidden)
+        {
+            @if (_retryable > 0 && Can(CronlynAction.Retry, _target))
+            {
+                <button type="button" class="btn btn-primary" title="@Ui.Exact(_retryable)" @onclick="RetryAsync">@Ui.Icon("rotate-ccw")Retry @Ui.Metric(_retryable) dead-lettered</button>
+            }
+            @if (_failing is not null && LatestDeadLettered is not null)
+            {
+                <button type="button" class="btn" disabled="@_explaining" @onclick="ExplainAsync">@Ui.Icon("scan-search")Explain</button>
+            }
+            @if (_recurring.Count == 0 && Can(CronlynAction.Schedule, _target))
+            {
+                var takesPayload = Registry.Find(JobName)?.PayloadType is not null;
+                <button type="button" class="btn" disabled="@takesPayload" title="@(takesPayload ? DashboardActions.RunNowNeedsNoPayload : null)"
+                        @onclick="@(() => RunAsync(a => a.RunNowAsync(JobName)))">@Ui.Icon("play")Run now</button>
+            }
+        }
+    </Actions>
+</PageHeader>
 
-@if (Error is not null)
+@if ((Error ?? _explainError) is { } error)
 {
-    <Alert>@Error</Alert>
+    <Alert>@error</Alert>
 }
 
 @if (_hidden)
@@ -20,266 +57,218 @@
 }
 else
 {
-    @foreach (var recurring in _recurring)
+    @if (_failing is not null && _lastError is { } lastError)
     {
-        var target = _targets[recurring.Name];
-        var form = _forms[recurring.Name];
-        var schedule = recurring.Schedule;
-        var headingId = $"recurring-{recurring.Name}";
-        <section class="panel" aria-labelledby="@headingId" data-recurring-job="@recurring.Name" @key="recurring.Name">
+        <div class="err" data-last-error>
+            @if (lastError.Code is not null)
+            {
+                <span class="code">@lastError.Code</span>
+            }
+            <span data-message>@lastError.Message</span>
+        </div>
+    }
+
+    @if (_explanation is { } explanation)
+    {
+        <section class="panel explanation" data-explanation="@_explained" aria-labelledby="explained">
             <div class="panel-head">
-                <h2 id="@headingId" class="@(recurring.Name == Name ? null : "mono")">@(recurring.Name == Name ? "Schedule" : recurring.Name)</h2>
-                <span class="tags">
-                    @if (recurring.IsPaused)
-                    {
-                        <span class="tag tag-warn">@Ui.Icon("pause")Paused</span>
-                    }
-                    else if (recurring.NextDueAt is null)
-                    {
-                        <span class="tag">Ended</span>
-                    }
-                    <span class="tag">@Ui.Label(recurring.Source)</span>
-                </span>
+                <h2 id="explained">Why it failed</h2>
+                @if (explanation.WrittenByModel)
+                {
+                    <span class="tag">Written by a model</span>
+                }
             </div>
-            <p class="schedule"><code>@Ui.Schedule(schedule)</code> <span>@(schedule.TimeZone ?? "UTC")</span>@(recurring.IsPaused ? " (paused)" : "")</p>
-            <p class="hint">@Describe(schedule)</p>
-            @if (recurring.IsPaused)
-            {
-                <p class="hint" data-pause-reason>
-                    Paused@(recurring.PausedBy is null ? "" : $" by {recurring.PausedBy}")@(recurring.PausedAt is null ? "" : " ")@Ui.When(recurring.PausedAt, Now)@(recurring.PauseReason is null ? "." : $": {recurring.PauseReason}")
-                    No run while paused. Resume to run it again from the next occurrence.
-                </p>
-            }
-            <dl class="facts">
-                <div>
-                    <dt>Next run</dt>
-                    <dd>
-                        @if (recurring.IsPaused)
-                        {
-                            <text>None while paused</text>
-                        }
-                        else if (recurring.NextDueAt is { } next)
-                        {
-                            @Ui.When(next, Now)
-                        }
-                        else
-                        {
-                            <text>Ended</text>
-                        }
-                    </dd>
-                </div>
-                <div><dt>Last occurrence</dt><dd>@if (recurring.LastOccurrence is { } last) { @Ui.When(last, Now) } else { <text>None yet</text> }</dd></div>
-                <div><dt>Occurrences</dt><dd>@recurring.OccurrenceCount.ToString("N0", CultureInfo.InvariantCulture)@(schedule.MaxOccurrences is { } max ? $" of {max.ToString("N0", CultureInfo.InvariantCulture)}" : "")</dd></div>
-                @if (_ofJob is null && recurring.JobName != Name)
+            <p class="lead-in" data-explanation-summary>@explanation.Summary</p>
+            <h3>Probable cause</h3>
+            <p data-explanation-cause>@explanation.ProbableCause</p>
+            <h3>Suggested fixes</h3>
+            <ul class="fixes" data-explanation-fixes>
+                @foreach (var fix in explanation.SuggestedFixes)
                 {
-                    <div><dt>Job</dt><dd class="mono">@recurring.JobName</dd></div>
+                    <li>@fix</li>
                 }
-                @if (schedule.SkipOn is not null)
-                {
-                    <div><dt>Skips on</dt><dd class="mono">@schedule.SkipOn</dd></div>
-                }
-                @if (schedule.PostponeOn is not null)
-                {
-                    <div><dt>Postpones on</dt><dd class="mono">@schedule.PostponeOn</dd></div>
-                }
-                @if (schedule.StartAt is { } start)
-                {
-                    <div><dt>Starts</dt><dd>@Ui.When(start, Now)</dd></div>
-                }
-                @if (schedule.EndAt is { } end)
-                {
-                    <div><dt>Ends</dt><dd>@Ui.When(end, Now)</dd></div>
-                }
-                @if (recurring.UpdatedBy is not null)
-                {
-                    <div><dt>Changed by</dt><dd>@recurring.UpdatedBy @Ui.When(recurring.UpdatedAt, Now)</dd></div>
-                }
-            </dl>
-            @if (recurring.Source != RecurringJobSource.Runtime)
-            {
-                <p class="hint" data-declared>
-                    @(recurring.Source == RecurringJobSource.Code ? "Declared in code" : "Declared in configuration"): a change made here lasts until the next deploy that changes the @(recurring.Source == RecurringJobSource.Code ? "code" : "configuration").
-                </p>
-            }
-            @if (Can(CronlynAction.Trigger, target))
-            {
-                <div class="toolbar">
-                    <button type="button" class="btn btn-primary" @onclick="@(() => RunAsync(a => a.TriggerAsync(recurring.Name)))">@Ui.Icon("play")Trigger</button>
-                    @if (!recurring.IsPaused)
-                    {
-                        <input name="pauseReason" class="input" autocomplete="off" placeholder="Reason to pause (optional)" aria-label="Reason to pause"
-                               value="@form.PauseReason" @onchange="@(e => form.PauseReason = e.Value as string)" />
-                    }
-                    <button type="button" class="btn" disabled="@recurring.IsPaused" @onclick="@(() => PauseAsync(recurring.Name, form))">@Ui.Icon("pause")Pause</button>
-                    <button type="button" class="btn" disabled="@(!recurring.IsPaused)" @onclick="@(() => RunAsync(a => a.ResumeAsync(recurring.Name)))">@Ui.Icon("play")Resume</button>
-                    @if (recurring.Source == RecurringJobSource.Runtime && Can(CronlynAction.Unschedule, target))
-                    {
-                        @if (form.ConfirmRemove)
-                        {
-                            <div class="confirm" role="group" aria-labelledby="@($"remove-{recurring.Name}")">
-                                <span id="@($"remove-{recurring.Name}")">Remove the recurring job @recurring.Name? It creates no more executions; past ones stay.</span>
-                                <button type="button" class="btn btn-danger" @onclick="@(() => RemoveAsync(recurring.Name))">@Ui.Icon("trash-2")Remove for good</button>
-                                <button type="button" class="btn" @onclick="@(() => form.ConfirmRemove = false)">Keep it</button>
-                            </div>
-                        }
-                        else
-                        {
-                            <button type="button" class="btn btn-quiet-danger" @onclick="@(() => form.ConfirmRemove = true)">@Ui.Icon("trash-2")Remove</button>
-                        }
-                    }
-                </div>
-            }
-            @if (Can(CronlynAction.ChangeSchedule, target) && schedule.Cron is null)
-            {
-                @* The form edits a cron only: an interval would silently become a cron. *@
-                <p class="hint" data-schedule-read-only>Only a cron schedule can be changed here: change this one in the code or configuration that declares it, with the MCP tool <code>schedule_job</code>, or with <code>AddOrUpdateRecurringAsync</code>.</p>
-            }
-            else if (Can(CronlynAction.ChangeSchedule, target))
-            {
-                <form class="schedule-form" aria-label="Change the schedule" @onsubmit="@(() => ChangeScheduleAsync(recurring.Name, form))">
-                    <label class="field">Cron <input name="cron" class="input mono" autocomplete="off" spellcheck="false" @bind="form.Cron" /></label>
-                    <label class="field">Time zone <input name="timeZone" class="input" autocomplete="off" spellcheck="false" placeholder="UTC" @bind="form.TimeZone" /></label>
-                    <button type="submit" class="btn">Change schedule</button>
-                    <p class="hint field-hint">5 fields, or 6 with seconds first. An IANA time zone such as <code>Europe/Brussels</code>; empty means UTC. The payload, calendars and limits stay.</p>
-                </form>
-            }
-            @if (Can(CronlynAction.Trigger, target))
-            {
-                <form class="schedule-form" aria-label="Backfill a past range" @onsubmit="@(() => BackfillAsync(recurring.Name, form, dryRun: false))">
-                    <label class="field">From (UTC) <input type="datetime-local" step="1" name="backfillFrom" class="input" @bind="form.BackfillFrom" /></label>
-                    <label class="field">To (UTC) <input type="datetime-local" step="1" name="backfillTo" class="input" @bind="form.BackfillTo" /></label>
-                    <div class="toolbar">
-                        <button type="button" class="btn" @onclick="@(() => BackfillAsync(recurring.Name, form, dryRun: true))">Preview</button>
-                        <button type="submit" class="btn">Backfill</button>
-                    </div>
-                    <p class="hint field-hint" data-backfill-result role="status">@(form.BackfillResult ?? "One execution per occurrence in the range, both ends included; an occurrence that already has one gets none.")</p>
-                </form>
-            }
+            </ul>
         </section>
     }
 
-    @if (_moreRecurring)
-    {
-        <p class="hint">Showing the first @MaxRecurring recurring jobs of @Name.</p>
-    }
-
-    @if (_diagnosis is { } diagnosis)
-    {
-        <section class="panel" aria-labelledby="diagnosis" data-diagnosis>
-            <div class="panel-head">
-                <h2 id="diagnosis">Why it does not run</h2>
-                <span class="hint">Checked every second</span>
-            </div>
-            @if (diagnosis.Findings.Count == 0)
+    <div class="job-grid">
+        @{
+            var last = _runs.FirstOrDefault();
+            var own = Own;
+        }
+        <div class="kpi" data-kpi="Last run">
+            <span class="l">Last run</span>
+            @if (last is null)
             {
-                <p class="empty">Nothing holds this job back.</p>
+                <span class="v">–</span><span class="c">No run yet</span>
             }
             else
             {
-                <ul class="findings">
-                    @foreach (var finding in diagnosis.Findings)
-                    {
-                        <li data-check="@finding.Check"><span class="tag tag-warn">@Label(finding.Check)</span> <span>@finding.Message</span></li>
-                    }
-                </ul>
+                <span class="v"><StateBadge State="last.State" /></span>
+                <span class="c">@Ui.Relative(last.CreatedAt, Now)@(Ui.Duration(last, Now) is { } lastDuration ? $" · {lastDuration}" : "")</span>
             }
-        </section>
-    }
-
-    <section class="panel" aria-labelledby="history">
-        <div class="panel-head">
-            <h2 id="history">History</h2>
-            <a class="hint" href="@($"./?name={Uri.EscapeDataString(_ofJob ?? Name)}")">Filter the executions list</a>
         </div>
-        @if (_history.Count == 0)
+        <div class="kpi" data-kpi="Success rate">
+            <span class="l">Success rate</span>
+            <span class="v">@SuccessRate@if (SuccessRate != "–") { <small> %</small> }</span>
+            <span class="c">last @_runs.Count runs</span>
+        </div>
+        <div class="kpi" data-kpi="Duration p50">
+            <span class="l">Duration p50</span>
+            <span class="v">@Percentile(0.5)</span>
+            <span class="c">p95 @Percentile(0.95)</span>
+        </div>
+        @if (own is null)
         {
-            <p class="empty">No execution yet.@(_recurring.Count == 0 ? "" : " The next occurrence creates one, or press Trigger to run it now.")</p>
+            <div class="kpi @(_retryable > 0 ? "bad" : null)" data-kpi="Dead-lettered">
+                <span class="l">Dead-lettered</span>
+                <span class="v" title="@Ui.Exact(_retryable)">@Ui.Metric(_retryable)</span>
+                <span class="c">@(_retryable > 0 ? "waiting for a retry" : "nothing to retry")</span>
+            </div>
         }
         else
         {
-            <div class="table-wrap">
-                <table class="table">
-                    <thead><tr><th scope="col">Execution</th><th scope="col">State</th>@if (_recurring.Count > 1) { <th scope="col">Recurring job</th> }<th scope="col" class="n">Attempt</th><th scope="col">Created</th><th scope="col" class="n">Duration</th>@if (CanChange) { <th scope="col"><span class="sr-only">Actions</span></th> }</tr></thead>
-                    <tbody>
-                        @foreach (var job in _history)
-                        {
-                            <tr @key="job.Id" data-job-id="@job.Id">
-                                <td data-label="Execution"><a class="id" href="executions/@job.Id">@job.Id</a></td>
-                                <td data-label="State"><StateBadge State="job.State" /></td>
-                                @if (_recurring.Count > 1)
-                                {
-                                    <td data-label="Recurring job" class="mono">@job.RecurringJobName</td>
-                                }
-                                <td data-label="Attempt" class="n">@job.Attempt</td>
-                                <td data-label="Created">@Ui.When(job.CreatedAt, Now)</td>
-                                <td data-label="Duration" class="n">@Ui.Duration(job, Now)</td>
-                                @if (CanChange)
-                                {
-                                    <td class="row-actions">
-                                        @if (Can(CronlynAction.Retry, Target(job)))
-                                        {
-                                            @* Behind a disclosure: the list moves every second, so a click never lands on a destructive button by accident. *@
-                                            <details class="row-menu">
-                                                <summary>@Ui.Icon("ellipsis")<span class="sr-only">Actions for execution @job.Id</span></summary>
-                                                <ExecutionActions Job="job" Compact="true" CanDelete="@Can(CronlynAction.Delete, Target(job))" OnAction="@(action => RunAsync(ExecutionActions.For(job.Id, action)))" />
-                                            </details>
-                                        }
-                                    </td>
-                                }
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+            <div class="kpi @(_retryable > 0 ? "bad" : null)" data-kpi="Next run">
+                <span class="l">Next run</span>
+                <span class="v">@(own.IsPaused ? "Paused" : own.NextDueAt is { } next ? Ui.Relative(next, Now) : "Ended")</span>
+                <span class="c" title="@Ui.Exact(_retryable)">@(_retryable > 0 ? $"{Ui.Metric(_retryable)} dead-lettered" : Describe(own.Schedule))</span>
             </div>
         }
-    </section>
+
+        @if (_diagnosis is { } diagnosis)
+        {
+            <WhyPanel Diagnosis="diagnosis" Queue="@Queue" Recurring="own" LiveNodes="_live" Failing="@(_failing is not null)" Now="Now"
+                      Class="@(own is null ? "span-all" : "span-5")" />
+        }
+
+        @foreach (var recurring in _recurring)
+        {
+            var target = _targets[recurring.Name];
+            <SchedulePanel @key="recurring.Name" Recurring="recurring" Form="_forms[recurring.Name]" Words="@Describe(recurring.Schedule)"
+                           IsOwn="@(recurring == own)" ShowJob="@(_ofJob is null && recurring.JobName != Name)" Now="Now"
+                           CanTrigger="@Can(CronlynAction.Trigger, target)" CanChangeSchedule="@Can(CronlynAction.ChangeSchedule, target)"
+                           CanRemove="@Can(CronlynAction.Unschedule, target)" Class="@(recurring == own ? "span-7" : "span-all")"
+                           OnAction="@(action => RunAsync(_ => action()))" />
+        }
+
+        @if (_moreRecurring)
+        {
+            <p class="hint span-all">Showing the first @MaxRecurring recurring jobs of @Name.</p>
+        }
+
+        <RunsPanel Runs="_runs" Next="_next" Now="Now" />
+
+        <section class="panel span-all" aria-labelledby="recent" data-recent-runs>
+            <div class="panel-head">
+                <h2 id="recent">Recent runs</h2>
+                <a class="btn btn-sm btn-ghost" href="@($"runs?name={Uri.EscapeDataString(JobName)}")">All runs@(Ui.Icon("arrow-right"))</a>
+            </div>
+            @if (_runs.Count == 0)
+            {
+                <p class="empty">No execution yet.@(_recurring.Count == 0 ? "" : " The next occurrence creates one, or press Trigger now to run it now.")</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead><tr><th scope="col">Execution</th><th scope="col">State</th>@if (_recurring.Count > 1) { <th scope="col">Recurring job</th> }<th scope="col" class="n">Attempt</th><th scope="col">Created</th><th scope="col" class="n">Duration</th>@if (CanChange) { <th scope="col"><span class="sr-only">Actions</span></th> }</tr></thead>
+                        <tbody>
+                            @foreach (var job in _runs.Take(RecentRuns))
+                            {
+                                <tr @key="job.Id" data-job-id="@job.Id">
+                                    <td data-label="Execution"><a class="id" href="executions/@job.Id">@job.Id</a></td>
+                                    <td data-label="State"><StateBadge State="job.State" />@if (job.ErrorCode is { } errorCode) { <code class="code-error">@errorCode</code> }</td>
+                                    @if (_recurring.Count > 1)
+                                    {
+                                        <td data-label="Recurring job" class="mono">@job.RecurringJobName</td>
+                                    }
+                                    <td data-label="Attempt" class="n">@job.Attempt</td>
+                                    <td data-label="Created">@Ui.When(job.CreatedAt, Now)</td>
+                                    <td data-label="Duration" class="n">@Ui.Duration(job, Now)</td>
+                                    @if (CanChange)
+                                    {
+                                        <td class="row-actions">
+                                            @if (Can(CronlynAction.Retry, Target(job)))
+                                            {
+                                                @* Behind a disclosure: the list moves every second, so a click never lands on a destructive button by accident. *@
+                                                <details class="row-menu">
+                                                    <summary>@Ui.Icon("ellipsis")<span class="sr-only">Actions for execution @job.Id</span></summary>
+                                                    <ExecutionActions Job="job" Compact="true" CanDelete="@Can(CronlynAction.Delete, Target(job))" OnAction="@(action => RunAsync(ExecutionActions.For(job.Id, action)))" />
+                                                </details>
+                                            }
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </div>
 }
 
 @code {
     // ponytail: the first 100 recurring jobs of a job type on its page; page them once a job type has more.
     private const int MaxRecurring = 100;
+    private const int MaxRuns = 48;
+    private const int RecentRuns = 10;
+    private const int NextOccurrences = 12;
 
     [Parameter] public string Name { get; set; } = "";
 
     private IReadOnlyList<RecurringJob> _recurring = [];
     private Dictionary<string, JobTarget> _targets = [];
-    private readonly Dictionary<string, RecurringForm> _forms = [];
+    private readonly Dictionary<string, SchedulePanel.RecurringForm> _forms = [];
     private bool _moreRecurring;
     private string? _ofJob;
-    private IReadOnlyList<JobExecution> _history = [];
-
-    private async Task PauseAsync(string recurringJobName, RecurringForm form)
-    {
-        var reason = form.PauseReason?.Trim();
-        await RunAsync(a => a.PauseAsync(recurringJobName, string.IsNullOrEmpty(reason) ? null : reason));
-        form.PauseReason = null;
-    }
-
+    private IReadOnlyList<JobExecution> _runs = [];
     private bool _hidden;
+    private JobTarget _target = new("", null);
     private JobDiagnosis? _diagnosis;
+    private HealthItem? _failing;
+    private long _retryable;
+    private int _live;
+    private IReadOnlyList<DateTimeOffset> _next = [];
+    private (string? Code, string Message)? _lastError;
+    private FailureExplanation? _explanation;
+    private JobId? _explained;
+    private string? _explainError;
+    private bool _explaining;
+
+    /// <summary>The job type the page is about: the page's name, or the job type of the recurring job it shows.</summary>
+    private string JobName => _ofJob ?? Name;
+
+    /// <summary>The recurring job named like the page, else the job type's first; null for an on-demand job.</summary>
+    private RecurringJob? Own => _recurring.FirstOrDefault(r => r.Name == Name) ?? _recurring.FirstOrDefault();
+
+    private string Queue => Registry.Find(JobName)?.Options.Queue ?? _runs.FirstOrDefault()?.Queue ?? "default";
+
+    private JobExecution? LatestDeadLettered => _runs.FirstOrDefault(j => j.State == JobState.DeadLettered);
 
     private IReadOnlyList<(string, string)> Trail => _ofJob is { } job ? [("Runs", "runs"), (job, $"jobs/{Uri.EscapeDataString(job)}")] : [("Runs", "runs")];
 
     private string? Subtitle => _hidden ? null
-        : _ofJob is { } job ? $"Recurring job of {job}"
-        : _recurring.Count switch { 0 => "Job", 1 => "Recurring job", var n => $"Job with {n} recurring jobs" };
+        : Own is { } own ? $"{Describe(own.Schedule)} · {own.Schedule.TimeZone ?? "UTC"} · queue {Queue}"
+        : $"Runs on demand · queue {Queue}";
 
-    /// <summary>What the operator types in a recurring job's forms, kept across refreshes.</summary>
-    private sealed class RecurringForm
+    /// <summary>Succeeded out of Succeeded and Dead-lettered, as a whole percentage; – when neither is among the runs read.</summary>
+    private string SuccessRate
     {
-        public string? Cron { get; set; }
+        get
+        {
+            var succeeded = _runs.Count(j => j.State == JobState.Succeeded);
+            var finished = succeeded + _runs.Count(j => j.State == JobState.DeadLettered);
+            return finished == 0 ? "–" : Math.Round(100.0 * succeeded / finished, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
+        }
+    }
 
-        public string? TimeZone { get; set; }
-
-        public DateTime? BackfillFrom { get; set; }
-
-        public DateTime? BackfillTo { get; set; }
-
-        public string? BackfillResult { get; set; }
-
-        public bool ConfirmRemove { get; set; }
-
-        public string? PauseReason { get; set; }
+    /// <summary>The nearest-rank percentile of the durations of the runs that started and finished (a running one is left out); – without any.</summary>
+    private string Percentile(double p)
+    {
+        var durations = _runs.Where(j => j.State != JobState.Running && j.StartedAt is not null && j.FinishedAt is not null)
+            .Select(j => j.FinishedAt!.Value - j.StartedAt!.Value).Order().ToList();
+        return durations.Count == 0 ? "–" : Ui.Duration(durations[Math.Max(0, (int)Math.Ceiling(p * durations.Count) - 1)]);
     }
 
     private static JobTarget Target(JobExecution job) => new(job.JobName, job.Queue, job.Id);
@@ -289,10 +278,11 @@ else
         // A recurring job whose name is not a job type's: its page shows it alone, with its own executions.
         var named = await Storage.GetRecurringJobAsync(Name);
         _ofJob = named is { } own && own.JobName != Name ? own.JobName : null;
-        _hidden = !Can(CronlynAction.Read, await Actions.TargetAsync(Name));
+        _target = await Actions.TargetAsync(Name);
+        _hidden = !Can(CronlynAction.Read, _target);
         if (_hidden)
         {
-            (_recurring, _history, _diagnosis, _moreRecurring) = ([], [], null, false);
+            (_recurring, _runs, _diagnosis, _moreRecurring, _failing, _retryable, _next, _lastError) = ([], [], null, false, null, 0, [], null);
             return;
         }
 
@@ -317,16 +307,56 @@ else
             if (!_forms.ContainsKey(job.Name))
             {
                 // Filled once per recurring job, so a refresh does not overwrite what the operator is typing.
-                _forms[job.Name] = new RecurringForm { Cron = job.Schedule.Cron, TimeZone = job.Schedule.TimeZone };
+                _forms[job.Name] = new SchedulePanel.RecurringForm { Cron = job.Schedule.Cron, TimeZone = job.Schedule.TimeZone };
             }
         }
 
         _targets = targets;
         _recurring = [.. recurring.Where(r => Can(CronlynAction.Read, targets[r.Name]))];
-        var query = _ofJob is null ? new JobQuery { JobName = Name, Limit = 50 } : new JobQuery { RecurringJobName = Name, Limit = 50 };
-        _history = [.. (await Storage.QueryJobsAsync(query)).Items.Where(CanSee)];
-        // ponytail: a full diagnosis (a few storage reads) on every refresh; cache it if the job page ever weighs on storage.
-        _diagnosis = await Scheduler.DiagnoseAsync(_ofJob ?? Name);
+        var query = _ofJob is null ? new JobQuery { JobName = Name, Limit = MaxRuns } : new JobQuery { RecurringJobName = Name, Limit = MaxRuns };
+        _runs = [.. (await Storage.QueryJobsAsync(query)).Items.Where(CanSee)];
+        // ponytail: a full diagnosis and the scheduler's health (a few storage reads per registered job) on every refresh; cache them if the
+        // job page ever weighs on storage.
+        _diagnosis = await Scheduler.DiagnoseAsync(JobName);
+        _failing = (await Scheduler.GetHealthAsync()).Items.FirstOrDefault(i => i.Kind == HealthItemKind.Failing && i.Target == JobName);
+        _retryable = await Actions.CountRetryableAsync(new JobFilter { JobName = JobName, State = JobState.DeadLettered });
+        _live = (await Storage.GetNodesAsync()).Count(n => n.Status == NodeStatus.Active);
+        _next = Own is { IsPaused: false, NextDueAt: not null } next ? await Scheduler.GetNextOccurrencesAsync(next.Name, NextOccurrences) : [];
+        _lastError = _failing is not null && LatestDeadLettered is { } dead ? await LastErrorAsync(dead) : null;
+    }
+
+    /// <summary>The error code of a dead-lettered execution, when it has one, and its last failed attempt's message, redacted.</summary>
+    private async Task<(string?, string)> LastErrorAsync(JobExecution job)
+    {
+        var attempt = (await Storage.GetAttemptsAsync(job.Id)).LastOrDefault(a => a.Outcome is AttemptOutcome.Failed or AttemptOutcome.TimedOut);
+        var message = attempt switch
+        {
+            { ExceptionMessage: { } text } => text,
+            { Outcome: AttemptOutcome.TimedOut } => "The attempt timed out.",
+            _ => "No error recorded.",
+        };
+        return (job.ErrorCode, ErrorRedactor.Redact(message));
+    }
+
+    private Task RetryAsync() => RunAsync(a => a.RetryManyAsync(new JobFilter { JobName = JobName, State = JobState.DeadLettered }));
+
+    /// <summary>The registered explainer (an LLM with Cronlyn.AI, rules otherwise) on the latest dead-lettered execution. It redacts secrets itself.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Whatever the explainer throws is shown to the operator on the page.")]
+    private async Task ExplainAsync()
+    {
+        (_explanation, _explainError, _explaining, _explained) = (null, null, true, LatestDeadLettered!.Id);
+        try
+        {
+            _explanation = await Services.GetRequiredService<IFailureExplainer>().ExplainAsync(_explained.Value);
+        }
+        catch (Exception exception)
+        {
+            _explainError = ErrorRedactor.Redact(exception.Message);
+        }
+        finally
+        {
+            _explaining = false;
+        }
     }
 
     /// <summary>The schedule in words; the parser's own fallback for a cron expression it cannot phrase.</summary>
@@ -341,45 +371,4 @@ else
             return Ui.Schedule(schedule);
         }
     }
-
-    private static string Label(DiagnosisCheck check) => check switch
-    {
-        DiagnosisCheck.Paused => "Paused",
-        DiagnosisCheck.QueuePaused => "Queue paused",
-        DiagnosisCheck.Misfired => "Missed",
-        DiagnosisCheck.OverlapSkipped => "Overlap",
-        DiagnosisCheck.Ended => "Ended",
-        DiagnosisCheck.CalendarSkipped => "Calendar",
-        DiagnosisCheck.Postponed => "Postponed",
-        DiagnosisCheck.NoLiveNode => "No node",
-        DiagnosisCheck.ConcurrencyLimit => "Concurrency",
-        DiagnosisCheck.RateLimit => "Rate limit",
-        DiagnosisCheck.LlmRateLimit => "LLM limit",
-        DiagnosisCheck.CostLimit => "Cost limit",
-        DiagnosisCheck.LlmBudget => "Token budget",
-        DiagnosisCheck.Expired => "Expired",
-        _ => "Not due",
-    };
-
-    private Task BackfillAsync(string name, RecurringForm form, bool dryRun) => RunAsync(async actions =>
-    {
-        form.BackfillResult = null;
-        if (form.BackfillFrom is not { } first || form.BackfillTo is not { } last)
-        {
-            throw new ArgumentException("Enter both ends of the range to backfill.");
-        }
-
-        var result = await actions.BackfillAsync(name, Utc(first), Utc(last), dryRun);
-        form.BackfillResult = dryRun
-            ? $"{result.Occurrences.Count} occurrences in the range. Nothing created yet."
-            : $"{result.Created} executions created for {result.Occurrences.Count} occurrences.";
-    });
-
-    /// <summary>The form's times are UTC, as the label says.</summary>
-    private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
-
-    private Task ChangeScheduleAsync(string name, RecurringForm form)
-        => RunAsync(a => a.ChangeScheduleAsync(name, form.Cron ?? "", string.IsNullOrWhiteSpace(form.TimeZone) ? null : form.TimeZone));
-
-    private Task RemoveAsync(string name) => RunAsync(a => a.RemoveAsync(name));
 }
