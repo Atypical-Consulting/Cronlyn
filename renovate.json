@@ -40,6 +40,18 @@
       "groupName": ".NET 10 platform"
     },
     {
+      "description": "ci.yml installs the .NET 10 runtime for the net10 job: it stays on 10.",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["dotnet-sdk"],
+      "allowedVersions": "/^10\\./"
+    },
+    {
+      "description": "TickerQ follows the .NET major and its benchmark (benchmarks/Cronlyn.Benchmarks.TickerQ) targets net10.0.",
+      "matchManagers": ["nuget"],
+      "matchPackageNames": ["TickerQ", "TickerQ.EntityFrameworkCore"],
+      "allowedVersions": "/^10\\./"
+    },
+    {
       "description": "Roslyn packages move together.",
       "matchManagers": ["nuget"],
       "matchPackageNames": ["Microsoft.CodeAnalysis.**"],
