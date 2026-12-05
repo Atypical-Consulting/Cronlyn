@@ -14,6 +14,7 @@ A step text is bound **exactly once** in this project. Before adding a binding, 
 | `ResultDelivery.feature` | CORE | `Steps/Core/ResultDeliverySteps.cs` |
 | `Throughput.feature` (the client-mode scenario: API, `Steps/Api/HttpApiSteps.cs`) | CORE | `Steps/Core/ThroughputSteps.cs` |
 | `PollTriggers.feature` | CORE | `Steps/Core/PollTriggerSteps.cs` |
+| `FileTriggers.feature`: real temporary folders | CORE | `Steps/Core/FileTriggerSteps.cs` |
 | `WebhookTriggers.feature`: signed webhooks that enqueue jobs; it runs on the MCP host | API | `Steps/Api/WebhookSteps.cs` |
 | `Observability.feature` (health check: CORE; STORAGE may help with the unreachable provider) | CORE | `Steps/Core/` |
 | `StructuredErrors.feature` | CORE | `Steps/Core/` |

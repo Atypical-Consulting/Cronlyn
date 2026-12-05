@@ -67,7 +67,11 @@ internal static class PollTriggers
         foreach (var batch in items.Chunk(BatchSize))
         {
             var results = await scheduler.EnqueueBatchAsync(
-                [.. batch.Select(i => (job, job.SerializePayload(i.Payload), (EnqueueOptions?)new EnqueueOptions { IdempotencyKey = i.Key }))], cancellationToken);
+                [.. batch.Select(i => (job, job.SerializePayload(i.Payload), (EnqueueOptions?)new EnqueueOptions
+                {
+                    IdempotencyKey = i.Key,
+                    ReservedTags = trigger.KeyTag is { } tag ? new Dictionary<string, string>(StringComparer.Ordinal) { [tag] = i.Key } : null,
+                }))], cancellationToken);
             created += results.Count(r => r.Created);
         }
 

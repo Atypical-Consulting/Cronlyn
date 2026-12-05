@@ -258,6 +258,9 @@ public sealed class EnqueueOptions
     /// </summary>
     public IReadOnlyDictionary<string, string>? Tags { get; init; }
 
+    /// <summary>Tags Cronlyn itself sets, with the reserved <c>cronlyn.</c> prefix, added to <see cref="Tags"/> unchecked.</summary>
+    internal IReadOnlyDictionary<string, string>? ReservedTags { get; init; }
+
     /// <summary>The name of a calendar: a job due at a time it blocks is stored <see cref="JobState.Skipped"/>, with the reason.</summary>
     public string? SkipOn { get; init; }
 

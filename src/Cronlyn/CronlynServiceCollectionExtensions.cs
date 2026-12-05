@@ -25,6 +25,7 @@ public static class CronlynServiceCollectionExtensions
         configure(builder);
         ResultDelivery.Register(builder);
         PollTriggers.Register(builder);
+        FileTriggers.Register(builder);
         WebhookTrigger.Validate(builder);
 
         services.AddSingleton(builder);

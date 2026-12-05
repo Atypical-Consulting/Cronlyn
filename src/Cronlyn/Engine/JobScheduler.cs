@@ -580,7 +580,9 @@ internal sealed class JobScheduler(
                 ? selector(payload is null || definition.PayloadTypeInfo is null ? null : JsonSerializer.Deserialize(payload, definition.PayloadTypeInfo))
                 : null,
             RequiredRoles = [.. definition.Options.RequiredRoles],
-            Tags = JobTags.Validate(definition.Name, enqueue?.Tags) ?? NewJob.Empty,
+            Tags = enqueue?.ReservedTags is { } reserved
+                ? new Dictionary<string, string>((JobTags.Validate(definition.Name, enqueue.Tags) ?? NewJob.Empty).Concat(reserved), StringComparer.Ordinal)
+                : JobTags.Validate(definition.Name, enqueue?.Tags) ?? NewJob.Empty,
             Metadata = metadata,
         };
     }
