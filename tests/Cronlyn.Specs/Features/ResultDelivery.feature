@@ -123,3 +123,8 @@ Feature: Result delivery
     And the job "purge-temp-files" returns no result and sends its result to "erp" at "api/purges"
     When the application starts
     Then startup fails with "CRN-INVALID-REQUEST" saying "purge-temp-files" returns no result to send
+
+  Scenario: Refuse a signing secret that is not a Standard Webhooks secret at startup
+    And the job "import-order" returns {"orderId": 981} and sends its result to "erp" at "api/orders" signed with the secret "whsec_not-base64!"
+    When the application starts
+    Then startup fails with "CRN-INVALID-REQUEST" saying the signing secret of "import-order" is not a Standard Webhooks secret

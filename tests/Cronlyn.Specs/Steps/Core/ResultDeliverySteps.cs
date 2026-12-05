@@ -1,10 +1,15 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cronlyn.Engine;
+using Cronlyn.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Cronlyn.Specs.Steps.Core;
 
@@ -34,6 +39,12 @@ public sealed class ResultDeliveryState
 
     /// <summary>The delivery job an "it carries" step checks.</summary>
     internal JobExecution? Delivery { get; set; }
+
+    /// <summary>Every log line of a run that signs its deliveries.</summary>
+    internal CapturingLoggerProvider Logs { get; } = new();
+
+    /// <summary>The signing secret the scenario configured, kept to verify the signature.</summary>
+    internal string? Secret { get; set; }
 }
 
 /// <summary>A job that runs like <see cref="TestJob"/> (recorded, throws on demand) and returns the result its scenario set for its name.</summary>
@@ -119,13 +130,29 @@ public sealed class ResultDeliverySteps(CronlynTestContext context, ResultDelive
         exception.Message.ShouldBe($"The job '{job}' returns no result to send.");
     }
 
+    [Then(@"^startup fails with ""([^""]+)"" saying the signing secret of ""([^""]+)"" is not a Standard Webhooks secret$")]
+    public void ThenStartupFailsSayingTheSigningSecretIsInvalid(string code, string job)
+    {
+        var exception = context.LastException.ShouldBeOfType<CronlynException>();
+        exception.Code.ShouldBe(code);
+        exception.Message.ShouldBe($"The signing secret of the job '{job}' is not a Standard Webhooks secret."); // names the job, never the secret
+    }
+
     // ---------------------------------------------------------------- sending jobs and endpoints
 
-    [Given(@"^the job ""([^""]+)"" returns (\{.*\})((?:, retries \d+ times)?) and sends its result to ""([^""]+)"" at ""([^""]+)""$")]
-    public void GivenTheJobReturnsAndSends(string job, string result, string retriesPart, string client, string path)
+    [Given(@"^the job ""([^""]+)"" returns (\{.*\})((?:, retries \d+ times)?) and sends its result to ""([^""]+)"" at ""([^""]+)""((?: signed with the secret ""[^""]+"")?)$")]
+    public void GivenTheJobReturnsAndSends(string job, string result, string retriesPart, string client, string path, string secretPart)
     {
         state.Results[job] = JsonNode.Parse(result);
         var attempts = retriesPart.Length == 0 ? (int?)null : 1 + int.Parse(retriesPart.Split(' ')[2], CultureInfo.InvariantCulture);
+        var secret = secretPart.Length == 0 ? null : secretPart[" signed with the secret \"".Length..^1];
+        state.Secret = secret;
+        if (secret is not null)
+        {
+            // Every log line of the run, to check the secret is in none of them.
+            context.ServiceConfiguration.Add(services => services.AddSingleton<ILoggerProvider>(state.Logs));
+        }
+
         context.CronlynConfiguration.Add(c => c.AddJob<ResultTestJob, JsonObject?, JsonNode?>(job, j =>
         {
             if (attempts is { } n)
@@ -133,7 +160,7 @@ public sealed class ResultDeliverySteps(CronlynTestContext context, ResultDelive
                 j.Retry = RetryPolicy.Exponential(n, TimeSpan.FromSeconds(1));
             }
 
-            j.SendResultTo(client, path);
+            j.SendResultTo(client, path, secret);
         }));
     }
 
@@ -317,6 +344,52 @@ public sealed class ResultDeliverySteps(CronlynTestContext context, ResultDelive
     [Then(@"^that request has the header ""([^""]+)"" equal to the id of the ""([^""]+)"" job$")]
     public async Task ThenThatRequestHasTheHeaderEqualToTheId(string header, string job)
         => state.Request!.Headers.ShouldContainKeyAndValue(header, (await JobAsync(job)).Id.ToString());
+
+    [Then(@"^that request has the headers ""([^""]+)"", ""([^""]+)"" and ""([^""]+)""$")]
+    public void ThenThatRequestHasTheHeaders(string first, string second, string third)
+    {
+        state.Request = state.Endpoints.Values.SelectMany(e => e.Requests).ShouldHaveSingleItem();
+        state.Request.Headers.Keys.ShouldContain(first);
+        state.Request.Headers.Keys.ShouldContain(second);
+        state.Request.Headers.Keys.ShouldContain(third);
+    }
+
+    [Then(@"^""([^""]+)"" equals the ""([^""]+)""$")]
+    public void ThenTheHeaderEqualsTheOther(string header, string other)
+        => state.Request!.Headers[header].ShouldBe(state.Request.Headers[other]);
+
+    // Checked here from the spec's definition, not with Cronlyn's signer: a request signed wrongly by both would pass otherwise.
+    [Then(@"^""webhook-signature"" verifies over the body with that secret under the Standard Webhooks scheme$")]
+    public void ThenTheSignatureVerifies()
+    {
+        var request = state.Request!;
+        var secret = state.Secret!;
+        var timestamp = request.Headers["webhook-timestamp"];
+        timestamp.ShouldBe(request.At.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
+        var key = Convert.FromBase64String(secret["whsec_".Length..]);
+        var signed = Encoding.UTF8.GetBytes($"{request.Headers["webhook-id"]}.{timestamp}.{request.Body}");
+        request.Headers["webhook-signature"].ShouldBe($"v1,{Convert.ToBase64String(HMACSHA256.HashData(key, signed))}");
+    }
+
+    [Then(@"^no stored job, attempt, log line or audit entry contains ""([^""]+)""$")]
+    public async Task ThenNothingStoredOrLoggedContains(string secret)
+    {
+        var jobs = (await context.JobStorage.QueryJobsAsync(new JobQuery())).Items;
+        jobs.Count.ShouldBe(2); // the job and its delivery
+        foreach (var job in jobs)
+        {
+            JsonSerializer.Serialize(job).ShouldNotContain(secret);
+            JsonSerializer.Serialize(await context.JobStorage.GetAttemptsAsync(job.Id)).ShouldNotContain(secret);
+        }
+
+        state.Logs.Entries.ShouldNotBeEmpty();
+        foreach (var log in state.Logs.Entries)
+        {
+            $"{log.Message} {log.Exception} {string.Join(" ", log.Scope)}".ShouldNotContain(secret);
+        }
+
+        JsonSerializer.Serialize((await context.JobStorage.QueryAuditAsync(new AuditQuery())).Items).ShouldNotContain(secret);
+    }
 
     [Then(@"^a job ""([^""]+)"" exists with the tag ""([^""]+)"" set to the id of the ""([^""]+)"" job$")]
     public async Task ThenAJobExistsWithTheTag(string delivery, string tag, string job)

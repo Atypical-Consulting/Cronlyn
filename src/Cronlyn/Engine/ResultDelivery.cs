@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Cronlyn.Remote;
@@ -8,7 +10,11 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Cronlyn.Engine;
 
 /// <summary>Where a job sends its result (<c>job.SendResultTo</c>): a named HttpClient, a path on its base address, and a signing secret kept in memory only.</summary>
-internal sealed record ResultTarget(string Client, string Path, string? SigningSecret);
+internal sealed record ResultTarget(string Client, string Path, string? SigningSecret)
+{
+    /// <summary>The client and the path: never the signing secret, which a record prints by default.</summary>
+    public override string ToString() => $"{Client} {Path}";
+}
 
 /// <summary>The delivery job <c>&lt;job&gt;:send</c> of each job that sends its result: registered with the job, its client checked when the node starts.</summary>
 internal static class ResultDelivery
@@ -27,7 +33,7 @@ internal static class ResultDelivery
 
     /// <summary>
     /// Registers a delivery job for each job that sends its result, with the sending job's retry policy, queue, alert channels and timeout
-    /// (30 seconds by default). Fails the configuration when a sending job returns no result.
+    /// (30 seconds by default). Fails the configuration when a sending job returns no result or has a signing secret that is not a base64 key.
     /// </summary>
     internal static void Register(CronlynBuilder builder)
     {
@@ -43,6 +49,15 @@ internal static class ResultDelivery
 
             var name = JobName(job.Name);
             var target = job.Options.ResultTarget!;
+            if (target.SigningSecret is { } secret && !StandardWebhooks.IsValidSecret(secret))
+            {
+                // The message never echoes the secret.
+                throw new CronlynException(
+                    CronlynErrorCodes.InvalidRequest,
+                    $"The signing secret of the job '{job.Name}' is not a Standard Webhooks secret.",
+                    "Pass whsec_ followed by a base64 key, as your receiver's Standard Webhooks library expects.");
+            }
+
             var options = new JobBuilder
             {
                 Retry = job.Options.Retry,
@@ -108,19 +123,29 @@ internal static class ResultDelivery
     }
 
     /// <summary>
-    /// POSTs the result through the named client, with an <c>Idempotency-Key</c> that is the delivery's id, and maps the answer:
+    /// POSTs the result through the named client, with an <c>Idempotency-Key</c> that is the delivery's id (and, with a signing secret, the
+    /// Standard Webhooks headers), and maps the answer:
     /// 2xx succeeds; 408, 429, 5xx, a network error or the timeout fail the attempt (retried, at the <c>Retry-After</c> time if any);
     /// any other status dead-letters the delivery with <see cref="CronlynErrorCodes.DeliveryRefused"/>. The run report says what the target answered.
     /// </summary>
     private static async Task<string?> PostAsync(IServiceProvider services, JobContext context, string? payload, ResultTarget target, CancellationToken cancellationToken)
     {
         using var client = services.GetRequiredService<IHttpClientFactory>().CreateClient(target.Client);
+        var json = payload ?? "null";
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(target.Path, UriKind.Relative))
         {
-            Content = new StringContent(payload ?? "null", Encoding.UTF8, "application/json"),
+            Content = new StringContent(json, Encoding.UTF8, "application/json"),
         };
-        request.Headers.Add("Idempotency-Key", context.JobId.ToString());
-        // Task 5: the Standard Webhooks headers, from target.SigningSecret, go here.
+        var id = context.JobId.ToString();
+        request.Headers.Add("Idempotency-Key", id);
+        if (target.SigningSecret is { } secret)
+        {
+            // Signed over the same UTF-8 text the content sends; the timestamp is this attempt's, so a later replay is rejected.
+            var now = services.GetRequiredService<TimeProvider>().GetUtcNow();
+            request.Headers.Add("webhook-id", id);
+            request.Headers.Add("webhook-timestamp", StandardWebhooks.UnixSeconds(now));
+            request.Headers.Add("webhook-signature", StandardWebhooks.Sign(secret, id, now, json));
+        }
 
         HttpResponseMessage response;
         try
@@ -171,4 +196,35 @@ internal static class HttpTargets
     /// <summary>True for an https:// address, or an http:// one on localhost or a loopback address.</summary>
     internal static bool IsHttpsOrLoopback(Uri uri)
         => uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback);
+}
+
+/// <summary>The request signature of <see href="https://www.standardwebhooks.com/">Standard Webhooks</see>, which a signed result delivery carries.</summary>
+internal static class StandardWebhooks
+{
+    private const string SecretPrefix = "whsec_";
+
+    /// <summary>True when the secret is a non-empty base64 key, with or without the <c>whsec_</c> prefix.</summary>
+    internal static bool IsValidSecret(string secret) => Key(secret) is not null;
+
+    /// <summary>
+    /// The <c>webhook-signature</c> header: <c>v1,</c> and the base64 HMAC-SHA256 of <c>{id}.{timestamp in Unix seconds}.{body}</c>, keyed with
+    /// the base64-decoded secret. The <c>whsec_</c> prefix of the secret is optional, as in the reference libraries.
+    /// </summary>
+    internal static string Sign(string secret, string id, DateTimeOffset timestamp, string body)
+    {
+        // The message never echoes the secret.
+        var key = Key(secret) ?? throw new ArgumentException("The signing secret is not a base64 key.", nameof(secret));
+        var signed = Encoding.UTF8.GetBytes($"{id}.{UnixSeconds(timestamp)}.{body}");
+        return $"v1,{Convert.ToBase64String(HMACSHA256.HashData(key, signed))}";
+    }
+
+    /// <summary>The <c>webhook-timestamp</c> header: the time in Unix seconds.</summary>
+    internal static string UnixSeconds(DateTimeOffset timestamp) => timestamp.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+
+    private static byte[]? Key(string secret)
+    {
+        var encoded = secret.StartsWith(SecretPrefix, StringComparison.Ordinal) ? secret[SecretPrefix.Length..] : secret;
+        var key = new byte[encoded.Length];
+        return encoded.Length > 0 && Convert.TryFromBase64String(encoded, key, out var written) ? key[..written] : null;
+    }
 }

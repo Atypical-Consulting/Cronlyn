@@ -100,4 +100,5 @@ The start of the application fails with a `CronlynException` `CRN-INVALID-REQUES
 
 - the job returns no result (`IJob`, `IJob<TPayload>` or a delegate job): there is nothing to send;
 - the client has no absolute base address, which is also the case for a name never registered with `AddHttpClient`; the error names the client and the job;
-- the base address uses plain `http://` outside `localhost` and loopback addresses: the client must use HTTPS. `http://localhost:5080/` is accepted, for a receiver on your machine.
+- the base address uses plain `http://` outside `localhost` and loopback addresses: the client must use HTTPS. `http://localhost:5080/` is accepted, for a receiver on your machine;
+- the signing secret is not a Standard Webhooks secret (`whsec_` followed by base64): the error names the job, never the secret.
