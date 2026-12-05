@@ -18,6 +18,7 @@
 - [Execution and reliability](execution.md): job states, retries, dead letter, idempotency and debounce, timeouts, concurrency and rate limits, queue pauses, why a job did not run, middleware, enqueue filters and job events
 - [Chaining and workflows](workflows.md): continuations, compensation and durable workflows
 - [Python jobs](python-jobs.md): Python scripts as jobs with Cronlyn.Scripts: uv run --script with PEP 723 dependencies or an interpreter, the payload on standard input, output lines in the execution logs, the exit code as the outcome, a run report file, SIGTERM then kill on timeout, cancel or shutdown
+- [Node.js jobs](node-jobs.md): Node.js scripts as jobs with Cronlyn.Scripts: node <full path> with no flag, node_modules installed at deploy (npm ci), TypeScript on Node versions that strip types, uncaught errors and unhandled rejections exit with 1, the same script contract as Python jobs
 - [Testing](testing.md): testing jobs and schedules with a fake clock
 
 ## Run in production

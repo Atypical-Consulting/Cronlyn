@@ -138,11 +138,11 @@
           "tickerq": { "mark": "yes", "text": "<code>RescheduleAsync</code> moves a job not yet started; <code>WaitForCompletionAsync</code> with a timeout", "src": ["tickerq-managers"] }
         },
         {
-          "feature": "Python scripts as jobs",
-          "cronlyn": { "mark": "yes", "text": "<code>AddPythonJob</code>: one process per execution, <code>uv run --script</code> with inline dependencies; payload on stdin, output in the logs, retries, timeouts, SIGTERM then kill", "docs": [["../docs/python-jobs.html", "Python jobs"]] },
+          "feature": "Python and Node.js scripts as jobs",
+          "cronlyn": { "mark": "yes", "text": "<code>AddPythonJob</code> and <code>AddNodeJob</code>: one process per execution, <code>uv run --script</code> with inline dependencies or <code>node</code> with the <code>node_modules</code> installed at deploy; payload on stdin, output in the logs, retries, timeouts, SIGTERM then kill", "docs": [["../docs/python-jobs.html", "Python jobs"], ["../docs/node-jobs.html", "Node.js jobs"]] },
           "hangfire": { "mark": "no", "text": "None found: a job is a .NET method call; a community extension runs PowerShell scripts", "src": ["hangfire-background-methods", "hangfire-extensions"] },
           "quartz": { "mark": "no", "text": "None found: a job is a .NET class that implements <code>IJob</code>", "src": ["quartz-jobs-and-triggers"] },
-          "tickerq": { "mark": "yes", "text": "Python worker SDK (<code>tickerq-sdk</code>): a worker process you run registers its functions with the app over gRPC; commercial licence", "src": ["tickerq-sdk-workers"] }
+          "tickerq": { "mark": "yes", "text": "Python and Node.js worker SDKs: a worker process you run registers its functions with the app over gRPC; commercial licence", "src": ["tickerq-sdk-workers"] }
         }
       ]
     },

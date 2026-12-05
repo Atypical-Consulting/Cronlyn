@@ -33,6 +33,14 @@ export default [
     },
   },
   {
+    // The scripts of NodeJobs.feature, the E2E tests and the NativeAOT sample, run as jobs by Node.
+    files: ['tests/**/Fixtures/**/*.mjs', 'tests/Cronlyn.AotSample/*.mjs'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: { ...globals.node },
+    },
+  },
+  {
     files: ['**/*.{js,mjs}'],
     linterOptions: { reportUnusedDisableDirectives: 'error' },
     rules: {

@@ -54,6 +54,8 @@ The interpreter is not checked at startup. When uv or the interpreter cannot be 
 
 ## The script's contract
 
+This contract is the same for every script job, whatever its runtime: [Node.js jobs](node-jobs.md) follow it too.
+
 ```python
 # /// script
 # dependencies = ["pandas>=2.2"]

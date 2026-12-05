@@ -41,6 +41,7 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | [Execution and reliability](execution.md) | Job states, retries, dead letter, idempotency and debounce, timeouts, cancellation, concurrency and rate limits, queues, why a job did not run, middleware, enqueue filters, job events |
 | [Chaining and workflows](workflows.md) | Continuations, compensation, fan-out/fan-in, durable workflows |
 | [Python jobs](python-jobs.md) | Python scripts as jobs: uv and PEP 723 dependencies, payload on standard input, output in the logs, exit code, run report, stopping |
+| [Node.js jobs](node-jobs.md) | Node.js scripts as jobs: the `node` command, `node_modules` installed at deploy, TypeScript, errors and exit codes |
 | [Testing](testing.md) | Fake clock, in-memory storage |
 
 ### Run in production
@@ -84,7 +85,7 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | `Cronlyn.Api` | HTTP API (REST, OpenAPI) and the API key scheme |
 | `Cronlyn.Mcp` | MCP server for agents |
 | `Cronlyn.Workflows` | Durable workflows, human approval, external events |
-| `Cronlyn.Scripts` | Python scripts as jobs, one supervised process per execution |
+| `Cronlyn.Scripts` | Python and Node.js scripts as jobs, one supervised process per execution |
 | `Cronlyn.Aspire.Hosting` | Aspire AppHost integration: a link to the Cronlyn dashboard |
 | `Cronlyn.Templates` | `dotnet new cronlyn-worker`, `cronlyn-job` and `cronlyn-llm-job` templates |
 
@@ -92,7 +93,7 @@ In-memory storage ships in `Cronlyn` for tests and single-process apps.
 
 ## Out of scope
 
-- Orchestrating containers, or jobs written in languages other than .NET and Python ([Python jobs](python-jobs.md) run scripts fixed in code).
+- Orchestrating containers, or jobs written in languages other than .NET, Python and JavaScript ([Python jobs](python-jobs.md) and [Node.js jobs](node-jobs.md) run scripts fixed in code).
 - Running arbitrary scripts sent by an agent.
 - Managed hosting. A Cronlyn Cloud would be a separate project.
 - Migration tools from TickerQ or Hangfire.

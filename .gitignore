@@ -8,6 +8,8 @@ TestResults/
 *.feature.cs
 _site/
 node_modules/
+# The checked-in package NodeJobs.feature resolves without npm.
+!tests/Cronlyn.Specs/Fixtures/node/node_modules/
 *.browser-check.json
 docs/architecture/*.delivery.json
 docs/architecture/*.finalize.json

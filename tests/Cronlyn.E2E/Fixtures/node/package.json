@@ -1,0 +1,9 @@
+{
+  "name": "cronlyn-e2e-node-jobs",
+  "private": true,
+  "type": "module",
+  "description": "The jobs folder of NodeTests: npm ci installs its one dependency, then a Cronlyn job runs count-days.mjs.",
+  "dependencies": {
+    "ms": "2.1.3"
+  }
+}
