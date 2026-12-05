@@ -69,7 +69,8 @@ The analyzers ship inside the `Cronlyn` package.
 | Run report (attempt metadata) | `cronlyn.summary`, `cronlyn.metric.<name>`; read them as `JobAttempt.Summary` and `JobAttempt.Metrics` |
 | Job event kinds | `Started`, `Succeeded`, `RetryScheduled`, `DeadLettered`, `Cancelled`, `Skipped`, `Expired` |
 | Health item kinds that alert | `Failing`, `Slow`, `MissedDeadline`, `NoRecentSuccess`; also the first items of `IJobScheduler.GetHealthAsync`, `get_health` and `GET /v1/health`, one per job (one per execution for `Slow`) |
-| Log events | `CostLimitReached` (warning), `JobEventHandlerFailed` (warning), `JobEventsDropped` (warning, at most once a minute), `AlertNotSent` (warning), `AlertDropped` (error), `AlertCheckFailed` (warning) |
+| Log events | `CostLimitReached` (warning), `JobEventHandlerFailed` (warning), `JobEventsDropped` (warning, at most once a minute), `AlertNotSent` (warning), `AlertDropped` (error), `AlertCheckFailed` (warning), `ThroughputCountsDropped` (warning, at most once a minute) |
+| Throughput counters | `cronlyn:throughput:m:{yyyyMMddHHmm}:{State}`, `cronlyn:throughput:h:{yyyyMMddHH}:{State}`, `cronlyn:throughput:d:{yyyyMMdd}:{State}`; UTC, `{State}` a final state or `Running` (minute only); read with `IJobScheduler.GetThroughputAsync` |
 
 ## Defaults
 
@@ -110,6 +111,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Alert posts | 10-second timeout; no redirects; a refused post retried by the sending node every 2 minutes for 1 hour; HTTPS only (`http://` for loopback only) |
 | Result delivery (`job.SendResultTo`) | A `<job>:send` job with the job's retry policy, queue, tags, tenant and alert channels; a 30-second timeout unless the job sets `Timeout`; `Retry-After` honoured; redirects as the named client handles them, but one that turns the POST into a `GET` is refused; the client's `HttpClient.Timeout` does not apply; a relative path without a leading `/`; HTTPS only (`http://` for loopback only) |
 | Success deadline (`RequireSuccessBy(deadlineCron, timeZone, grace)`) | UTC, no grace; the first deadline judged is the first after the job was registered |
+| Throughput counters | Written by each node at its next cycle (every second); minute counters kept 2 hours, hour counters 2 days, day counters 8 days (then collected by the daily cleanup); a bucket that ended more than 1 minute ago is kept in memory by the reading process |
 | Queue gauges | Read from the storage every 15 seconds, per job name and actual queue |
 | Idempotency window | 24 hours |
 | Redis keys | Prefixed `{cronlyn}:`, one hash slot of a Redis Cluster; every Lua script declares the prefix as its key |

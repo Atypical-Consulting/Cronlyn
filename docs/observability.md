@@ -38,6 +38,35 @@ The job metrics carry the job name and the queue as the tags `cronlyn.job.name` 
 
 `cronlyn.jobs.start_delay` and `cronlyn.queue.oldest_due_age` answer "are jobs waiting?": the first for the jobs that started, the second for those still waiting, such as a paused queue or one without free workers.
 
+## Throughput
+
+`IJobScheduler.GetThroughputAsync` tells how many executions reached each final state per UTC minute, hour or day, across every node, without a metrics backend. The dashboard's overview reads it.
+
+```csharp
+IReadOnlyList<ThroughputBucket> hour = await jobs.GetThroughputAsync(ThroughputRange.LastHour);   // 60 buckets of 1 minute
+IReadOnlyList<ThroughputBucket> day  = await jobs.GetThroughputAsync(ThroughputRange.LastDay);    // 24 buckets of 1 hour
+IReadOnlyList<ThroughputBucket> week = await jobs.GetThroughputAsync(ThroughputRange.LastWeek);   // 7 buckets of 1 UTC day
+```
+
+| Range | Buckets | Bucket size | First bucket | Last bucket |
+| --- | --- | --- | --- | --- |
+| `LastHour` | 60 | 1 minute | current UTC minute − 59 minutes | current UTC minute |
+| `LastDay` | 24 | 1 hour | current UTC hour − 23 hours | current UTC hour |
+| `LastWeek` | 7 | 1 UTC day | current UTC day − 6 days | current UTC day |
+
+Buckets come oldest first; the last one is the current, partial bucket. Each `ThroughputBucket` has its `Start` and the counts `Succeeded`, `Skipped`, `Expired`, `Cancelled` and `DeadLettered`, 0 when nothing finished in it.
+
+- **What counts.** An execution counts once, in the UTC minute it reached a final state. A recurring occurrence stored as `Skipped` (overlap, calendar, refused by an enqueue filter) counts when it is created. A failed attempt with a retry left does not count; its final outcome does. A replayed execution counts again when it finishes again.
+- **Running.** Once a minute, at its first cycle in that minute, each node adds the number of attempts it is running, so `Running` holds the cluster total. Hour and day buckets have no `Running` value (`null`).
+- **Shared and at most once.** Each node adds its counts in memory and writes them to the storage at its next cycle (every second), as counters that any application on the same storage reads, including a dashboard hosted apart from the workers. A node that crashes loses up to one second of counts. If the storage refuses the write, the counts are dropped and Cronlyn logs `ThroughputCountsDropped` (warning, at most once a minute, with the number of dropped counts); the jobs' outcomes are already recorded and never affected. Counts a node writes more than a minute late (a clock over a minute off) can miss a bucket a reader has already kept.
+- **Why not a metric.** The [metrics](#metrics) count attempts per process and need a backend; these counts are executions, per cluster, kept in the storage.
+- **Read cost.** The first read in a process costs one counter read per series and bucket (360 for `LastHour`, 120 for `LastDay`, 35 for `LastWeek`). A bucket that ended more than a minute ago no longer changes, so the process keeps it; later reads read only the last two buckets again.
+- **Not over HTTP.** In client mode (`cronlyn.UseApi`) the call throws `NotSupportedException`.
+
+The counts cover every job, so they cannot be filtered per job. A surface that applies [rules for single jobs](security.md#rules-for-single-jobs) must not show them, as the [dashboard](dashboard.md) does with its state counts.
+
+The counters' keys, expiries and storage footprint are in the [reference](reference.md#telemetry-names) and [Retention](storage-and-clustering.md#retention).
+
 ## Logs
 
 Logs written through `ILogger` during an execution carry the job id, the job name and the attempt number as the scope properties `JobId`, `JobName` and `Attempt`. You can filter all the logs of one execution in your log tool, and the [dashboard](dashboard.md#logs-and-progress) shows them live.

@@ -46,6 +46,7 @@ await jobs.Chain().Then<ImportCatalog>(new ImportCatalogPayload("eu")).Then<Rebu
 - Options in the `Add<ClassName>Job` delegate: `Retry`, `Timeout`, `Queue`, `MaxConcurrency`, `LimitConcurrency(n, perKey: ...)`, `TimeToLive`, `Misfire(...)`, `Overlap`, `RequireRole(...)`, `PayloadVersion` + `MigratePayload(...)`.
 - Retries by default: 5 attempts, exponential from 2 s, ±20% jitter. Then `DeadLettered`, replayable with `RetryAsync(jobId)`.
 - Cross-cutting behaviour (tenancy, run conditions, auditing): `cronlyn.UseMiddleware<T>()` with an `IJobMiddleware`.
+- Executions finished per minute, hour or day, by final state, across nodes: `await jobs.GetThroughputAsync(ThroughputRange.LastHour)` (not over HTTP).
 
 ## Do
 
