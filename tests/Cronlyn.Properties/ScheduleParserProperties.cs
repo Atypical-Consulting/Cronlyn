@@ -110,7 +110,7 @@ public class ScheduleParserProperties
                 foreach (var alternative in error.Alternatives)
                 {
                     alternative.ShouldEndWith(")");
-                    var cron = alternative[(alternative.LastIndexOf('(', StringComparison.Ordinal) + 1)..^1];
+                    var cron = alternative[(alternative.AsSpan().LastIndexOf('(') + 1)..^1];
                     (CronSchedule.Parse(cron, null).Next(Now)).ShouldNotBeNull();
                     error.Message.ShouldContain(alternative);
                 }

@@ -339,7 +339,7 @@ public sealed class WebhookSteps(CronlynTestContext context) : IDisposable
 
     private async Task<List<JobExecution>> JobsAsync(string name) => [.. (await Storage.QueryJobsAsync(new JobQuery { JobName = name })).Items];
 
-    private static string NameOf(string path) => path[(path.LastIndexOf('/', StringComparison.Ordinal) + 1)..];
+    private static string NameOf(string path) => path[(path.AsSpan().LastIndexOf('/') + 1)..];
 
     /// <summary>The bytes of a body written in a step: JSON as is, or a quoted text without its quotes.</summary>
     private static byte[] Bytes(string body) => Encoding.UTF8.GetBytes(body is ['"', .. var text, '"'] ? text : body);
