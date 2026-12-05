@@ -2,7 +2,7 @@
 // Start the demo with: dotnet run --project samples/Cronlyn.Demo --urls http://localhost:8080
 {
   "name": "Cronlyn",
-  "image": "mcr.microsoft.com/devcontainers/dotnet:2-11.0",
+  "image": "mcr.microsoft.com/devcontainers/dotnet:3-11.0",
   "features": {
     "ghcr.io/devcontainers/features/node:1": { "version": "22" }
   },
