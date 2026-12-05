@@ -7,11 +7,26 @@
     (MapCronlynDashboard maps at a path chosen at runtime) it looks the endpoint's full template up among the @page templates.
 *@
 @{ var segments = Segments(); }
-<DashboardLayout Section="@(segments is [var first, ..] ? first : "jobs")" AtSectionRoot="@(segments.Length <= 1)">
+<DashboardLayout Section="@(segments is [var first, ..] ? first : "")" AtSectionRoot="@(segments.Length <= 1)">
     @switch (segments)
     {
         case []:
             <Home />
+            break;
+        case ["runs"]:
+            <RunsPage />
+            break;
+        case ["dead-letters"]:
+            <RunsPage DeadLetters="true" />
+            break;
+        case ["schedules"]:
+            <SchedulesPage />
+            break;
+        case ["queues"]:
+            <QueuesPage />
+            break;
+        case ["alerts"]:
+            <AlertsPage />
             break;
         case ["jobs", var name]:
             <JobPage Name="@Uri.UnescapeDataString(name)" />
@@ -31,20 +46,57 @@
         default:
             <PageTitle>Page not found · Cronlyn</PageTitle>
             <PageHeader Title="Page not found" />
-            <Alert Kind="warning">This address is not a dashboard page. <a href="./">Back to the jobs</a></Alert>
+            <Alert Kind="warning">This address is not a dashboard page. <a href="runs">Back to the runs</a></Alert>
             break;
     }
 </DashboardLayout>
 
 @code {
-    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+    private static readonly string[] FilterKeys = ["name", "state", "queue", "tag", "from", "to", "cursor"];
 
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        RedirectOldAddress();
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        RedirectOldAddress();
+        InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>
+    /// The executions list used to be the dashboard's root: a shared <c>?state=DeadLettered</c> link goes to Dead letters (without its
+    /// state), any other filtered root address to Runs with the same query. While prerendering, ASP.NET Core answers this with a 302,
+    /// after the endpoint's authorization, so an anonymous user is challenged, never redirected.
+    /// </summary>
+    private void RedirectOldAddress()
+    {
+        var query = new Uri(Navigation.Uri).Query.TrimStart('?');
+        if (Segments().Length > 0 || query.Length == 0)
+        {
+            return;
+        }
+
+        var parts = query.Split('&', StringSplitOptions.RemoveEmptyEntries).Select(p => (Key: Uri.UnescapeDataString(p.Split('=')[0]), Part: p)).ToList();
+        if (!parts.Any(p => FilterKeys.Contains(p.Key, StringComparer.Ordinal)))
+        {
+            return;
+        }
+
+        var deadLetters = System.Web.HttpUtility.ParseQueryString(query)["state"] == nameof(JobState.DeadLettered);
+        var kept = deadLetters ? parts.Where(p => p.Key != "state").Select(p => p.Part) : parts.Select(p => p.Part);
+        var rest = string.Join('&', kept);
+        Navigation.NavigateTo(Root() + (deadLetters ? "dead-letters" : "runs") + (rest.Length > 0 ? "?" + rest : ""), replace: true);
+    }
+
+    // In the circuit the base URI is the page's <base href> (the dashboard's root); while prerendering it is the app's root.
+    private string Root() => RendererInfo.IsInteractive ? Navigation.BaseUri : Navigation.BaseUri + Options.Path.Trim('/') + "/";
 
     private string[] Segments()
     {
-        // In the circuit the base URI is the page's <base href> (the dashboard's root); while prerendering it is the app's root.
-        var root = RendererInfo.IsInteractive ? Navigation.BaseUri : Navigation.BaseUri + Options.Path.Trim('/') + "/";
+        var root = Root();
         var uri = Navigation.Uri.Split('?', '#')[0];
         var relative = uri.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? uri[root.Length..] : "";
         return relative.Split('/', StringSplitOptions.RemoveEmptyEntries);

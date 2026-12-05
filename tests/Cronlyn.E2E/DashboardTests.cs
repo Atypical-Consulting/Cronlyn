@@ -37,13 +37,15 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
     {
         var page = await PageAsync("ada");
         var stylesheet = page.WaitForResponseAsync(r => r.Url.EndsWith("/cronlyn.css", StringComparison.Ordinal));
+        var daisy = page.WaitForResponseAsync(r => r.Url.EndsWith("/css/daisy.css", StringComparison.Ordinal));
 
-        await GotoAsync(page, "/cronlyn");
+        await GotoAsync(page, "/cronlyn/schedules");
 
         var css = await stylesheet;
         css.Status.ShouldBe(200);
         css.Headers["content-type"].ShouldContain("text/css");
         (await css.BodyAsync()).Length.ShouldBeGreaterThan(10_000, "cronlyn.css is (nearly) empty");
+        (await daisy).Status.ShouldBe(200, "The daisyUI stylesheet compiled into the package is not served.");
 
         // daisyUI's light theme gives the body a background colour: the stylesheet is applied, not only downloaded.
         (await page.EvaluateAsync<string>("getComputedStyle(document.body).backgroundColor")).ShouldNotBe("rgba(0, 0, 0, 0)");
@@ -57,10 +59,54 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
     }
 
     [Fact]
-    public async Task A_job_state_change_appears_without_a_reload()
+    public async Task The_command_palette_opens_a_job_with_the_keyboard_only()
     {
         var page = await PageAsync("ada");
         await GotoAsync(page, "/cronlyn");
+
+        await page.Keyboard.PressAsync("Control+K");
+        var input = page.Locator(".palette input[name=q]");
+        await Expect(input).ToBeFocusedAsync();
+        await input.PressSequentiallyAsync("slow");
+        await Expect(page.Locator(".palette [role=option][aria-selected=true]")).ToContainTextAsync("slow-progress");
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(page).ToHaveURLAsync("**/cronlyn/jobs/slow-progress");
+
+        await page.Keyboard.PressAsync("Control+K");
+        await Expect(input).ToBeVisibleAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(page.Locator(".palette")).ToHaveCountAsync(0);
+        await Expect(page.Locator("button[data-command-palette]")).ToBeFocusedAsync();
+
+        await GotoAsync(page, "/cronlyn/runs");
+        await page.Locator("main h1").ClickAsync(); // the focus on the page, not in a field
+        await page.Keyboard.PressAsync("/");
+        await Expect(page.Locator("input[name=name]")).ToBeFocusedAsync();
+        AssertNoConsoleErrors();
+    }
+
+    [Fact]
+    public async Task A_queue_sheet_takes_the_focus_and_closes_with_Escape()
+    {
+        var page = await PageAsync("ada");
+        await GotoAsync(page, "/cronlyn/queues");
+
+        var queue = page.Locator("tr[data-queue='default'] button.rb");
+        await queue.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(page.Locator("dialog[open] .modal-box.sheet")).ToBeFocusedAsync();
+
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(page.Locator("dialog[open]")).ToHaveCountAsync(0);
+        await Expect(queue).ToBeFocusedAsync();
+        AssertNoConsoleErrors();
+    }
+
+    [Fact]
+    public async Task A_job_state_change_appears_without_a_reload()
+    {
+        var page = await PageAsync("ada");
+        await GotoAsync(page, "/cronlyn/runs");
         await page.EvaluateAsync("window.__notReloaded = true");
 
         var id = await app.EnqueueAsync("heartbeat");
@@ -268,7 +314,7 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
         _contexts.Add(context);
         var page = await context.NewPageAsync();
         Watch(page);
-        await GotoAsync(page, "/cronlyn");
+        await GotoAsync(page, "/cronlyn/schedules");
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Recurring jobs" })).ToBeVisibleAsync();
         AssertNoConsoleErrors();
     }

@@ -280,7 +280,7 @@ public sealed class SecuritySteps(CronlynTestContext context, DashboardDriver da
     [Then(@"^the dashboard's executions and ""list_jobs"" show ""([^""]+)"" but not ""([^""]+)""$")]
     public async Task ThenListsShowOnly(string visible, string hidden)
     {
-        var html = await (await dashboard.GetAsync("/cronlyn", "ops-user@example.com;ops")).Content.ReadAsStringAsync();
+        var html = await (await dashboard.GetAsync("/cronlyn/runs", "ops-user@example.com;ops")).Content.ReadAsStringAsync();
         html.ShouldContain($"data-job-id=\"{_jobs[visible]}\"");
         html.ShouldNotContain($"data-job-id=\"{_jobs[hidden]}\"");
         (await dashboard.GetAsync($"/cronlyn/executions/{_jobs[hidden]}", "ops-user@example.com;ops")).Content.ReadAsStringAsync().Result

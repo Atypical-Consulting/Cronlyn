@@ -19,7 +19,7 @@ Feature: Dashboard
     And "send-newsletter" runs on the queue "emails"
     When "alice@example.com" pauses the queue "emails" on the dashboard with the reason "Mail provider outage"
     And the clock advances by 2 hours
-    Then the queues panel shows "emails" as "Paused by alice@example.com 2 h ago: Mail provider outage"
+    Then the Queues page shows "emails" as "Paused by alice@example.com 2 h ago: Mail provider outage"
 
   Scenario: See what needs attention on the home page
     Given "sync-invoices" has 2 dead-lettered jobs
@@ -255,7 +255,7 @@ Feature: Dashboard
     And "sync-invoices" has an open "Failing" incident sent to "ops"
     When a user with "jobs:read" opens the dashboard home page
     Then the "Needs attention" panel lists the "Failing" item "sync-invoices is failing" with the time it started
-    And the Alerts panel lists the channels "ops" (Slack) and "pager" (Webhook) without their URLs
+    And the Alerts page lists the channels "ops" (Slack) and "pager" (Webhook) without their URLs
     And it shows no "Send test alert" button
     When a user with "jobs:read, jobs:write" clicks "Send test alert" for "pager"
     Then the "pager" webhook has received 1 test message

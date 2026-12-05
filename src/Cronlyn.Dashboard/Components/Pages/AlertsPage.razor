@@ -1,0 +1,57 @@
+@inherits LivePage
+
+<PageHeader Title="Alerts" Subtitle="Cronlyn posts to a channel when a job keeps failing, misses its deadline or runs too long, and again when it recovers. What is wrong right now is in Needs attention." />
+
+@if (Error is not null)
+{
+    <Alert>@Error</Alert>
+}
+
+@* Channels by name and type only: their URLs are secrets. *@
+<section class="panel" aria-labelledby="alerts">
+    <div class="panel-head">
+        <h2 id="alerts">Channels</h2>
+    </div>
+    @if (Actions.AlertChannels is not { Count: > 0 } channels)
+    {
+        <p class="empty">No alert channel. Add one in code with <code>cronlyn.AddAlerts(alerts =&gt; alerts.AddSlack("ops", webhookUrl))</code>.</p>
+    }
+    else
+    {
+        <ul class="rec channels">
+            @foreach (var (name, type) in channels)
+            {
+                <li @key="name" data-channel="@name">
+                    <span><span class="mono strong">@name</span> <span class="tag" data-channel-type>@type</span></span>
+                    <span class="next">
+                        @if (_tested.Contains(name))
+                        {
+                            <span role="status">@Ui.Icon("check")Sent</span>
+                        }
+                        @if (CanChange)
+                        {
+                            <button type="button" class="btn btn-sm" @onclick="@(() => SendTestAlertAsync(name))">Send test alert<span class="sr-only"> to @name</span></button>
+                        }
+                    </span>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    private readonly HashSet<string> _tested = new(StringComparer.Ordinal);
+
+    protected override Task LoadAsync() => Task.CompletedTask;
+
+    /// <summary>Posts a test message to the channel (jobs:write); a refusal shows as the page's error, with the channel's answer.</summary>
+    private async Task SendTestAlertAsync(string channel)
+    {
+        _tested.Remove(channel);
+        await RunAsync(actions => actions.SendTestAlertAsync(channel));
+        if (Error is null)
+        {
+            _tested.Add(channel);
+        }
+    }
+}

@@ -16,3 +16,32 @@
     try { localStorage.setItem(key, next); } catch { /* private mode: the choice lasts until the page closes */ }
   });
 })();
+
+// Cronlyn dashboard: the keyboard. ⌘K or Ctrl+K opens the command palette (the top bar's search button), "/" focuses the page's name
+// filter. Off Apple platforms the button's key cap reads "Ctrl K"; Blazor may re-create the button, so the cap is rewritten each time.
+(() => {
+  const apple = /Mac|iPhone|iPad/.test(navigator.platform);
+  const typing = target => target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"]');
+  document.addEventListener('keydown', event => {
+    if (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
+      const search = document.querySelector('[data-command-palette]');
+      if (!search) return;
+      event.preventDefault();
+      search.focus(); // the palette's dialog gives the focus back to it when it closes
+      search.click();
+    } else if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !typing(event.target)) {
+      const filter = document.querySelector('input[name=name]');
+      if (!filter) return;
+      event.preventDefault();
+      filter.focus();
+    }
+  });
+  if (!apple) {
+    new MutationObserver(() => {
+      for (const cap of document.querySelectorAll('[data-shortcut]:not([data-off-apple])')) {
+        cap.dataset.offApple = '';
+        cap.textContent = 'Ctrl K';
+      }
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+})();

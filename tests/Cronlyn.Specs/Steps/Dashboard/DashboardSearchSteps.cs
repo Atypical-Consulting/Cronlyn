@@ -60,7 +60,7 @@ public sealed partial class DashboardSearchSteps(CronlynTestContext context, Das
     [When(@"^an operator filters the executions by (.+)$")]
     public async Task WhenAnOperatorFiltersTheExecutions(string text)
     {
-        var page = await dashboard.RenderAsync<Home>();
+        var page = await dashboard.RenderAsync<RunsPage>();
         var name = Part(text, QuotedName());
         Fill(page.Find, "input[name=name]", name);
         Fill(page.Find, "select[name=state]", Part(text, QuotedState()));
@@ -93,7 +93,7 @@ public sealed partial class DashboardSearchSteps(CronlynTestContext context, Das
         var query = HttpUtility.ParseQueryString(uri.Query);
         (query["name"], query["state"], query["queue"], query["from"], query["to"])
             .ShouldBe(("import-catalog", "Enqueued", "bulk", "2026-12-04T09:00", "2026-12-04T10:00"));
-        _address = "/cronlyn" + uri.Query;
+        _address = "/cronlyn/runs" + uri.Query;
     }
 
     [Then(@"^exactly the executions of ""([^""]+)"" and ""([^""]+)"" tagged ""([^""]+)"" = ""([^""]+)"" are listed, each showing its tags$")]

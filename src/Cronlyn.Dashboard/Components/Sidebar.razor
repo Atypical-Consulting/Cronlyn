@@ -1,0 +1,124 @@
+@using System.Reflection
+@inherits LivePage
+@inject IJobStorage Storage
+@inject IJobScheduler Scheduler
+
+@* The sidebar (a top strip with a Menu button under 900 px) and the phone tab bar, with the live counts of the pages. *@
+<aside class="side@(_menuOpen ? " open" : null)">
+    <a class="logo" href="./">
+        <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="lg-mark" d="M34 9h-8A17 17 0 0 0 9 26v12a17 17 0 0 0 17 17h29V45H26a7 7 0 0 1-7-7V26a7 7 0 0 1 7-7h8z" /><path class="lg-cell" d="M43 9h9a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3z" /></svg>
+        <span aria-hidden="true">cronlyn</span>
+        @* The name as text, not aria-label: a label here would also answer every lookup of a "Cron..." field by its label. *@
+        <span class="sr-only">Cronlyn overview</span>
+    </a>
+    <button type="button" class="btn btn-ghost btn-square menu-btn" aria-expanded="@(_menuOpen ? "true" : "false")" aria-controls="sidenav" @onclick="ToggleMenu">
+        @Ui.Icon(_menuOpen ? "x" : "menu")<span class="sr-only">Menu</span>
+    </button>
+    <nav id="sidenav" class="menu" aria-label="Dashboard">
+        @foreach (var group in DashboardNav.Items.GroupBy(i => i.Group))
+        {
+            <span class="menu-title">@group.Key</span>
+            @foreach (var item in group)
+            {
+                <a class="it" href="@item.Href" aria-current="@Current(item.Href)" data-nav="@item.Label">
+                    @Ui.Icon(item.Glyph)<span>@item.Label</span>@Count(item.Href)
+                </a>
+            }
+        }
+    </nav>
+    <div class="foot">
+        @if (!CanChange)
+        {
+            <span class="ro">@Ui.Icon("eye")Read only: you lack jobs:write</span>
+        }
+        <span>Cronlyn @Version</span>
+    </div>
+</aside>
+<nav class="dock tabbar" aria-label="Main">
+    @foreach (var item in DashboardNav.Items.Take(4))
+    {
+        <a href="@item.Href" aria-current="@Current(item.Href)" data-tab="@item.Label">
+            @Ui.Icon(item.Glyph)<span>@item.Label</span>
+            @if (item.Href == "dead-letters" && _dead is > 0 and var dead)
+            {
+                <span class="dot">@(dead > 99 ? "99+" : Ui.Metric(dead))</span>
+            }
+        </a>
+    }
+    <button type="button" aria-expanded="@(_menuOpen ? "true" : "false")" aria-controls="sidenav" @onclick="ToggleMenu">@Ui.Icon(_menuOpen ? "x" : "menu")<span>More</span></button>
+</nav>
+
+@code {
+    private static readonly string Version = (typeof(IJobScheduler).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "").Split('+')[0];
+
+    private long? _runs, _dead;
+    private int _schedules, _queues;
+    private bool _menuOpen;
+    private string? _menuFor;
+
+    /// <summary>The first segment of the page's path (empty for the Overview): its item is marked current.</summary>
+    [Parameter] public string Section { get; set; } = "";
+
+    /// <summary>True on a page of the sidebar, false below it (a job, an execution, an approval request).</summary>
+    [Parameter] public bool AtSectionRoot { get; set; } = true;
+
+    /// <summary>Counts what each page lists, as far as the user may see it.</summary>
+    protected override async Task LoadAsync()
+    {
+        if (_menuFor != Navigator.Uri)
+        {
+            // Following a link closes the phone menu.
+            (_menuFor, _menuOpen) = (Navigator.Uri, false);
+        }
+
+        // ponytail: two job counts, the queues and 500 recurring jobs on every page's one-second refresh, as the home page read before;
+        // one grouped count in the storage SPI if a very large SQL table makes that load matter.
+        (_runs, _dead) = (null, null);
+        if (!Actions.HasRules)
+        {
+            // Left out when Authorize rules may hide jobs: a count would reveal them.
+            _runs = await Storage.CountJobsAsync(new JobQuery());
+            _dead = await Storage.CountJobsAsync(new JobQuery { States = [JobState.DeadLettered] });
+        }
+
+        var schedules = 0;
+        foreach (var job in (await Storage.QueryRecurringJobsAsync(null, null, 500)).Items)
+        {
+            if (!Actions.HasRules || Can(CronlynAction.Read, await Actions.TargetAsync(job)))
+            {
+                schedules++;
+            }
+        }
+
+        _schedules = schedules;
+        _queues = (await Scheduler.GetQueuesAsync()).Count(q => Can(CronlynAction.Read, DashboardActions.QueueTarget(q.Name)));
+    }
+
+    private void ToggleMenu() => _menuOpen = !_menuOpen;
+
+    private string? Current(string href)
+    {
+        var section = DashboardNav.Section(href);
+        if (section == Section)
+        {
+            return AtSectionRoot ? "page" : "true";
+        }
+
+        // A job and an execution sit below Runs, as their breadcrumb says.
+        return href == "runs" && Section is "jobs" or "executions" ? "true" : null;
+    }
+
+    private RenderFragment? Count(string href) => href switch
+    {
+        "runs" when _runs is { } runs => Metric(runs, null),
+        "dead-letters" when _dead is { } dead => Metric(dead, dead > 0 ? "bad" : null),
+        "schedules" => Metric(_schedules, null),
+        "queues" => Metric(_queues, null),
+        "alerts" => Metric(Actions.AlertChannels.Count, null),
+        "approvals" => @<PendingApprovals />,
+        _ => null,
+    };
+
+    private static RenderFragment Metric(long count, string? tone)
+        => @<span class="ct@(tone is null ? null : " " + tone)" title="@Ui.Exact(count)">@Ui.Metric(count)</span>;
+}

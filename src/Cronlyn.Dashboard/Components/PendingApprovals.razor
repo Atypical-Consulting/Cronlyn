@@ -1,10 +1,10 @@
 @inherits LivePage
 @inject ApprovalService Approvals
 
-@* The number of pending approval requests the user can see, next to "Approvals" in the top bar; nothing when there are none. *@
+@* The number of pending approval requests the user can see, next to "Approvals" in the sidebar; nothing when there are none. *@
 @if (_count > 0)
 {
-    <span class="count" title="@_count pending">@_count<span class="sr-only"> pending</span></span>
+    <span class="badge" title="@($"{Ui.Exact(_count) ?? Ui.Metric(_count)} pending")">@Ui.Metric(_count)<span class="sr-only"> pending</span></span>
 }
 
 @code {

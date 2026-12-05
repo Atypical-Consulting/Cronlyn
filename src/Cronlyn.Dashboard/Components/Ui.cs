@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Humanizer;
 using Microsoft.AspNetCore.Components;
 
 namespace Cronlyn.Dashboard.Internal;
@@ -8,6 +9,32 @@ namespace Cronlyn.Dashboard.Internal;
 /// <summary>What every page shows the same way: state labels and glyphs, icons, times and durations, stack traces.</summary>
 internal static partial class Ui
 {
+    private static readonly NumberFormatInfo SpaceGrouped = new() { NumberGroupSeparator = " " };
+
+    /// <summary>A count as an operator reads it: as is below 1 000, then Humanizer's metric form with one decimal (<c>1.2k</c>), whatever the server's culture.</summary>
+    public static string Metric(long value)
+    {
+        if (value is > -1000 and < 1000)
+        {
+            return value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        // ToMetric formats with the current culture: the dashboard always writes a point.
+        var culture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        try
+        {
+            return value.ToMetric(decimals: 1);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    /// <summary>The exact value of a count shown in metric form, grouped by spaces (<c>1 200</c>), for its tooltip; null below 1 000, where the count is exact.</summary>
+    public static string? Exact(long value) => value is > -1000 and < 1000 ? null : value.ToString("#,0", SpaceGrouped);
+
     /// <summary>A state as people read it: "Dead-lettered", not "DeadLettered". The enum name stays in data-state, filters and logs.</summary>
     public static string Label(JobState state) => state == JobState.DeadLettered ? "Dead-lettered" : state.ToString();
 
@@ -161,6 +188,16 @@ internal static partial class Ui
         ["search"] = """<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>""",
         ["coins"] = """<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/>""",
         ["arrow-right"] = """<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>""",
+        ["layout-dashboard"] = """<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>""",
+        ["list"] = """<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>""",
+        ["rows-3"] = """<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M21 9H3"/><path d="M21 15H3"/>""",
+        ["bell"] = """<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>""",
+        ["user-check"] = """<path d="m16 11 2 2 4-4"/><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>""",
+        ["scroll-text"] = """<path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/>""",
+        ["menu"] = """<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>""",
+        ["eye"] = """<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>""",
+        ["refresh-cw"] = """<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>""",
+        ["square-terminal"] = """<path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>""",
         ["ellipsis"] = """<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>""",
     };
 }

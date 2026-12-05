@@ -1,0 +1,271 @@
+@inherits LivePage
+@inject IJobStorage Storage
+
+@if (DeadLetters)
+{
+    <PageHeader Title="Dead letters" Subtitle="Executions that used every attempt. Retry puts them back in their queue." />
+}
+else
+{
+    <PageHeader Title="Runs" Subtitle="Every execution in storage, newest first." />
+}
+
+@if (Error is not null)
+{
+    <Alert>@Error</Alert>
+}
+
+@if (!DeadLetters)
+{
+    <nav class="states" aria-label="Executions by state">
+        <a href="@StateLink(null)" class="state-all" aria-current="@(_stateFilter is null ? "true" : null)">All</a>
+        @foreach (var state in Enum.GetValues<JobState>())
+        {
+            <a href="@StateLink(state)" class="state-link @Ui.Css(state)" aria-current="@(_stateFilter == state ? "true" : null)">
+                @Ui.Icon(Ui.Glyph(state))<span>@Ui.Label(state)</span>@if (_counts.TryGetValue(state, out var count)) { <span class="num" title="@Ui.Exact(count)">@Ui.Metric(count)</span> }
+            </a>
+        }
+    </nav>
+}
+
+<section class="panel" aria-labelledby="executions">
+    <div class="panel-head">
+        <h2 id="executions">Executions</h2>
+    </div>
+
+    @* The filter is the page's query string (name, state, queue, tag, from, to), so a filtered list is a link that can be shared. *@
+    <form role="search" aria-label="Filter executions" class="filters" @onsubmit="ApplyFilter">
+        <label class="field">Name <input name="name" class="input mono" autocomplete="off" spellcheck="false" @bind="_name" /></label>
+        @if (!DeadLetters)
+        {
+            <label class="field">
+                State
+                <select name="state" class="input" @bind="_state">
+                    <option value="">Any</option>
+                    @foreach (var state in Enum.GetValues<JobState>())
+                    {
+                        <option value="@state">@Ui.Label(state)</option>
+                    }
+                </select>
+            </label>
+        }
+        <label class="field">Queue <input name="queue" class="input mono" autocomplete="off" spellcheck="false" @bind="_queue" /></label>
+        <label class="field">Tags <input name="tag" class="input mono" autocomplete="off" spellcheck="false" placeholder="order:981, customer:42" @bind="_tags" /></label>
+        <label class="field">Created from (UTC) <input name="from" type="datetime-local" class="input" value="@_from" @onchange="@(e => _from = e.Value as string)" /></label>
+        <label class="field">to <input name="to" type="datetime-local" class="input" value="@_to" @onchange="@(e => _to = e.Value as string)" /></label>
+        <div class="filter-actions">
+            <button type="submit" class="btn">@Ui.Icon("search")Filter</button>
+            @if (_filtered)
+            {
+                <a class="btn btn-ghost" href="@Self">Clear</a>
+            }
+        </div>
+    </form>
+
+    @if (CanChange && _deadLetteredOnly)
+    {
+        <div class="bulk">
+            <button type="button" class="btn btn-primary" disabled="@(_matching == 0)" @onclick="RetryAllAsync">@Ui.Icon("rotate-ccw")Retry all</button>
+            <span class="strong">@_matching dead-lettered @(_matching == 1 ? "job matches" : "jobs match") the filter.</span>
+            <span class="hint">On every page; each gets a fresh retry budget.</span>
+            <span role="status" class="bulk-status">@(_replayed is { } replayed ? $"Replayed {replayed}." : null)</span>
+        </div>
+    }
+
+    @if (_executions.Count == 0)
+    {
+        <div class="empty">
+            @if (_filtered)
+            {
+                <p>No execution matches the filter. <a href="@Self">Clear it</a> to see every execution.</p>
+            }
+            else if (DeadLetters)
+            {
+                <p>No dead letter: every execution that failed has attempts left, or none failed.</p>
+            }
+            else
+            {
+                <p>No execution yet. Enqueue a job from your code, for example <code>await scheduler.EnqueueAsync&lt;SendWelcomeEmail&gt;(payload)</code>: it shows up here within a second.</p>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th scope="col">Job</th><th scope="col">Execution</th><th scope="col">State</th><th scope="col">Queue</th><th scope="col" class="n">Attempt</th><th scope="col">Created</th><th scope="col" class="n">Duration</th></tr></thead>
+                <tbody>
+                    @foreach (var job in _executions)
+                    {
+                        <tr @key="job.Id" data-job-id="@job.Id">
+                            <td data-label="Job">
+                                <a class="mono strong" href="jobs/@Uri.EscapeDataString(job.JobName)">@job.JobName</a>
+                                @if (job.Tags.Count > 0)
+                                {
+                                    <span class="tags">
+                                        @foreach (var (key, value) in job.Tags.OrderBy(t => t.Key, StringComparer.Ordinal))
+                                        {
+                                            <a class="tag" data-tag="@($"{key}:{value}")" href="@WithTag(key, value)" title="Filter by this tag">@key: @value</a>
+                                        }
+                                    </span>
+                                }
+                            </td>
+                            <td data-label="Execution"><a class="id" href="executions/@job.Id">@job.Id</a></td>
+                            <td data-label="State"><StateBadge State="job.State" />@if (job.ErrorCode is { } errorCode) { <code class="code-error">@errorCode</code> }</td>
+                            <td data-label="Queue" class="mono">@job.Queue</td>
+                            <td data-label="Attempt" class="n">@job.Attempt</td>
+                            <td data-label="Created">@Ui.When(job.CreatedAt, Now)</td>
+                            <td data-label="Duration" class="n">@Ui.Duration(job, Now)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (_cursor is not null || _next is not null)
+    {
+        <nav aria-label="Pages" class="pager">
+            @if (_cursor is not null)
+            {
+                <a class="btn" href="@UriWithQuery("cursor", null)">Newest</a>
+            }
+            @if (_next is not null)
+            {
+                <a class="btn" rel="next" href="@UriWithQuery("cursor", _next)"><span>Older</span>@Ui.Icon("arrow-right")</a>
+            }
+        </nav>
+    }
+</section>
+
+@code {
+    /// <summary>Lists the dead-lettered executions only (the Dead letters page): the state is pinned and its filter hidden.</summary>
+    [Parameter] public bool DeadLetters { get; set; }
+
+    private IReadOnlyList<JobExecution> _executions = [];
+    private Dictionary<JobState, long> _counts = [];
+    private JobQuery _filter = new();
+    private JobState? _stateFilter;
+    private bool _deadLetteredOnly;
+    private bool _filtered;
+    private string? _cursor;
+    private string? _next;
+    private long _matching;
+    private int? _replayed;
+    private string? _formFor;
+    private string? _name, _state, _queue, _tags, _from, _to;
+
+    private string Self => DeadLetters ? "dead-letters" : "runs";
+
+    protected override async Task LoadAsync()
+    {
+        var uri = Navigator.Uri;
+        if (_formFor != uri)
+        {
+            // Fill the form from the address once per address, so a refresh does not overwrite what the operator is typing.
+            (_formFor, _name, _state, _queue, _from, _to) = (uri, Query("name"), Query("state"), Query("queue"), Query("from"), Query("to"));
+            _tags = QueryValues("tag") is { Length: > 0 } tags ? string.Join(", ", tags) : null;
+            _replayed = null;
+        }
+
+        _stateFilter = DeadLetters ? JobState.DeadLettered : Enum.TryParse<JobState>(Query("state"), out var state) ? state : null;
+        _filter = new JobQuery
+        {
+            JobName = Query("name"),
+            States = _stateFilter is { } s ? [s] : null,
+            Queue = Query("queue"),
+            Tags = TagFilter(),
+            CreatedAtOrAfter = QueryTime("from"),
+            CreatedBefore = QueryTime("to"),
+        };
+        _filtered = _filter is { JobName: not null } or { Queue: not null } or { Tags: not null } or { CreatedAtOrAfter: not null } or { CreatedBefore: not null }
+            || (!DeadLetters && _filter.States is not null);
+        _deadLetteredOnly = _stateFilter == JobState.DeadLettered;
+        _cursor = Query("cursor");
+
+        // ponytail: jobs an Authorize rule hides are dropped after paging, so a page can list fewer than 50; filter in storage if that matters.
+        var page = await Storage.QueryJobsAsync(_filter with { Cursor = _cursor, Limit = 50 });
+        (_executions, _next) = ([.. page.Items.Where(CanSee)], page.NextCursor);
+        _matching = _deadLetteredOnly ? await Actions.CountRetryableAsync(CurrentRetryFilter()) : 0;
+
+        // The count of each state, within the other criteria of the filter. Left out when Authorize rules may hide jobs: a count would reveal them.
+        // ponytail: 8 counts per refresh; one grouped count in storage if that load matters.
+        _counts = [];
+        if (!Actions.HasRules && !DeadLetters)
+        {
+            foreach (var each in Enum.GetValues<JobState>())
+            {
+                _counts[each] = await Storage.CountJobsAsync(_filter with { States = [each] });
+            }
+        }
+    }
+
+    /// <summary>
+    /// The <c>tag</c> values of the address (<c>key:value</c>, repeatable), which a job must all carry; null for none. A value without
+    /// <c>:</c>, or two values for one key, match no job (an empty value never does) rather than widen the filter.
+    /// </summary>
+    private Dictionary<string, string>? TagFilter()
+    {
+        var values = QueryValues("tag");
+        if (values.Length == 0)
+        {
+            return null;
+        }
+
+        var tags = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var text in values)
+        {
+            var colon = text.IndexOf(':', StringComparison.Ordinal);
+            var (key, value) = colon < 0 ? (text.Trim(), "") : (text[..colon].Trim(), text[(colon + 1)..].Trim());
+            tags[key] = tags.TryGetValue(key, out var other) && other != value ? "" : value;
+        }
+
+        return tags;
+    }
+
+    /// <summary>This list with one more tag in its filter, from the first page.</summary>
+    private string WithTag(string key, string value)
+    {
+        var tag = $"{key}:{value}";
+        var tags = QueryValues("tag");
+        return Navigator.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["tag"] = tags.Contains(tag, StringComparer.Ordinal) ? tags : [.. tags, tag],
+            ["cursor"] = null,
+        });
+    }
+
+    /// <summary>This list filtered on <paramref name="state"/> (null: any), keeping the other criteria, from the first page.</summary>
+    private string StateLink(JobState? state)
+        => Navigator.GetUriWithQueryParameters(new Dictionary<string, object?> { ["state"] = state?.ToString(), ["cursor"] = null });
+
+    private void ApplyFilter() => NavigateToQuery(new Dictionary<string, object?>
+    {
+        ["name"] = _name?.Trim(),
+        ["state"] = DeadLetters ? null : _state,
+        ["queue"] = _queue?.Trim(),
+        // ponytail: tags are typed comma-separated, so a value holding a comma is filtered through the address (or a click on the tag) only.
+        ["tag"] = _tags?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } tags ? tags : null,
+        ["from"] = _from,
+        ["to"] = _to,
+        ["cursor"] = null,
+    });
+
+    private async Task RetryAllAsync()
+    {
+        var filter = CurrentRetryFilter();
+        var replayed = 0;
+        await RunAsync(async actions => replayed = await actions.RetryManyAsync(filter));
+        _replayed = replayed;
+    }
+
+    private JobFilter CurrentRetryFilter() => new()
+    {
+        State = JobState.DeadLettered,
+        JobName = _filter.JobName,
+        Queue = _filter.Queue,
+        Tags = _filter.Tags,
+        CreatedAtOrAfter = _filter.CreatedAtOrAfter,
+        CreatedBefore = _filter.CreatedBefore,
+    };
+}

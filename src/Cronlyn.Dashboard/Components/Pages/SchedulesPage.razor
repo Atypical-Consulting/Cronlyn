@@ -1,0 +1,60 @@
+@inherits LivePage
+@inject IJobStorage Storage
+
+<PageHeader Title="Schedules" Subtitle="Recurring jobs, soonest first. Times are in each schedule's own time zone." />
+
+<section class="panel" aria-labelledby="recurring">
+    <div class="panel-head">
+        <h2 id="recurring">Recurring jobs</h2>
+    </div>
+    @if (_recurring.Count == 0)
+    {
+        <p class="empty">No recurring job. Declare one in code with <code>job.RunOn("0 2 * * *")</code>, or add one at runtime with <code>AddOrUpdateRecurringAsync</code>.</p>
+    }
+    else
+    {
+        <ul class="rec">
+            @foreach (var job in _recurring)
+            {
+                <li @key="job.Name" data-recurring-job="@job.Name">
+                    <a class="mono strong" href="jobs/@Uri.EscapeDataString(job.Name)">@job.Name</a>
+                    <span class="next">
+                        @if (job.IsPaused)
+                        {
+                            <span class="tag tag-warn" title="@job.PauseReason">@Ui.Icon("pause")Paused</span>
+                        }
+                        else if (job.NextDueAt is null)
+                        {
+                            <span class="tag">Ended</span>
+                        }
+                        else
+                        {
+                            <span class="sr-only">Next run </span>@Ui.When(job.NextDueAt, Now)
+                        }
+                    </span>
+                    <span class="when"><code>@Ui.Schedule(job.Schedule)</code> @(job.Schedule.TimeZone ?? "UTC")@(job.JobName == job.Name ? "" : $" · {job.JobName}")</span>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    private IReadOnlyList<RecurringJob> _recurring = [];
+
+    protected override async Task LoadAsync()
+    {
+        // ponytail: the first 500 recurring jobs; page them here once a deployment has more.
+        var visible = new List<RecurringJob>();
+        foreach (var job in (await Storage.QueryRecurringJobsAsync(null, null, 500)).Items)
+        {
+            if (!Actions.HasRules || Can(CronlynAction.Read, await Actions.TargetAsync(job)))
+            {
+                visible.Add(job);
+            }
+        }
+
+        // Soonest first; paused and ended schedules (no next run) last.
+        _recurring = [.. visible.OrderBy(j => j.IsPaused || j.NextDueAt is null).ThenBy(j => j.NextDueAt).ThenBy(j => j.Name, StringComparer.Ordinal)];
+    }
+}
