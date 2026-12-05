@@ -109,4 +109,18 @@ public sealed partial class DocsSteps : IDisposable
 
     [GeneratedRegex(@"^- \[[^\]]+\]\((?<url>[^)\s]+)\)(?::\s*(?<description>\S.*))?$")]
     private static partial Regex LinkItem();
+
+    [Then(@"^the package contains every page of the ""([^""]+)"" folder and its ""([^""]+)"" under ""([^""]+)""$")]
+    public void ThenThePackageContainsTheDocs(string folder, string index, string packagePath)
+    {
+        using var zip = ZipFile.OpenRead(_package!);
+        var packed = zip.Entries.Select(e => e.FullName).ToHashSet(StringComparer.Ordinal);
+        var missing = Directory.GetFiles(Path.Combine(Dotnet.RepositoryRoot, folder), "*.md")
+            .Select(Path.GetFileName)
+            .Append(index)
+            .Select(page => packagePath + page)
+            .Where(entry => !packed.Contains(entry))
+            .ToList();
+        missing.ShouldBeEmpty($"Missing from {Path.GetFileName(_package)}: {string.Join(", ", missing)}");
+    }
 }

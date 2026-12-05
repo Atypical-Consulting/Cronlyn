@@ -14,6 +14,7 @@ Feature: Project scaffolding
     When I run "dotnet new cronlyn-worker"
     Then the project contains a sample job, SQLite storage, the dashboard and the MCP server
     And the project references the Cronlyn packages at the version of the "Cronlyn.Templates" package
+    And the project's "CLAUDE.md" points coding assistants to the "llms.txt" inside the "Cronlyn" package at that version
     And after "dotnet run" the dashboard answers local requests at "/cronlyn"
     And the dashboard at "/cronlyn" is interactive: its Blazor script loads and a circuit can connect
     And "/cronlyn/mcp" asks MCP clients to authenticate
