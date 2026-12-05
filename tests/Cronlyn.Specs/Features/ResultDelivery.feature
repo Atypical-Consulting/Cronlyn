@@ -49,6 +49,20 @@ Feature: Result delivery
     Then the job "import-order:send" is "Succeeded" after 2 attempts
     And both requests to "erp" carried the same "Idempotency-Key"
 
+  Scenario Outline: A Retry-After waits at most an hour
+    And the job "import-order" returns {"orderId": 981} and sends its result to "erp" at "api/orders"
+    And the "erp" endpoint answers 503 with the header "Retry-After" "<retry after>", then 201
+    When the job "import-order" runs
+    Then the job "import-order:send" is "Scheduled" with its next attempt 3600 seconds after the first
+    When 3600 seconds pass
+    Then the job "import-order:send" is "Succeeded" after 2 attempts
+
+    Examples:
+      | retry after                   |
+      | 3600                          |
+      | 31536000                      |
+      | Fri, 01 Jan 2100 00:00:00 GMT |
+
   Scenario Outline: A failure that may pass is retried with the job's retry policy
     And the job "import-order" returns {"orderId": 981}, retries 3 times and sends its result to "erp" at "api/orders"
     And the "erp" endpoint <fails> on every request
@@ -62,6 +76,12 @@ Feature: Result delivery
       | answers 500                             |
       | answers 502                             |
       | does not answer within 30 seconds       |
+
+  Scenario: A delivery retries a failure that may pass even when the job retries no exception
+    And the job "import-order" returns {"orderId": 981}, retries 3 times except on any exception, and sends its result to "erp" at "api/orders"
+    And the "erp" endpoint answers 503 on every request
+    When the job "import-order" runs and every retry of "import-order:send" is due
+    Then the job "import-order:send" is "DeadLettered" after 4 attempts
 
   Scenario Outline: A refusal that retrying cannot fix dead-letters the delivery at once
     And the job "import-order" returns {"orderId": 981}, retries 3 times and sends its result to "erp" at "api/orders"

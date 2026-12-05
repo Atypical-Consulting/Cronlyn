@@ -172,7 +172,7 @@ public sealed class ResultDeliverySteps(CronlynTestContext context, ResultDelive
             .EnqueueAsync();
     }
 
-    [Given(@"^the job ""([^""]+)"" returns (\{.*\}|null)((?:, retries \d+ times)?) and sends its result to ""([^""]+)"" at ""([^""]+)""((?: signed with the secret ""[^""]+"")?)$")]
+    [Given(@"^the job ""([^""]+)"" returns (\{.*\}|null)((?:, retries \d+ times(?: except on any exception,)?)?) and sends its result to ""([^""]+)"" at ""([^""]+)""((?: signed with the secret ""[^""]+"")?)$")]
     public void GivenTheJobReturnsAndSends(string job, string result, string retriesPart, string client, string path, string secretPart)
     {
         state.Results[job] = JsonNode.Parse(result);
@@ -189,7 +189,8 @@ public sealed class ResultDeliverySteps(CronlynTestContext context, ResultDelive
         {
             if (attempts is { } n)
             {
-                j.Retry = RetryPolicy.Exponential(n, TimeSpan.FromSeconds(1));
+                var retry = RetryPolicy.Exponential(n, TimeSpan.FromSeconds(1));
+                j.Retry = retriesPart.Contains("except on any exception", StringComparison.Ordinal) ? retry.DoNotRetry<Exception>() : retry;
             }
 
             j.SendResultTo(client, path, secret);
