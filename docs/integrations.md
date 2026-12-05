@@ -54,6 +54,9 @@ cronlyn.AddSyncUserJob(job =>
 Stripe signs `{t}.{body}` and sends `t=...,v1=...` in `Stripe-Signature`: verify it with a rule, here with the official `Stripe.net` library:
 
 ```csharp
+using System.Text;
+using Stripe;
+
 var stripeSecret = builder.Configuration["Stripe:Secret"]!;
 cronlyn.AddChargeSyncJob(job =>
     job.RunOnWebhook("stripe", hook => hook.Verify(request =>
@@ -110,6 +113,8 @@ Errors are ProblemDetails, as in the [HTTP API](api.md#errors). The audit log re
 `MapCronlynWebhooks` returns the route group, so ASP.NET Core's endpoint conventions apply to every webhook:
 
 ```csharp
+using Microsoft.AspNetCore.RateLimiting;
+
 builder.Services.AddRateLimiter(o => o.AddFixedWindowLimiter("webhooks", w => { w.PermitLimit = 100; w.Window = TimeSpan.FromSeconds(1); }));
 
 app.UseRateLimiter();
@@ -189,18 +194,22 @@ It runs in the job's queue, never retries (the next occurrence is the retry), sk
 A table with an `updated_at` column, through EF Core:
 
 ```csharp
-job.RunOnPoll(TimeSpan.FromSeconds(30), async (poll, ct) =>
-{
-    var since = poll.Cursor is { } c ? DateTimeOffset.Parse(c, CultureInfo.InvariantCulture) : DateTimeOffset.MinValue;
-    var rows = await poll.Services.GetRequiredService<ShopDbContext>().Orders
-        .Where(o => o.UpdatedAt > since).OrderBy(o => o.UpdatedAt).Take(1000).ToListAsync(ct);
-    poll.Cursor = rows.LastOrDefault()?.UpdatedAt.ToString("O") ?? poll.Cursor;
-    return rows.Select(o => new PollItem<OrderChanged>($"{o.Id}:{o.UpdatedAt:O}", new OrderChanged(o.Id)));
-});
+using System.Globalization;
+
+cronlyn.AddSyncOrderJob(job =>                           // IJob<OrderChanged>
+    job.RunOnPoll(TimeSpan.FromSeconds(30), async (poll, ct) =>
+    {
+        var since = poll.Cursor is { } c ? DateTimeOffset.Parse(c, CultureInfo.InvariantCulture) : DateTimeOffset.MinValue;
+        var rows = await poll.Services.GetRequiredService<ShopDbContext>().Orders
+            .Where(o => o.UpdatedAt > since).OrderBy(o => o.UpdatedAt).Take(1000).ToListAsync(ct);
+        poll.Cursor = rows is [.., var last] ? last.UpdatedAt.ToString("O", CultureInfo.InvariantCulture) : poll.Cursor;
+        return rows.Select(o => new PollItem<OrderChanged>($"{o.Id}:{o.UpdatedAt:O}", new OrderChanged(o.Id)));
+    }));
 ```
 
 A mailbox, with [MailKit](https://github.com/jstedfast/MailKit) and the message UID as cursor:
 
+<!-- snippet: skip MailKit API -->
 ```csharp
 job.RunOnPoll(TimeSpan.FromMinutes(2), async (poll, ct) =>
 {
@@ -217,6 +226,7 @@ job.RunOnPoll(TimeSpan.FromMinutes(2), async (poll, ct) =>
 
 An SFTP folder, with [SSH.NET](https://github.com/sshnet/SSH.NET), keyed by file name and modification time:
 
+<!-- snippet: skip SSH.NET API -->
 ```csharp
 job.RunOnPoll(TimeSpan.FromMinutes(5), async (poll, ct) =>
 {
