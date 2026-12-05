@@ -80,7 +80,7 @@ Fewer tools that do more is a choice: an agent picks a tool from its description
 | `QueuePaused` | A queue is paused: by whom, since when and why | Degraded |
 | `NodeDead` | A node was marked dead in the last 24 hours | Degraded |
 
-Items come most serious first. The same answer is on the dashboard's home page and at `GET /cronlyn/api/v1/health`; in code, `IJobScheduler.GetHealthAsync()`.
+Items come most serious first. The same answer is on the dashboard's Overview and at `GET /cronlyn/api/v1/health`; in code, `IJobScheduler.GetHealthAsync()`.
 
 ## Permissions
 

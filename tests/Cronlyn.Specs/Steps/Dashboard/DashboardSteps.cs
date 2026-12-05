@@ -53,7 +53,7 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
     public async Task WhenAJobStartsSucceedsOrFails()
     {
         // The page is open before anything happens; the test never renders it again.
-        await dashboard.RenderAsync<Home>();
+        await dashboard.RenderAsync<RunsPage>();
         await context.EnqueueAsync(Succeeding);
         await context.EnqueueAsync(Failing);
         await context.WaitUntilIdleAsync();
@@ -324,8 +324,8 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
     [When(@"^an operator clicks ""([^""]+)"" for the queue ""([^""]+)"" on the dashboard$")]
     public async Task WhenAnOperatorClicksForTheQueue(string action, string queue)
     {
-        var page = await dashboard.RenderAsync<Home>();
-        var button = page.Find($"[data-queue='{queue}'] button");
+        var page = await dashboard.RenderAsync<QueuesPage>();
+        var button = page.Find($"tr[data-queue='{queue}'] [data-act]");
         button.TextContent.ShouldStartWith(action);
         await button.ClickAsync(new MouseEventArgs());
         page.FindAll(".alert").ShouldBeEmpty();
@@ -335,7 +335,7 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
     public void ThenTheDashboardListsTheQueueAsPaused(string queue)
     {
         var page = dashboard.Page!;
-        page.WaitForAssertion(() => page.Find($"[data-queue='{queue}'] .tag").TextContent.Trim().ShouldBe("Paused"));
+        page.WaitForAssertion(() => page.Find($"tr[data-queue='{queue}'] .chip").TextContent.Trim().ShouldBe("Paused"));
     }
 
     [When(@"^an operator backfills ""([^""]+)"" from (\S+) to (\S+) on its page$")]

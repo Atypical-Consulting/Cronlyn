@@ -183,3 +183,33 @@ Cronlyn.Dashboard.Internal.ExecutionActions
 Cronlyn.Dashboard.Internal.PageHeader.Subtitle.get -> string?
 override Cronlyn.Dashboard.Internal.Pages.AuditPage.LoadAsync() -> System.Threading.Tasks.Task!
 Cronlyn.Dashboard.Internal.PageHeader.TabTitle.get -> string?
+~override Cronlyn.Dashboard.Internal.CommandPalette.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Internal.Pages.AlertsPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Internal.Pages.QueuesPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Internal.Pages.RunsPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Internal.Pages.SchedulesPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Internal.Sidebar.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Internal.CommandPalette
+Cronlyn.Dashboard.Internal.CommandPalette.CommandPalette() -> void
+Cronlyn.Dashboard.Internal.Pages.AlertsPage
+Cronlyn.Dashboard.Internal.Pages.AlertsPage.AlertsPage() -> void
+Cronlyn.Dashboard.Internal.Pages.QueuesPage
+Cronlyn.Dashboard.Internal.Pages.QueuesPage.QueuesPage() -> void
+Cronlyn.Dashboard.Internal.Pages.RunsPage
+Cronlyn.Dashboard.Internal.Pages.RunsPage.DeadLetters.get -> bool
+Cronlyn.Dashboard.Internal.Pages.RunsPage.DeadLetters.set -> void
+Cronlyn.Dashboard.Internal.Pages.RunsPage.RunsPage() -> void
+Cronlyn.Dashboard.Internal.Pages.SchedulesPage
+Cronlyn.Dashboard.Internal.Pages.SchedulesPage.SchedulesPage() -> void
+Cronlyn.Dashboard.Internal.Sidebar
+Cronlyn.Dashboard.Internal.Sidebar.AtSectionRoot.get -> bool
+Cronlyn.Dashboard.Internal.Sidebar.AtSectionRoot.set -> void
+Cronlyn.Dashboard.Internal.Sidebar.Section.get -> string!
+Cronlyn.Dashboard.Internal.Sidebar.Section.set -> void
+Cronlyn.Dashboard.Internal.Sidebar.Sidebar() -> void
+override Cronlyn.Dashboard.Internal.CommandPalette.LoadAsync() -> System.Threading.Tasks.Task!
+override Cronlyn.Dashboard.Internal.Pages.AlertsPage.LoadAsync() -> System.Threading.Tasks.Task!
+override Cronlyn.Dashboard.Internal.Pages.QueuesPage.LoadAsync() -> System.Threading.Tasks.Task!
+override Cronlyn.Dashboard.Internal.Pages.RunsPage.LoadAsync() -> System.Threading.Tasks.Task!
+override Cronlyn.Dashboard.Internal.Pages.SchedulesPage.LoadAsync() -> System.Threading.Tasks.Task!
+override Cronlyn.Dashboard.Internal.Sidebar.LoadAsync() -> System.Threading.Tasks.Task!

@@ -114,10 +114,10 @@ public sealed class DashboardEventsSteps(CronlynTestContext context, DashboardDr
             .ShouldBe(first.FinishedAt.ShouldNotBeNull().UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
     }
 
-    [Then(@"^the Alerts panel lists the channels ""([^""]+)"" \((\w+)\) and ""([^""]+)"" \((\w+)\) without their URLs$")]
-    public void ThenTheAlertsPanelListsTheChannels(string first, string firstType, string second, string secondType)
+    [Then(@"^the Alerts page lists the channels ""([^""]+)"" \((\w+)\) and ""([^""]+)"" \((\w+)\) without their URLs$")]
+    public async Task ThenTheAlertsPageListsTheChannels(string first, string firstType, string second, string secondType)
     {
-        var page = dashboard.Page!;
+        var page = await dashboard.RenderAsync<AlertsPage>(); // as the user of the When step
         page.FindAll("[data-channel]").Select(c => (c.GetAttribute("data-channel"), c.QuerySelector("[data-channel-type]")?.TextContent.Trim()))
             .ShouldBe([(first, firstType), (second, secondType)]);
         foreach (var url in _channels.Values)
@@ -134,7 +134,7 @@ public sealed class DashboardEventsSteps(CronlynTestContext context, DashboardDr
     [When(@"^a user with ""([^""]+)"" clicks ""([^""]+)"" for ""([^""]+)""$")]
     public async Task WhenAUserClicksFor(string permissions, string label, string channel)
     {
-        var page = await WhenAUserOpensTheHomePageAsync(permissions);
+        var page = await WhenAUserOpensTheAlertsPage(permissions);
         var button = page.Find($"[data-channel='{channel}'] button");
         button.TextContent.ShouldStartWith(label, Case.Sensitive);
         await button.ClickAsync(new MouseEventArgs());
@@ -157,9 +157,10 @@ public sealed class DashboardEventsSteps(CronlynTestContext context, DashboardDr
         (entry.Actor, entry.Source, entry.Target, entry.Succeeded).ShouldBe((DashboardDriver.Operator, "dashboard", target, true));
     }
 
-    private async Task<IRenderedComponent<Bunit.Rendering.ContainerFragment>> WhenAUserOpensTheHomePageAsync(string permissions)
+    private async Task<IRenderedComponent<Bunit.Rendering.ContainerFragment>> WhenAUserOpensTheAlertsPage(string permissions)
     {
-        await WhenAUserOpensTheHomePage(permissions);
-        return dashboard.Page!;
+        await dashboard.BunitAsync();
+        dashboard.Authorization!.SetRoles(permissions.Split(',', StringSplitOptions.TrimEntries));
+        return await dashboard.RenderAsync<AlertsPage>();
     }
 }

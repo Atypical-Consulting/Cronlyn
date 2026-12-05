@@ -73,6 +73,7 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
         bunit.Services.AddCronlynDashboardComponents();
         var authorization = Authorization = bunit.AddAuthorization();
         authorization.SetAuthorized(Operator);
+        bunit.Renderer.SetRendererInfo(new RendererInfo("Server", isInteractive: true)); // as in the live circuit: the top bar reads "Live"
         return _bunit = bunit;
     }
 

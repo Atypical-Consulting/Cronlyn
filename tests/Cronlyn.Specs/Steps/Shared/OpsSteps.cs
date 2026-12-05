@@ -217,7 +217,7 @@ public sealed class OpsSteps(CronlynTestContext context, OpsState ops)
     /// <summary>Makes <paramref name="queue"/> one the nodes and the MCP host know (<see cref="CronlynBuilder.Queues"/>), so they list it.</summary>
     internal static void KnowQueue(CronlynTestContext context, string queue)
     {
-        void Add(CronlynBuilder cronlyn) => cronlyn.Queues = [.. cronlyn.Queues.Where(q => q != queue), queue];
+        void Add(CronlynBuilder cronlyn) => cronlyn.Queues = cronlyn.Queues.Contains(queue) ? cronlyn.Queues : [.. cronlyn.Queues, queue]; // a declared queue keeps its priority
         context.CronlynConfiguration.Add(Add);
         context.McpCronlynConfiguration.Add(Add);
     }

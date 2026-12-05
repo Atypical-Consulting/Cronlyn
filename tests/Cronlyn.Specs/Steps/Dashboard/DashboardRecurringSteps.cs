@@ -15,6 +15,7 @@ namespace Cronlyn.Specs.Steps.Dashboard;
 /// </summary>
 [Binding]
 [Scope(Feature = "Dashboard")]
+[Scope(Feature = "Dashboard shell")] // its audit step
 public sealed class DashboardRecurringSteps(CronlynTestContext context, DashboardDriver dashboard)
 {
     [Given(@"^the recurring job ""([^""]+)"" runs ""([^""]+)"" every (\d+) minutes, added at runtime$")]

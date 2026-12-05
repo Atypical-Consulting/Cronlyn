@@ -1,0 +1,4 @@
+/* Compiled by DaisyBlazor's build into wwwroot/css/daisy.css (Tailwind v4, daisyUI v5). source(none): only the classes DaisyBlazor's
+   components use (its safelist) are generated, never utilities read from the dashboard's own markup, which cronlyn.css styles. */
+@import "tailwindcss" source(none);
+@import "../obj/daisyblazor/preset-core.css";

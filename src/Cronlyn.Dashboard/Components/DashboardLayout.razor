@@ -1,51 +1,44 @@
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-    <div class="top-in wrap">
-        <a class="brand" href="./">
-            @* brand/logo/cronlyn-lockup-light.svg with its fills in CSS, so it follows the theme (the light and dark lockups differ only in colour). *@
-            <svg class="lockup" xmlns="http://www.w3.org/2000/svg" viewBox="0 8 308 66" aria-hidden="true" focusable="false"><g transform="matrix(1.1304 0 0 1.1304 -10.174 -2.174)"><path class="lg-mark" d="M34 9h-8A17 17 0 0 0 9 26v12a17 17 0 0 0 17 17h29V45H26a7 7 0 0 1-7-7V26a7 7 0 0 1 7-7h8z" /><path class="lg-cell" d="M43 9h9a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3z" /></g><path class="lg-word" fill-rule="evenodd" transform="translate(72)" d="M28 24H14A14 14 0 0 0 0 38v8a14 14 0 0 0 14 14h14v-8H14a6 6 0 0 1-6-6v-8a6 6 0 0 1 6-6h14zM35 60V24h12a12 12 0 0 1 12 12h-8a4 4 0 0 0-4-4h-4v28zM78 24h4a14 14 0 0 1 14 14v8a14 14 0 0 1-14 14h-4a14 14 0 0 1-14-14v-8a14 14 0 0 1 14-14zm0 8a6 6 0 0 0-6 6v8a6 6 0 0 0 6 6h4a6 6 0 0 0 6-6v-8a6 6 0 0 0-6-6zM103 60V24h18a14 14 0 0 1 14 14v22h-8V38a6 6 0 0 0-6-6h-10v28zM142 8h8v38a6 6 0 0 0 6 6h4v8h-4a14 14 0 0 1-14-14zM165 24h8v22a6 6 0 0 0 6 6h10V24h8v36a14 14 0 0 1-14 14h-14v-8h14a6 6 0 0 0 6-6h-10a14 14 0 0 1-14-14zM204 60V24h18a14 14 0 0 1 14 14v22h-8V38a6 6 0 0 0-6-6h-10v28z" /></svg>
-            @* The name as text, not aria-label: a label here would also answer every lookup of a "Cron..." field by its label. *@
-            <span class="sr-only">Cronlyn dashboard</span>
-        </a>
-        <nav class="nav" aria-label="Dashboard">
-            <a href="./" aria-current="@Current("jobs", "executions")">Jobs</a>
-            <a href="approvals" aria-current="@Current("approvals")">Approvals<PendingApprovals /></a>
-            <a href="audit" aria-current="@Current("audit")">Audit log</a>
-        </nav>
-        <div class="top-end">
-            @* One label shows at a time: Live (Connecting before the circuit starts), or, when App.razor.js marks the connection on
-               <html data-cronlyn-connection>, Reconnecting or Offline. The page cannot re-render while it is disconnected, so CSS switches them. *@
-            <span class="live@(RendererInfo.IsInteractive ? null : " live-off")" data-connection-indicator>
-                @if (RendererInfo.IsInteractive)
-                {
-                    <span class="live-on" title="The page reads the storage again every second">Live</span>
-                }
-                else
-                {
-                    <span class="live-on" title="Waiting for the live connection">Connecting</span>
-                }
-                <span class="live-reconnecting" title="The live connection dropped: the page tries to reconnect">Reconnecting</span>
-                <span class="live-lost" title="The page is not connected to the server and no longer updates">Offline</span>
-            </span>
-            <button type="button" class="icon-btn theme" data-theme-toggle>
-                <span class="to-dark">@Ui.Icon("moon")<span class="sr-only">Switch to the dark theme</span></span>
-                <span class="to-light">@Ui.Icon("sun")<span class="sr-only">Switch to the light theme</span></span>
-            </button>
-        </div>
+<div class="shell">
+    <Sidebar Section="@Section" AtSectionRoot="@AtSectionRoot" />
+    <div class="main">
+        <header class="bar">
+            <CommandPalette />
+            <div class="bar-end">
+                @* One label shows at a time: Live (Connecting before the circuit starts), or, when App.razor.js marks the connection on
+                   <html data-cronlyn-connection>, Reconnecting or Offline. The page cannot re-render while it is disconnected, so CSS switches them. *@
+                <span class="live@(RendererInfo.IsInteractive ? null : " live-off")" data-connection-indicator>
+                    @if (RendererInfo.IsInteractive)
+                    {
+                        <span class="live-on" title="The page reads the storage again every second">Live</span>
+                    }
+                    else
+                    {
+                        <span class="live-on" title="Waiting for the live connection">Connecting</span>
+                    }
+                    <span class="live-reconnecting" title="The live connection dropped: the page tries to reconnect">Reconnecting</span>
+                    <span class="live-lost" title="The page is not connected to the server and no longer updates">Offline</span>
+                </span>
+                <button type="button" class="btn btn-ghost btn-square theme" data-theme-toggle>
+                    <span class="to-dark">@Ui.Icon("moon")<span class="sr-only">Switch to the dark theme</span></span>
+                    <span class="to-light">@Ui.Icon("sun")<span class="sr-only">Switch to the light theme</span></span>
+                </button>
+            </div>
+        </header>
+        <main id="main" class="page" tabindex="-1">
+            @ChildContent
+        </main>
     </div>
-</header>
-<main id="main" class="wrap page" tabindex="-1">
-    @ChildContent
-</main>
+</div>
+@* The toast: what an action did, with its real inverse when there is one (cronlyn.css draws it as the mock's inverted pill). *@
+<DaisyBlazor.SnackbarProvider Position="DaisyBlazor.Origin.BottomCenter" AlertClass="cr-toast" />
 
 @code {
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
-    /// <summary>The first segment of the page's path: <c>jobs</c>, <c>executions</c>, <c>approvals</c>, <c>audit</c>.</summary>
-    [Parameter] public string Section { get; set; } = "jobs";
+    /// <summary>The first segment of the page's path: empty for the Overview, <c>runs</c>, <c>jobs</c>, <c>approvals</c>...</summary>
+    [Parameter] public string Section { get; set; } = "";
 
-    /// <summary>True on a section's own page (the jobs list, the approval list, the audit log), false below it.</summary>
+    /// <summary>True on a page of the sidebar, false below it (a job, an execution, an approval request).</summary>
     [Parameter] public bool AtSectionRoot { get; set; } = true;
-
-    private string? Current(params string[] sections) => !sections.Contains(Section) ? null : AtSectionRoot ? "page" : "true";
 }

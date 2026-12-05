@@ -7,11 +7,19 @@
     <!-- Razor generates the components public, with a nullable-oblivious BuildRenderTree: they stay in the API baseline, without RS0041. -->
     <NoWarn>$(NoWarn);RS0041</NoWarn>
     <StaticWebAssetsDisableProjectBuildPropsFileGeneration>true</StaticWebAssetsDisableProjectBuildPropsFileGeneration>
+    <!-- DaisyBlazor compiles Styles/main.css (Tailwind v4 and daisyUI v5) into wwwroot/css/daisy.css with the Tailwind standalone CLI,
+         downloaded once per user (set DaisyBlazorTailwindPath to use a local one offline): no Node. The output ships in the package. -->
+    <DaisyBlazorBuildCss>true</DaisyBlazorBuildCss>
+    <DaisyBlazorCssInput>Styles/main.css</DaisyBlazorCssInput>
+    <DaisyBlazorCssOutput>wwwroot/css/daisy.css</DaisyBlazorCssOutput>
   </PropertyGroup>
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
+    <PackageReference Include="DaisyBlazor.Components" />
+    <PackageReference Include="DaisyBlazor.Charts" />
+    <PackageReference Include="Humanizer.Core" />
   </ItemGroup>
 
   <ItemGroup>
@@ -22,7 +30,7 @@
        served while developing), refreshed by every build, so brand/ stays the one source. wwwroot/cronlyn.css composes the tokens; the
        fonts in wwwroot/fonts are the brand's (SIL OFL), self-hosted so the dashboard works offline. -->
   <Target Name="CopyBrandAssets" BeforeTargets="BeforeBuild">
-    <Copy SourceFiles="..\..\brand\tokens.css;..\..\brand\favicon.svg" DestinationFolder="wwwroot" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="..\..\brand\tokens.css;..\..\brand\daisyui-theme.css;..\..\brand\favicon.svg" DestinationFolder="wwwroot" SkipUnchangedFiles="true" />
   </Target>
 
   <ItemGroup>

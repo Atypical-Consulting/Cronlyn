@@ -13,3 +13,4 @@ docs/architecture/*.delivery.json
 docs/architecture/*.finalize.json
 docs/architecture/*.finalize-summary.json
 StrykerOutput/
+src/Cronlyn.Dashboard/wwwroot/css/daisy.css

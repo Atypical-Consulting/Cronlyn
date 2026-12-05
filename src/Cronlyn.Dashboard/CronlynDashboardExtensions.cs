@@ -2,6 +2,7 @@ using System.Net;
 using Cronlyn;
 using Cronlyn.Dashboard;
 using Cronlyn.Dashboard.Internal;
+using DaisyBlazor;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -41,6 +42,7 @@ namespace Microsoft.Extensions.DependencyInjection
             services.TryAddSingleton<CronlynDashboardOptions>();
             services.TryAddScoped<DashboardActions>();
             services.TryAddScoped(ApprovalService.Create);
+            services.AddDaisyBlazor(); // the toast service and the dialogs' script; harmless when the host app registers it too
             return services;
         }
     }

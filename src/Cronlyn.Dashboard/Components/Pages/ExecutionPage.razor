@@ -8,17 +8,17 @@
 @if (_job is null && _deletedFrom is { } deletedFrom)
 {
     @* The moment between the delete and the move to the job's page. *@
-    <PageHeader Title="Execution deleted" Trail="@([("Jobs", "./")])" />
+    <PageHeader Title="Execution deleted" Trail="@([("Runs", "runs")])" />
     <p class="empty" role="status">Execution <code>@Id</code> is deleted. <a href="@($"jobs/{Uri.EscapeDataString(deletedFrom)}")">Back to @deletedFrom</a></p>
 }
 else if (_job is not { } job)
 {
-    <PageHeader Title="Execution not found" Trail="@([("Jobs", "./")])" />
-    <Alert Kind="warning">Execution <code>@Id</code> not found: it was deleted, purged by retention, or you may not see it. <a href="./">Back to the jobs</a></Alert>
+    <PageHeader Title="Execution not found" Trail="@([("Runs", "runs")])" />
+    <Alert Kind="warning">Execution <code>@Id</code> not found: it was deleted, purged by retention, or you may not see it. <a href="runs">Back to the runs</a></Alert>
 }
 else
 {
-    <PageHeader Title="@job.JobName" Mono="true" Trail="@([("Jobs", "./"), (job.JobName, $"jobs/{Uri.EscapeDataString(job.JobName)}")])"
+    <PageHeader Title="@job.JobName" Mono="true" Trail="@([("Runs", "runs"), (job.JobName, $"jobs/{Uri.EscapeDataString(job.JobName)}")])"
                 Current="Execution" TabTitle="@($"{job.JobName} · {Ui.Label(job.State)}")">
         <Badges>
             <StateBadge State="job.State" />

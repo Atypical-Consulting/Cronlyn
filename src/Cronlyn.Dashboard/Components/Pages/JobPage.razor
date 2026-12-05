@@ -16,7 +16,7 @@
 
 @if (_hidden)
 {
-    <Alert Kind="warning">Job <code>@Name</code> not found, or you may not see it. <a href="./">Back to the jobs</a></Alert>
+    <Alert Kind="warning">Job <code>@Name</code> not found, or you may not see it. <a href="runs">Back to the runs</a></Alert>
 }
 else
 {
@@ -258,7 +258,7 @@ else
     private bool _hidden;
     private JobDiagnosis? _diagnosis;
 
-    private IReadOnlyList<(string, string)> Trail => _ofJob is { } job ? [("Jobs", "./"), (job, $"jobs/{Uri.EscapeDataString(job)}")] : [("Jobs", "./")];
+    private IReadOnlyList<(string, string)> Trail => _ofJob is { } job ? [("Runs", "runs"), (job, $"jobs/{Uri.EscapeDataString(job)}")] : [("Runs", "runs")];
 
     private string? Subtitle => _hidden ? null
         : _ofJob is { } job ? $"Recurring job of {job}"

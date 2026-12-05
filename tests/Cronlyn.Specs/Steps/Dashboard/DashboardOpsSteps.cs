@@ -17,17 +17,18 @@ public sealed partial class DashboardOpsSteps(CronlynTestContext context, Dashbo
     {
         await dashboard.BunitAsync();
         dashboard.Authorization!.SetAuthorized(user);
-        var page = await dashboard.RenderAsync<Home>();
-        await page.Find($"[data-queue='{queue}'] input[name='reason']").ChangeAsync(new ChangeEventArgs { Value = reason });
-        await page.Find($"[data-queue='{queue}'] .queue-form button").ClickAsync(new MouseEventArgs());
+        var page = await dashboard.RenderAsync<QueuesPage>();
+        await page.Find($"tr[data-queue='{queue}'] button.rb").ClickAsync(new MouseEventArgs()); // the queue's side sheet
+        await page.Find($"[data-sheet-queue='{queue}'] input[name='reason']").ChangeAsync(new ChangeEventArgs { Value = reason });
+        await page.FindAll($"[data-sheet-queue='{queue}'] button").Single(b => b.TextContent.Trim() == "Pause queue").ClickAsync(new MouseEventArgs());
         page.FindAll(".alert").ShouldBeEmpty();
     }
 
-    [Then(@"^the queues panel shows ""([^""]+)"" as ""([^""]+)""$")]
-    public async Task ThenTheQueuesPanelShows(string queue, string text)
+    [Then(@"^the Queues page shows ""([^""]+)"" as ""([^""]+)""$")]
+    public async Task ThenTheQueuesPageShows(string queue, string text)
     {
-        var page = await dashboard.RenderAsync<Home>();
-        page.WaitForAssertion(() => Text(page.Find($"[data-queue='{queue}'] [data-queue-pause]").TextContent).ShouldBe(text));
+        var page = await dashboard.RenderAsync<QueuesPage>();
+        page.WaitForAssertion(() => Text(page.Find($"tr[data-queue='{queue}'] [data-queue-pause]").TextContent).ShouldBe(text));
     }
 
     [When(@"^an operator opens ""/cronlyn""$")]
@@ -46,11 +47,11 @@ public sealed partial class DashboardOpsSteps(CronlynTestContext context, Dashbo
 
             var paused = page.Find($"[data-health='QueuePaused'][data-target='{queue}']");
             paused.TextContent.ShouldContain(ops.PauseReason.ShouldNotBeNull());
-            paused.QuerySelector("a")!.GetAttribute("href").ShouldNotBeNull().ShouldContain($"queue={queue}");
+            paused.QuerySelector("a")!.GetAttribute("href").ShouldBe($"runs?queue={queue}");
 
             var deadLettered = page.Find($"[data-health='DeadLettered'][data-target='{name}']");
             deadLettered.TextContent.ShouldContain($"'{name}' has {dead} dead-lettered jobs.");
-            deadLettered.QuerySelector("a")!.GetAttribute("href").ShouldNotBeNull().ShouldContain("state=DeadLettered");
+            deadLettered.QuerySelector("a")!.GetAttribute("href").ShouldBe($"dead-letters?name={name}");
         });
     }
 

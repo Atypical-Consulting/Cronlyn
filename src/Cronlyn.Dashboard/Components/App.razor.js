@@ -23,6 +23,17 @@ const focusAction = () => {
   (buttons[0] ?? dialog).focus();
 };
 
+// While blazor.web.js retries, the dialog is the banner under the top bar (show(): the page stays readable, cronlyn.css draws it);
+// when it gives up or needs the operator, a modal dialog (showModal()) with the state's action.
+const open = state => {
+  const banner = state === 'show' || state === 'retrying';
+  if (dialog.open && dialog.matches(':modal') === banner) dialog.close();
+  if (!dialog.open) {
+    if (banner) dialog.show();
+    else dialog.showModal();
+  }
+};
+
 const retryWhenVisible = () => {
   if (document.visibilityState === 'visible') retry();
 };
@@ -69,7 +80,7 @@ dialog.addEventListener('components-reconnect-state-changed', event => {
     if (dialog.open) dialog.close();
     return;
   }
-  if (!dialog.open) dialog.showModal();
+  open(state);
   if (state === 'failed') document.addEventListener('visibilitychange', retryWhenVisible);
   if (state !== 'retrying') focusAction();
 });
