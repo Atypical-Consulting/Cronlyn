@@ -40,7 +40,9 @@ export function renderCompare(data) {
     return `<td role="cell" data-label="${col.label}"${us ? ' class="us"' : ''}>${mark(c.mark)}${note || refs ? `<span class="cmp__note">${note}${refs ? `<span class="fns">${refs}</span>` : ''}</span>` : ''}</td>`;
   };
 
-  const legend = `<dl class="legend" aria-label="Legend">${Object.entries(MARKS).map(([k, [, d]]) => `<div><dt>${mark(k)}</dt><dd>${d}</dd></div>`).join('')}</dl>`;
+  // Only the marks the matrix uses: a legend entry with no cell behind it reads as a hidden gap.
+  const used = new Set(data.groups.flatMap((g) => g.rows.flatMap((r) => data.columns.map((c) => r[c.key]?.mark))));
+  const legend = `<dl class="legend" aria-label="Legend">${Object.entries(MARKS).filter(([k]) => used.has(k)).map(([k, [, d]]) => `<div><dt>${mark(k)}</dt><dd>${d}</dd></div>`).join('')}</dl>`;
   const defs = `<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">${Object.entries(GLYPHS).map(([k, g]) => `<symbol id="mk-${k}" viewBox="0 0 16 16">${g}</symbol>`).join('')}</svg>`;
   const head = `<thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Feature</th>${cols.map((c) =>
     `<th role="columnheader" scope="col"${c.key === 'cronlyn' ? ' class="us"' : ''}>${c.label}${c.version ? ` <span class="cmp__ver">${c.version}</span>` : ''}</th>`).join('')}</tr></thead>`;
