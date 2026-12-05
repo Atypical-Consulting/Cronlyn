@@ -229,7 +229,7 @@ foreach (var finding in diagnosis.Findings)
 }
 ```
 
-`DiagnoseAsync` answers from what storage holds, without changing anything. Asked for a job name, it looks at the job's [recurring jobs](scheduling.md#recurring-jobs-and-their-ids), if any (each finding about one names its id), and at the job's latest waiting execution (or its latest one); asked for an execution id, at that execution. Each finding names its check and says what it found, with the times and limits involved, the most blocking first. No finding means nothing holds the job back.
+`DiagnoseAsync` answers from what storage holds, without changing anything. Asked for a job name, it looks at the job's [recurring jobs](scheduling.md#recurring-jobs-and-their-names), if any (each finding about one names it), and at the job's latest waiting execution (or its latest one); asked for an execution id, at that execution. Each finding names its check and says what it found, with the times and limits involved, the most blocking first. No finding means nothing holds the job back.
 
 | Check | Found when |
 | --- | --- |

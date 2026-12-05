@@ -15,9 +15,9 @@ When Cronlyn refuses an input or fails an operation, it throws a `CronlynExcepti
 | --- | --- | --- |
 | `CRN-SCHED-AMBIGUOUS` | A natural-language schedule is ambiguous; the error proposes at least two alternatives | [Scheduling](scheduling.md#natural-language-schedules) |
 | `CRN-SCHED-UNRECOGNIZED` | The rules do not recognize a natural-language schedule and no LLM is configured | [Scheduling](scheduling.md#natural-language-schedules) |
-| `CRN-SCHED-INVALID` | A schedule, a recurring job id or a calendar name is invalid (the message names the property); nothing is stored | [Scheduling](scheduling.md#the-recurringschedule-record) |
-| `CRN-RECURRING-NOT-FOUND` | Pause, resume, trigger, preview or backfill named a recurring job id that does not exist | [Scheduling](scheduling.md#pause-resume-trigger) |
-| `CRN-RECURRING-CONFLICT` | `AddOrUpdateRecurringAsync` (or `schedule_job`) named a recurring job id that belongs to another job; nothing changes | [Scheduling](scheduling.md#add-or-update) |
+| `CRN-SCHED-INVALID` | A schedule, a recurring job name or a calendar name is invalid (the message names the property); nothing is stored | [Scheduling](scheduling.md#the-recurringschedule-record) |
+| `CRN-NOT-FOUND` | Pause, resume, trigger, preview or backfill named a recurring job that does not exist | [Scheduling](scheduling.md#pause-resume-trigger) |
+| `CRN-RECURRING-CONFLICT` | `AddOrUpdateRecurringAsync` (or `schedule_job`) named a recurring job that belongs to another job; nothing changes | [Scheduling](scheduling.md#add-or-update) |
 | `CRN-RECURRING-DECLARED` | `RemoveRecurringAsync` named a recurring job declared in code or configuration; pause it or remove its declaration | [Scheduling](scheduling.md#list-and-remove) |
 | `CRN-PAYLOAD-NO-MIGRATION` | A stored payload has no migration path to the current version | [Jobs](jobs.md#payload-versioning) |
 | `CRN-LLM-INVALID-OUTPUT` | Every structured-output attempt was invalid; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#invalid-structured-output) |
@@ -79,18 +79,18 @@ The analyzers ship inside the `Cronlyn` package.
 | Timeout | None |
 | Time-to-live | None |
 | Misfire policy | `RunOnce` |
-| Misfire threshold (`cronlyn.MisfireThreshold`, `RecurringSchedule.MisfireThreshold`) | An occurrence more than 1 minute late is misfired |
+| Misfire threshold (`cronlyn.MisfireThreshold`) | An occurrence more than 1 minute late is misfired |
 | Workers per node (`cronlyn.Node.Workers`) | 5 per processor, at most 20 |
 | Node polling and heartbeat interval | 1 second |
-| Overlap policy | `Skip`, per recurring job |
-| Recurring job id | The job name for the schedule declared with `RunOn`; 1 to 200 characters without white space, unique across jobs |
+| Overlap policy (`job.Overlap`) | `Skip`, per recurring job; with `BufferOne` and `CancelPrevious`, one `Running` execution per recurring job, enforced by the storage |
+| Recurring job name | The job name for the schedule declared with `RunOn`; `^[A-Za-z0-9][A-Za-z0-9._:@-]{0,199}$`, unique across jobs |
 | Fixed interval (`RecurringSchedule.Interval`) | At least 1 second; slots from `StartAt`, else from the registration (first occurrence one interval later); whole days keep the local time |
 | Start, end, maximum | None; `StartAt` and `EndAt` both included |
-| `H` in cron | FNV-1a (32 bits) of `{recurringJobId}/{field position}`; 1 to 28 in day of month |
-| Recurring jobs page (`QueryRecurringJobsAsync`) | 50, ordered by id |
-| Recurring jobs from configuration (`AddRecurringJobs`) | None; read at startup, each entry `Enabled` by default |
+| `H` in cron | FNV-1a (32 bits) of `{recurringJobName}/{field position}`; 1 to 28 in day of month |
+| Recurring jobs page (`QueryRecurringJobsAsync`) | 50 (`limit`), ordered by name |
+| Recurring jobs from configuration (`AddRecurringJobs`) | None; read at startup, each entry `Enabled` by default; a missing section removes nothing |
 | Backfill (`BackfillAsync`, `backfill_job`) | Both ends included, in the past, at most 1000 occurrences, deduplicated by occurrence key |
-| Calendars (`SkipOn`, `PostponeOn`) | None; in the calendar's time zone, else the recurring job's, else UTC; a skipped execution is `Skipped` with `cronlyn.skip_reason`; postponing looks at most 366 days ahead; retries are postponed out of blocked times |
+| Calendars (`SkipOn`, `PostponeOn`) | None; in the calendar's time zone, else the recurring job's, else UTC; a skipped execution is `Skipped` with `cronlyn.skip_reason`; postponing looks at most 366 days ahead; retries are postponed out of blocked times; holiday providers are asked once per (calendar, year) per scheduler cycle |
 | Rate limit (`job.RateLimit`) | None; fixed windows aligned on the UTC clock, one counter per rate-limit key (`*` without a key) |
 | Queue | `default` |
 | Paused queues | None; every node reads them at each poll (`PauseQueueAsync`, audit actions `pause-queue` and `resume-queue`) |
@@ -157,7 +157,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Key | Content |
 | --- | --- |
 | `<section>:<name>:Hash` | An API key's SHA-256, 64 hex digits (`CronlynApiKeys.Hash`); the section is the one given to `s.AddApiKeys`, for example `Cronlyn:ApiKeys` |
-| `<section>:<id>:Job` and the properties of `RecurringSchedule` (`Cron`, `Interval`, `AfterCompletion`, `TimeZone`, `StartAt`, `EndAt`, `MaxOccurrences`, `SkipOn`, `PostponeOn`, `Overlap`, `Misfire`, `MisfireThreshold`), `Payload` (a JSON string), `Enabled` | A recurring job read by `cronlyn.AddRecurringJobs(section)`, for example `Cronlyn:RecurringJobs`; see [Recurring jobs from configuration](scheduling.md#recurring-jobs-from-configuration) |
+| `<section>:<name>:Job` and the properties of `RecurringSchedule` (`Cron`, `Interval`, `AfterCompletion`, `TimeZone`, `StartAt`, `EndAt`, `MaxOccurrences`, `SkipOn`, `PostponeOn`), `Payload` (a JSON string), `Enabled` | A recurring job read by `cronlyn.AddRecurringJobs(section)`, for example `Cronlyn:RecurringJobs`; see [Recurring jobs from configuration](scheduling.md#recurring-jobs-from-configuration) |
 | `<section>:<name>:Permissions` | Its permissions: an array, or one comma- or space-separated string of `jobs:read`, `jobs:write`, `jobs:delete`, `approvals:decide`, `audit:read` |
 
 ## Documentation for coding assistants

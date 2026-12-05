@@ -40,21 +40,21 @@ cronlyn.AddHeartbeatJob(job => job.RunOn("*/30 * * * * *"));
 
 An invalid expression in code fails the build: `CRN010: Invalid cron expression, hour must be 0-23`.
 
-### Recurring jobs and their ids
+### Recurring jobs and their names
 
-Each schedule is a **recurring job**, with its own id. The schedule declared with `RunOn(cron)` is the recurring job whose id is the job name (`nightly-report` above). A job can have several, each with its own payload and schedule:
+Each schedule is a **recurring job**, with its own name. The schedule declared with `RunOn(cron)` is the recurring job named after the job (`nightly-report` above). A job can have several, each with its own payload and schedule:
 
 ```csharp
 cronlyn.AddSyncCustomerJob(job => job
     .RunOn("0 2 * * *", "Europe/Brussels", new SyncCustomerPayload(1))
-    .RunOn(new RecurringSchedule { Cron = "0 8 * * *", TimeZone = "America/New_York" }, new SyncCustomerPayload(2), id: "sync-customer-us"));
+    .RunOn(new RecurringSchedule { Cron = "0 8 * * *", TimeZone = "America/New_York" }, "sync-customer-us", new SyncCustomerPayload(2)));
 ```
 
-An id has 1 to 200 characters, without white space, and is unique across all jobs: two declarations with the same id fail the start of the application, naming the id. Recurring jobs can also come from [configuration](#recurring-jobs-from-configuration) or be [created at runtime](#manage-recurring-jobs-at-runtime), one per customer for example.
+A name has 1 to 200 characters: letters, digits and `.`, `_`, `:`, `@`, `-`, starting with a letter or a digit, so it is safe in a URL. It is unique across all jobs: two declarations with the same name fail the start of the application, naming it. Recurring jobs can also come from [configuration](#recurring-jobs-from-configuration) or be [created at runtime](#manage-recurring-jobs-at-runtime), one per customer for example.
 
 ### The `RecurringSchedule` record
 
-`RunOn("0 2 * * *")` is the short form of `RunOn(new RecurringSchedule { Cron = "0 2 * * *" })`. The record describes everything about when a recurring job runs, and the same names are used in C#, in the MCP and HTTP JSON and in [configuration](#recurring-jobs-from-configuration):
+`RunOn("0 2 * * *")` is the short form of `RunOn(new RecurringSchedule { Cron = "0 2 * * *" })`. The record describes when a recurring job runs and nothing else (the [overlap](#overlapping-runs) and [misfire](#misfires) policies belong to the job), and the same names are used in C#, in the MCP and HTTP JSON and in [configuration](#recurring-jobs-from-configuration):
 
 | Property | Meaning |
 | --- | --- |
@@ -65,10 +65,8 @@ An id has 1 to 200 characters, without white space, and is unique across all job
 | `StartAt`, `EndAt` | No occurrence before `StartAt` or after `EndAt` (both included) |
 | `MaxOccurrences` | The recurring job ends after this many occurrences |
 | `SkipOn`, `PostponeOn` | A [calendar](#holidays-and-calendars) whose blocked times are skipped, or postponed to the next allowed instant |
-| `Overlap`, `Misfire` | [Overlap](#overlapping-runs) and [misfire](#misfires) policies for this recurring job; null takes the job's |
-| `MisfireThreshold` | How late an occurrence may be found before it is misfired; null takes `cronlyn.MisfireThreshold` |
 
-Exactly one of `Cron` and `Interval` is set. An invalid schedule (both or neither, `AfterCompletion` without `Interval`, an interval under 1 second, `EndAt` before `StartAt`, `MaxOccurrences` under 1, a threshold of zero, an unknown calendar) is refused with `CRN-SCHED-INVALID`, whose message names the property, and nothing is stored.
+Exactly one of `Cron` and `Interval` is set. An invalid schedule (both or neither, `AfterCompletion` without `Interval`, an interval under 1 second, `EndAt` before `StartAt`, `MaxOccurrences` under 1, an unknown calendar) is refused with `CRN-SCHED-INVALID`, whose message names the property, and nothing is stored.
 
 ### Cron expressions
 
@@ -83,7 +81,7 @@ Besides `*`, lists, ranges and steps, Cronlyn reads these extras:
 | `n#k` | day of week | `0 8 * * 1#2` | The second Monday of every month at 08:00 |
 | `H` | any | `H H(0-5) * * *` | Once a day, at a minute and an hour between 00:00 and 05:59 picked for each recurring job |
 
-`H` spreads recurring jobs that share a schedule, so 1000 per-customer syncs do not all start at 02:00. Its value comes from a stable hash of the recurring job id and the field's position: it is the same on every node, after every restart and in every version. `H` takes the whole range of its field (1 to 28 in day of month), `H(a-b)` a range, and `H/n` or `H(a-b)/n` a step with a picked offset: `H/15` in minutes runs every 15 minutes, at the same offset each hour. The previews show the actual times.
+`H` spreads recurring jobs that share a schedule, so 1000 per-customer syncs do not all start at 02:00. Its value comes from a stable hash of the recurring job name and the field's position: it is the same on every node, after every restart and in every version. `H` takes the whole range of its field (1 to 28 in day of month), `H(a-b)` a range, and `H/n` or `H(a-b)/n` a step with a picked offset: `H/15` in minutes runs every 15 minutes, at the same offset each hour. The previews show the actual times.
 
 ### Fixed intervals
 
@@ -144,15 +142,15 @@ An occurrence is misfired when it should have run while no node was up: a node f
 | `RunAll` | One per missed occurrence | 3 (11:00, 12:00, 13:00) |
 
 ```csharp
-cronlyn.MisfireThreshold = TimeSpan.FromMinutes(5); // the whole application
+cronlyn.MisfireThreshold = TimeSpan.FromMinutes(5);
 cronlyn.AddHourlySyncJob(job =>
 {
     job.Misfire = MisfirePolicy.RunAll;
-    job.RunOn(new RecurringSchedule { Cron = "0 * * * *", MisfireThreshold = TimeSpan.FromMinutes(15) }); // this recurring job
+    job.RunOn("0 * * * *");
 });
 ```
 
-The job's `Misfire` applies to all its recurring jobs; a recurring job's `Misfire` and `MisfireThreshold` win over it. Catch-up executions run one after another; the overlap policy does not skip them.
+The threshold is set once, for the whole application. The job's `Misfire` applies to each of its recurring jobs. The overlap policy does not skip catch-up executions; with `BufferOne` or `CancelPrevious` they run one after another.
 
 ### Overlapping runs
 
@@ -169,7 +167,7 @@ When an occurrence comes due while the previous run of the same recurring job is
 cronlyn.AddHourlySyncJob(job => job.Overlap = OverlapPolicy.BufferOne);
 ```
 
-The policy applies per recurring job: the 07:00 run of `sync-customer-42` never skips the one of `sync-customer-43`. To keep a whole job to one run at a time, set `job.MaxConcurrency = 1` ([concurrency limits](execution.md#concurrency-limits)). With `CancelPrevious`, a job that ignores its token delays the next run until it ends.
+The policy applies per recurring job: the 07:00 run of `sync-customer-42` never skips the one of `sync-customer-43`. To keep a whole job to one run at a time, set `job.MaxConcurrency = 1` ([concurrency limits](execution.md#concurrency-limits)). With `BufferOne` and `CancelPrevious`, the storage never lets two runs of one recurring job be `Running` at once, across nodes, after a crash and for catch-up runs alike. [Triggered](#pause-resume-trigger) runs and backfills are manual: they run whatever the policy. With `CancelPrevious`, a job that ignores its token delays the next run until it ends.
 
 ## Holidays and calendars
 
@@ -188,7 +186,10 @@ builder.Services.AddCronlyn(cronlyn =>
         .InTimeZone("Europe/Brussels")
         .On(DayOfWeek.Saturday, DayOfWeek.Sunday)
         .Between(new TimeOnly(18, 0), new TimeOnly(8, 0))
-        .Include("be-holidays"));
+        .On(new DateOnly(2026, 12, 25), new DateOnly(2027, 1, 1)));
+    cronlyn.AddCalendar("weekends", calendar => calendar
+        .On(DayOfWeek.Saturday, DayOfWeek.Sunday)
+        .Except(new DateOnly(2026, 12, 19))); // a working Saturday
 });
 ```
 
@@ -196,14 +197,14 @@ builder.Services.AddCronlyn(cronlyn =>
 | --- | --- |
 | `On(params DayOfWeek[])` | Those days of the week |
 | `On(params DateOnly[])` | Those dates; `AddCalendar(name, dates)` is the short form |
-| `OnDaysOfMonth(params int[])` | Those days of every month |
 | `EveryYearOn(month, day)` | That date every year, such as 25 December |
-| `Between(from, to)` | Every day from `from` (included) to `to` (excluded); when `to` is not after `from`, the window crosses midnight: `Between(18:00, 08:00)` blocks the night |
+| `Between(from, to)` | Every day from `from` (included) to `to` (excluded); when `to` is before `from`, the window crosses midnight: `Between(18:00, 08:00)` blocks the night. Equal times fail the start |
 | `Holidays(provider)` | The dates of a [holiday provider](#holiday-providers) |
-| `Include(name)` | What another calendar blocks |
-| `Except(name)` | Nothing that another calendar blocks, even if a rule above does: a calendar of working Saturdays excepted from `weekends` |
+| `Except(params DateOnly[])` | Nothing on those dates, even if a rule above blocks them: a working Saturday |
 
-Calling `AddCalendar` again with the same name adds to the calendar. A calendar's time zone is the one of `InTimeZone`, else the recurring job's, else UTC; an included or excepted calendar without one uses the zone of the calendar that names it. The 02:00 Brussels run of 25 December is blocked by `be-holidays` whatever its UTC time. A job that names a calendar never added fails the start of the application, with a message naming the calendar; so do calendars that include each other.
+Calling `AddCalendar` again with the same name adds to the calendar. A calendar's time zone is the one of `InTimeZone`, else the recurring job's, else UTC. The 02:00 Brussels run of 25 December is blocked by `be-holidays` whatever its UTC time.
+
+A job or a declared recurring job that names a calendar never added fails the start of the application, with a message naming the calendar. A recurring job stored at runtime that names a calendar this node does not know (deleted since, or added by a newer version during a rolling deploy) never stops the application: it is left alone, a warning names it, and the node looks at it again a minute later.
 
 ### Skip or postpone
 
@@ -217,9 +218,9 @@ cronlyn.AddSendSmsJob(job => job.PostponeOn("outside-business-hours"));
 
 A calendar named on the job applies to every execution of the job, recurring or not; a recurring job adds its own with `RecurringSchedule.SkipOn` and `PostponeOn`, and one call with `EnqueueOptions`. All of them apply together, and a skip wins: postponing looks for the next instant that none of the execution's calendars block, so it jumps over the dates the job skips. It looks at most 366 days ahead; beyond, the execution is `Skipped` with the reason `no time allowed by calendar 'never' within 366 days`.
 
-A postponed execution keeps its occurrence, so it is still created once, and it runs before the recurring job's next allowed occurrence or not at all: a monthly payroll on the 25th that falls on a Saturday runs on Monday the 27th, but an hourly job postponed out of the night runs once, at the 08:00 occurrence, and the night's occurrences are `Skipped`. A retry that would fall in a blocked time is postponed too, whatever the policy: a text message that fails at 21:59 waits for the morning.
+A postponed time that falls in the hour skipped when the clocks go forward moves to the first valid instant after it. A postponed execution keeps its occurrence, so it is still created once, and it runs before the recurring job's next allowed occurrence or not at all: a monthly payroll on the 25th that falls on a Saturday runs on Monday the 27th, but an hourly job postponed out of the night runs once, at the 08:00 occurrence, and the night's occurrences are `Skipped`. A retry that would fall in a blocked time is postponed too, whatever the policy: a text message that fails at 21:59 waits for the morning.
 
-The skip reasons name the rule: `holiday 2026-12-25` (dates of the job), `holiday 2026-12-25 in calendar 'be-holidays'` (dates, yearly dates and holiday providers), `Saturday in calendar 'weekends'`, `day 1 of the month in calendar 'month-start'`, `18:00-08:00 in calendar 'outside-business-hours'`. [Backfills](#backfill-a-past-range) skip the same occurrences.
+The skip reasons name the rule: `holiday 2026-12-25` (dates of the job), `holiday 2026-12-25 in calendar 'be-holidays'` (dates, yearly dates and holiday providers), `Saturday in calendar 'weekends'`, `18:00-08:00 in calendar 'outside-business-hours'`. [Backfills](#backfill-a-past-range) skip the same occurrences.
 
 ### Holiday providers
 
@@ -237,7 +238,7 @@ public sealed class BelgianHolidays : IHolidayProvider
 }
 ```
 
-Cronlyn asks for the years it needs each time it evaluates an execution, and does not cache the answer: a provider that calls a web service caches it itself. If the provider throws, a recurring job waits for the next poll (the error is logged), and a one-off call fails with the exception.
+Cronlyn asks for the years it needs and remembers each answer for one scheduler cycle or one enqueue call: 10,000 recurring jobs on `be-holidays` due at 06:00 make one call. The next cycle asks again, so a provider that calls a web service caches the answer itself. If the provider throws, the recurring job is looked at again a minute later (the error is logged) without holding back the others, and a one-off call fails with the exception.
 
 ### Calendars for one-off jobs
 
@@ -258,7 +259,7 @@ var result = await jobs.BackfillAsync("hourly-sync",
 // result.Occurrences: 05:00, 06:00, 07:00, 08:00; result.Created: those that had no execution yet
 ```
 
-After an outage longer than the [misfire policy](#misfires) covers, or after fixing a bug in a job, `BackfillAsync` creates one execution per occurrence of a recurring job (by id) in a past range, both ends included, in its schedule's time zone. Each execution has the occurrence key of its slot, the key a node uses when it creates that occurrence, so an occurrence that already has an execution gets no second one: run the same backfill twice and the second creates nothing. The executions are due now and run like any other, under the job's concurrency and rate limits. The occurrences its [calendars](#holidays-and-calendars) skip are skipped as usual, and the range respects `StartAt` and `EndAt`.
+After an outage longer than the [misfire policy](#misfires) covers, or after fixing a bug in a job, `BackfillAsync` creates one execution per occurrence of a recurring job (by name) in a past range, both ends included, in its schedule's time zone. Each execution has the occurrence key of its slot, the key a node uses when it creates that occurrence, so an occurrence that already has an execution gets no second one: run the same backfill twice and the second creates nothing. The executions are due now and run like any other, under the job's concurrency and rate limits. The occurrences its [calendars](#holidays-and-calendars) skip are skipped as usual, and the range respects `StartAt` and `EndAt`.
 
 The range must end at or before now and hold at most 1000 occurrences; otherwise the call is refused with `CRN-BACKFILL-RANGE` and nothing is created. `dryRun: true` returns the occurrences without creating anything. Each backfill is recorded in the audit log (`backfill`, with the range and how many executions it created). The dashboard's job page has a **Backfill** form with **Preview**, and agents have the MCP tool [`backfill_job`](mcp.md#tools), with a dry run; all three need the `Trigger` permission (`jobs:write`).
 
@@ -278,26 +279,27 @@ RecurringJobChange change = await jobs.AddOrUpdateRecurringAsync<SyncCustomer>(
 
 | Result | When | Audit log |
 | --- | --- | --- |
-| `Created` | The id did not exist | `schedule-recurring` |
+| `Created` | The name did not exist | `schedule-recurring` |
 | `Updated` | The schedule or the payload changed | `update-schedule` |
-| `Unchanged` | Same schedule, same payload: nothing is written | none |
+| `Unchanged` | Same schedule, same payload: nothing is written and `UpdatedAt` stays | none |
 
-So calling it at every start of your application costs nothing. An id held by another job is refused with `CRN-RECURRING-CONFLICT`: a recurring job never changes its job. The overload `AddOrUpdateRecurringAsync(recurringJobId, jobName, schedule, payload)` takes the job by name and the payload as JSON, for tools and forms.
+So calling it at every start of your application costs nothing. The pause state and its reason are not compared, and are kept. A name held by another job is refused with `CRN-RECURRING-CONFLICT`: a recurring job never changes its job. An invalid name (`customer 42`, `customer/42`) is refused with `CRN-SCHED-INVALID`. The overload `AddOrUpdateRecurringAsync(recurringJobName, jobName, schedule, payload)` takes the job by name and the payload as JSON, for tools and forms. The last write wins.
 
-A change of timing (`Cron`, `Interval`, `AfterCompletion`, `TimeZone`, `StartAt`) restarts the schedule at the change: the next occurrence is the first one after the change under the new timing, nothing between the last occurrence and the change is caught up, and the occurrence count starts again. Changing `0 2 * * *` to `0 3 * * *` at 10:00 runs next at 03:00 the following day, not at once. Any other change (payload, calendars, end, maximum, policies) keeps the schedule's place. The pause state and the history are kept either way.
+A change of timing (`Cron`, `Interval`, `AfterCompletion`, `TimeZone`, `StartAt`) restarts the schedule at the change: the next occurrence is the first one after the change under the new timing, nothing between the last occurrence and the change is caught up, and the occurrence count starts again. Changing `0 2 * * *` to `0 3 * * *` at 10:00 runs next at 03:00 the following day, not at once. Any other change (payload, calendars, end, maximum) keeps the schedule's place. The pause state and the history are kept either way.
 
-`GetNextOccurrencesAsync(schedule, recurringJobId)` previews a schedule before you store it (the id matters for `H`), for a confirmation step or a form.
+`GetNextOccurrencesAsync(recurringJobName, jobName, schedule)` previews a schedule before you store it, for a confirmation step or a form: the name matters for `H`, and the job's calendars are applied.
 
 ### List and remove
 
 ```csharp
-Page<RecurringJob> page = await jobs.QueryRecurringJobsAsync(new RecurringJobQuery { JobName = "sync-customer" });
+Page<RecurringJob> page = await jobs.QueryRecurringJobsAsync(jobName: "sync-customer");
+Page<RecurringJob> next = await jobs.QueryRecurringJobsAsync(jobName: "sync-customer", cursor: page.NextCursor);
 bool removed = await jobs.RemoveRecurringAsync("sync-customer-42");
 ```
 
-`QueryRecurringJobsAsync` returns recurring jobs ordered by id, 50 per page by default, with a cursor; each has its id, job name, schedule, payload, source, pause state, last occurrence, next due time (null once ended), occurrence count and revision. `GetRecurringJobAsync(id)` returns one, or null.
+`QueryRecurringJobsAsync` returns recurring jobs ordered by name, 50 per page by default (`limit`), with a cursor for the next page; without `jobName`, those of every job. Each has its name, job name, schedule, payload, source, pause state with its reason, who paused it and when, last occurrence, next due time (null once ended), occurrence count, and when and by whom it was last updated. `GetRecurringJobAsync(name)` returns one, or null.
 
-`RemoveRecurringAsync` returns false when the id does not exist. A recurring job declared in code or configuration cannot be removed at runtime (`CRN-RECURRING-DECLARED`), since the next start would bring it back: pause it, or remove its declaration. Removal is recorded in the audit log (`remove-recurring`).
+`RemoveRecurringAsync` returns false when the name does not exist. A recurring job declared in code or configuration cannot be removed at runtime (`CRN-RECURRING-DECLARED`), since the next start would bring it back: pause it, or remove its declaration. Removal is recorded in the audit log (`remove-recurring`).
 
 ### Pause, resume, trigger
 
@@ -307,7 +309,7 @@ bool removed = await jobs.RemoveRecurringAsync("sync-customer-42");
 | `ResumeRecurringAsync("nightly-report")` | Occurrences resume from the next one due; those missed while paused are not caught up. The pause reason is cleared |
 | `TriggerRecurringAsync("nightly-report")` | An execution starts now; the next scheduled run does not move |
 
-Each takes a recurring job id; an id that does not exist is refused with `CRN-RECURRING-NOT-FOUND`. Every change made at runtime is recorded in the audit log, with who made it.
+Each takes a recurring job name; a name that does not exist is refused with `CRN-NOT-FOUND`. Every change made at runtime is recorded in the audit log, with who made it.
 
 **Executions already created are left alone.** Updating, pausing or removing a recurring job never changes the executions it already created: a waiting or running one runs with the payload it was created with, and removing a recurring job keeps its history. To stop them as well, [cancel](execution.md#cancellation) them.
 
@@ -315,15 +317,17 @@ Each takes a recurring job id; an id that does not exist is refused with `CRN-RE
 
 | Source | Created by | Removed when |
 | --- | --- | --- |
-| `Code` | `job.RunOn(...)` | The declaration is deleted: the next start removes it |
-| `Configuration` | [`AddRecurringJobs`](#recurring-jobs-from-configuration) | The entry is deleted or has `Enabled: false`: the next start removes it |
-| `Runtime` | `AddOrUpdateRecurringAsync`, the dashboard, MCP, HTTP | `RemoveRecurringAsync`, or its job class no longer exists |
+| `Code` | `job.RunOn(...)` | The declaration is deleted: the next start of a node that registers the job removes it |
+| `Configuration` | [`AddRecurringJobs`](#recurring-jobs-from-configuration) | The entry is deleted or has `Enabled: false`: the next start of a node that reads the section removes it |
+| `Runtime` | `AddOrUpdateRecurringAsync`, the dashboard, MCP, HTTP | `RemoveRecurringAsync` only |
 
 **Declared and changed at runtime.** A declaration seeds its recurring job. A schedule changed at runtime is kept across restarts, until the declaration itself changes: then the declaration wins again. This way a deploy never silently undoes an operator's change, and a change in code always takes effect.
 
-**Removed jobs.** At startup, recurring jobs whose job class no longer exists in the code (for example `legacy-export`) are removed from storage, and so are the declared recurring jobs no longer declared. An application in [client mode](storage-and-clustering.md#client-mode) never removes recurring jobs.
+**Removed jobs.** At startup, a node removes only what it has evidence for: the recurring jobs declared in code for a job it registers but no longer declares, and the entries no longer declared in a configuration section it read. A node that registers only some jobs, reads no configuration, or finds its configuration section missing removes nothing else. Each removal is recorded in the audit log (`remove-recurring`, by `startup:<node name>`). A recurring job created at runtime is never removed at startup: if no node registers its job any more, it stays listed, never runs, and `RemoveRecurringAsync` removes it. During a rolling deploy, an old node that restarts declares its schedules again: finish the rollout before relying on a removal. An application in [client mode](storage-and-clustering.md#client-mode) never removes recurring jobs.
 
-**Many recurring jobs.** Nodes only read the recurring jobs that are due, through an index on their next due time, so thousands of per-customer schedules cost one query per second. Every change is a compare-and-set in storage, so concurrent edits from several nodes, the dashboard and agents never mix two definitions.
+**Upgrading from 0.1.** A schedule changed at runtime under 0.1 is kept at the upgrade, as long as its declaration in code has not changed since.
+
+**Many recurring jobs.** Nodes only read the recurring jobs that are due, through an index on their next due time, so thousands of per-customer schedules cost one query per second. Every change is a compare-and-set in storage, so concurrent edits from several nodes, the dashboard and agents never mix two definitions. A node claims an occurrence in storage before it builds the execution, so enqueue filters run once per occurrence, whatever the number of nodes. If that node stops between the claim and storing the execution, another node stores it a minute later, once.
 
 ## Recurring jobs from configuration
 
@@ -342,7 +346,7 @@ cronlyn.AddRecurringJobs(builder.Configuration.GetSection("Cronlyn:RecurringJobs
 }
 ```
 
-Each entry is a recurring job whose id is its key. The keys are the properties of [`RecurringSchedule`](#the-recurringschedule-record), plus `Job` (required), `Payload` (the payload as a JSON string, so that its numbers and booleans keep their type) and `Enabled` (`true` by default). An entry with `Enabled: false` is not declared, so the next start removes its recurring job: switch one off in an environment with the variable `Cronlyn__RecurringJobs__cleanup__Enabled=false`. Times use the `hh:mm:ss` or `d.hh:mm:ss` format, dates ISO 8601.
+Each entry is a recurring job named by its key. The keys are the properties of [`RecurringSchedule`](#the-recurringschedule-record), plus `Job` (required), `Payload` (the payload as a JSON string, so that its numbers and booleans keep their type) and `Enabled` (`true` by default). An entry with `Enabled: false` is not declared, so the next start removes its recurring job: switch one off in an environment with the variable `Cronlyn__RecurringJobs__cleanup__Enabled=false`. Times use the `hh:mm:ss` or `d.hh:mm:ss` format, dates ISO 8601.
 
 The section is read when the application starts. An invalid entry fails the start with the path of the key at fault, such as `Cronlyn:RecurringJobs:cleanup:Interval`. Reading it uses no reflection, so it works under NativeAOT.
 
@@ -352,7 +356,7 @@ The section is read when the application starts. An invalid entry fails the star
 
 ```csharp
 ScheduleParseResult result = await parser.ParseAsync("every weekday at 9am Brussels time");
-// result.Schedule        { Cron = "0 9 * * 1-5", TimeZone = "Europe/Brussels" }, ready for RunOn or AddOrUpdateRecurringAsync
+// result.Schedule        { Cron = "0 9 * * 1-5", TimeZone = "Europe/Brussels" }, ready for AddOrUpdateRecurringAsync
 // result.Cron            "0 9 * * 1-5" (null for an interval)
 // result.TimeZone        "Europe/Brussels"
 // result.NextOccurrences the next 5 occurrences, so a person or an agent can confirm
@@ -380,7 +384,7 @@ ScheduleParseResult result = await parser.ParseAsync("every weekday at 9am Bruss
   | every 3 days at 09:00 | interval `3.00:00:00`, starting at the next 09:00 | UTC |
   | every 2 weeks on Monday at 09:00 Brussels time | interval `14.00:00:00`, starting next Monday at 09:00 | Europe/Brussels |
 
-  An interval that divides its minute, hour or day evenly ("every 20 minutes", "every 6 hours") becomes a cron expression; any other ("every 45 minutes", "every 90 minutes", "every 24 hours") becomes a [fixed interval](#fixed-intervals).
+  An interval that divides its minute, hour or day evenly ("every 20 minutes", "every 6 hours") becomes a cron expression; any other ("every 45 minutes", "every 90 minutes", "every 24 hours") becomes a [fixed interval](#fixed-intervals). A result with a start time (`every 3 days at 09:00`) holds the start computed when the phrase was parsed: store it once, with `AddOrUpdateRecurringAsync`, MCP or the dashboard, rather than parse it for `RunOn` at every start, which would restart the cadence at each restart.
 - If `Cronlyn.AI` is installed and an `IChatClient` is configured, unknown phrases fall back to the LLM. The result is the same: a schedule, a time zone and the next occurrences. The parser never changes a schedule; applying the result is up to the caller.
 - An ambiguous phrase such as "twice a month" fails with code `CRN-SCHED-AMBIGUOUS`, and the error proposes at least two precise alternatives.
 - Without an LLM, a phrase the rules do not recognize fails with code `CRN-SCHED-UNRECOGNIZED`.

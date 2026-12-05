@@ -100,13 +100,13 @@ Permissions come from [Security](security.md), the model the dashboard shares:
 
 - nothing: the job is enqueued now;
 - `runAt` or `delaySeconds`: it runs once, later;
-- `schedule`: a recurring schedule, the JSON form of [`RecurringSchedule`](scheduling.md#the-recurringschedule-record) (`cron` or `interval`, `afterCompletion`, `timeZone`, `startAt`, `endAt`, `maxOccurrences`, `skipOn`, `postponeOn`, `overlap`, `misfire`, `misfireThreshold`), for the recurring job `recurringJobId` (the job name when omitted).
+- `schedule`: a recurring schedule, the JSON form of [`RecurringSchedule`](scheduling.md#the-recurringschedule-record) (`cron` or `interval`, `afterCompletion`, `timeZone`, `startAt`, `endAt`, `maxOccurrences`, `skipOn`, `postponeOn`), for the recurring job `recurringJobName` (the job name when omitted). An unknown member is refused.
 
 ```json
-{ "jobName": "send-reminder", "recurringJobId": "reminder-42", "payload": { "userId": 42 }, "schedule": { "interval": "00:45:00", "skipOn": "be-holidays" } }
+{ "jobName": "send-reminder", "recurringJobName": "reminder-42", "payload": { "userId": 42 }, "schedule": { "interval": "00:45:00", "skipOn": "be-holidays" } }
 ```
 
-A recurring call adds or updates the recurring job as [`AddOrUpdateRecurringAsync`](scheduling.md#add-or-update) does, and the response says `created`, `updated` or `unchanged`. A one-off call accepts `skipOn` and `postponeOn` [calendars](scheduling.md#calendars-for-one-off-jobs) at the top level. An id held by another job type is refused with `CRN-RECURRING-CONFLICT`, an invalid schedule with `CRN-SCHED-INVALID`. A [rule](security.md#rules-for-single-jobs) sees the recurring job id in `JobTarget.RecurringJobId`.
+A recurring call adds or updates the recurring job as [`AddOrUpdateRecurringAsync`](scheduling.md#add-or-update) does, and the response says `created`, `updated` or `unchanged`. A one-off call accepts `skipOn` and `postponeOn` [calendars](scheduling.md#calendars-for-one-off-jobs) at the top level. A name held by another job type is refused with `CRN-RECURRING-CONFLICT`, an invalid name or schedule with `CRN-SCHED-INVALID`. A [rule](security.md#rules-for-single-jobs) sees the recurring job name in `JobTarget.RecurringJobName`.
 
 ## Errors
 

@@ -18,6 +18,8 @@ Feature: Schedule kinds
     Given the current time is 2026-12-04T10:00:00Z
     When I register "poll-feed" with the interval "00:45:00" starting at 2026-12-04T09:00:00Z
     Then the next 3 occurrences of "poll-feed" are 2026-12-04T10:30:00Z, 2026-12-04T11:15:00Z and 2026-12-04T12:00:00Z
+    When the clock advances to 2026-12-04T10:30:00Z
+    Then "poll-feed" has run 1 time, at 2026-12-04T10:30:00Z
 
   Scenario: An interval of whole days keeps the wall-clock time when clocks go forward
     Given the current time is 2027-03-01T10:00:00Z
@@ -36,13 +38,14 @@ Feature: Schedule kinds
     When the clock advances to 2026-12-04T10:40:00Z
     Then "poll-feed" started at 2026-12-04T10:10:00Z, 2026-12-04T10:23:00Z and 2026-12-04T10:36:00Z
 
-  Scenario: An interval measured from the end of the previous run catches up once after downtime
-    Given "poll-feed" runs every "00:10:00" after the previous run ends
-    And the last run of "poll-feed" ended at 10:03
-    And the application was down from 10:05 to 13:05
-    When the application restarts
-    Then 1 catch-up executions are created
-    And the next run of "poll-feed" is due 10 minutes after that execution ends
+  Scenario: An interval measured from the end of the previous run runs once after downtime
+    Given the current time is 2026-12-04T10:00:00Z
+    And each run of "poll-feed" needs 3 minutes
+    And "poll-feed" runs every "00:10:00" after the previous run ends
+    And the clock advances to 2026-12-04T10:15:00Z
+    When the application is stopped until 2026-12-04T13:05:00Z
+    And the clock advances to 2026-12-04T13:20:00Z
+    Then "poll-feed" started at 2026-12-04T10:10:00Z, 2026-12-04T13:05:00Z and 2026-12-04T13:18:00Z
 
   Scenario: A schedule measured from the end of the previous run cannot be backfilled
     Given the current time is 2026-12-04T10:00:00Z
@@ -68,6 +71,15 @@ Feature: Schedule kinds
     When the clock advances to 2026-12-10T12:00:00Z
     Then "daily-reminder" has run 3 times
     And the recurring job "daily-reminder" has ended, with no next occurrence
+
+  Scenario: Overlap skips count toward the maximum number of occurrences
+    Given the current time is 2026-12-04T05:59:00Z
+    And each run of "hourly-sync" needs 90 minutes
+    And "hourly-sync" runs with cron "0 * * * *" at most 3 times
+    When the clock advances to 2026-12-04T12:00:00Z
+    Then "hourly-sync" started 2 times, at 06:00 and 08:00
+    And the 07:00 occurrence of "hourly-sync" is recorded as "Skipped"
+    And the recurring job "hourly-sync" has ended, with no next occurrence
 
   Scenario: Extending the end date of an ended recurring job revives it
     Given the current time is 2026-12-04T10:00:00Z
@@ -110,12 +122,11 @@ Feature: Schedule kinds
     And no recurring job is stored for "sync-customer"
 
     Examples:
-      | schedule                                                                                    | field            |
-      | { "cron": "0 6 * * *", "interval": "01:00:00" }                                             | Interval         |
-      | { "timeZone": "Europe/Brussels" }                                                           | Cron             |
-      | { "cron": "0 6 * * *", "afterCompletion": true }                                            | AfterCompletion  |
-      | { "interval": "00:00:00.500" }                                                              | Interval         |
-      | { "cron": "0 6 * * *", "startAt": "2027-01-02T00:00:00Z", "endAt": "2027-01-01T00:00:00Z" } | EndAt            |
-      | { "cron": "0 6 * * *", "maxOccurrences": 0 }                                                | MaxOccurrences   |
-      | { "cron": "0 6 * * *", "misfireThreshold": "00:00:00" }                                     | MisfireThreshold |
-      | { "cron": "0 6 * * *", "skipOn": "no-such-calendar" }                                       | SkipOn           |
+      | schedule                                                                                    | field           |
+      | { "cron": "0 6 * * *", "interval": "01:00:00" }                                             | Interval        |
+      | { "timeZone": "Europe/Brussels" }                                                           | Cron            |
+      | { "cron": "0 6 * * *", "afterCompletion": true }                                            | AfterCompletion |
+      | { "interval": "00:00:00.500" }                                                              | Interval        |
+      | { "cron": "0 6 * * *", "startAt": "2027-01-02T00:00:00Z", "endAt": "2027-01-01T00:00:00Z" } | EndAt           |
+      | { "cron": "0 6 * * *", "maxOccurrences": 0 }                                                | MaxOccurrences  |
+      | { "cron": "0 6 * * *", "skipOn": "no-such-calendar" }                                       | SkipOn          |

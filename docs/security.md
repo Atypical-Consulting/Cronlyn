@@ -65,13 +65,13 @@ A user has the union of the permissions of every rule they match. Only authentic
 
 Without `cronlyn.AddSecurity(...)`, Cronlyn behaves as it always has:
 
-| Where | Without `Security` | With `Security` |
+| Where | Without `AddSecurity` | With `AddSecurity` |
 | --- | --- | --- |
 | Dashboard | [Local requests](dashboard.md#authorization) only, which can do every job action and read the audit log; any other request gets HTTP 403 | An authenticated user with `jobs:read`; anyone else is challenged (anonymous) or gets HTTP 403. The local-only shortcut is off, whatever address the request comes from |
 | MCP endpoint and HTTP API | Any authenticated caller has `jobs:read`, nothing more | The caller's mapped permissions, nothing more |
 | Approvals | Users in the role `CronlynApprover` (`ApprovalService.DefaultApproverRole`) | Users with `approvals:decide` |
 
-Once `Security` is configured, nothing is implicit: a signed-in user who matches no rule can do nothing. To keep approvers in their usual role, map it: `s.MapRole("CronlynApprover", CronlynPermissions.ApprovalsDecide)`.
+Once `AddSecurity` is called, nothing is implicit: a signed-in user who matches no rule can do nothing. To keep approvers in their usual role, map it: `s.MapRole("CronlynApprover", CronlynPermissions.ApprovalsDecide)`.
 
 ## API keys
 
@@ -141,7 +141,7 @@ Set at least `Authority`, `ClientId` and `ClientSecret` in the delegate, and reg
 | `Name` | The job's name; for a workflow's approval request, the workflow's name; `*` when a whole queue is paused or resumed |
 | `Queue` | The execution's queue, or for a job type or a recurring job the queue of its registration (`default` when none is set). Null when unknown: a recurring job that never ran, seen from an app that does not register it (a dashboard hosted apart from the workers), or a deleted execution in the audit log |
 | `Id` | The execution's id, when the action is about one execution |
-| `RecurringJobId` | The recurring job's id, when the action is about one recurring job (schedule, change, remove, pause, resume, trigger, backfill) |
+| `RecurringJobName` | The recurring job's name, when the action is about one recurring job (schedule, change, remove, pause, resume, trigger, backfill) |
 
 Write rules that fail closed: treat a null `Queue` as the most protected queue, as `job.Queue is not (null or "billing")` does above. `job.Queue != "billing"` would let anyone act on a billing recurring job whose queue Cronlyn cannot resolve.
 

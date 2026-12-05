@@ -103,14 +103,6 @@ Feature: Scheduling
       | 11:05:00 | 1    |
       | 11:05:01 | 0    |
 
-  Scenario: The misfire threshold of a recurring job wins over the application's
-    Given the misfire threshold is 5 minutes
-    And "hourly-sync" runs with cron "0 * * * *" and a misfire threshold of 15 minutes
-    And the application was down from 10:59:00 to 11:14:00
-    And the misfire policy is "Skip"
-    When the application restarts
-    Then 1 executions are created for the 11:00 occurrence
-
   Scenario: Allow overlapping runs
     Given "hourly-sync" runs with cron "0 * * * *"
     And "hourly-sync" has the overlap policy "Allow"
@@ -133,6 +125,37 @@ Feature: Scheduling
     When the 11:00 occurrence is due
     Then the 10:00 execution is "Cancelled"
     And the 11:00 occurrence starts at 11:00, once the 10:00 run has stopped
+
+  Scenario: Catch-up runs of a BufferOne recurring job run one at a time
+    Given "hourly-sync" runs with cron "0 * * * *"
+    And "hourly-sync" has the overlap policy "BufferOne"
+    And the misfire policy is "RunAll"
+    And each run of "hourly-sync" needs 20 minutes
+    And the application was down from 10:05 to 13:05
+    When the application restarts
+    And the clock advances to 2026-12-04T13:59:00Z
+    Then the 11:00, 12:00 and 13:00 occurrences of "hourly-sync" started at 13:05, 13:25 and 13:45
+    And at most 1 run of "hourly-sync" was running at any time
+
+  Scenario Outline: A crashed run requeued next to the waiting one does not run alongside it
+    Given 2 nodes are running
+    And "hourly-sync" runs with cron "0 * * * *"
+    And "hourly-sync" has the overlap policy "<policy>"
+    And the 10:00 run was requeued after its node died, while the 11:00 occurrence is waiting
+    When both nodes claim jobs at the same time
+    Then exactly 1 execution of "hourly-sync" is "Running"
+
+    Examples:
+      | policy         |
+      | BufferOne      |
+      | CancelPrevious |
+
+  Scenario: A manual trigger runs whatever the overlap policy
+    Given "hourly-sync" runs with cron "0 * * * *"
+    And "hourly-sync" has the overlap policy "BufferOne"
+    And the 10:00 run is still running at 10:30
+    When I trigger "hourly-sync" at 10:30
+    Then the triggered execution starts at 10:30 while the 10:00 run is still running
 
   Scenario: A node polls the storage and heartbeats every second
     Given the current time is 2026-12-04T10:00:00Z
