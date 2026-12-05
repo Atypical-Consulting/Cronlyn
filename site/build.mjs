@@ -18,6 +18,16 @@ const OUT = path.join(ROOT, '_site');
 const BASE_URL = 'https://atypical-consulting.github.io/Cronlyn/';
 const REPO = 'https://github.com/Atypical-Consulting/Cronlyn';
 const OG_IMAGE = BASE_URL + 'brand/social-preview.png';
+const NUGET = 'https://www.nuget.org/packages/Cronlyn';
+
+// The version shown on the site is the latest listed stable Cronlyn on nuget.org, read at build time.
+// No fallback: a red build beats a published page showing a stale version, and CI always has the network.
+const VERSION = await fetch('https://api.nuget.org/v3/registration5-gz-semver2/cronlyn/index.json')
+  .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+  .then((d) => d.items.flatMap((p) => p.items ?? []).map((l) => l.catalogEntry)
+    .filter((e) => e.listed !== false && !e.version.includes('-')).at(-1)?.version)
+  .catch((e) => { throw new Error(`Cannot read the Cronlyn version from nuget.org: ${e.message}`); });
+if (!VERSION) throw new Error('nuget.org lists no stable Cronlyn version');
 
 // A syntax error in a page script leaves the whole landing inert, so stop the build on one.
 for (const f of fs.readdirSync(path.join(SITE, 'js')).filter((f) => f.endsWith('.js'))) {
@@ -182,7 +192,7 @@ ${body}
   ${tocHtml}
 </div>
 <footer class="site-foot">
-  <span>Cronlyn is MIT-licensed. Built by Atypical Consulting. Version 0.1.0.</span>
+  <span>Cronlyn is MIT-licensed. Built by Atypical Consulting. <a href="${NUGET}">Version ${VERSION} on nuget.org</a>.</span>
   <span><a href="${r}llms.txt">llms.txt</a> · <a href="${REPO}">GitHub</a></span>
 </footer>
 </body>
@@ -203,7 +213,7 @@ for (const f of ['tokens.css', 'favicon.svg', 'favicon.ico', 'favicon-32.png', '
 copy(path.join(ROOT, 'brand', 'favicon.ico'), 'favicon.ico');
 
 // Landing: highlight its hand-written code blocks with the same themes.
-write('index.html', read(path.join(SITE, 'index.html')).replace(
+write('index.html', read(path.join(SITE, 'index.html')).replaceAll('{{version}}', VERSION).replaceAll('{{nuget}}', NUGET).replace(
   /<pre( class="[^"]*")?><code class="(cs|sh|json|xml)">([\s\S]*?)<\/code><\/pre>/g,
   (_, cls, lang, code) => highlight(unesc(code), lang).replace('class="shiki', `class="${cls ? cls.slice(8, -1) + ' ' : ''}shiki`)));
 
