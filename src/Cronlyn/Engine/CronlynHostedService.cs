@@ -527,7 +527,7 @@ internal sealed partial class CronlynHostedService(
                     NewState = JobState.Succeeded,
                     FinishedAt = now,
                     Result = result,
-                    FollowUpJobs = Continuation(job, result),
+                    FollowUpJobs = ResultDelivery.Create(registry, job, result, options, timeProvider) is { } delivery ? [.. Continuation(job, result), delivery] : Continuation(job, result),
                 }
                 : new AttemptCompletion { Outcome = AttemptOutcome.Skipped, NewState = JobState.Skipped, FinishedAt = now };
         }
@@ -639,7 +639,7 @@ internal sealed partial class CronlynHostedService(
 
         var policy = definition.Options.Retry;
         var retryable = policy.ShouldRetry(exception)
-            && exception is not CronlynException { Code: CronlynErrorCodes.PayloadNoMigration or CronlynErrorCodes.WorkflowVersionMissing }
+            && exception is not CronlynException { Code: CronlynErrorCodes.PayloadNoMigration or CronlynErrorCodes.WorkflowVersionMissing or CronlynErrorCodes.DeliveryRefused }
             && !(exception is CronlynException cronlyn && cronlyn.Code.StartsWith("CRN-LLM-", StringComparison.Ordinal));
         if (retryable)
         {
@@ -648,7 +648,9 @@ internal sealed partial class CronlynHostedService(
             var counted = 1 + attempts.Count(a => a.Number > job.RetryBudgetStart && a.Number != running.Lease.Attempt && a.CountsTowardRetries);
             if (counted < policy.Attempts)
             {
-                var retryAt = await recurring.RetryAtAsync(definition, job, now + policy.GetDelay(counted, Random.Shared.NextDouble()), CancellationToken.None);
+                // A Retry-After replaces the policy's delay; the attempt still counts.
+                var due = exception is RetryAfterException { RetryAt: { } at } ? (at > now ? at : now) : now + policy.GetDelay(counted, Random.Shared.NextDouble());
+                var retryAt = await recurring.RetryAtAsync(definition, job, due, CancellationToken.None);
                 return failure with { NewState = JobState.Scheduled, NextDueAt = retryAt };
             }
         }
