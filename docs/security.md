@@ -202,6 +202,14 @@ A job's payload often holds personal data: an email address, an order, a custome
 cronlyn.AddSecurity(s => s.PayloadPermission = CronlynPermissions.JobsRead); // every reader sees payloads
 ```
 
+## Tags
+
+[Tags](jobs.md#tags) are shown to every user with `jobs:read` and to every agent, in lists, on job pages, in `list_jobs` and `get_job`, and in [job events](execution.md#job-events). They are made to find jobs (an order number, a customer id), not to hold personal data: that goes in the payload, which `PayloadPermission` protects. A tag whose `key=value` the secret redactor recognizes as a secret is refused with `CRN-INVALID-REQUEST`, so a secret never reaches the storage through a tag.
+
+## Alert webhooks
+
+Slack and Teams webhook URLs carry their secret in their path, and a webhook channel can have a signing secret. Cronlyn keeps them in memory only: never stored, logged, shown in the dashboard, written to the audit log or recorded in a trace (with a parent-based sampler); only HTTPS is accepted outside loopback, and redirects are never followed. See [Alerts](alerts.md#webhook-urls-are-secrets).
+
 ## Migrating from earlier previews
 
 Earlier previews configured the dashboard, the MCP server and approvals separately. Those settings are gone:

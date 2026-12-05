@@ -165,6 +165,12 @@ public sealed class EnqueueOptions
     /// burst cannot hold back the others; jobs without a tenant share one turn. Null: no tenant.
     /// </summary>
     public string? Tenant { get; init; }
+
+    /// <summary>
+    /// Tags to find the job again: at most 20, keys of 1 to 64 letters, digits, '.', '_' or '-' (<c>cronlyn.</c> reserved), values of 1 to 200
+    /// characters. A tag that breaks a rule or looks like a secret is refused with <c>CRN-INVALID-REQUEST</c>.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? Tags { get; init; }
 }
 
 /// <summary>
@@ -194,8 +200,11 @@ public sealed record JobFilter
     /// <summary>Only jobs created strictly before this instant.</summary>
     public DateTimeOffset? CreatedBefore { get; init; }
 
+    /// <summary>Only jobs that carry every one of these tags, key and value matching exactly.</summary>
+    public IReadOnlyDictionary<string, string>? Tags { get; init; }
+
     /// <summary>True when no criterion is set: such a filter matches every job, which a bulk call refuses.</summary>
-    internal bool IsEmpty => Equals(new JobFilter());
+    internal bool IsEmpty => Tags is not { Count: > 0 } && Equals(new JobFilter { Tags = Tags });
 }
 
 /// <summary>The outcome of <see cref="IJobScheduler.BackfillAsync"/>.</summary>

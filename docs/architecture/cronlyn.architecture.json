@@ -227,6 +227,20 @@
         180,
         64
       ]
+    },
+    {
+      "id": "chat",
+      "type": "external",
+      "icon": "start",
+      "label": "Team chat, webhooks",
+      "sublabel": "Slack, Teams, HTTPS JSON",
+      "row": 1,
+      "col": 5,
+      "explanation": "Alerts from Cronlyn core, no SDK: every node checks the jobs' conditions every 15 s (failing, slow, missed deadline, no recent success) and one node posts each incident's open and recovery message, agreed through storage counters. Webhook URLs and signing secrets stay in memory: never stored, logged or shown.",
+      "size": [
+        180,
+        64
+      ]
     }
   ],
   "boundaries": [
@@ -351,6 +365,13 @@
       "to": "storage",
       "label": "step results",
       "variant": "dashed"
+    },
+    {
+      "id": "alert",
+      "from": "worker",
+      "to": "chat",
+      "label": "alerts, HTTPS",
+      "variant": "security"
     }
   ],
   "cards": [
@@ -372,7 +393,8 @@
         "Without it: dashboard local requests only (no proxy, no forwarding headers), MCP read-only",
         "API keys hashed, constant-time, never logged, accepted only by the MCP endpoint",
         "Secrets redacted before reaching an LLM, an agent, the dashboard, logs or traces",
-        "An open dashboard loses access within a minute of a revoked role or an expired sign-in"
+        "An open dashboard loses access within a minute of a revoked role or an expired sign-in",
+        "Alert webhook URLs are secrets: HTTPS only, never stored, logged, audited or shown"
       ]
     }
   ]

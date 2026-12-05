@@ -583,3 +583,104 @@ Cronlyn.ApprovalService.QueryAsync(Cronlyn.ApprovalState? state = null, string? 
 *REMOVED*Cronlyn.JobRegistry.Get<TJob>() -> Cronlyn.JobDefinition!
 *REMOVED*Cronlyn.JobRegistry
 *REMOVED*Cronlyn.SecretRedactor
+Cronlyn.AlertService
+Cronlyn.AlertService.SendTestAsync(string! channel, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Cronlyn.CronlynAlertsBuilder
+Cronlyn.CronlynAlertsBuilder.AddSlack(string! name, string! webhookUrl) -> Cronlyn.CronlynAlertsBuilder!
+Cronlyn.CronlynAlertsBuilder.AddTeams(string! name, string! webhookUrl) -> Cronlyn.CronlynAlertsBuilder!
+Cronlyn.CronlynAlertsBuilder.AddWebhook(string! name, string! url, string? signingSecret = null) -> Cronlyn.CronlynAlertsBuilder!
+Cronlyn.CronlynAlertsBuilder.DashboardUrl.get -> System.Uri?
+Cronlyn.CronlynAlertsBuilder.DashboardUrl.set -> void
+Cronlyn.CronlynAlertsBuilder.DefaultChannels.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Cronlyn.CronlynAlertsBuilder.DefaultChannels.set -> void
+Cronlyn.CronlynBuilder.AddAlerts(System.Action<Cronlyn.CronlynAlertsBuilder!>! configure) -> Cronlyn.CronlynBuilder!
+Cronlyn.CronlynBuilder.AddEnqueueFilter<TFilter>() -> Cronlyn.CronlynBuilder!
+Cronlyn.CronlynBuilder.AddEventHandler<THandler>() -> Cronlyn.CronlynBuilder!
+Cronlyn.EnqueueContext
+Cronlyn.EnqueueContext.DueAt.get -> System.DateTimeOffset
+Cronlyn.EnqueueContext.JobName.get -> string!
+Cronlyn.EnqueueContext.Payload.get -> string?
+Cronlyn.EnqueueContext.Queue.get -> string!
+Cronlyn.EnqueueContext.RecurringJobName.get -> string?
+Cronlyn.EnqueueContext.SetTag(string! key, string! value) -> void
+Cronlyn.EnqueueContext.Tags.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Cronlyn.EnqueueContext.Tenant.get -> string?
+Cronlyn.EnqueueContext.Tenant.set -> void
+Cronlyn.EnqueueOptions.Tags.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Cronlyn.EnqueueOptions.Tags.init -> void
+Cronlyn.IEnqueueFilter
+Cronlyn.IEnqueueFilter.OnEnqueueAsync(Cronlyn.EnqueueContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Cronlyn.IJobEventHandler
+Cronlyn.IJobEventHandler.HandleAsync(Cronlyn.JobEvent! jobEvent, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Cronlyn.JobAttempt.Metrics.get -> System.Collections.Generic.IReadOnlyDictionary<string!, double>!
+Cronlyn.JobAttempt.Summary.get -> string?
+Cronlyn.JobBuilder.AlertChannels.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Cronlyn.JobBuilder.AlertChannels.set -> void
+Cronlyn.JobBuilder.FailingAfter.get -> int
+Cronlyn.JobBuilder.FailingAfter.set -> void
+Cronlyn.JobBuilder.SlowAfter.get -> System.TimeSpan?
+Cronlyn.JobBuilder.SlowAfter.set -> void
+Cronlyn.JobContext.SetMetric(string! name, double value) -> void
+Cronlyn.JobContext.Summary.get -> string?
+Cronlyn.JobContext.Summary.set -> void
+Cronlyn.JobContext.Tags.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Cronlyn.JobEvent
+Cronlyn.JobEvent.<Clone>$() -> Cronlyn.JobEvent!
+Cronlyn.JobEvent.At.get -> System.DateTimeOffset
+Cronlyn.JobEvent.At.init -> void
+Cronlyn.JobEvent.Attempt.get -> int
+Cronlyn.JobEvent.Attempt.init -> void
+Cronlyn.JobEvent.Equals(Cronlyn.JobEvent? other) -> bool
+Cronlyn.JobEvent.ErrorCode.get -> string?
+Cronlyn.JobEvent.ErrorCode.init -> void
+Cronlyn.JobEvent.ExceptionMessage.get -> string?
+Cronlyn.JobEvent.ExceptionMessage.init -> void
+Cronlyn.JobEvent.ExceptionType.get -> string?
+Cronlyn.JobEvent.ExceptionType.init -> void
+Cronlyn.JobEvent.JobEvent() -> void
+Cronlyn.JobEvent.JobId.get -> Cronlyn.JobId
+Cronlyn.JobEvent.JobId.init -> void
+Cronlyn.JobEvent.JobName.get -> string!
+Cronlyn.JobEvent.JobName.init -> void
+Cronlyn.JobEvent.Kind.get -> Cronlyn.JobEventKind
+Cronlyn.JobEvent.Kind.init -> void
+Cronlyn.JobEvent.NextAttemptAt.get -> System.DateTimeOffset?
+Cronlyn.JobEvent.NextAttemptAt.init -> void
+Cronlyn.JobEvent.Outcome.get -> Cronlyn.AttemptOutcome?
+Cronlyn.JobEvent.Outcome.init -> void
+Cronlyn.JobEvent.Queue.get -> string!
+Cronlyn.JobEvent.Queue.init -> void
+Cronlyn.JobEvent.RecurringJobName.get -> string?
+Cronlyn.JobEvent.RecurringJobName.init -> void
+Cronlyn.JobEvent.Tags.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Cronlyn.JobEvent.Tags.init -> void
+Cronlyn.JobEvent.Tenant.get -> string?
+Cronlyn.JobEvent.Tenant.init -> void
+Cronlyn.JobEventKind
+Cronlyn.JobEventKind.Cancelled = 4 -> Cronlyn.JobEventKind
+Cronlyn.JobEventKind.DeadLettered = 3 -> Cronlyn.JobEventKind
+Cronlyn.JobEventKind.Expired = 6 -> Cronlyn.JobEventKind
+Cronlyn.JobEventKind.RetryScheduled = 2 -> Cronlyn.JobEventKind
+Cronlyn.JobEventKind.Skipped = 5 -> Cronlyn.JobEventKind
+Cronlyn.JobEventKind.Started = 0 -> Cronlyn.JobEventKind
+Cronlyn.JobEventKind.Succeeded = 1 -> Cronlyn.JobEventKind
+Cronlyn.JobExecution.Tags.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Cronlyn.JobExecution.Tags.init -> void
+Cronlyn.JobFilter.Tags.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Cronlyn.JobFilter.Tags.init -> void
+const Cronlyn.CronlynErrorCodes.AlertFailed = "CRN-ALERT-FAILED" -> string!
+const Cronlyn.CronlynTelemetry.AlertChannelTag = "cronlyn.alert.channel" -> string!
+const Cronlyn.CronlynTelemetry.AlertsFailed = "cronlyn.alerts.failed" -> string!
+const Cronlyn.CronlynTelemetry.AlertsSent = "cronlyn.alerts.sent" -> string!
+const Cronlyn.CronlynTelemetry.JobsMisfired = "cronlyn.jobs.misfired" -> string!
+const Cronlyn.CronlynTelemetry.JobsRunning = "cronlyn.jobs.running" -> string!
+const Cronlyn.CronlynTelemetry.JobsStartDelay = "cronlyn.jobs.start_delay" -> string!
+const Cronlyn.CronlynTelemetry.QueueOldestDueAge = "cronlyn.queue.oldest_due_age" -> string!
+const Cronlyn.CronlynTelemetry.StorageDuration = "cronlyn.storage.duration" -> string!
+const Cronlyn.CronlynTelemetry.StorageOperationTag = "cronlyn.storage.operation" -> string!
+override Cronlyn.JobEvent.Equals(object? obj) -> bool
+override Cronlyn.JobEvent.GetHashCode() -> int
+override Cronlyn.JobEvent.ToString() -> string!
+static Cronlyn.JobBuilderExtensions.RequireSuccessBy<T>(this T! job, string! deadlineCron, string? timeZone = null, System.TimeSpan grace = default(System.TimeSpan)) -> T!
+static Cronlyn.JobEvent.operator !=(Cronlyn.JobEvent? left, Cronlyn.JobEvent? right) -> bool
+static Cronlyn.JobEvent.operator ==(Cronlyn.JobEvent? left, Cronlyn.JobEvent? right) -> bool

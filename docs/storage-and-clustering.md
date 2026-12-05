@@ -44,6 +44,8 @@ Every Cronlyn key starts with `{cronlyn}:`. The braces are a Redis hash tag: on 
 
 The trade-off: on a cluster, Cronlyn's data sits on one primary and its replicas. The cluster gives Cronlyn failover, not more capacity; share the cluster with your other data, or give Cronlyn a small primary of its own. A Redis Cluster has a single database, so do not use `defaultDatabase` with it.
 
+After upgrading from 0.1, jobs already waiting appear in the `cronlyn.queue.*` gauges once they change state: the per-queue index those gauges read is kept from 0.2 on, and is not rebuilt for older jobs.
+
 ## EF Core migrations
 
 ```csharp
@@ -56,9 +58,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 }
 ```
 
-Your next EF Core migration creates the Cronlyn tables in the `cronlyn` schema. On SQLite and MySQL, whose EF Core providers do not support schemas, the tables get the prefix `cronlyn_` instead. Cronlyn upgrades come with their table changes, which you pick up with a new migration. This preview adds the `tenants` table and the `Tenant` column of `jobs` with its index (tenant fairness, see [Share the workers between tenants](execution.md#share-the-workers-between-tenants)), and the `approvals` table (approval requests, queried by state and paged in storage): approval requests created by earlier previews are not carried over, so decide them before you upgrade.
+Your next EF Core migration creates the Cronlyn tables in the `cronlyn` schema. On SQLite and MySQL, whose EF Core providers do not support schemas, the tables get the prefix `cronlyn_` instead. Cronlyn upgrades come with their table changes, which you pick up with a new migration. This preview adds the `tenants` table and the `Tenant` column of `jobs` with its index (tenant fairness, see [Share the workers between tenants](execution.md#share-the-workers-between-tenants)), and the `approvals` table (approval requests, queried by state and paged in storage): approval requests created by earlier previews are not carried over, so decide them before you upgrade. Version 0.2.0 adds the `job_tags` table (one row per [tag](jobs.md#tags), indexed by key and value, so a search by tag reads only the matching jobs) and the `Tags` column of `jobs` (a JSON copy of the job's tags, read with the job). Tags compare exactly, case included: on SQL Server and MySQL, whose default collations ignore case, the key and value columns of `job_tags` get a binary collation (`Latin1_General_100_BIN2`, `utf8mb4_bin`), so `order=A1` and `order=a1` are two tags.
 
-The migration also creates the indexes the nodes' queries need. The one that matters most is on `jobs (State, Queue, DueAt, Id)`: a node reads the jobs it can claim straight from it, already in claim order, so claiming stays fast however many jobs wait. The others serve the dashboard's lists (`CreatedAt`, `JobName`), retention (`State, FinishedAt`), dead-node release (`NodeId, State`) and overlap checks (`RecurringJobName, State`). Concurrency limits use one row per limited job name in the `locks` table, created by the first claim of that job.
+The migration also creates the indexes the nodes' queries need. The one that matters most is on `jobs (State, Queue, DueAt, Id)`: a node reads the jobs it can claim straight from it, already in claim order, so claiming stays fast however many jobs wait. The [queue gauges](observability.md#metrics) read the same index range, the waiting jobs only. The others serve the dashboard's lists (`CreatedAt`, `JobName`), retention (`State, FinishedAt`), dead-node release (`NodeId, State`), overlap checks (`RecurringJobName, State`) and tag searches (`job_tags (Key, Value, JobId)`, one lookup per tag). Concurrency limits use one row per limited job name in the `locks` table, created by the first claim of that job.
 
 ## Register the DbContext
 

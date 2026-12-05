@@ -103,6 +103,47 @@ public sealed class CronlynBuilder
         return this;
     }
 
+    /// <summary>
+    /// Registers an enqueue filter, run before every new job is stored, in registration order, resolved from the DI scope of the code that
+    /// creates the job. It can add tags, set the tenant, or refuse the job by throwing.
+    /// </summary>
+    /// <typeparam name="TFilter">The filter type, created by DI with a scoped lifetime.</typeparam>
+    /// <returns>This builder.</returns>
+    public CronlynBuilder AddEnqueueFilter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TFilter>()
+        where TFilter : class, IEnqueueFilter
+    {
+        Services.AddScoped<IEnqueueFilter, TFilter>();
+        return this;
+    }
+
+    /// <summary>
+    /// Registers an event handler, told about each change of a job's state once the storage has recorded it, in process, at most once, on a
+    /// background loop, each call in a new DI scope.
+    /// </summary>
+    /// <typeparam name="THandler">The handler type, created by DI with a scoped lifetime.</typeparam>
+    /// <returns>This builder.</returns>
+    public CronlynBuilder AddEventHandler<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>()
+        where THandler : class, IJobEventHandler
+    {
+        Services.AddScoped<IJobEventHandler, THandler>();
+        return this;
+    }
+
+    internal CronlynAlertsBuilder Alerts { get; } = new();
+
+    /// <summary>
+    /// Configures alerts: the Slack, Microsoft Teams and webhook channels that hear when a job keeps failing, misses its deadline or runs too
+    /// long, and when it recovers.
+    /// </summary>
+    /// <param name="configure">Registers the channels and the default ones.</param>
+    /// <returns>This builder.</returns>
+    public CronlynBuilder AddAlerts(Action<CronlynAlertsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        configure(Alerts);
+        return this;
+    }
+
     /// <summary>Registers a job with no payload. Generated <c>Add&lt;ClassName&gt;Job</c> methods call this.</summary>
     public CronlynBuilder AddJob<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TJob>(
         string name, Action<JobBuilder>? configure = null)

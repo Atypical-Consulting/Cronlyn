@@ -10,7 +10,7 @@ Cronlyn's delivery guarantee is **at least once**: a job can run more than once,
 | `Enqueued` | Due, waiting for a worker |
 | `Running` | Running on a node |
 | `Succeeded` | Finished without error |
-| `Skipped` | Not run: an overlapping cron occurrence, or a [middleware](#middleware) decided to skip it |
+| `Skipped` | Not run: an overlapping cron occurrence, a holiday, an occurrence an [enqueue filter](#enqueue-filters) refused, or a [middleware](#middleware) decided to skip it |
 | `Expired` | Not run: it waited longer than its [time-to-live](#time-to-live) |
 | `Cancelled` | Stopped on request |
 | `DeadLettered` | Failed for good; can be replayed by hand |
@@ -66,7 +66,7 @@ var replayed = await jobs.RetryManyAsync(new JobFilter
 });
 ```
 
-Each job gets a fresh retry budget, as with `RetryAsync`. Give a `State` to run again cancelled, expired or skipped jobs instead.
+`Tags` keeps the jobs that carry every [tag](jobs.md#tags) it lists, so `Tags = new Dictionary<string, string> { ["order"] = "981" }` replays the jobs of one order. Each job gets a fresh retry budget, as with `RetryAsync`. Give a `State` to run again cancelled, expired or skipped jobs instead.
 
 ### Cancel or delete many jobs
 
@@ -253,7 +253,98 @@ public sealed class TenantMiddleware(ITenantAccessor tenants) : IJobMiddleware
 cronlyn.UseMiddleware<TenantMiddleware>();
 ```
 
-Middlewares run in the order they are registered, inside the execution's DI scope. Not calling `next` skips the execution, which is recorded as `Skipped`. This one extension point covers run conditions, tenancy, correlation ids, culture and custom auditing.
+Middlewares run in the order they are registered, inside the execution's DI scope. Not calling `next` skips the execution, which is recorded as `Skipped`. A middleware is the only way to wrap an execution: it covers run conditions, tenancy, correlation ids, culture and custom auditing. To capture a value when the job is created (the request's correlation id or culture) and read it back here, pair it with an [enqueue filter](#enqueue-filters).
+
+## Lifecycle hooks
+
+Cronlyn has one hook per moment of a job's life:
+
+| Moment | Hook | Can change the job? | Runs in |
+| --- | --- | --- | --- |
+| Before the job is stored | [`IEnqueueFilter`](#enqueue-filters) | Yes: its tags and tenant, or veto it by throwing | The DI scope of the code that creates the job |
+| Around each attempt | [`IJobMiddleware`](#middleware) | Yes: skip it, fail it, wrap it | The execution's DI scope |
+| After a state change is recorded | [`IJobEventHandler`](#job-events) | No | A new DI scope per event |
+
+Code that must run with the job, and may fail it, is a middleware. A reaction to something that already happened (a metric, a cache to clear, a message to a team) is an event handler.
+
+### Enqueue filters
+
+```csharp
+using System.Globalization;
+
+public sealed class CaptureCulture : IEnqueueFilter
+{
+    public Task OnEnqueueAsync(EnqueueContext context, CancellationToken cancellationToken)
+    {
+        context.SetTag("culture", CultureInfo.CurrentCulture.Name);
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class ApplyCulture : IJobMiddleware
+{
+    public async Task InvokeAsync(JobContext context, JobDelegate next)
+    {
+        if (context.Tags.TryGetValue("culture", out var culture))
+        {
+            CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        }
+
+        await next(context);
+    }
+}
+```
+
+```csharp
+cronlyn.AddEnqueueFilter<CaptureCulture>();
+cronlyn.UseMiddleware<ApplyCulture>();
+```
+
+An enqueue filter runs before Cronlyn stores a new job, in registration order. It sees the job's name, payload (JSON), queue, due time and, for a recurring occurrence, the recurring job's name; it reads the tags set so far, adds or replaces one with `SetTag` and sets the tenant. `SetTag` checks the tag at once against the [rules](jobs.md#tags) and throws `CronlynException` `CRN-INVALID-REQUEST` for a bad one, so nothing is stored. It runs for every job created through `IJobScheduler` (enqueue, schedule, trigger, the first step of a chain, each fan-out branch, backfill, and the dashboard and MCP server, which use it) and for each recurring occurrence a node creates. It runs before deduplication, so a call that an [idempotency key](#idempotency-keys) turns into "return the existing job" runs it too. Continuations and compensations do not run it: they inherit the tags and tenant of the job they follow. Retries and replays are the same job.
+
+The filter is resolved from the DI scope of the code that creates the job, so it can read the current request (`IHttpContextAccessor`, your scoped tenant accessor). A node creates recurring occurrences in a scope of its own, with no request. Several nodes can try to create the same occurrence, and the storage keeps the first: a filter can run on more than one node for one occurrence, so it must not have side effects beyond the context it changes.
+
+To refuse a job, throw: the exception reaches the caller of `EnqueueAsync` and nothing is stored. A refused recurring occurrence is stored as `Skipped`, with `cronlyn.skip_reason` = `vetoed: <message>` in its metadata, like a [holiday](scheduling.md#holidays-and-calendars): the occurrence still has exactly one execution, and [health checks](observability.md#per-job-health) see it.
+
+### Job events
+
+```csharp
+public sealed class NotifyOwner(IOwnerNotifier owners) : IJobEventHandler
+{
+    public Task HandleAsync(JobEvent jobEvent, CancellationToken cancellationToken)
+        => jobEvent.Kind == JobEventKind.DeadLettered
+            ? owners.NotifyAsync(jobEvent.JobName, jobEvent.ExceptionMessage, cancellationToken)
+            : Task.CompletedTask;
+}
+```
+
+```csharp
+cronlyn.AddEventHandler<NotifyOwner>();
+```
+
+An event handler is told about each change of an existing job's state, once the storage has recorded it. A job is born in its first state (enqueued, scheduled, or skipped for an overlap, a holiday or a refused occurrence) without an event:
+
+| `Kind` | Raised when | By |
+| --- | --- | --- |
+| `Started` | A node claimed the job and starts attempt `Attempt` | That node |
+| `Succeeded` | The attempt's success is recorded | The node that ran it |
+| `RetryScheduled` | A failed or timed-out attempt is recorded and another attempt is due at `NextAttemptAt` | The node that ran it |
+| `DeadLettered` | The job failed for good | The node that ran it |
+| `Cancelled` | The cancellation is recorded | The caller of `CancelAsync` for a job that had not started, the running node otherwise |
+| `Skipped` | A middleware skipped the execution | The node that ran it |
+| `Expired` | The job's [time-to-live](#time-to-live) ran out | The node that expired it |
+
+Every failed or timed-out attempt raises exactly one of `RetryScheduled` and `DeadLettered`, with its `Attempt`, its `Outcome` (`Failed` or `TimedOut`), its exception type and its message ([secrets redacted](mcp.md#secret-redaction)). Every event carries the job id, the job name, the queue, the tenant, the recurring job's name if any, the [tags](jobs.md#tags) and the time `At`. A promotion from `Scheduled` to `Enqueued`, a debounce, a throttled or released attempt, a replay, a delete and a [misfire](scheduling.md#misfires) (counted by `cronlyn.jobs.misfired`) raise no event.
+
+What handlers can count on:
+
+- **After the storage, never before.** An event is raised by the process that made the change, once the storage confirmed it. An outcome recorded late, after a storage outage, raises its event then.
+- **At most once.** Events are not stored: a process that crashes, or whose shutdown outlasts `HostOptions.ShutdownTimeout`, loses the events it had not handled yet. To tell people about failures reliably, use [alerts](alerts.md), which work from the storage.
+- **In order, per process.** Each process runs its events on one background loop, in the order it recorded the changes, and gives each event to the handlers in registration order. Across processes there is no order, and no process hears another's events; `At` and `Attempt` let you sort them.
+- **Its own DI scope.** Each handler call gets a new scope, disposed after it.
+- **Failures stay in the handler.** An exception is logged as `JobEventHandlerFailed` (warning) and the next handler runs; the job is never affected.
+- **A slow handler never slows a job.** Up to 10,000 events wait for the handlers; past that, new events are dropped and `JobEventsDropped` is logged once a minute with the count.
+- **Tests wait for them.** `IJobScheduler.WaitUntilIdleAsync` returns once the handlers have run every event raised so far.
 
 ## One execution per cron occurrence
 

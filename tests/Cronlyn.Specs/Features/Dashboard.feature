@@ -84,6 +84,18 @@ Feature: Dashboard
     And the page's address carries the filter
     And a viewer who opens that address sees the same execution only
 
+  Scenario: Find the executions of one order by tag
+    Given these executions:
+      | job          | state     | tags                   |
+      | charge-order | Succeeded | order=981, customer=42 |
+      | send-receipt | Enqueued  | order=981              |
+      | charge-order | Succeeded | order=982, customer=42 |
+    When an operator filters the executions by the tag "order:981"
+    Then exactly the executions of "charge-order" and "send-receipt" tagged "order" = "981" are listed, each showing its tags
+    And the page's address carries the filter as "tag=order:981"
+    When the operator clicks the tag "customer:42" of the "charge-order" execution
+    Then the list is filtered by the tags "order:981" and "customer:42" and shows only that execution
+
   Scenario: Retry every dead-lettered job that matches a filter from the dashboard
     Given these dead-lettered jobs:
       | job                   | dead-lettered at     |
@@ -171,3 +183,20 @@ Feature: Dashboard
     Given an Aspire AppHost with a resource "worker" listening on "http://localhost:5080" and "https://localhost:7080"
     When the AppHost calls WithCronlynDashboard() on "worker"
     Then the Aspire dashboard links "Cronlyn dashboard" to "http://localhost:5080/cronlyn" and "https://localhost:7080/cronlyn" on "worker"
+
+  Scenario: See the tags and the run report of an execution
+    Given an execution of "import-catalog" tagged "batch" = "2026-12-04" whose attempt 1 reported the summary "Imported 1200 rows, skipped 3" and the metrics "rows" = 1200 and "skipped" = 3
+    When an operator opens the execution
+    Then its page shows the tag "batch: 2026-12-04"
+    And attempt 1 shows the summary "Imported 1200 rows, skipped 3" and the metrics "rows 1200" and "skipped 3"
+
+  Scenario: See the alert channels and a failing job, and send a test alert
+    Given a Slack channel "ops" and a webhook channel "pager" with fake webhooks
+    And "sync-invoices" has an open "Failing" incident sent to "ops"
+    When a user with "jobs:read" opens the dashboard home page
+    Then the health panel lists the "Failing" item "sync-invoices is failing" with the time it started
+    And the Alerts panel lists the channels "ops" (Slack) and "pager" (Webhook) without their URLs
+    And it shows no "Send test alert" button
+    When a user with "jobs:read, jobs:write" clicks "Send test alert" for "pager"
+    Then the "pager" webhook has received 1 test message
+    And the action is recorded in the audit log as "send-test-alert" with the target "pager" and the user's identity

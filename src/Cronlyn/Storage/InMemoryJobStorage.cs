@@ -124,6 +124,18 @@ internal sealed class InMemoryJobStorage : IJobStorage
     }
 
     /// <inheritdoc />
+    public Task<IReadOnlyList<QueueBacklog>> GetBacklogAsync(CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult<IReadOnlyList<QueueBacklog>>([.. _jobs.Values
+                .Where(s => s.Job.State == JobState.Enqueued)
+                .GroupBy(s => (s.Job.JobName, s.Job.Queue))
+                .Select(g => new QueueBacklog(g.Key.JobName, g.Key.Queue, g.Count(), g.Min(s => s.Job.DueAt)))]);
+        }
+    }
+
+    /// <inheritdoc />
     public Task<bool> DeleteJobAsync(JobId jobId, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -699,6 +711,7 @@ internal sealed class InMemoryJobStorage : IJobStorage
                         State = job.State,
                         ExpiresAt = job.ExpiresAt,
                         ConcurrencyKey = job.ConcurrencyKey,
+                        Tags = job.Tags,
                     };
                     return new EnqueueResult(holderId, false);
                 }
@@ -735,6 +748,7 @@ internal sealed class InMemoryJobStorage : IJobStorage
             Tenant = job.Tenant,
             RequiredRoles = job.RequiredRoles,
             Metadata = job.Metadata,
+            Tags = job.Tags,
         });
         return new EnqueueResult(job.Id, true);
     }
@@ -766,7 +780,8 @@ internal sealed class InMemoryJobStorage : IJobStorage
         && (query.NodeId is null || s.Job.NodeId == query.NodeId)
         && (query.DueAtOrBefore is null || s.Job.DueAt <= query.DueAtOrBefore)
         && (query.CreatedAtOrAfter is null || s.Job.CreatedAt >= query.CreatedAtOrAfter)
-        && (query.CreatedBefore is null || s.Job.CreatedAt < query.CreatedBefore));
+        && (query.CreatedBefore is null || s.Job.CreatedAt < query.CreatedBefore)
+        && (query.Tags is null || query.Tags.All(t => s.Job.Tags.TryGetValue(t.Key, out var value) && value == t.Value)));
 
     private List<JobAttempt> AttemptsOf(JobId jobId)
     {

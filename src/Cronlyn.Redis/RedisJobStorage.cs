@@ -82,6 +82,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         ["tenant"] = job.Tenant,
         ["roles"] = JsonSerializer.Serialize(job.RequiredRoles),
         ["meta"] = JsonSerializer.Serialize(job.Metadata),
+        ["tags"] = JsonSerializer.Serialize(job.Tags),
     };
 
     public async Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken)
@@ -127,7 +128,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
 
     public async Task<long> CountJobsAsync(JobQuery query, CancellationToken cancellationToken)
     {
-        var indexed = query is { Queue: null, RecurringJobName: null, NodeId: null, DueAtOrBefore: null, CreatedAtOrAfter: null, CreatedBefore: null };
+        var indexed = query is { Queue: null, RecurringJobName: null, NodeId: null, DueAtOrBefore: null, CreatedAtOrAfter: null, CreatedBefore: null, Tags: null or { Count: 0 } };
         var onlyStates = indexed && query.JobName is null;
         if (onlyStates)
         {
@@ -145,7 +146,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
             return await Redis.SortedSetLengthAsync(P + "jobs:name:" + name);
         }
 
-        // ponytail: other filters scan the smallest index and filter in memory.
+        // ponytail: other filters (tags included: the smallest tag set) scan the smallest index and filter in memory.
         long count = 0;
         await foreach (var _ in ScanAsync(query, null).WithCancellation(cancellationToken))
         {
@@ -158,7 +159,8 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
     /// <summary>The jobs matching the query in page order: read from the state, name or global index (by creation time), filtered in memory.</summary>
     private async IAsyncEnumerable<(JobExecution Job, double Score)> ScanAsync(JobQuery query, (double Score, string Id)? cursor)
     {
-        var keys = query.States is { } states ? states.Distinct().Select(StateKey)
+        var keys = query.Tags is { Count: > 0 } tags ? [await SmallestTagSetAsync(tags)]
+            : query.States is { } states ? states.Distinct().Select(StateKey)
             : query.JobName is { } name ? [P + "jobs:name:" + name]
             : [P + "jobs"];
         var desc = !query.OldestFirst;
@@ -217,6 +219,14 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         }
     }
 
+    /// <summary>The tag set (<c>jobs:tag:{key}:{value}</c>) with the fewest jobs: the scan reads it and checks the other pairs on each job.</summary>
+    private async Task<RedisKey> SmallestTagSetAsync(IReadOnlyDictionary<string, string> tags)
+    {
+        var keys = tags.Select(t => (RedisKey)(P + "jobs:tag:" + t.Key + ":" + t.Value)).ToList();
+        var lengths = await Task.WhenAll(keys.Select(k => Redis.SortedSetLengthAsync(k)));
+        return keys[Array.IndexOf(lengths, lengths.Min())];
+    }
+
     private static bool Before((string Id, double Score) a, (string Id, double Score) b, bool desc)
     {
         var order = a.Score != b.Score ? a.Score.CompareTo(b.Score) : string.CompareOrdinal(a.Id, b.Id);
@@ -231,7 +241,8 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
            && (query.NodeId is null || job.NodeId == query.NodeId)
            && (query.DueAtOrBefore is null || job.DueAt <= query.DueAtOrBefore)
            && (query.CreatedAtOrAfter is null || job.CreatedAt >= query.CreatedAtOrAfter)
-           && (query.CreatedBefore is null || job.CreatedAt < query.CreatedBefore);
+           && (query.CreatedBefore is null || job.CreatedAt < query.CreatedBefore)
+           && (query.Tags is null || query.Tags.All(t => job.Tags.TryGetValue(t.Key, out var value) && value == t.Value));
 
     /// <summary>A sorted set in score order, then member order, strictly after <paramref name="cursor"/>.</summary>
     private async IAsyncEnumerable<(string Id, double Score)> SortedSetAsync(RedisKey key, bool desc, (double Score, string Id)? cursor)
@@ -254,6 +265,12 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
                 yield break;
             }
         }
+    }
+
+    public async Task<IReadOnlyList<QueueBacklog>> GetBacklogAsync(CancellationToken cancellationToken)
+    {
+        var flat = (RedisResult[])(await EvalAsync(RedisScripts.Backlog, []))!;
+        return [.. Enumerable.Range(0, flat.Length / 4).Select(i => new QueueBacklog((string)flat[4 * i]!, (string)flat[4 * i + 1]!, (long)flat[4 * i + 2], Time((string)flat[4 * i + 3]!)))];
     }
 
     public async Task<bool> DeleteJobAsync(JobId jobId, CancellationToken cancellationToken)
@@ -613,6 +630,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         ErrorCode = h.GetValueOrDefault("err"),
         Progress = h.TryGetValue("progress", out var progress) ? int.Parse(progress, CultureInfo.InvariantCulture) : null,
         Metadata = JsonSerializer.Deserialize<Dictionary<string, string>>(h["meta"])!,
+        Tags = h.TryGetValue("tags", out var tags) && tags != "{}" ? JsonSerializer.Deserialize<Dictionary<string, string>>(tags)! : [with(StringComparer.Ordinal)],
     };
 
     private static JobAttempt ToAttempt(JobId jobId, Dictionary<string, string> h) => new()

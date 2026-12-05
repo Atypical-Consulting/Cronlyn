@@ -7,7 +7,8 @@ namespace Cronlyn.Redis;
 /// </summary>
 /// <remarks>
 /// Layout: <c>job:{id}</c> hash; indexes <c>jobs</c>, <c>jobs:name:{name}</c>, <c>state:{state}</c> (by creation, scored with <c>cs</c>, see <c>RedisJobStorage.CreatedScore</c>), <c>ready:{queue}</c> (<c>ready:{queue}\n{tenant}</c> for a job with a tenant, likewise for <c>sched:</c>; <c>tenants:{queue}</c> scores each tenant with the claim turn that served it last),
-/// <c>sched:{queue}</c>, <c>sched</c> (by due time), <c>held:{name}\n{key}</c> (enqueued jobs taken out of <c>ready:{queue}</c> while their
+/// <c>sched:{queue}</c>, <c>sched</c> (by due time), <c>backlog:{name}\n{queue}</c> (the Enqueued jobs of a name in a queue, by due time) with
+/// <c>backlogs</c> (the set of those that are not empty), <c>jobs:tag:{key}:{value}</c> (by creation, like <c>jobs</c>), <c>held:{name}\n{key}</c> (enqueued jobs taken out of <c>ready:{queue}</c> while their
 /// concurrency key is at its limit, put back when a job of that key stops running), <c>expiring</c>, <c>finished</c>; running sets per name, per name and key, per recurring job
 /// and per node; <c>occ:{key}</c>, <c>idem:{name}\n{key}</c>; <c>attempt:{id}:{n}</c> hashes; <c>logs:{id}</c> lists; <c>node:{id}</c>,
 /// <c>rec:{name}</c> hashes. Instants are UTC ticks, stored as strings (exact) and compared as Lua numbers (to about 13 µs).
@@ -47,6 +48,17 @@ internal static class RedisScripts
           end
           if #held > 0 then redis.call('DEL', key) end
         end
+        -- The backlog of a job name in a queue: its Enqueued jobs by due time (held ones included), and the set of non-empty backlogs.
+        -- ponytail: jobs already Enqueued when an older version upgrades are missing from it until they leave the state (one pass over state:1 would backfill).
+        local function backlog(j) return j.name .. '\n' .. j.queue end
+        -- The sorted set of each tag pair (by creation, like jobs), which tag searches read.
+        local function tagKeys(j)
+          local keys = {}
+          if j.tags then for k, v in pairs(cjson.decode(j.tags)) do keys[#keys + 1] = P .. 'jobs:tag:' .. k .. ':' .. v end end
+          return keys
+        end
+        local function tag(id, j) for _, k in ipairs(tagKeys(j)) do redis.call('ZADD', k, j.cs, id) end end
+        local function untag(id, j) for _, k in ipairs(tagKeys(j)) do redis.call('ZREM', k, id) end end
         local function unindex(id, j)
           local s = j.state
           redis.call('ZREM', P .. 'state:' .. s, id)
@@ -56,6 +68,9 @@ internal static class RedisScripts
             redis.call('ZREM', P .. 'expiring', id)
           elseif s == '1' then
             redis.call('ZREM', P .. 'ready:' .. lane(j.queue, j.tenant), id)
+            local b = backlog(j)
+            redis.call('ZREM', P .. 'backlog:' .. b, id)
+            if redis.call('ZCARD', P .. 'backlog:' .. b) == 0 then redis.call('SREM', P .. 'backlogs', b) end
             if j.ckey then redis.call('ZREM', P .. 'held:' .. j.name .. '\n' .. j.ckey, id) end
             redis.call('ZREM', P .. 'expiring', id)
           elseif s == '2' then
@@ -74,6 +89,8 @@ internal static class RedisScripts
               redis.call('ZADD', P .. 'sched', j.due, id)
             else
               redis.call('ZADD', P .. 'ready:' .. lane(j.queue, j.tenant), j.due, id)
+              redis.call('ZADD', P .. 'backlog:' .. backlog(j), j.due, id)
+              redis.call('SADD', P .. 'backlogs', backlog(j))
             end
             if j.expires then redis.call('ZADD', P .. 'expiring', j.expires, id) end
           elseif s == '2' then
@@ -104,11 +121,13 @@ internal static class RedisScripts
             local holder = redis.call('HMGET', key, 'id', 'created')
             if holder[1] and tonumber(holder[2]) >= tonumber(job.ws) and redis.call('EXISTS', P .. 'job:' .. holder[1]) == 1 then
               if not job.debounce then return { holder[1], 0 } end
-              -- Debounce: a holder that has not started takes the new payload and due time; one that has started gives the key up.
+              -- Debounce: a holder that has not started takes the new payload, due time and tags; one that has started gives the key up.
               local h = load(holder[1])
               if h.state == '0' or h.state == '1' then
+                untag(holder[1], h)
                 update(holder[1], h, { payload = nn(job.payload) or false, pv = job.pv, due = job.due, state = job.state,
-                  expires = nn(job.expires) or false, ckey = nn(job.ckey) or false })
+                  expires = nn(job.expires) or false, ckey = nn(job.ckey) or false, tags = job.tags })
+                tag(holder[1], h)
                 return { holder[1], 0 }
               end
             end
@@ -116,7 +135,8 @@ internal static class RedisScripts
           end
           local j = { id = job.id, name = job.name, state = job.state, queue = job.queue, payload = nn(job.payload), pv = job.pv,
             created = job.created, cs = job.cs, due = job.due, expires = nn(job.expires), attempt = '0', budget = '0', cancel = '0',
-            idem = idem, occ = occ, rec = nn(job.rec), ckey = nn(job.ckey), tenant = nn(job.tenant), roles = job.roles, meta = job.meta }
+            idem = idem, occ = occ, rec = nn(job.rec), ckey = nn(job.ckey), tenant = nn(job.tenant), roles = job.roles, meta = job.meta,
+            tags = job.tags }
           if j.tenant then
             redis.call('ZADD', P .. 'tenants:' .. j.queue, 'NX', 0, j.tenant)
             redis.call('ZADD', P .. 'tenants:' .. j.queue, 'NX', 0, '')
@@ -128,6 +148,7 @@ internal static class RedisScripts
           redis.call('HSET', P .. 'job:' .. j.id, unpack(fields))
           redis.call('ZADD', P .. 'jobs', j.cs, j.id)
           redis.call('ZADD', P .. 'jobs:name:' .. j.name, j.cs, j.id)
+          tag(j.id, j)
           if occ then redis.call('SET', P .. 'occ:' .. occ, j.id) end
           index(j.id, j)
           return { j.id, 1 }
@@ -138,6 +159,7 @@ internal static class RedisScripts
           unindex(id, j)
           redis.call('ZREM', P .. 'jobs', id)
           redis.call('ZREM', P .. 'jobs:name:' .. j.name, id)
+          untag(id, j)
           if j.occ and redis.call('GET', P .. 'occ:' .. j.occ) == id then redis.call('DEL', P .. 'occ:' .. j.occ) end
           if j.idem then
             local key = P .. 'idem:' .. j.name .. '\n' .. j.idem
@@ -345,6 +367,28 @@ internal static class RedisScripts
           end
         end
         return expired
+        """;
+
+    /// <summary>
+    /// No ARGV. Returns { name1, queue1, count1, oldest due1, ... }: per non-empty backlog, its size and the due time of its first job. Reads one
+    /// sorted set per job name and queue, never the jobs.
+    /// </summary>
+    public const string Backlog = """
+        local P = KEYS[1]
+        local out = {}
+        for _, b in ipairs(redis.call('SMEMBERS', P .. 'backlogs')) do
+          local key = P .. 'backlog:' .. b
+          local first = redis.call('ZRANGE', key, 0, 0)[1]
+          local due = first and redis.call('HGET', P .. 'job:' .. first, 'due')
+          if due then
+            local sep = string.find(b, '\n', 1, true)
+            out[#out + 1] = string.sub(b, 1, sep - 1)
+            out[#out + 1] = string.sub(b, sep + 1)
+            out[#out + 1] = redis.call('ZCARD', key)
+            out[#out + 1] = due
+          end
+        end
+        return out
         """;
 
     /// <summary>ARGV: id. Returns 1 when deleted.</summary>

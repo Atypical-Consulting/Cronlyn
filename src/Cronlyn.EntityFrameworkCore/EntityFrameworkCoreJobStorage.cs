@@ -41,11 +41,11 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
     // ---------------------------------------------------------------- jobs
 
     /// <remarks>
-    /// A job without occurrence key, idempotency key, tenant or overlap check is one INSERT, atomic by itself: it runs without a transaction of
+    /// A job without occurrence key, idempotency key, tenant, tags or overlap check is one INSERT, atomic by itself: it runs without a transaction of
     /// its own (one round trip instead of the INSERT and its COMMIT, plus a BEGIN on most providers). The others read before they write.
     /// </remarks>
     public Task<EnqueueResult> EnqueueAsync(NewJob job, CancellationToken cancellationToken)
-        => job is { OccurrenceKey: null, IdempotencyKey: null, Tenant: null } && !(job.SkipIfRecurringJobRunning && job.RecurringJobName is not null)
+        => job is { OccurrenceKey: null, IdempotencyKey: null, Tenant: null, Tags.Count: 0 } && !(job.SkipIfRecurringJobRunning && job.RecurringJobName is not null)
             ? EnqueueCoreAsync(job, cancellationToken)
             : InTransactionAsync(() => EnqueueCoreAsync(job, cancellationToken), cancellationToken);
 
@@ -134,6 +134,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             Tenant = job.Tenant,
             RequiredRoles = JsonSerializer.Serialize(job.RequiredRoles),
             Metadata = JsonSerializer.Serialize(job.Metadata),
+            Tags = JsonSerializer.Serialize(job.Tags),
         };
 
         if (job.Tenant is { } tenant)
@@ -158,6 +159,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
                 ?? throw new InvalidOperationException($"Could not insert the job for occurrence '{job.OccurrenceKey}'."), false);
         }
 
+        await InsertTagsAsync(id, job.Tags, cancellationToken);
         return new EnqueueResult(job.Id, true);
     }
 
@@ -202,11 +204,12 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         throw new InvalidOperationException($"Could not claim the idempotency key '{key}' of '{name}' under contention.");
     }
 
-    /// <summary>Gives the holder the new job's payload and due time if it has not started; false when it has (a claim won the row first).</summary>
+    /// <summary>Gives the holder the new job's payload, due time and tags if it has not started; false when it has (a claim won the row first).</summary>
     private async Task<bool> DebounceAsync(string holderId, NewJob job, CancellationToken cancellationToken)
     {
         var (payload, version, due, state, expires, concurrencyKey) = (job.Payload, job.PayloadVersion, Ticks(job.DueAt), job.State, Ticks(job.ExpiresAt), job.ConcurrencyKey);
-        return await Db.Set<JobRow>()
+        var tags = JsonSerializer.Serialize(job.Tags);
+        var updated = await Db.Set<JobRow>()
             .Where(j => j.Id == holderId && (j.State == JobState.Scheduled || j.State == JobState.Enqueued))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(j => j.Payload, payload)
@@ -214,8 +217,20 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
                 .SetProperty(j => j.DueAt, due)
                 .SetProperty(j => j.State, state)
                 .SetProperty(j => j.ExpiresAt, expires)
-                .SetProperty(j => j.ConcurrencyKey, concurrencyKey), cancellationToken) == 1;
+                .SetProperty(j => j.ConcurrencyKey, concurrencyKey)
+                .SetProperty(j => j.Tags, tags), cancellationToken) == 1;
+        if (updated)
+        {
+            await Db.Set<TagRow>().Where(t => t.JobId == holderId).ExecuteDeleteAsync(cancellationToken);
+            await InsertTagsAsync(holderId, job.Tags, cancellationToken);
+        }
+
+        return updated;
     }
+
+    /// <summary>Inserts the tag rows of a job (none for a job without tags). Call inside the transaction that writes the job.</summary>
+    private Task InsertTagsAsync(string jobId, IReadOnlyDictionary<string, string> tags, CancellationToken cancellationToken)
+        => tags.Count == 0 ? Task.CompletedTask : InsertManyAsync([.. tags.Select(t => new TagRow { JobId = jobId, Key = t.Key, Value = t.Value })], cancellationToken);
 
     public async Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken)
     {
@@ -258,6 +273,16 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
 
     public Task<long> CountJobsAsync(JobQuery query, CancellationToken cancellationToken)
         => Filter(query).LongCountAsync(cancellationToken);
+
+    /// <summary>One GROUP BY over the Enqueued range of the (State, Queue, DueAt, Id) index.</summary>
+    public async Task<IReadOnlyList<QueueBacklog>> GetBacklogAsync(CancellationToken cancellationToken)
+    {
+        var groups = await Jobs.Where(j => j.State == JobState.Enqueued)
+            .GroupBy(j => new { j.JobName, j.Queue })
+            .Select(g => new { g.Key.JobName, g.Key.Queue, Count = g.LongCount(), OldestDueAt = g.Min(j => j.DueAt) })
+            .ToListAsync(cancellationToken);
+        return [.. groups.Select(g => new QueueBacklog(g.JobName, g.Queue, g.Count, Time(g.OldestDueAt)))];
+    }
 
     private IQueryable<JobRow> Filter(JobQuery query)
     {
@@ -306,6 +331,16 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             q = q.Where(j => j.CreatedAt < t);
         }
 
+        if (query.Tags is { } tags)
+        {
+            // Exact on every provider: the tag columns have a binary collation where the default ignores case (ApplyCronlynConfiguration).
+            var rows = Db.Set<TagRow>().AsNoTracking();
+            foreach (var (key, value) in tags)
+            {
+                q = q.Where(j => rows.Any(t => t.JobId == j.Id && t.Key == key && t.Value == value));
+            }
+        }
+
         return q;
     }
 
@@ -320,6 +355,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         await Db.Set<LogRow>().Where(l => ids.Contains(l.JobId)).ExecuteDeleteAsync(cancellationToken);
         await Db.Set<ValueRow>().Where(v => scopes.Contains(v.Scope)).ExecuteDeleteAsync(cancellationToken);
         await Db.Set<IdempotencyRow>().Where(k => ids.Contains(k.JobId)).ExecuteDeleteAsync(cancellationToken);
+        await Db.Set<TagRow>().Where(t => ids.Contains(t.JobId)).ExecuteDeleteAsync(cancellationToken);
         return await Db.Set<JobRow>().Where(j => ids.Contains(j.Id)).ExecuteDeleteAsync(cancellationToken);
     }
 
@@ -1419,6 +1455,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         ErrorCode = r.ErrorCode,
         Progress = r.Progress,
         Metadata = JsonSerializer.Deserialize<Dictionary<string, string>>(r.Metadata)!,
+        Tags = JsonSerializer.Deserialize<Dictionary<string, string>>(r.Tags)!,
     };
 
     private static JobAttempt ToModel(AttemptRow a) => new()

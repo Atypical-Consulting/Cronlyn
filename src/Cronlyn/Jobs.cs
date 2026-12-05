@@ -61,6 +61,27 @@ public sealed class JobContext(
 
     /// <summary>Shows progress live in the dashboard.</summary>
     public Task ReportProgressAsync(int percent) => reportProgress?.Invoke(percent) ?? Task.CompletedTask;
+
+    /// <summary>The job's tags, set when it was created; read-only.</summary>
+    public IReadOnlyDictionary<string, string> Tags { get; internal init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// What this run did, in a sentence ("Imported 1200 rows, skipped 3"). Saved with the attempt's outcome, whatever it is, redacted and cut to
+    /// 1000 characters.
+    /// </summary>
+    public string? Summary { get; set; }
+
+    internal System.Collections.Concurrent.ConcurrentDictionary<string, double> MetricValues { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Records a named number for this run's report, saved with the attempt's outcome; at most 20 per attempt.</summary>
+    /// <param name="name">1 to 64 letters, digits, '.', '_' or '-'; names starting with "cronlyn." are reserved.</param>
+    /// <param name="value">A finite number.</param>
+    /// <exception cref="CronlynException"><c>CRN-INVALID-REQUEST</c> for a bad name or value, or a 21st metric.</exception>
+    public void SetMetric(string name, double value)
+    {
+        Engine.RunReport.Validate(JobName, MetricValues, name, value);
+        MetricValues[name] = value;
+    }
 }
 
 /// <summary>The next step of the middleware pipeline (ultimately the job itself).</summary>

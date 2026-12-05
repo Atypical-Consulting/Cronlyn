@@ -1283,4 +1283,222 @@ public abstract class StorageContractTests
         oldest.ShouldBe(expected);
         newest.ShouldBe(expected.AsEnumerable().Reverse());
     }
+
+    // ---------------------------------------------------------------- tags and backlog
+
+    private static Dictionary<string, string> Tags(params (string Key, string Value)[] pairs)
+        => pairs.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+
+    private static async Task<List<JobId>> IdsAsync(IJobStorage storage, JobQuery query)
+        => [.. (await storage.QueryJobsAsync(query with { Limit = 100 }, Ct)).Items.Select(j => j.Id)];
+
+    [Fact]
+    public async Task Tags_are_stored_with_the_job_and_read_back_by_every_read()
+    {
+        await using var h = await CreateAsync();
+        var tags = Tags(("order", "42"), ("customer", "acme"));
+        var job = Job() with { Tags = tags };
+        var plain = Job(created: T0.AddSeconds(1));
+        await h.Storage.EnqueueAsync(job, Ct);
+        await h.Storage.EnqueueAsync(plain, Ct);
+
+        (await h.Storage.GetJobAsync(job.Id, Ct))!.Tags.ShouldBe(tags, ignoreOrder: true);
+        (await h.Storage.GetJobAsync(plain.Id, Ct))!.Tags.ShouldBeEmpty();
+        (await h.Storage.GetJobsAsync([job.Id], Ct)).ShouldHaveSingleItem().Tags.ShouldBe(tags, ignoreOrder: true);
+        (await h.Storage.QueryJobsAsync(new JobQuery { Tags = Tags(("order", "42")) }, Ct)).Items.ShouldHaveSingleItem().Tags.ShouldBe(tags, ignoreOrder: true);
+
+        var lease = await AcquireAsync(h.Storage, job.Id, T0);
+        lease.Job.Tags.ShouldBe(tags, ignoreOrder: true);
+
+        var followUp = Job("other", created: T0.AddSeconds(2)) with { Tags = Tags(("order", "42"), ("step", "2")) };
+        (await h.Storage.CompleteAttemptAsync(lease, Completion(JobState.Succeeded) with { FollowUpJobs = [followUp] }, Ct)).ShouldBeTrue();
+        (await h.Storage.GetJobAsync(followUp.Id, Ct))!.Tags.ShouldBe(followUp.Tags, ignoreOrder: true);
+
+        var batch = Tags(("batch", "b1"));
+        await h.Storage.EnqueueBatchAsync([Job(created: T0.AddSeconds(3)) with { Tags = batch }, Job(created: T0.AddSeconds(3)) with { Tags = batch }], Ct);
+        (await h.Storage.CountJobsAsync(new JobQuery { Tags = batch }, Ct)).ShouldBe(2);
+        (await h.Storage.CountJobsAsync(new JobQuery { Tags = Tags(("order", "42")) }, Ct)).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Jobs_are_filtered_and_counted_by_one_tag_or_by_every_tag_of_several()
+    {
+        await using var h = await CreateAsync();
+        var a = Job(created: T0) with { Tags = Tags(("order", "42"), ("customer", "acme")) };
+        var b = Job("other", created: T0.AddSeconds(1)) with { Tags = Tags(("order", "42"), ("customer", "globex")) };
+        var c = Job("job", JobState.Scheduled, due: T0.AddHours(1), created: T0.AddSeconds(2)) with { Tags = Tags(("order", "43"), ("customer", "acme")) };
+        var d = Job(created: T0.AddSeconds(3)) with { Tags = Tags(("customer", "ACME")) };
+        var e = Job(created: T0.AddSeconds(4));
+        foreach (var job in new[] { a, b, c, d, e })
+        {
+            await h.Storage.EnqueueAsync(job, Ct);
+        }
+
+        (await IdsAsync(h.Storage, new JobQuery { Tags = Tags(("order", "42")) })).ShouldBe([b.Id, a.Id]);
+        (await IdsAsync(h.Storage, new JobQuery { Tags = Tags(("order", "42")), OldestFirst = true })).ShouldBe([a.Id, b.Id]);
+        (await IdsAsync(h.Storage, new JobQuery { Tags = Tags(("order", "42"), ("customer", "acme")) })).ShouldBe([a.Id]);
+        (await IdsAsync(h.Storage, new JobQuery { Tags = Tags(("customer", "acme")) })).ShouldBe([c.Id, a.Id]);
+        (await IdsAsync(h.Storage, new JobQuery { Tags = Tags(("customer", "ACME")) })).ShouldBe([d.Id]); // exact, case included
+        (await IdsAsync(h.Storage, new JobQuery { Tags = Tags(("customer", "acme")), States = [JobState.Enqueued] })).ShouldBe([a.Id]);
+        (await IdsAsync(h.Storage, new JobQuery { Tags = Tags(("order", "42")), JobName = "other" })).ShouldBe([b.Id]);
+        (await IdsAsync(h.Storage, new JobQuery { Tags = Tags(("order", "44")) })).ShouldBeEmpty();
+
+        (await h.Storage.CountJobsAsync(new JobQuery { Tags = Tags(("order", "42")) }, Ct)).ShouldBe(2);
+        (await h.Storage.CountJobsAsync(new JobQuery { Tags = Tags(("order", "42"), ("customer", "acme")) }, Ct)).ShouldBe(1);
+        (await h.Storage.CountJobsAsync(new JobQuery { Tags = Tags(("customer", "acme")), States = [JobState.Scheduled] }, Ct)).ShouldBe(1);
+        (await h.Storage.CountJobsAsync(new JobQuery { Tags = Tags(("order", "44")) }, Ct)).ShouldBe(0);
+        (await h.Storage.CountJobsAsync(new JobQuery { Tags = Tags() }, Ct)).ShouldBe(5);
+    }
+
+    [Fact]
+    public async Task Tags_that_differ_only_by_case_are_different_tags()
+    {
+        await using var h = await CreateAsync();
+        var upper = Job(created: T0) with { Tags = Tags(("order", "A1")) };
+        var lower = Job(created: T0.AddSeconds(1)) with { Tags = Tags(("order", "a1")) };
+        var twoKeys = Job(created: T0.AddSeconds(2)) with { Tags = Tags(("Region", "eu"), ("region", "us")) }; // one job, two keys
+        foreach (var job in new[] { upper, lower, twoKeys })
+        {
+            await h.Storage.EnqueueAsync(job, Ct);
+        }
+
+        (await IdsAsync(h.Storage, new JobQuery { Tags = Tags(("order", "A1")) })).ShouldBe([upper.Id]);
+        (await IdsAsync(h.Storage, new JobQuery { Tags = Tags(("order", "a1")) })).ShouldBe([lower.Id]);
+        (await IdsAsync(h.Storage, new JobQuery { Tags = Tags(("ORDER", "A1")) })).ShouldBeEmpty();
+        (await IdsAsync(h.Storage, new JobQuery { Tags = Tags(("Region", "eu")) })).ShouldBe([twoKeys.Id]);
+        (await IdsAsync(h.Storage, new JobQuery { Tags = Tags(("region", "us")) })).ShouldBe([twoKeys.Id]);
+        (await IdsAsync(h.Storage, new JobQuery { Tags = Tags(("region", "eu")) })).ShouldBeEmpty();
+        (await h.Storage.GetJobAsync(twoKeys.Id, Ct))!.Tags.ShouldBe(new Dictionary<string, string>(StringComparer.Ordinal) { ["Region"] = "eu", ["region"] = "us" });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Jobs_filtered_by_tag_are_paged_with_a_cursor_that_is_stable_under_inserts(bool oldestFirst)
+    {
+        await using var h = await CreateAsync();
+        var order = Tags(("order", "42"));
+        var ids = new List<JobId>();
+        for (var i = 0; i < 13; i++)
+        {
+            var job = Job(created: T0.AddSeconds(i / 3)) with { Tags = i % 2 == 0 ? order : Tags(("order", "42"), ("extra", "x")) }; // with ties
+            ids.Add(job.Id);
+            await h.Storage.EnqueueAsync(job, Ct);
+            await h.Storage.EnqueueAsync(Job(created: T0.AddSeconds(i / 3)) with { Tags = Tags(("order", "7")) }, Ct);
+        }
+
+        (await h.Storage.CountJobsAsync(new JobQuery { Tags = order }, Ct)).ShouldBe(13);
+
+        var seen = new List<JobExecution>();
+        string? cursor = null;
+        var pages = 0;
+        do
+        {
+            var page = await h.Storage.QueryJobsAsync(new JobQuery { Tags = order, OldestFirst = oldestFirst, Limit = 4, Cursor = cursor }, Ct);
+            seen.AddRange(page.Items);
+            cursor = page.NextCursor;
+            pages++;
+            // Tagged jobs inserted before the pages already read (newer, or older when oldest first) do not shift the next pages.
+            await h.Storage.EnqueueAsync(Job(created: oldestFirst ? T0.AddHours(-1) : T0.AddHours(1)) with { Tags = order }, Ct);
+        }
+        while (cursor is not null);
+
+        pages.ShouldBe(4);
+        seen.Select(j => j.Id.Value).Order().ShouldBe(ids.Select(i => i.Value).Order());
+        var created = seen.Select(j => j.CreatedAt).ToList();
+        created.ShouldBe(oldestFirst ? created.Order() : created.OrderDescending());
+    }
+
+    [Fact]
+    public async Task Debounce_replaces_the_tags_of_the_waiting_job()
+    {
+        await using var h = await CreateAsync();
+        var first = Job(state: JobState.Scheduled, due: T0.AddSeconds(30)) with
+        {
+            IdempotencyKey = "doc-42",
+            IdempotencyWindowStart = T0.AddDays(-1),
+            Debounce = true,
+            Tags = Tags(("order", "42"), ("revision", "1")),
+        };
+        await h.Storage.EnqueueAsync(first, Ct);
+
+        var again = Job(state: JobState.Scheduled, created: T0.AddSeconds(10), due: T0.AddSeconds(40)) with
+        {
+            IdempotencyKey = "doc-42",
+            IdempotencyWindowStart = T0.AddDays(-1),
+            Debounce = true,
+            Tags = Tags(("order", "42"), ("editor", "ana")),
+        };
+        (await h.Storage.EnqueueAsync(again, Ct)).ShouldBe(new EnqueueResult(first.Id, false));
+
+        (await h.Storage.GetJobAsync(first.Id, Ct))!.Tags.ShouldBe(again.Tags, ignoreOrder: true);
+        (await IdsAsync(h.Storage, new JobQuery { Tags = Tags(("revision", "1")) })).ShouldBeEmpty();
+        (await IdsAsync(h.Storage, new JobQuery { Tags = Tags(("editor", "ana")) })).ShouldBe([first.Id]);
+        (await h.Storage.CountJobsAsync(new JobQuery { Tags = Tags(("order", "42")) }, Ct)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Deleting_or_purging_a_job_removes_its_tags()
+    {
+        await using var h = await CreateAsync();
+        var order = Tags(("order", "42"), ("customer", "acme"));
+        var deleted = Job() with { Tags = order };
+        await h.Storage.EnqueueAsync(deleted, Ct);
+        var old = T0.AddDays(-40);
+        var purged = Job(created: old) with { Tags = order };
+        await h.Storage.EnqueueAsync(purged, Ct);
+        var lease = await AcquireAsync(h.Storage, purged.Id, old);
+        (await h.Storage.CompleteAttemptAsync(lease, Completion(JobState.Succeeded, old), Ct)).ShouldBeTrue();
+
+        (await h.Storage.DeleteJobAsync(deleted.Id, Ct)).ShouldBeTrue();
+        (await h.Storage.PurgeFinishedJobsAsync(T0.AddDays(-30), [JobState.Succeeded], Ct)).ShouldBe(1);
+
+        (await IdsAsync(h.Storage, new JobQuery { Tags = Tags(("order", "42")) })).ShouldBeEmpty();
+        (await h.Storage.CountJobsAsync(new JobQuery { Tags = Tags(("order", "42")) }, Ct)).ShouldBe(0);
+
+        // Nothing of the old tags is left: the same ids can be inserted again with the same tags, and are found once each.
+        await h.Storage.EnqueueAsync(deleted, Ct);
+        await h.Storage.EnqueueAsync(purged with { CreatedAt = T0, DueAt = T0 }, Ct);
+        (await IdsAsync(h.Storage, new JobQuery { Tags = Tags(("customer", "acme")) })).Select(i => i.Value).Order()
+            .ShouldBe(new[] { deleted.Id.Value, purged.Id.Value }.Order());
+    }
+
+    [Fact]
+    public async Task The_backlog_counts_the_enqueued_jobs_per_job_name_and_queue_with_their_earliest_due_time()
+    {
+        await using var h = await CreateAsync();
+        (await h.Storage.GetBacklogAsync(Ct)).ShouldBeEmpty();
+
+        var running = Job("job");
+        await h.Storage.EnqueueAsync(running, Ct);
+        await AcquireAsync(h.Storage, running.Id, T0);
+        await JobInStateAsync(h.Storage, JobState.Succeeded, T0, "pdf");
+        var scheduled = Job("job", JobState.Scheduled, due: T0.AddHours(1));
+        await h.Storage.EnqueueAsync(scheduled, Ct);
+        var late = Job("job", due: T0.AddMinutes(5), created: T0.AddSeconds(1));
+        var early = Job("job", due: T0.AddMinutes(2), created: T0.AddSeconds(2));
+        var critical = Job("job", due: T0.AddMinutes(7), created: T0.AddSeconds(3)) with { Queue = "critical" };
+        var other = Job("other", due: T0.AddMinutes(1), created: T0.AddSeconds(4));
+        foreach (var job in new[] { late, early, critical, other })
+        {
+            await h.Storage.EnqueueAsync(job, Ct);
+        }
+
+        (await h.Storage.GetBacklogAsync(Ct)).ShouldBe(
+        [
+            new QueueBacklog("job", "default", 2, T0.AddMinutes(2)),
+            new QueueBacklog("job", "critical", 1, T0.AddMinutes(7)),
+            new QueueBacklog("other", "default", 1, T0.AddMinutes(1)),
+        ], ignoreOrder: true);
+
+        // A claim, a cancellation and a deletion take jobs out; a group with no job left is left out.
+        (await h.Storage.TryAcquireAsync(Acquire(now: T0.AddMinutes(10), names: ["job"]), Ct))!.Job.Id.ShouldBe(early.Id);
+        (await h.Storage.RequestCancellationAsync(other.Id, T0.AddMinutes(10), Ct)).ShouldBe(CancelResult.Cancelled);
+        (await h.Storage.DeleteJobAsync(critical.Id, Ct)).ShouldBeTrue();
+        (await h.Storage.GetBacklogAsync(Ct)).ShouldBe([new QueueBacklog("job", "default", 1, T0.AddMinutes(5))]);
+
+        // A promotion puts a job in.
+        (await h.Storage.PromoteDueJobsAsync(T0.AddHours(1), Ct)).ShouldBe(1);
+        (await h.Storage.GetBacklogAsync(Ct)).ShouldBe([new QueueBacklog("job", "default", 2, T0.AddMinutes(5))]);
+    }
 }

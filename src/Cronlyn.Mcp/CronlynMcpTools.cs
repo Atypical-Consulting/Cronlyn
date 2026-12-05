@@ -37,6 +37,7 @@ internal sealed class CronlynMcpTools(
     public async Task<JobListPage> ListJobsAsync(
         [Description("Only jobs of this job name.")] string? jobName = null,
         [Description("Only jobs in this state.")] JobState? state = null,
+        [Description(TagsFilterDescription)] Dictionary<string, string>? tags = null,
         [Description("The cursor of the page to read, from a previous call.")] string? cursor = null,
         [Description("Items per page, 1 to 50.")] int limit = PageSize,
         CancellationToken cancellationToken = default)
@@ -45,6 +46,7 @@ internal sealed class CronlynMcpTools(
         {
             JobName = jobName,
             States = state is { } s ? [s] : null,
+            Tags = TagFilter(tags),
             Cursor = cursor,
             Limit = Math.Clamp(limit, 1, PageSize),
         }, cancellationToken);
@@ -55,7 +57,7 @@ internal sealed class CronlynMcpTools(
     }
 
     [McpServerTool(Name = McpToolNames.GetJob, ReadOnly = true, UseStructuredContent = true)]
-    [Description("One job in full: state, attempts, schedule, result.")]
+    [Description("One job in full: state, tags, attempts (each with its run report: summary and metrics), schedule, result.")]
     public async Task<JobDetails> GetJobAsync([Description("The job id.")] string jobId, CancellationToken cancellationToken = default)
     {
         var job = await FindJobAsync(jobId, cancellationToken);
@@ -64,8 +66,8 @@ internal sealed class CronlynMcpTools(
         return new JobDetails(
             job.Id.ToString(), job.JobName, job.State, job.Queue,
             authorization.ShowPayload(authorization.GetPermissions(actor.User ?? new()), job.Payload, redactor), job.CreatedAt, job.DueAt, job.StartedAt, job.FinishedAt,
-            job.Attempt, job.ErrorCode, Redact(job.Result), job.RecurringJobName, recurring?.Cron, recurring?.TimeZone, recurring?.IsPaused,
-            [.. attempts.Select(a => new AttemptSummary(a.Number, a.StartedAt, a.FinishedAt, a.Outcome, a.ExceptionType, Redact(a.ExceptionMessage), a.ErrorCode))]);
+            job.Attempt, job.ErrorCode, Redact(job.Result), job.RecurringJobName, recurring?.Cron, recurring?.TimeZone, recurring?.IsPaused, job.Tags,
+            [.. attempts.Select(a => new AttemptSummary(a.Number, a.StartedAt, a.FinishedAt, a.Outcome, a.ExceptionType, Redact(a.ExceptionMessage), a.ErrorCode, a.Summary, a.Metrics))]);
     }
 
     [McpServerTool(Name = McpToolNames.GetExecutionLogs, ReadOnly = true, UseStructuredContent = true)]
@@ -94,7 +96,7 @@ internal sealed class CronlynMcpTools(
         => explainer.ExplainAsync(ParseJobId(jobId), cancellationToken);
 
     [McpServerTool(Name = McpToolNames.ScheduleJob, UseStructuredContent = true)]
-    [Description("Enqueues, delays or schedules an exposed job type. Give at most one of cron, runAt and delaySeconds; none enqueues it now. dryRun=true changes nothing and returns the validation result and, for a cron, the next 5 occurrences.")]
+    [Description("Enqueues, delays or schedules an exposed job type, with optional tags. Give at most one of cron, runAt and delaySeconds; none enqueues it now. dryRun=true changes nothing and returns the validation result and, for a cron, the next 5 occurrences.")]
     [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "approvalRequestId is part of the tool schema; the approval filter reads it from the call arguments.")]
     public async Task<ScheduleJobResult> ScheduleJobAsync(
         [Description("The job type (its registered name).")] string jobName,
@@ -103,6 +105,7 @@ internal sealed class CronlynMcpTools(
         [Description("The IANA time zone of the cron. UTC by default.")] string? timeZone = null,
         [Description("Run once at this instant.")] DateTimeOffset? runAt = null,
         [Description("Run once after this many seconds.")] int? delaySeconds = null,
+        [Description("Tags to find the job again, for example {\"order\": \"981\"}: at most 20, visible to every reader, never secrets. Not for a cron.")] Dictionary<string, string>? tags = null,
         [Description("Validate and simulate only; nothing is scheduled.")] bool dryRun = false,
         [Description("The id of an approved approval request, when the operator's policy requires approval for this tool.")] long? approvalRequestId = null,
         CancellationToken cancellationToken = default)
@@ -131,6 +134,23 @@ internal sealed class CronlynMcpTools(
             errors.Add("delaySeconds cannot be negative.");
         }
 
+        if (tags is { Count: > 0 })
+        {
+            if (cron is not null)
+            {
+                errors.Add("'tags' apply to one execution: give them with runAt, delaySeconds or neither, not with a cron.");
+            }
+
+            try
+            {
+                JobTags.Validate(jobName, tags);
+            }
+            catch (CronlynException e)
+            {
+                errors.Add(e.Message);
+            }
+        }
+
         IReadOnlyList<DateTimeOffset> occurrences = [];
         if (cron is not null)
         {
@@ -152,17 +172,18 @@ internal sealed class CronlynMcpTools(
         }
 
         JobId? id = null;
+        var options = tags is { Count: > 0 } ? new EnqueueOptions { Tags = tags } : null;
         if (cron is not null)
         {
             await scheduler.ScheduleRecurringAsync(jobName, cron, timeZone, payload, cancellationToken);
         }
         else if (runAt is not null || delaySeconds is not null)
         {
-            id = await scheduler.ScheduleAsync(jobName, payload, runAt ?? clock.GetUtcNow().AddSeconds(delaySeconds!.Value), cancellationToken: cancellationToken);
+            id = await scheduler.ScheduleAsync(jobName, payload, runAt ?? clock.GetUtcNow().AddSeconds(delaySeconds!.Value), options, cancellationToken);
         }
         else
         {
-            id = await scheduler.EnqueueAsync(jobName, payload, cancellationToken: cancellationToken);
+            id = await scheduler.EnqueueAsync(jobName, payload, options, cancellationToken);
         }
 
         return new ScheduleJobResult(DryRun: false, Valid: true, [], id?.ToString(), occurrences);
@@ -346,12 +367,36 @@ internal sealed class CronlynMcpTools(
 
     private string? Redact(string? text) => text is null ? null : redactor.Redact(text);
 
+    private const string TagsFilterDescription = "Only jobs that carry every one of these tags, key and value matching exactly, for example {\"order\": \"981\"}.";
+
+    /// <summary>A tag filter, or null for none; a pair no job can carry (a key or value that breaks the tag rules) is refused.</summary>
+    private static Dictionary<string, string>? TagFilter(Dictionary<string, string>? tags)
+    {
+        if (tags is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        foreach (var (key, value) in tags)
+        {
+            if (!JobTags.IsValidName(key) || string.IsNullOrEmpty(value) || value.Length > JobTags.MaxValueLength)
+            {
+                throw Invalid(
+                    $"The tag '{key}' matches no job: a tag key has 1 to {JobTags.MaxKeyLength} letters, digits, '.', '_' or '-' (not starting with " +
+                    $"'{JobTags.ReservedPrefix}'), and its value 1 to {JobTags.MaxValueLength} characters.");
+            }
+        }
+
+        return tags;
+    }
+
     [McpServerTool(Name = McpToolNames.RetryJobs, Idempotent = true, UseStructuredContent = true)]
     [Description("Runs again the jobs that match the filters (dead-lettered when state is left out), oldest first, at most 50 per call with a fresh retry budget each. Call again with cursor set to nextCursor until it is null. dryRun=true changes nothing and lists the jobs that would be replayed.")]
     [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "approvalRequestId is part of the tool schema; the approval filter reads it from the call arguments.")]
     public async Task<BulkRetryResult> RetryJobsAsync(
         [Description("Only jobs of this job name.")] string? jobName = null,
         [Description("Only jobs in this queue.")] string? queue = null,
+        [Description(TagsFilterDescription)] Dictionary<string, string>? tags = null,
         [Description("Only jobs created at or after this instant.")] DateTimeOffset? createdAtOrAfter = null,
         [Description("Only jobs created before this instant.")] DateTimeOffset? createdBefore = null,
         [Description("Only jobs in this state: DeadLettered (the default), Cancelled, Expired or Skipped.")] JobState? state = null,
@@ -361,10 +406,10 @@ internal sealed class CronlynMcpTools(
         [Description("The id of an approved approval request, when the operator's policy requires approval for this tool.")] long? approvalRequestId = null,
         CancellationToken cancellationToken = default)
     {
-        var filter = new JobFilter { JobName = jobName, Queue = queue, State = state, CreatedAtOrAfter = createdAtOrAfter, CreatedBefore = createdBefore };
+        var filter = new JobFilter { JobName = jobName, Queue = queue, State = state, Tags = TagFilter(tags), CreatedAtOrAfter = createdAtOrAfter, CreatedBefore = createdBefore };
         if (filter.IsEmpty)
         {
-            throw Invalid("retry_jobs needs at least one filter: jobName, queue, state, createdAtOrAfter or createdBefore.");
+            throw Invalid("retry_jobs needs at least one filter: jobName, queue, tags, state, createdAtOrAfter or createdBefore.");
         }
 
         if (state is { } s && !JobScheduler.Replayable.Contains(s))
@@ -439,10 +484,12 @@ internal sealed record BackfillJobResult(string Name, bool DryRun, IReadOnlyList
 internal sealed record JobDetails(
     string Id, string Name, JobState State, string Queue, string? Payload, DateTimeOffset CreatedAt, DateTimeOffset DueAt,
     DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt, int Attempt, string? ErrorCode, string? Result,
-    string? RecurringJobName, string? Cron, string? TimeZone, bool? IsPaused, IReadOnlyList<AttemptSummary> Attempts);
+    string? RecurringJobName, string? Cron, string? TimeZone, bool? IsPaused, IReadOnlyDictionary<string, string> Tags, IReadOnlyList<AttemptSummary> Attempts);
 
+/// <summary>One attempt of <c>get_job</c>, with its run report: the summary (redacted when saved) and the named metrics the job recorded.</summary>
 internal sealed record AttemptSummary(
-    int Number, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, AttemptOutcome? Outcome, string? ExceptionType, string? ExceptionMessage, string? ErrorCode);
+    int Number, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, AttemptOutcome? Outcome, string? ExceptionType, string? ExceptionMessage, string? ErrorCode,
+    string? Summary, IReadOnlyDictionary<string, double> Metrics);
 
 /// <summary>A page of <c>get_execution_logs</c>: pass <see cref="NextCursor"/> back for the next lines; null on the last page.</summary>
 internal sealed record ExecutionLogs(string JobId, IReadOnlyList<ExecutionLogLine> Lines, string? NextCursor);

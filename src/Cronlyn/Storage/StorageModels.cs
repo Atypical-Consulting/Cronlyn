@@ -66,7 +66,22 @@ internal sealed record NewJob
 
     /// <summary>Free-form metadata: trace parent, chain continuations, LLM usage, workflow ids.</summary>
     public IReadOnlyDictionary<string, string> Metadata { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The job's tags, already validated, stored atomically with the job and searchable through <see cref="JobQuery.Tags"/>. With
+    /// <see cref="Debounce"/>, a holder that is updated takes these tags in place of its own.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Tags { get; init; } = Empty;
+
+    internal static readonly IReadOnlyDictionary<string, string> Empty = new Dictionary<string, string>(StringComparer.Ordinal);
 }
+
+/// <summary>The jobs of one job name and queue in the <see cref="JobState.Enqueued"/> state, from <see cref="IJobStorage.GetBacklogAsync"/>.</summary>
+/// <param name="JobName">The job name.</param>
+/// <param name="Queue">The queue.</param>
+/// <param name="Count">How many jobs of the name wait in the queue.</param>
+/// <param name="OldestDueAt">The earliest due time among them.</param>
+internal sealed record QueueBacklog(string JobName, string Queue, long Count, DateTimeOffset OldestDueAt);
 
 /// <summary>The outcome of <see cref="IJobStorage.EnqueueAsync"/>.</summary>
 /// <param name="Id">The id of the inserted job, or of the existing job that deduplicated it.</param>
@@ -213,6 +228,9 @@ internal sealed record JobQuery
 
     /// <summary>Only jobs created strictly before this instant.</summary>
     public DateTimeOffset? CreatedBefore { get; init; }
+
+    /// <summary>Only jobs that carry every one of these tags (exact, ordinal key and value).</summary>
+    public IReadOnlyDictionary<string, string>? Tags { get; init; }
 
     /// <summary>Reverses the <see cref="IJobStorage.QueryJobsAsync"/> order: <see cref="JobExecution.CreatedAt"/> ascending, then id ascending.</summary>
     public bool OldestFirst { get; init; }

@@ -53,3 +53,34 @@ Feature: Observability
     When "sync-invoices" runs and fails
     Then its span's status and exception event replace the password with "[REDACTED]"
     And Cronlyn's log of the failure replaces the password with "[REDACTED]"
+
+  Scenario: Measure how late each attempt starts
+    Given the current time is 2026-12-04T10:00:00Z
+    And each node runs at most 1 job at a time
+    And "generate-pdf" takes 3 seconds to run
+    When 2 executions of "generate-pdf" are enqueued at 10:00:00
+    Then the histogram "cronlyn.jobs.start_delay" records 0 and 3 seconds for "generate-pdf"
+    And each measurement is tagged with the job name and the queue
+
+  Scenario: Report how long the oldest waiting job has been due
+    Given the current time is 2026-12-04T10:00:00Z
+    And the queue "emails" is paused
+    And "send-email" is enqueued in the queue "emails"
+    When the clock advances to 2026-12-04T10:05:00Z
+    Then the gauge "cronlyn.queue.oldest_due_age" reports 300 seconds for "send-email" in the queue "emails"
+    And the gauge "cronlyn.queue.depth" reports 1 for "send-email" in the queue "emails"
+
+  Scenario: Count running jobs and missed occurrences
+    Given "hourly-sync" runs with cron "0 * * * *"
+    And no node was up from 2026-12-04T10:05:00Z to 2026-12-04T13:05:00Z
+    When a node starts at 2026-12-04T13:05:00Z
+    Then the counter "cronlyn.jobs.misfired" has counted 2 for "hourly-sync"
+    And while its catch-up run executes, the up-down counter "cronlyn.jobs.running" reports 1 for "hourly-sync"
+
+  Scenario: Time every storage call, and trace those made inside a trace
+    Given a request span is current
+    When "send-welcome-email" is enqueued and runs
+    Then the histogram "cronlyn.storage.duration" has measurements tagged "cronlyn.storage.operation" = "enqueue", "acquire_batch" and "complete_attempt"
+    And the request span has a child span "cronlyn.storage.enqueue"
+    And the job's execution span has a child span "cronlyn.storage.complete_attempt"
+    And the polling loop, which runs outside any trace, starts no span

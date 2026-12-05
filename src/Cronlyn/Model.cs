@@ -168,6 +168,9 @@ public sealed record JobExecution
 
     /// <summary>Free-form metadata: trace parent, chain continuations, LLM usage, workflow ids.</summary>
     public IReadOnlyDictionary<string, string> Metadata { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>The job's tags: key/value pairs set when it was created, to find it again (an order, a customer).</summary>
+    public IReadOnlyDictionary<string, string> Tags { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 }
 
 /// <summary>One attempt of a job, with its outcome and exception.</summary>
@@ -208,6 +211,12 @@ public sealed record JobAttempt
 
     /// <summary>Free-form metadata of the attempt, for example LLM usage.</summary>
     public IReadOnlyDictionary<string, string> Metadata { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>The run summary the job set with <see cref="JobContext.Summary"/> during this attempt, redacted; null when it set none.</summary>
+    public string? Summary => Metadata.GetValueOrDefault(Engine.RunReport.SummaryKey);
+
+    /// <summary>The named metrics the job set with <see cref="JobContext.SetMetric"/> during this attempt.</summary>
+    public IReadOnlyDictionary<string, double> Metrics => Engine.RunReport.MetricsOf(Metadata);
 }
 
 /// <summary>A recurring job. Its id is its job name.</summary>

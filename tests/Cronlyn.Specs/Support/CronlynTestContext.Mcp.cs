@@ -43,6 +43,9 @@ public sealed partial class CronlynTestContext
     /// <summary>The job types given to <c>ExposeJobs</c>. Null: every job the scenario registered, as a sample app would.</summary>
     public List<string>? McpExposedJobs { get; set; }
 
+    /// <summary>Per job type, configuration the MCP host applies to its registration too (the nodes get theirs from <see cref="RegisterJob"/>).</summary>
+    public Dictionary<string, Action<JobBuilder<JsonObject?>>> McpJobConfiguration { get; } = [];
+
     /// <summary>True: the MCP host does not map the agent's <c>permission</c> claims, so Cronlyn's defaults apply (unless the scenario configures security).</summary>
     public bool McpDefaultPermissions { get; set; }
 
@@ -87,7 +90,7 @@ public sealed partial class CronlynTestContext
 
             foreach (var name in RegisteredJobNames)
             {
-                cronlyn.AddJob<TestJob, JsonObject?>(name);
+                cronlyn.AddJob<TestJob, JsonObject?>(name, McpJobConfiguration.GetValueOrDefault(name));
             }
 
             cronlyn.AddMcp();

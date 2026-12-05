@@ -194,6 +194,7 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
         }
 
         ServiceConfiguration.ForEach(c => c(builder.Services));
+        global::Cronlyn.Storage.InstrumentedJobStorage.Decorate(builder.Services); // again, over the storage the scenario put in place
 
         var host = builder.Build();
         await host.StartAsync();
@@ -237,6 +238,13 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
             foreach (var node in Nodes)
             {
                 again |= await node.Engine.WaitUntilIdleAsync(Runs.IsBlocked, timeout.Token);
+
+                // Alert posts and slow-run checks run in the background: wait for those in flight (a later retry is a wake-up instead).
+                while (node.Engine.Alerts.IsBusy)
+                {
+                    await Task.Delay(5, timeout.Token);
+                    again = true;
+                }
             }
         }
         while (again && Nodes.Count > 1);
@@ -315,6 +323,17 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
             if (occurrences.Count > 0 && (next is null || occurrences[0] < next))
             {
                 next = occurrences[0];
+            }
+        }
+
+        foreach (var node in Nodes)
+        {
+            foreach (var due in new[] { node.Engine.Alerts.Sender.NextRetryAt, await node.Engine.Alerts.NextDueAsync(node.Storage, Clock.GetUtcNow(), CancellationToken.None) })
+            {
+                if (due is { } d && (next is null || d < next))
+                {
+                    next = d;
+                }
             }
         }
 

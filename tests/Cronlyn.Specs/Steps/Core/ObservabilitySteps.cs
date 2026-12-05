@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Cronlyn.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -199,6 +200,198 @@ public sealed class ObservabilitySteps(CronlynTestContext context, CoreState sta
         failures.ShouldAllBe(e => e.Exception!.Contains($"Password={replacement}") && !e.Exception.Contains(Password) && !e.Message.Contains(Password));
     }
 
-    private IEnumerable<(string Instrument, Dictionary<string, object?> Tags)> OurMeasurements()
+    [Given(@"^each node runs at most (\d+) jobs? at a time$")]
+    public void GivenEachNodeRunsAtMost(int workers) => context.CronlynConfiguration.Add(cronlyn => cronlyn.Node.Workers = workers);
+
+    [Given(@"^""([^""]+)"" takes (\d+) seconds to run$")]
+    public void GivenTheJobTakes(string name, int seconds)
+    {
+        context.RegisterJob(name);
+        context.Runs.SetBehaviour(name, run => run.BlockOn(Task.Delay(TimeSpan.FromSeconds(seconds), context.Clock)));
+    }
+
+    [When(@"^(\d+) executions of ""([^""]+)"" are enqueued at (\d\d:\d\d:\d\d)$")]
+    public async Task WhenExecutionsAreEnqueuedAt(int count, string name, string at)
+    {
+        state.ListenToMetrics();
+        await context.EnsureStartedAsync();
+        context.Clock.GetUtcNow().TimeOfDay.ShouldBe(TimeSpan.Parse(at, CultureInfo.InvariantCulture));
+        _enqueuedAt = context.Clock.GetUtcNow();
+        for (var i = 0; i < count; i++)
+        {
+            await context.EnqueueAsync(name);
+        }
+
+        // One worker: each run blocks on the clock for its duration, so move the clock through every run.
+        await context.WaitUntilIdleAsync();
+        for (var i = 0; i < count; i++)
+        {
+            var running = context.Runs.Of(name).Where(r => r.IsRunning).ToList();
+            if (running.Count == 0)
+            {
+                break;
+            }
+
+            await context.AdvanceAsync(TimeSpan.FromSeconds(3));
+            await context.UntilAsync(() => Task.FromResult(running.All(r => !r.IsRunning)), "the run ends");
+            await context.WaitUntilIdleAsync();
+        }
+    }
+
+    [Then(@"^the histogram ""([^""]+)"" records (\d+) and (\d+) seconds for ""([^""]+)""$")]
+    public void ThenTheHistogramRecords(string instrument, int first, int second, string name)
+    {
+        // The meter is process-wide: scenarios running in parallel with a job of the same name add their own measurements. This scenario's
+        // runs started exactly 0 and 3 seconds late, and the histogram holds both values.
+        context.Runs.Of(name).Select(r => (r.StartedAt - _enqueuedAt).TotalSeconds).Order().ShouldBe([first, second]);
+        var values = MeasurementsOf(instrument, name).Select(m => m.Value).ToList();
+        values.ShouldContain(first);
+        values.ShouldContain(second);
+    }
+
+    [Then(@"^each measurement is tagged with the job name and the queue$")]
+    public void ThenEachMeasurementIsTagged()
+    {
+        var ours = state.Measurements.Where(m => m.Instrument == CronlynTelemetry.JobsStartDelay && (string?)m.Tags.GetValueOrDefault(CronlynTelemetry.JobNameTag) == context.RegisteredJobNames.Single()).ToList();
+        ours.ShouldNotBeEmpty();
+        foreach (var m in ours)
+        {
+            m.Tags[CronlynTelemetry.QueueNameTag].ShouldBe("default");
+        }
+    }
+
+    [Given(@"^the queue ""([^""]+)"" is paused$")]
+    public async Task GivenTheQueueIsPaused(string queue)
+    {
+        // Before the nodes start, in the storage they will share, so the scenario can still register its jobs.
+        if (context.IsStarted)
+        {
+            await context.Scheduler.PauseQueueAsync(queue);
+        }
+        else
+        {
+            await global::Cronlyn.Engine.QueuePauses.SetAsync(context.SharedInMemoryStorage, queue, true);
+        }
+    }
+
+    [Given(@"^""([^""]+)"" is enqueued in the queue ""([^""]+)""$")]
+    public async Task GivenEnqueuedInTheQueue(string name, string queue)
+    {
+        await context.EnqueueAsync(name, options: new EnqueueOptions { Queue = queue });
+    }
+
+    [Then(@"^the gauge ""([^""]+)"" reports (\d+)(?: seconds)? for ""([^""]+)"" in the queue ""([^""]+)""$")]
+    public void ThenTheGaugeReports(string instrument, int value, string name, string queue)
+    {
+        state.Measurements.Clear();
+        _listener ??= state.ListenToMetrics();
+        _listener.RecordObservableInstruments();
+        var measurement = state.Measurements.Where(m => m.Instrument == instrument
+            && (string?)m.Tags.GetValueOrDefault(CronlynTelemetry.JobNameTag) == name
+            && (string?)m.Tags.GetValueOrDefault(CronlynTelemetry.QueueNameTag) == queue).ShouldHaveSingleItem();
+        measurement.Value.ShouldBe(value);
+    }
+
+    [Given(@"^no node was up from (\S+) to (\S+)$")]
+    public async Task GivenNoNodeWasUp(string from, string to)
+    {
+        // A node runs until the downtime, then stops; the step that starts a node moves the clock to the end of the downtime.
+        context.SetCurrentTime(CronlynTestContext.ParseTime(from).AddMinutes(-5));
+        _listener = state.ListenToMetrics();
+        await context.AdvanceToAsync(CronlynTestContext.ParseTime(from));
+        await context.StopNodesAsync();
+        state.Measurements.Clear();
+    }
+
+    [When(@"^a node starts at (\S+)$")]
+    public async Task WhenANodeStarts(string at)
+    {
+        var name = context.RegisteredJobNames.Single();
+        context.Runs.SetBehaviour(name, run => run.BlockUntilCancelled());
+        context.Clock.SetUtcNow(CronlynTestContext.ParseTime(at));
+        await context.RestartAsync();
+        await context.Runs.WaitForRunAsync(r => r.JobName == name && r.StartedAt == CronlynTestContext.ParseTime(at));
+    }
+
+    [Then(@"^the counter ""([^""]+)"" has counted (\d+) for ""([^""]+)""$")]
+    public void ThenTheCounterHasCounted(string instrument, int count, string name)
+    {
+        // The meter is process-wide and other features run a job of the same name in parallel: the node's start adds its count in one
+        // measurement, so look for that one rather than summing everyone's.
+        MeasurementsOf(instrument, name).ShouldContain(m => m.Value == count);
+    }
+
+    [Then(@"^while its catch-up run executes, the up-down counter ""([^""]+)"" reports (\d+) for ""([^""]+)""$")]
+    public void ThenTheUpDownCounterReports(string instrument, int value, string name)
+    {
+        // This scenario's catch-up run is the only one running, and its start added 1 (other features' runs of the same name add and remove theirs).
+        context.Runs.Of(name).Count(r => r.IsRunning).ShouldBe(value);
+        MeasurementsOf(instrument, name).ShouldContain(m => m.Value == 1);
+    }
+
+    [Given(@"^a request span is current$")]
+    public void GivenARequestSpanIsCurrent()
+    {
+        state.ListenToActivities();
+        state.ListenToMetrics();
+        _request = new Activity("POST /signup");
+        _request.SetParentId(ActivityTraceId.CreateRandom(), ActivitySpanId.CreateRandom(), ActivityTraceFlags.Recorded);
+    }
+
+    [When(@"^""([^""]+)"" is enqueued and runs$")]
+    public async Task WhenEnqueuedAndRuns(string name)
+    {
+        context.EnsureJobRegistered(name);
+        await context.EnsureStartedAsync();
+        _request!.Start();
+        try
+        {
+            await context.EnqueueAsync(name);
+        }
+        finally
+        {
+            _request.Stop(); // restores the previous current activity (none): the idle wait below polls outside the trace
+        }
+
+        await context.WaitUntilIdleAsync();
+    }
+
+    [Then(@"^the histogram ""([^""]+)"" has measurements tagged ""([^""]+)"" = ""([^""]+)"", ""([^""]+)"" and ""([^""]+)""$")]
+    public void ThenTheHistogramHasMeasurementsTagged(string instrument, string tag, string first, string second, string third)
+    {
+        var operations = state.Measurements.Where(m => m.Instrument == instrument).Select(m => m.Tags.GetValueOrDefault(tag) as string).ToHashSet();
+        operations.ShouldContain(first);
+        operations.ShouldContain(second);
+        operations.ShouldContain(third);
+    }
+
+    [Then(@"^the request span has a child span ""([^""]+)""$")]
+    public void ThenTheRequestSpanHasAChild(string name)
+        => state.Activities.ShouldContain(a => a.OperationName == name && a.ParentSpanId == _request!.SpanId && a.TraceId == _request.TraceId);
+
+    [Then(@"^the job's execution span has a child span ""([^""]+)""$")]
+    public void ThenTheJobSpanHasAChild(string name)
+    {
+        var job = state.Activities.Where(a => a.GetTagItem("cronlyn.job.id") as string == context.LastJobId.ToString() && !a.OperationName.StartsWith("cronlyn.storage.", StringComparison.Ordinal)).ShouldHaveSingleItem();
+        state.Activities.ShouldContain(a => a.OperationName == name && a.ParentSpanId == job.SpanId);
+    }
+
+    [Then(@"^the polling loop, which runs outside any trace, starts no span$")]
+    public void ThenThePollingLoopStartsNoSpan()
+    {
+        // Claims and polls ran with no current activity: no storage span is a trace root, and none of this scenario's traces holds a claim.
+        state.Activities.Where(a => a.OperationName.StartsWith("cronlyn.storage.", StringComparison.Ordinal)).ShouldAllBe(a => a.ParentSpanId != default);
+        var job = state.Activities.Single(a => a.GetTagItem("cronlyn.job.id") as string == context.LastJobId.ToString() && !a.OperationName.StartsWith("cronlyn.storage.", StringComparison.Ordinal));
+        state.Activities.Where(a => a.OperationName == "cronlyn.storage.acquire_batch" && (a.TraceId == _request!.TraceId || a.TraceId == job.TraceId)).ShouldBeEmpty();
+    }
+
+    private Activity? _request;
+    private DateTimeOffset _enqueuedAt;
+    private System.Diagnostics.Metrics.MeterListener? _listener;
+
+    private IEnumerable<(string Instrument, Dictionary<string, object?> Tags, double Value)> MeasurementsOf(string instrument, string jobName)
+        => state.Measurements.Where(m => m.Instrument == instrument && (string?)m.Tags.GetValueOrDefault(CronlynTelemetry.JobNameTag) == jobName);
+
+    private IEnumerable<(string Instrument, Dictionary<string, object?> Tags, double Value)> OurMeasurements()
         => state.Measurements.Where(m => m.Tags.TryGetValue(CronlynTelemetry.JobNameTag, out var name) && MetricJobs.Contains(name as string));
 }

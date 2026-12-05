@@ -83,6 +83,25 @@ public class JobBuilder
 
     /// <summary>The longest the job may go without a success before its <c>cronlyn-job:&lt;name&gt;</c> health check reports <c>Unhealthy</c>. Null: no health check.</summary>
     public TimeSpan? SuccessWindow { get; internal set; }
+
+    /// <summary>The alert channels this job sends its messages to; null: the default channels; empty: none.</summary>
+    public IReadOnlyList<string>? AlertChannels { get; set; }
+
+    /// <summary>How many dead-lettered executions in a row make the job "failing" and alert its channels. 1 by default.</summary>
+    public int FailingAfter
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            field = value;
+        }
+    } = 1;
+
+    /// <summary>An execution running longer than this is "slow" and alerts the job's channels; null (the default): never.</summary>
+    public TimeSpan? SlowAfter { get; set; }
+
+    internal Engine.SuccessDeadline? Deadline { get; set; }
 }
 
 /// <summary>
@@ -149,6 +168,27 @@ public static class JobBuilderExtensions
         ArgumentNullException.ThrowIfNull(job);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(window, TimeSpan.Zero);
         job.SuccessWindow = window;
+        return job;
+    }
+
+    /// <summary>
+    /// Requires the job to succeed before each occurrence of a cron expression: at an occurrence plus the grace, in the time zone, a job that has
+    /// not succeeded since the previous occurrence is reported Unhealthy and alerts its channels. Registers the <c>cronlyn-job:&lt;name&gt;</c>
+    /// health check.
+    /// </summary>
+    /// <param name="job">The job.</param>
+    /// <param name="deadlineCron">The deadlines, as a cron expression, for example <c>0 7 * * 1-5</c> for 07:00 on weekdays.</param>
+    /// <param name="timeZone">The IANA time zone the deadlines are read in; null for UTC.</param>
+    /// <param name="grace">How long after each deadline the job is still on time; none by default.</param>
+    /// <returns>The job.</returns>
+    public static T RequireSuccessBy<T>(this T job, string deadlineCron, string? timeZone = null, TimeSpan grace = default)
+        where T : JobBuilder
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        ArgumentException.ThrowIfNullOrWhiteSpace(deadlineCron);
+        ArgumentOutOfRangeException.ThrowIfLessThan(grace, TimeSpan.Zero);
+        Engine.CronSchedule.Parse(deadlineCron, timeZone); // an invalid cron or time zone fails the registration
+        job.Deadline = new Engine.SuccessDeadline(deadlineCron, timeZone, grace);
         return job;
     }
 }

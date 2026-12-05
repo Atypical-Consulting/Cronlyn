@@ -28,7 +28,7 @@ public sealed class CoreState : IDisposable
     public Dictionary<string, JobId> Jobs { get; } = [];
 
     public ConcurrentQueue<Activity> Activities { get; } = new();
-    public ConcurrentQueue<(string Instrument, Dictionary<string, object?> Tags)> Measurements { get; } = new();
+    public ConcurrentQueue<(string Instrument, Dictionary<string, object?> Tags, double Value)> Measurements { get; } = new();
     public CapturingLoggerProvider Logs { get; } = new();
 
     private ActivityListener? _activityListener;
@@ -57,13 +57,13 @@ public sealed class CoreState : IDisposable
                 }
             },
         };
-        _meterListener.SetMeasurementEventCallback<long>((instrument, _, tags, _) => Record(instrument, tags));
-        _meterListener.SetMeasurementEventCallback<double>((instrument, _, tags, _) => Record(instrument, tags));
+        _meterListener.SetMeasurementEventCallback<long>((instrument, value, tags, _) => Record(instrument, value, tags));
+        _meterListener.SetMeasurementEventCallback<double>((instrument, value, tags, _) => Record(instrument, value, tags));
         _meterListener.Start();
         return _meterListener;
     }
 
-    private void Record(Instrument instrument, ReadOnlySpan<KeyValuePair<string, object?>> tags)
+    private void Record(Instrument instrument, double value, ReadOnlySpan<KeyValuePair<string, object?>> tags)
     {
         var copy = new Dictionary<string, object?>();
         foreach (var tag in tags)
@@ -71,7 +71,7 @@ public sealed class CoreState : IDisposable
             copy[tag.Key] = tag.Value;
         }
 
-        Measurements.Enqueue((instrument.Name, copy));
+        Measurements.Enqueue((instrument.Name, copy, value));
     }
 
     public void Dispose()
