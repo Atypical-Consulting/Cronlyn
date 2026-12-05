@@ -85,7 +85,7 @@ Guid fanOutId = await fanOut.FanOut<ProcessBatch>(Enumerable.Range(1, 10).Select
 bool cancelled = await fanOut.CancelAsync(fanOutId);
 ```
 
-The fan-out becomes `Cancelled` and its merge job never runs. Each branch is then cancelled as `IJobScheduler.CancelAsync` cancels one job: a branch that is still waiting is `Cancelled` at once and never runs; a running branch is asked to stop through its `CancellationToken` and ends `Cancelled` when it honours it. With 3 branches running and 7 waiting, the 7 are cancelled without running and the 3 stop. Every cancellation is recorded in the audit log. `CancelAsync` returns false, and changes nothing, when the fan-out does not exist or is no longer `Running`.
+The fan-out becomes `Cancelled` and its merge job never runs. Each branch is then cancelled as `IJobScheduler.CancelAsync` cancels one job: a branch that is still waiting is `Cancelled` at once and never runs; a running branch is asked to stop through its `CancellationToken` and ends `Cancelled` when it honours it. The waiting branches are cancelled before the running ones are asked to stop, so a worker freed by a stopping branch never starts a waiting one. With 3 branches running and 7 waiting, the 7 are cancelled without running and the 3 stop. Every cancellation is recorded in the audit log. `CancelAsync` returns false, and changes nothing, when the fan-out does not exist or is no longer `Running`.
 
 ## Durable workflows (v2, `Cronlyn.Workflows`)
 

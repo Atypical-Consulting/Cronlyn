@@ -134,7 +134,22 @@ public sealed class FanOutScheduler(IJobScheduler jobs, IJobStorage storage, Tim
 
         // ponytail: a fan-in check already past its state read when this lands can still enqueue the merge job; a compare-and-set on the status closes it.
         await SaveAsync(status with { State = FanOutState.Cancelled }, cancellationToken);
+
+        // Waiting branches first: a running branch that stops frees a worker, which would otherwise claim a branch not cancelled yet.
+        var running = new List<JobId>();
         foreach (var branch in status.Branches)
+        {
+            if ((await jobs.GetJobAsync(branch, cancellationToken))?.State == JobState.Running)
+            {
+                running.Add(branch);
+            }
+            else
+            {
+                await jobs.CancelAsync(branch, cancellationToken);
+            }
+        }
+
+        foreach (var branch in running)
         {
             await jobs.CancelAsync(branch, cancellationToken);
         }
