@@ -93,4 +93,13 @@
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageVersion Include="Quartz" Version="4.9.2" />
   </ItemGroup>
+  <!--
+    TickerQ, for the scheduler comparison: benchmarks/Cronlyn.Benchmarks.TickerQ only, run as a child process by Cronlyn.Benchmarks.
+    10.4.0 is the last MIT release (10.5.0 and later are under a commercial license). It needs EF Core 10 and Microsoft.Extensions 10
+    ([10.0.0, 11.0.0)): the project targets net10.0, so the ".NET 10 platform" group above gives it that family.
+  -->
+  <ItemGroup Label="Benchmarks: TickerQ" Condition="'$(MSBuildProjectName)' == 'Cronlyn.Benchmarks.TickerQ'">
+    <PackageVersion Include="TickerQ" Version="10.4.0" />
+    <PackageVersion Include="TickerQ.EntityFrameworkCore" Version="10.4.0" />
+  </ItemGroup>
 </Project>

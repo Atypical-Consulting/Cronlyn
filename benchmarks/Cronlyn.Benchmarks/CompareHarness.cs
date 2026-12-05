@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Cronlyn.Chaos;
@@ -19,20 +18,13 @@ using Quartz;
 namespace Cronlyn.Benchmarks;
 
 /// <summary>
-/// One run of one scheduler on one scenario, in its own process, on a fresh database of the chaos suite's PostgreSQL container:
-/// <c>enqueue</c> stores <see cref="Jobs"/> no-op jobs from 8 concurrent callers with no worker running and reports jobs per second;
-/// <c>latency</c> runs one node with <see cref="Workers"/> workers in the same process, enqueues one no-op job at a time and reports the
-/// median time from the enqueue call to the start of the job. Each run appends one line to <c>benchmarks/results/compare.jsonl</c> and
-/// one row to <c>compare.md</c>, with the 1-minute load average it ran under. See benchmarks/README.md.
+/// One run of one scheduler on one scenario (<see cref="CompareScenarios"/>), in its own process, on a fresh database of the chaos
+/// suite's PostgreSQL container. TickerQ, which needs EF Core 10, is measured by the same scenario code in a child process
+/// (Cronlyn.Benchmarks.TickerQ). Each run appends one line to <c>benchmarks/results/compare.jsonl</c> and one row to
+/// <c>compare.md</c>, with the 1-minute load average it ran under. See benchmarks/README.md.
 /// </summary>
 internal static class CompareHarness
 {
-    public const int Workers = 20;
-    public const int Jobs = 10_000;
-    private const int Callers = 8;
-    private const int EnqueueWarmup = 500;
-    private const int Samples = 200;
-    private const int LatencyWarmup = 20;
     private const double MaxLoad = 8;
 
     public static async Task<int> RunAsync(string[] args)
@@ -40,13 +32,19 @@ internal static class CompareHarness
         var o = args.Select(a => a.Split('=', 2)).ToDictionary(a => a[0], a => a.Length > 1 ? a[1] : "");
         var library = o.GetValueOrDefault("lib", "Cronlyn");
         var scenario = o.GetValueOrDefault("scenario", "enqueue");
-        Func<Contender> create = library switch
+        Func<Contender>? create = library switch
         {
             "Cronlyn" => () => new CronlynContender(),
             "Hangfire" => () => new HangfireContender(),
             "Quartz.NET" => () => new QuartzContender(),
-            _ => throw new ArgumentOutOfRangeException(nameof(args), library, "lib is Cronlyn, Hangfire or Quartz.NET"),
+            "TickerQ" => null,
+            _ => throw new ArgumentOutOfRangeException(nameof(args), library, "lib is Cronlyn, Hangfire, Quartz.NET or TickerQ"),
         };
+        if (create is null && !File.Exists(TickerQChild))
+        {
+            Console.Error.WriteLine($"compare: {TickerQChild} not found: build benchmarks/Cronlyn.Benchmarks.TickerQ in the same configuration.");
+            return 1;
+        }
 
         // Never measure a busy machine: wait until the 1-minute load average is under MaxLoad.
         while (LoadAverage() >= MaxLoad)
@@ -61,45 +59,37 @@ internal static class CompareHarness
         var sampler = SampleLoadAsync(loads, sampling.Token);
         Console.WriteLine($"compare: {library} {scenario}, load {loads.Single():0.00}");
 
-        await using var contender = create();
-        double value, p95;
-        int count;
-        if (scenario == "enqueue")
+        Measurement measured;
+        if (create is null)
         {
-            await contender.StartAsync(connection, server: false);
-            await EnqueueManyAsync(contender, EnqueueWarmup, -EnqueueWarmup);
-            var watch = Stopwatch.StartNew();
-            await EnqueueManyAsync(contender, Jobs, 0);
-            value = Math.Round(Jobs / watch.Elapsed.TotalSeconds);
-            (p95, count) = (0, Jobs);
+            measured = await MeasureTickerQAsync(connection, scenario);
         }
         else
         {
-            await contender.StartAsync(connection, server: true);
-            await MeasureLatencyAsync(contender, LatencyWarmup, -LatencyWarmup);
-            var latencies = (await MeasureLatencyAsync(contender, Samples, 0)).Order().ToArray();
-            (value, p95, count) = (Percentile(latencies, 0.50), Percentile(latencies, 0.95), Samples);
+            await using var contender = create();
+            measured = await CompareScenarios.MeasureAsync(contender, connection, scenario);
         }
 
         await sampling.CancelAsync();
         await sampler;
         loads.Add(LoadAverage());
 
+        var (value, p95, count) = (measured.Value, measured.P95, measured.Count);
         var result = new CompareResult
         {
             At = DateTimeOffset.UtcNow,
             Library = library,
-            Version = contender.Version,
+            Version = measured.Version,
             Scenario = scenario,
             Value = value,
             Unit = scenario == "enqueue" ? "jobs/s" : "ms",
             P95 = p95,
             Count = count,
-            Workers = Workers,
+            Workers = CompareScenarios.Workers,
             LoadMin = Math.Round(loads.Min(), 2),
             LoadMax = Math.Round(loads.Max(), 2),
             PostgreSql = await ServerVersionAsync(connection),
-            Machine = $"{RuntimeInformation.OSDescription} {RuntimeInformation.OSArchitecture}, {Environment.ProcessorCount} cores, .NET {Environment.Version}",
+            Machine = $"{RuntimeInformation.OSDescription} {RuntimeInformation.OSArchitecture}, {Environment.ProcessorCount} cores, .NET {measured.Runtime}",
         };
         var json = JsonSerializer.Serialize(result);
         Console.WriteLine(json);
@@ -114,29 +104,45 @@ internal static class CompareHarness
         }
 
         await File.AppendAllTextAsync(markdown, string.Create(CultureInfo.InvariantCulture,
-            $"| {result.At:yyyy-MM-dd HH:mm} | {library} | {result.Version} | {scenario} | {value} {result.Unit} | {(scenario == "enqueue" ? "-" : $"{p95} ms")} | {count} | {Workers} | {result.LoadMin}-{result.LoadMax} |\n"));
+            $"| {result.At:yyyy-MM-dd HH:mm} | {library} | {result.Version} | {scenario} | {value} {result.Unit} | {(scenario == "enqueue" ? "-" : $"{p95} ms")} | {count} | {CompareScenarios.Workers} | {result.LoadMin}-{result.LoadMax} |\n"));
         return 0;
     }
 
-    /// <summary>Enqueues <paramref name="count"/> jobs from <see cref="Callers"/> concurrent callers, one job per call.</summary>
-    private static Task EnqueueManyAsync(Contender contender, int count, int firstId)
-        => Parallel.ForAsync(0, count, new ParallelOptions { MaxDegreeOfParallelism = Callers }, async (i, _) => await contender.EnqueueAsync(firstId + i));
-
-    /// <summary>One job at a time: enqueue, wait for its start, let the node go idle again (50 ms), next.</summary>
-    private static async Task<List<double>> MeasureLatencyAsync(Contender contender, int count, int firstId)
+    /// <summary>Cronlyn.Benchmarks.TickerQ, built next to this project in the same configuration (net10.0).</summary>
+    private static string TickerQChild
     {
-        var latencies = new List<double>(count);
-        for (var i = 0; i < count; i++)
+        get
         {
-            var started = Probe.Expect(firstId + i);
-            var before = Stopwatch.GetTimestamp();
-            await contender.EnqueueAsync(firstId + i);
-            var at = await started.WaitAsync(TimeSpan.FromSeconds(60));
-            latencies.Add(Math.Round(Stopwatch.GetElapsedTime(before, at).TotalMilliseconds, 2));
-            await Task.Delay(50);
+            var separator = Path.DirectorySeparatorChar;
+            var directory = AppContext.BaseDirectory
+                .Replace($"{separator}Cronlyn.Benchmarks{separator}bin", $"{separator}Cronlyn.Benchmarks.TickerQ{separator}bin", StringComparison.Ordinal)
+                .Replace($"{separator}net11.0", $"{separator}net10.0", StringComparison.Ordinal);
+            return Path.Combine(directory, "Cronlyn.Benchmarks.TickerQ.dll");
+        }
+    }
+
+    /// <summary>
+    /// Runs the scenario in the TickerQ child process, which prints its log and, last, the <see cref="Measurement"/> as one JSON line.
+    /// The load wait, the database, the load sampling and the recording stay here, as for the other libraries.
+    /// </summary>
+    private static async Task<Measurement> MeasureTickerQAsync(string connection, string scenario)
+    {
+        var info = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, UseShellExecute = false };
+        info.ArgumentList.Add(TickerQChild);
+        info.ArgumentList.Add(scenario);
+        info.Environment["CRONLYN_COMPARE_CONNECTION"] = connection;
+        using var child = Process.Start(info) ?? throw new InvalidOperationException("Could not start the TickerQ child process.");
+        string? line, last = null;
+        while ((line = await child.StandardOutput.ReadLineAsync()) is not null)
+        {
+            Console.WriteLine($"  tickerq: {line}");
+            last = line;
         }
 
-        return latencies;
+        await child.WaitForExitAsync();
+        return child.ExitCode == 0 && last is not null
+            ? JsonSerializer.Deserialize<Measurement>(last) ?? throw new InvalidOperationException("The TickerQ child printed no result.")
+            : throw new InvalidOperationException($"The TickerQ child exited with code {child.ExitCode}.");
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100", Justification = "The database name is a generated Guid, not input.")]
@@ -183,8 +189,6 @@ internal static class CompareHarness
         return getloadavg(averages, 3) > 0 ? averages[0] : double.NaN;
     }
 
-    private static double Percentile(double[] sorted, double p) => sorted.Length == 0 ? 0 : sorted[Math.Min(sorted.Length - 1, (int)Math.Ceiling(p * sorted.Length) - 1)];
-
     [DllImport("libc")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static extern int getloadavg([Out] double[] loadavg, int nelem);
@@ -205,40 +209,6 @@ internal sealed record CompareResult
     public double LoadMax { get; init; }
     public required string PostgreSql { get; init; }
     public required string Machine { get; init; }
-}
-
-/// <summary>Where every library's no-op job reports that it started, stamped with <see cref="Stopwatch.GetTimestamp"/>.</summary>
-public static class Probe
-{
-    private static readonly ConcurrentDictionary<int, TaskCompletionSource<long>> Waiting = new();
-
-    public static Task<long> Expect(int id) => Waiting.GetOrAdd(id, _ => new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
-
-    public static void Started(int id)
-    {
-        var at = Stopwatch.GetTimestamp();
-        if (Waiting.TryRemove(id, out var started))
-        {
-            started.TrySetResult(at);
-        }
-    }
-}
-
-/// <summary>One scheduler, used as its documentation shows, with only the settings benchmarks/README.md lists.</summary>
-internal abstract class Contender : IAsyncDisposable
-{
-    public abstract string Version { get; }
-
-    /// <summary>Creates the schema; with <paramref name="server"/>, also starts a node with <see cref="CompareHarness.Workers"/> workers.</summary>
-    public abstract Task StartAsync(string connection, bool server);
-
-    public abstract Task EnqueueAsync(int id);
-
-    public abstract ValueTask DisposeAsync();
-
-    protected static string VersionOf(Type type)
-        => type.Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
-            ?? type.Assembly.GetName().Version?.ToString(3) ?? "?";
 }
 
 internal sealed class CronlynContender : Contender
@@ -262,7 +232,7 @@ internal sealed class CronlynContender : Contender
             {
                 c.UseEntityFrameworkCore<CronlynTestDbContext>();
                 c.AddBenchNoOpJob();
-                c.Node.Workers = CompareHarness.Workers;
+                c.Node.Workers = CompareScenarios.Workers;
             });
             _host = builder.Build();
             await _host.StartAsync();
@@ -326,7 +296,7 @@ internal sealed class HangfireContender : Contender
         _client = new BackgroundJobClient(storage);
         if (server)
         {
-            _server = new BackgroundJobServer(new BackgroundJobServerOptions { WorkerCount = CompareHarness.Workers }, storage);
+            _server = new BackgroundJobServer(new BackgroundJobServerOptions { WorkerCount = CompareScenarios.Workers }, storage);
         }
 
         return Task.CompletedTask;
@@ -365,7 +335,7 @@ internal sealed class QuartzContender : Contender
                 s.UsePostgres(connection);
                 s.ProvisionSchema();
             });
-            q.UseDefaultThreadPool(CompareHarness.Workers);
+            q.UseDefaultThreadPool(CompareScenarios.Workers);
         }).BuildScheduler();
 
         _scheduler = await BuildAsync();

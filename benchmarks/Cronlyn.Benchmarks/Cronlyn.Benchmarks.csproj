@@ -17,7 +17,7 @@
     <PackageReference Include="Testcontainers.MsSql" />
     <PackageReference Include="Testcontainers.MySql" />
     <PackageReference Include="Testcontainers.Redis" />
-    <!-- The schedulers of the comparison (compare mode, CompareHarness.cs). TickerQ is not referenced: see benchmarks/README.md. -->
+    <!-- The schedulers of the comparison (compare mode, CompareHarness.cs). TickerQ runs in Cronlyn.Benchmarks.TickerQ (EF Core 10): see benchmarks/README.md. -->
     <PackageReference Include="Hangfire.Core" />
     <PackageReference Include="Hangfire.PostgreSql" />
     <PackageReference Include="Newtonsoft.Json" />
@@ -31,6 +31,8 @@
     <ProjectReference Include="..\..\src\Cronlyn.Generators\Cronlyn.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <!-- The load harness runs the chaos worker as N node processes: built first, run from its own output folder. -->
     <ProjectReference Include="..\..\tests\Cronlyn.Chaos.Worker\Cronlyn.Chaos.Worker.csproj" ReferenceOutputAssembly="false" />
+    <!-- compare lib=TickerQ runs it as a child process (EF Core 10): built first, never referenced, its packages kept out of this project. -->
+    <ProjectReference Include="..\Cronlyn.Benchmarks.TickerQ\Cronlyn.Benchmarks.TickerQ.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" ExcludeAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
