@@ -5,7 +5,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Cronlyn.Storage;
 using Cronos;
-using ModelContextProtocol;
 using ModelContextProtocol.Server;
 
 namespace Cronlyn.Mcp;
@@ -79,7 +78,7 @@ internal sealed class CronlynMcpTools(
         var id = ParseJobId(jobId);
         // ponytail: the storage returns every line of the job and the page is cut here; add paging to IJobStorage.GetLogsAsync if logs grow huge.
         var logs = await storage.GetLogsAsync(id, attempt, cancellationToken);
-        var skip = cursor is null ? 0 : int.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out var offset) ? offset : throw new McpException($"'{cursor}' is not a cursor of get_execution_logs.");
+        var skip = cursor is null ? 0 : int.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out var offset) ? offset : throw Invalid($"'{cursor}' is not a cursor of get_execution_logs.");
         var take = Math.Clamp(limit, 1, PageSize);
         return new ExecutionLogs(
             id.ToString(),
@@ -109,7 +108,7 @@ internal sealed class CronlynMcpTools(
         if (!options.ExposedJobs.Contains(jobName, StringComparer.Ordinal))
         {
             throw new CronlynException(
-                CronlynErrorCodes.McpJobNotExposed,
+                CronlynErrorCodes.JobNotExposed,
                 $"The job type '{jobName}' is not exposed to MCP agents.",
                 $"If agents may schedule it, add it to the exposed job types: cronlyn.AddMcp(mcp => mcp.ExposeJobs(\"{jobName}\")).");
         }
@@ -146,7 +145,7 @@ internal sealed class CronlynMcpTools(
         if (dryRun || errors.Count > 0)
         {
             return errors.Count > 0 && !dryRun
-                ? throw new McpException(string.Join(" ", errors))
+                ? throw Invalid(string.Join(" ", errors))
                 : new ScheduleJobResult(DryRun: true, Valid: errors.Count == 0, errors, JobId: null, occurrences);
         }
 
@@ -178,7 +177,7 @@ internal sealed class CronlynMcpTools(
     {
         var job = await FindJobAsync(jobId, cancellationToken);
         string[] errors = job.State == JobState.DeadLettered ? [] : [$"Only a dead-lettered job can be replayed; this one is {job.State}."];
-        return await ActAsync(job.Id.ToString(), errors, dryRun, () => scheduler.RetryAsync(job.Id, cancellationToken));
+        return await ActAsync(job.Id.ToString(), errors, dryRun, () => scheduler.RetryAsync(job.Id, cancellationToken), CronlynErrorCodes.JobState);
     }
 
     [McpServerTool(Name = McpToolNames.DiagnoseJob, ReadOnly = true, UseStructuredContent = true)]
@@ -190,7 +189,7 @@ internal sealed class CronlynMcpTools(
     {
         var diagnosis = jobId is not null
             ? await scheduler.DiagnoseAsync((await FindJobAsync(jobId, cancellationToken)).Id, cancellationToken)
-            : await scheduler.DiagnoseAsync(jobName ?? throw new McpException("Pass jobName or jobId."), cancellationToken);
+            : await scheduler.DiagnoseAsync(jobName ?? throw Invalid("Pass jobName or jobId."), cancellationToken);
         return new DiagnosisResult(
             diagnosis.JobName, diagnosis.JobId?.ToString(), [.. diagnosis.Findings.Select(f => new DiagnosisItem(f.Check.ToString(), redactor.Redact(f.Message)))]);
     }
@@ -208,7 +207,7 @@ internal sealed class CronlynMcpTools(
     {
         if (await storage.GetRecurringJobAsync(name, cancellationToken) is null)
         {
-            throw new McpException($"No recurring job named '{name}'.");
+            throw NotFound($"No recurring job named '{name}'.");
         }
 
         var result = await scheduler.BackfillAsync(name, from, to, dryRun, cancellationToken);
@@ -245,7 +244,7 @@ internal sealed class CronlynMcpTools(
         string[] errors = await storage.GetRecurringJobAsync(name, cancellationToken) is null ? [$"No recurring job named '{name}'."] : [];
         return await ActAsync(name, errors, dryRun, () => resume
             ? scheduler.ResumeRecurringAsync(name, cancellationToken)
-            : scheduler.PauseRecurringAsync(name, cancellationToken));
+            : scheduler.PauseRecurringAsync(name, cancellationToken), CronlynErrorCodes.NotFound);
     }
 
     [McpServerTool(Name = McpToolNames.DeleteJob, Destructive = true, UseStructuredContent = true)]
@@ -283,14 +282,14 @@ internal sealed class CronlynMcpTools(
     }
 
     internal static CronlynException Forbidden(string tool, CronlynPermissions permission, bool configured) => new(
-        CronlynErrorCodes.McpForbidden,
+        CronlynErrorCodes.Forbidden,
         $"The tool '{tool}' needs the permission '{CronlynAuthorization.Name(permission)}', which this caller does not have.",
         configured
             ? $"Map one of the caller's roles, scopes or claims, or its API key, to CronlynPermissions.{permission} in cronlyn.Security(...)."
             : $"Configure cronlyn.Security(...) and map one of the caller's roles, scopes or claims, or an API key, to CronlynPermissions.{permission}.");
 
     internal static CronlynException ForbiddenByRule(string tool, JobTarget target) => new(
-        CronlynErrorCodes.McpForbidden,
+        CronlynErrorCodes.Forbidden,
         // Names what the caller gave (the id, not the job's name it resolves to): a refusal must not reveal a job the caller may not see.
         $"The tool '{tool}' is not allowed on '{target.Id?.ToString() ?? target.Name}' for this caller: an Authorize rule refuses it.",
         "Ask an operator whose rules allow it, or change the rule given to cronlyn.Security(s => s.Authorize(...)).");
@@ -299,7 +298,8 @@ internal sealed class CronlynMcpTools(
     private bool Allows(CronlynAction action, JobExecution job)
         => authorization.RulesAllow(actor.User ?? new System.Security.Claims.ClaimsPrincipal(), action, JobTargets.Of(job));
 
-    private static async Task<ActionResult> ActAsync(string target, string[] errors, bool dryRun, Func<Task> act)
+    /// <summary>A change: with <paramref name="dryRun"/> the validation result only; otherwise refused with <paramref name="code"/> when <paramref name="errors"/> is not empty.</summary>
+    private static async Task<ActionResult> ActAsync(string target, string[] errors, bool dryRun, Func<Task> act, string code = CronlynErrorCodes.InvalidRequest)
     {
         if (dryRun)
         {
@@ -308,7 +308,7 @@ internal sealed class CronlynMcpTools(
 
         if (errors.Length > 0)
         {
-            throw new McpException(string.Join(" ", errors));
+            throw new CronlynException(code, string.Join(" ", errors), code == CronlynErrorCodes.InvalidRequest ? FixArguments : "Check the job's current state or name with get_job or list_jobs.");
         }
 
         await act();
@@ -323,10 +323,16 @@ internal sealed class CronlynMcpTools(
     }
 
     private async Task<JobExecution> FindJobAsync(string jobId, CancellationToken cancellationToken)
-        => await storage.GetJobAsync(ParseJobId(jobId), cancellationToken) ?? throw new McpException($"No job with id '{jobId}'.");
+        => await storage.GetJobAsync(ParseJobId(jobId), cancellationToken) ?? throw NotFound($"No job with id '{jobId}'.");
 
     private static JobId ParseJobId(string jobId)
-        => JobId.TryParse(jobId, out var id) ? id : throw new McpException($"'{jobId}' is not a job id.");
+        => JobId.TryParse(jobId, out var id) ? id : throw Invalid($"'{jobId}' is not a job id.");
+
+    private const string FixArguments = "Fix the arguments (see the tool's input schema) and call again.";
+
+    internal static CronlynException Invalid(string message) => new(CronlynErrorCodes.InvalidRequest, message, FixArguments);
+
+    private static CronlynException NotFound(string message) => new(CronlynErrorCodes.NotFound, message, "Check the id or name with list_jobs or get_job.");
 
     private string? Redact(string? text) => text is null ? null : redactor.Redact(text);
 

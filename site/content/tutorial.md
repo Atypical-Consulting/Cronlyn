@@ -265,7 +265,7 @@ Then ask your agent things like:
 - "List the jobs that failed today." It calls `list_jobs` (`jobs:read`, which every authenticated caller has).
 - "Why did sync-invoices fail?" It calls `explain_failure`, built from the attempts and logs, with secrets redacted.
 - "Schedule sync-invoices for region eu every day at 06:00, dry run first." With `dryRun: true`, `schedule_job` changes nothing and returns the next 5 occurrences.
-- "Delete the heartbeat job." Refused with `CRN-MCP-FORBIDDEN`: this caller has no `jobs:delete`.
+- "Delete the heartbeat job." Refused with `CRN-FORBIDDEN`: this caller has no `jobs:delete`.
 
 Every call that changes something is in the audit log, with the caller's identity, visible in the dashboard.
 

@@ -84,6 +84,24 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
         context.LastResult = await context.CallMcpToolAsync(tool, arguments);
     }
 
+    [When(@"^the agent calls ""([^""]+)"" with the arguments (\{.*\})$")]
+    public async Task WhenTheAgentCallsWithTheArguments(string tool, string json)
+    {
+        var arguments = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json)!.ToDictionary(a => a.Key, a => (object?)a.Value);
+        context.LastResult = await context.CallMcpToolAsync(tool, arguments);
+    }
+
+    [When(@"^the agent calls ""([^""]+)"" for an id that no job has$")]
+    public async Task WhenTheAgentCallsForAnUnknownId(string tool)
+        => context.LastResult = await context.CallMcpToolAsync(tool, new Dictionary<string, object?> { ["jobId"] = Guid.CreateVersion7().ToString("N") });
+
+    [Then(@"^the call is refused with code ""([^""]+)"" naming ""([^""]+)""$")]
+    public void ThenTheCallIsRefusedWithCodeNaming(string code, string name)
+    {
+        ThenTheCallIsRefusedWithCode(code);
+        Error(context.ResultAs<CallToolResult>())["message"]!.GetValue<string>().ShouldContain($"'{name}'", Case.Sensitive);
+    }
+
     [When(@"^the agent calls ""([^""]+)"" for ""([^""]+)""$")]
     public async Task WhenTheAgentCallsFor(string tool, string jobName)
     {
@@ -148,7 +166,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
     {
         var audit = await Storage.QueryAuditAsync(new AuditQuery { Source = "mcp", Action = context.LastMcpTool });
         var refusal = audit.Items.Where(e => !e.Succeeded).ShouldHaveSingleItem();
-        (refusal.Actor, refusal.Result!.Contains(CronlynErrorCodes.McpRateLimited, StringComparison.Ordinal)).ShouldBe((CronlynTestContext.McpAgentName, true));
+        (refusal.Actor, refusal.Result!.Contains(CronlynErrorCodes.RateLimited, StringComparison.Ordinal)).ShouldBe((CronlynTestContext.McpAgentName, true));
     }
 
     [Then(@"^the call succeeds$")]

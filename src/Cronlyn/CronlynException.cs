@@ -1,7 +1,7 @@
 namespace Cronlyn;
 
 /// <summary>Every Cronlyn error: a stable <see cref="Code"/>, a message for humans, a suggested <see cref="Fix"/> and a help link.</summary>
-public class CronlynException : Exception
+public sealed class CronlynException : Exception
 {
     /// <summary>Creates an error with its code, message and fix; the help link is built from the code.</summary>
     /// <param name="code">A stable code from <see cref="CronlynErrorCodes"/>.</param>
@@ -50,20 +50,35 @@ public static class CronlynErrorCodes
     /// <summary>A backfill's range is not in the past, ends before it starts, or holds more than 1000 occurrences; nothing was created.</summary>
     public const string BackfillRange = "CRN-BACKFILL-RANGE";
 
-    /// <summary>An agent called an MCP tool without the permission; the error names it.</summary>
-    public const string McpForbidden = "CRN-MCP-FORBIDDEN";
+    /// <summary>The <c>AsAIFunction</c> of a job type not allowed as an LLM tool (<c>job.AllowAsTool</c>) was asked for.</summary>
+    public const string LlmToolNotAllowed = "CRN-LLM-TOOL-NOT-ALLOWED";
 
-    /// <summary>An agent made more changes in the current minute than <c>CronlynMcpOptions.MaxChangesPerMinute</c> allows; nothing changed.</summary>
-    public const string McpRateLimited = "CRN-MCP-RATE-LIMITED";
+    /// <summary>A remote caller lacks the permission an operation needs (the error names it), or an <c>Authorize</c> rule refuses it the job.</summary>
+    public const string Forbidden = "CRN-FORBIDDEN";
 
-    /// <summary>An agent tried to schedule a job type not exposed to MCP.</summary>
-    public const string McpJobNotExposed = "CRN-MCP-JOB-NOT-EXPOSED";
+    /// <summary>A remote caller made more changes in the current minute than <c>MaxChangesPerMinute</c> allows; nothing changed.</summary>
+    public const string RateLimited = "CRN-RATE-LIMITED";
+
+    /// <summary>A remote caller tried to schedule a job type that <c>ExposeJobs</c> does not list.</summary>
+    public const string JobNotExposed = "CRN-JOB-NOT-EXPOSED";
 
     /// <summary>
-    /// An agent redeemed an approval request that is not an unused, approved request of its own for exactly this tool and these arguments;
-    /// nothing changed.
+    /// A call redeemed an approval request that is not an unused, approved request of the same caller for exactly this operation and these
+    /// arguments; nothing changed.
     /// </summary>
-    public const string McpApprovalInvalid = "CRN-MCP-APPROVAL-INVALID";
+    public const string ApprovalInvalid = "CRN-APPROVAL-INVALID";
+
+    /// <summary>The server holds the call until a person approves it; the request's id is in the error, and nothing changed.</summary>
+    public const string ApprovalRequired = "CRN-APPROVAL-REQUIRED";
+
+    /// <summary>The job, recurring job or approval request a call names does not exist.</summary>
+    public const string NotFound = "CRN-NOT-FOUND";
+
+    /// <summary>The job's state does not allow the call, for example retrying a running job; nothing changed.</summary>
+    public const string JobState = "CRN-JOB-STATE";
+
+    /// <summary>An input is outside its documented limits (an empty bulk filter, a limit out of range, an unknown argument); nothing changed.</summary>
+    public const string InvalidRequest = "CRN-INVALID-REQUEST";
 
     /// <summary>
     /// A user without <c>approvals:decide</c>, refused by an <c>Authorize</c> rule, or approving their own request (four-eyes), tried to decide

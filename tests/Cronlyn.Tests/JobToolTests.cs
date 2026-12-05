@@ -16,6 +16,6 @@ public class JobToolTests
         JsonSerializer.Serialize(tool.JsonSchema).ShouldBe("""{"type":"object","properties":{}}""");
 
         var error = Should.Throw<CronlynException>(() => host.Jobs.AsAIFunction<Payloads.Ping>());
-        error.Code.ShouldBe(CronlynAIExtensions.ToolNotAllowed);
+        error.Code.ShouldBe(CronlynErrorCodes.LlmToolNotAllowed);
     }
 }

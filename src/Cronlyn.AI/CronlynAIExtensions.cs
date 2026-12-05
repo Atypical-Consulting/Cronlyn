@@ -58,7 +58,7 @@ public static class CronlynAIExtensions
         return job.Options.Properties.TryGetValue(Keys.ToolDescription, out var value) && value is string description
             ? new JobFunction<TJob>(jobs, job, description)
             : throw new CronlynException(
-                ToolNotAllowed,
+                CronlynErrorCodes.LlmToolNotAllowed,
                 $"Job '{job.Name}' is not allowed as a tool for an LLM.",
                 $"Call job.AllowAsTool(\"<what the job does>\") in its registration (cronlyn.Add{typeof(TJob).Name}Job).");
     }
@@ -125,7 +125,4 @@ public static class CronlynAIExtensions
         /// <summary>The key of <c>job.BatchWindow</c>.</summary>
         public const string BatchWindow = "Cronlyn.AI.BatchWindow";
     }
-
-    /// <summary>The error code of <see cref="AsAIFunction{TJob}"/> for a job not allowed as a tool.</summary>
-    public const string ToolNotAllowed = "CRN-LLM-TOOL-NOT-ALLOWED";
 }

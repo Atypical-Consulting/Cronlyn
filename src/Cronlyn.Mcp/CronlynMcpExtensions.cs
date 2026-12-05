@@ -65,6 +65,8 @@ namespace Cronlyn
                     throw CronlynMcpTools.Forbidden(tool, permission, authorization.IsConfigured);
                 }
 
+                RefuseUndeclaredArguments(request.MatchedPrimitive as McpServerTool, arguments);
+
                 if (await TargetAsync(services, tool, arguments, cancellationToken) is { } target && !authorization.RulesAllow(user, action, target))
                 {
                     refused = true;
@@ -95,6 +97,26 @@ namespace Cronlyn
             return result;
         }
 
+        /// <summary>
+        /// Refuses a call with an argument the tool does not declare (compared without regard to case, as the SDK binds them): a typo such as
+        /// <c>jobNmae</c> would otherwise be ignored and widen a filter to every job.
+        /// </summary>
+        private static void RefuseUndeclaredArguments(McpServerTool? tool, IDictionary<string, JsonElement>? arguments)
+        {
+            if (tool is null || arguments is null || !tool.ProtocolTool.InputSchema.TryGetProperty("properties", out var properties))
+            {
+                return;
+            }
+
+            var declared = properties.EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var unknown = arguments.Keys.Where(k => !declared.Contains(k)).ToList();
+            if (unknown.Count > 0)
+            {
+                throw CronlynMcpTools.Invalid(
+                    $"The tool '{tool.ProtocolTool.Name}' has no argument {string.Join(", ", unknown.Select(u => $"'{u}'"))}; it takes {string.Join(", ", declared)}.");
+            }
+        }
+
         /// <summary>Counts one change of the caller in the current minute, or refuses the call when the caller already made <paramref name="limit"/>.</summary>
         private static async Task TakeChangeAsync(IServiceProvider services, string caller, int limit, CancellationToken cancellationToken)
         {
@@ -108,7 +130,7 @@ namespace Cronlyn
 
             await RateLimiter.AddAsync(storage, counter, -1, minute, OneMinute, CancellationToken.None);
             throw new CronlynException(
-                CronlynErrorCodes.McpRateLimited,
+                CronlynErrorCodes.RateLimited,
                 $"'{caller}' made {limit} changes this minute, the limit (MaxChangesPerMinute); call again from {minute + OneMinute:O}.",
                 "Wait for the next minute, replay many jobs in one retry_jobs call, or raise CronlynMcpOptions.MaxChangesPerMinute.");
         }
@@ -167,7 +189,7 @@ namespace Cronlyn
         /// <summary>
         /// A call to a tool that requires approval: without <c>approvalRequestId</c>, creates an approval request for the call's exact
         /// arguments and returns its id (null: none created, the call goes on). With the id of an unused request this caller asked for, approved
-        /// for the same tool and the same arguments, the call goes on; any other id is refused with <see cref="CronlynErrorCodes.McpApprovalInvalid"/>.
+        /// for the same tool and the same arguments, the call goes on; any other id is refused with <see cref="CronlynErrorCodes.ApprovalInvalid"/>.
         /// </summary>
         private static async Task<CallToolResult?> RequireApprovalAsync(
             IServiceProvider services, string caller, string tool, IDictionary<string, JsonElement>? arguments, CancellationToken cancellationToken)
@@ -193,7 +215,7 @@ namespace Cronlyn
                 }
 
                 throw new CronlynException(
-                    CronlynErrorCodes.McpApprovalInvalid,
+                    CronlynErrorCodes.ApprovalInvalid,
                     $"Approval request {id} is not an unused approved request of this caller for {tool} with these arguments (state: {approved?.State.ToString() ?? "not found"}); nothing changed.",
                     $"Call {tool} again without approvalRequestId to ask for a new approval, then repeat the same call with the new id once a user approves it.");
             }
@@ -234,7 +256,7 @@ namespace Cronlyn
                 if (key is not ("approvalrequestid" or "dryrun") && !bound.TryAdd(key, value))
                 {
                     throw new CronlynException(
-                        CronlynErrorCodes.McpApprovalInvalid,
+                        CronlynErrorCodes.ApprovalInvalid,
                         $"The argument '{name}' is given twice, in different cases; nothing changed.",
                         "Give each argument once.");
                 }

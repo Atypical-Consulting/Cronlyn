@@ -11,7 +11,7 @@ public sealed class CronlynMcpOptions
     /// <summary>The job types <c>schedule_job</c> accepts. Agents can still read every job.</summary>
     internal IReadOnlyCollection<string> ExposedJobs => _exposedJobs;
 
-    /// <summary>Adds job types (by name) that <c>schedule_job</c> accepts; any other is refused with <c>CRN-MCP-JOB-NOT-EXPOSED</c>.</summary>
+    /// <summary>Adds job types (by name) that <c>schedule_job</c> accepts; any other is refused with <c>CRN-JOB-NOT-EXPOSED</c>.</summary>
     public CronlynMcpOptions ExposeJobs(params string[] jobNames)
     {
         _exposedJobs.UnionWith(jobNames);
@@ -20,7 +20,7 @@ public sealed class CronlynMcpOptions
 
     /// <summary>
     /// At most this many changes per caller per minute (fixed windows aligned on the UTC clock, counted across all nodes): every call to a tool
-    /// that changes something, dry runs excepted. A call over the limit changes nothing and is refused with <c>CRN-MCP-RATE-LIMITED</c>.
+    /// that changes something, dry runs excepted. A call over the limit changes nothing and is refused with <c>CRN-RATE-LIMITED</c>.
     /// Null, the default: no limit.
     /// </summary>
     public int? MaxChangesPerMinute { get; set; }

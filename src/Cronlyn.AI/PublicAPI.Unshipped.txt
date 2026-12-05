@@ -3,3 +3,4 @@
 *REMOVED*static Cronlyn.CronlynAIExtensions.RateLimitKey<TPayload>(this Cronlyn.JobBuilder<TPayload>! job, System.Func<TPayload, string!>! key) -> Cronlyn.JobBuilder<TPayload>!
 *REMOVED*Cronlyn.CronlynAIExtensions.extension<TPayload>(Cronlyn.JobBuilder<TPayload>!).RateLimitKey(System.Func<TPayload, string!>! key) -> Cronlyn.JobBuilder<TPayload>!
 *REMOVED*Cronlyn.CronlynAIExtensions.extension<TPayload>(Cronlyn.JobBuilder<TPayload>!)
+*REMOVED*const Cronlyn.CronlynAIExtensions.ToolNotAllowed = "CRN-LLM-TOOL-NOT-ALLOWED" -> string!

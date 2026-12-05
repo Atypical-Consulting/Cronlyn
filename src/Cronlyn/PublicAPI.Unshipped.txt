@@ -120,7 +120,6 @@ override Cronlyn.Storage.ApprovalQuery.GetHashCode() -> int
 override Cronlyn.Storage.ApprovalQuery.ToString() -> string!
 static Cronlyn.Storage.ApprovalQuery.operator !=(Cronlyn.Storage.ApprovalQuery? left, Cronlyn.Storage.ApprovalQuery? right) -> bool
 static Cronlyn.Storage.ApprovalQuery.operator ==(Cronlyn.Storage.ApprovalQuery? left, Cronlyn.Storage.ApprovalQuery? right) -> bool
-const Cronlyn.CronlynErrorCodes.McpApprovalInvalid = "CRN-MCP-APPROVAL-INVALID" -> string!
 Cronlyn.CronlynSecurityBuilder.DashboardRevalidationInterval.get -> System.TimeSpan
 Cronlyn.CronlynSecurityBuilder.DashboardRevalidationInterval.set -> void
 Cronlyn.CronlynSecurityBuilder.RevalidateDashboardUser(System.Func<System.Security.Claims.ClaimsPrincipal!, System.IServiceProvider!, System.Threading.CancellationToken, System.Threading.Tasks.Task<bool>!>! isValid) -> Cronlyn.CronlynSecurityBuilder!
@@ -147,7 +146,6 @@ override Cronlyn.QueueStatus.GetHashCode() -> int
 override Cronlyn.QueueStatus.ToString() -> string!
 static Cronlyn.QueueStatus.operator !=(Cronlyn.QueueStatus? left, Cronlyn.QueueStatus? right) -> bool
 static Cronlyn.QueueStatus.operator ==(Cronlyn.QueueStatus? left, Cronlyn.QueueStatus? right) -> bool
-const Cronlyn.CronlynErrorCodes.McpRateLimited = "CRN-MCP-RATE-LIMITED" -> string!
 Cronlyn.CronlynSecurityBuilder.PayloadPermission.get -> Cronlyn.CronlynPermissions
 Cronlyn.CronlynSecurityBuilder.PayloadPermission.set -> void
 Cronlyn.CronlynBuilder.AddCalendar(string! name, System.Collections.Generic.IEnumerable<System.DateOnly>! dates) -> Cronlyn.CronlynBuilder!
@@ -226,3 +224,14 @@ Cronlyn.EnqueueOptions.Tenant.get -> string?
 Cronlyn.EnqueueOptions.Tenant.init -> void
 Cronlyn.JobExecution.Tenant.get -> string?
 Cronlyn.JobExecution.Tenant.init -> void
+*REMOVED*const Cronlyn.CronlynErrorCodes.McpJobNotExposed = "CRN-MCP-JOB-NOT-EXPOSED" -> string!
+*REMOVED*const Cronlyn.CronlynErrorCodes.McpForbidden = "CRN-MCP-FORBIDDEN" -> string!
+const Cronlyn.CronlynErrorCodes.Forbidden = "CRN-FORBIDDEN" -> string!
+const Cronlyn.CronlynErrorCodes.NotFound = "CRN-NOT-FOUND" -> string!
+const Cronlyn.CronlynErrorCodes.ApprovalInvalid = "CRN-APPROVAL-INVALID" -> string!
+const Cronlyn.CronlynErrorCodes.RateLimited = "CRN-RATE-LIMITED" -> string!
+const Cronlyn.CronlynErrorCodes.JobState = "CRN-JOB-STATE" -> string!
+const Cronlyn.CronlynErrorCodes.JobNotExposed = "CRN-JOB-NOT-EXPOSED" -> string!
+const Cronlyn.CronlynErrorCodes.ApprovalRequired = "CRN-APPROVAL-REQUIRED" -> string!
+const Cronlyn.CronlynErrorCodes.LlmToolNotAllowed = "CRN-LLM-TOOL-NOT-ALLOWED" -> string!
+const Cronlyn.CronlynErrorCodes.InvalidRequest = "CRN-INVALID-REQUEST" -> string!
