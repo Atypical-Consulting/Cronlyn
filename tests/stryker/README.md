@@ -4,6 +4,8 @@ Stryker.NET mutates `src/` and checks that a test fails for each mutant. It is v
 
 Install once: `dotnet tool install -g dotnet-stryker` (5.x, the `mtp` runner is in preview). Run from the project folder; reports go to `StrykerOutput/` there (git-ignored).
 
+Every config sets `language-version` to `Preview`: the compiler inside Stryker 5.0 does not take C# 15's collection expression arguments (`[with(StringComparer.Ordinal)]`) under `latest`, and stops with "Failed to restore the project to a buildable state".
+
 ## Configs
 
 | Config | Mutates | Tests | Cost |

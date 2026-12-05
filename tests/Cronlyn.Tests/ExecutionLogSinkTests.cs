@@ -9,6 +9,14 @@ namespace Cronlyn.Tests;
 public class ExecutionLogSinkTests
 {
     [Fact]
+    public void Every_line_of_an_execution_carries_the_job_id_name_and_attempt()
+    {
+        var id = JobId.New(TimeProvider.System);
+
+        new JobLogScope(id, "report", 2).ShouldBe([new("JobId", id.ToString()), new("JobName", "report"), new("Attempt", 2)]);
+    }
+
+    [Fact]
     public async Task A_refused_flush_keeps_its_lines_for_the_next_one_in_order()
     {
         var clock = new TestClock(TestHost.Start);

@@ -26,4 +26,18 @@ public class StandardWebhooksTests
     [InlineData("whsec_", false)]
     [InlineData("whsec_not base64!", false)]
     public void Only_a_non_empty_base64_key_is_a_valid_secret(string secret, bool valid) => StandardWebhooks.IsValidSecret(secret).ShouldBe(valid);
+
+    [Theory]
+    [InlineData(null, "1614265330", Expected, "the headers webhook-id, webhook-timestamp (Unix seconds) and webhook-signature are required.")]
+    [InlineData(Id, "1614265330", null, "the headers webhook-id, webhook-timestamp (Unix seconds) and webhook-signature are required.")]
+    [InlineData(Id, "1614265328", Expected, "its timestamp is outside the 5-minute window.")]
+    [InlineData(Id, "1614265330", "v2,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=", "no v1 signature in 'webhook-signature' matches the body.")]
+    [InlineData(Id, "1614265330", "v1,bm90IGl0 " + Expected, null)]
+    public void A_request_is_verified_only_with_every_header_a_fresh_timestamp_and_a_v1_signature(string? id, string timestamp, string? signatures, string? refusal)
+    {
+        var headers = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase) { ["webhook-id"] = id, ["webhook-timestamp"] = timestamp, ["webhook-signature"] = signatures };
+        var request = new WebhookRequest(System.Text.Encoding.UTF8.GetBytes(Body), headers.GetValueOrDefault, _ => null);
+
+        StandardWebhooks.Verify("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw", request, Timestamp.AddSeconds(299)).ShouldBe(refusal);
+    }
 }
