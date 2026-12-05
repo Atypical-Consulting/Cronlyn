@@ -26,6 +26,7 @@ A step text is bound **exactly once** in this project. Before adding a binding, 
 | `LLMJobs.feature` | AI | `Steps/AI/` |
 | `FailureDiagnosis.feature` | AI | `Steps/AI/` |
 | `BatchLLMProcessing.feature` (v2) | AI | `Steps/AI/` |
+| `PythonJobs.feature`: real `python3` processes on `Fixtures/python/`; its bindings are scoped to the feature (`[Scope(Feature = "Python jobs")]`), so its "N seconds pass" moves the clock without waiting for idle | SCRIPTS | `Steps/Scripts/` |
 | `MCPServer.feature` | MCP | `Steps/Mcp/` |
 | `HttpApi.feature`: routes, errors, OpenAPI, recurring jobs over HTTP and the remote client (`UseApi`); it runs on the MCP host, whose calendars `CalendarSteps` also configures | API | `Steps/Api/` |
 | `Dashboard.feature` | DASH | `Steps/Dashboard/` |

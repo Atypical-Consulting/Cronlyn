@@ -22,9 +22,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The live LLM smoke tests run in-process. -->
+    <!-- The live LLM smoke tests and the Python job test run in-process. -->
     <ProjectReference Include="..\..\src\Cronlyn\Cronlyn.csproj" />
     <ProjectReference Include="..\..\src\Cronlyn.AI\Cronlyn.AI.csproj" />
+    <ProjectReference Include="..\..\src\Cronlyn.Scripts\Cronlyn.Scripts.csproj" />
     <ProjectReference Include="..\..\src\Cronlyn.Generators\Cronlyn.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <!-- Built first: DemoTests runs it with dotnet run without building it. -->
     <ProjectReference Include="..\..\samples\Cronlyn.Demo\Cronlyn.Demo.csproj" ReferenceOutputAssembly="false" />
@@ -35,6 +36,8 @@
     <!-- Copied into the generated app (test users and test jobs), not compiled here. -->
     <Compile Remove="App\**" />
     <None Include="App\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The PEP 723 script PythonTests runs through uv. -->
+    <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

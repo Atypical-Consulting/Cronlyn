@@ -13,6 +13,8 @@ builder.Services.AddCronlyn(cronlyn =>
         job.Timeout = TimeSpan.FromSeconds(30);
         job.RunOnWebhook("welcome", hook => hook.VerifyHmac("X-Signature", "aot-sample-secret", HmacEncoding.Hex)); // trimmed and AOT-compiled too
     });
+    cronlyn.AddPython();
+    cronlyn.AddPythonJob("python-report", Path.Combine(AppContext.BaseDirectory, "report.py"));
 });
 
 using var host = builder.Build();

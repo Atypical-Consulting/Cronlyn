@@ -49,6 +49,7 @@ body:
         - Cronlyn.AI
         - Cronlyn.Mcp
         - Cronlyn.Workflows
+        - Cronlyn.Scripts
         - Cronlyn.Templates
         - Not sure
   - type: checkboxes

@@ -16,6 +16,7 @@ The other pages are organised by feature. This one starts from what you want to 
 | Keep a slow run from overlapping the next one | [Overlapping runs](scheduling.md#overlapping-runs) |
 | Change or pause a schedule without redeploying | [Manage recurring jobs at runtime](scheduling.md#manage-recurring-jobs-at-runtime) |
 | Read schedules from `appsettings.json` | [Recurring jobs from configuration](scheduling.md#recurring-jobs-from-configuration) |
+| Run a Python script with pandas every weekday evening | [Python jobs](python-jobs.md#register-a-python-job) |
 
 ## Make jobs reliable
 

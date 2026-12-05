@@ -41,9 +41,15 @@
     <ProjectReference Include="..\..\src\Cronlyn.Mcp\Cronlyn.Mcp.csproj" />
     <ProjectReference Include="..\..\src\Cronlyn.Api\Cronlyn.Api.csproj" />
     <ProjectReference Include="..\..\src\Cronlyn.Workflows\Cronlyn.Workflows.csproj" />
+    <ProjectReference Include="..\..\src\Cronlyn.Scripts\Cronlyn.Scripts.csproj" />
     <ProjectReference Include="..\..\src\Cronlyn.Aspire.Hosting\Cronlyn.Aspire.Hosting.csproj" />
     <!-- Runs on the Specs' own job classes (as in a user's project) and is loaded in-process to compile test snippets. -->
     <ProjectReference Include="..\..\src\Cronlyn.Generators\Cronlyn.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
+  </ItemGroup>
+
+  <!-- The stdlib-only scripts of PythonJobs.feature, run by real python3 processes from the output folder. -->
+  <ItemGroup>
+    <None Include="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- The fake clock that reports armed timers, shared with Cronlyn.Tests and Cronlyn.Properties. -->

@@ -136,6 +136,13 @@
           "hangfire": { "mark": "partial", "text": "<code>BackgroundJob.Reschedule</code> moves the due time; no payload change, no wait", "src": ["hangfire-backgroundjob-source"] },
           "quartz": { "mark": "yes", "text": "<code>RescheduleJob</code>, <code>UpdateTriggerDetails</code>; <code>TriggerJobAndWait</code> with a timeout (4.9)", "src": ["quartz-rescheduling", "quartz-one-off-job"] },
           "tickerq": { "mark": "yes", "text": "<code>RescheduleAsync</code> moves a job not yet started; <code>WaitForCompletionAsync</code> with a timeout", "src": ["tickerq-managers"] }
+        },
+        {
+          "feature": "Python scripts as jobs",
+          "cronlyn": { "mark": "yes", "text": "<code>AddPythonJob</code>: one process per execution, <code>uv run --script</code> with inline dependencies; payload on stdin, output in the logs, retries, timeouts, SIGTERM then kill", "docs": [["../docs/python-jobs.html", "Python jobs"]] },
+          "hangfire": { "mark": "no", "text": "None found: a job is a .NET method call; a community extension runs PowerShell scripts", "src": ["hangfire-background-methods", "hangfire-extensions"] },
+          "quartz": { "mark": "no", "text": "None found: a job is a .NET class that implements <code>IJob</code>", "src": ["quartz-jobs-and-triggers"] },
+          "tickerq": { "mark": "yes", "text": "Python worker SDK (<code>tickerq-sdk</code>): a worker process you run registers its functions with the app over gRPC; commercial licence", "src": ["tickerq-sdk-workers"] }
         }
       ]
     },
@@ -350,6 +357,8 @@
     { "id": "tickerq-utilities-csproj", "title": "TickerQ source: TickerQ.Utilities.csproj (NCrontab)", "url": "https://github.com/Arcenox-co/TickerQ/blob/main/src/TickerQ.Utilities/TickerQ.Utilities.csproj", "checked": "2026-12-05" },
     { "id": "hangfire-disable-concurrent-source", "title": "Hangfire source: DisableConcurrentExecutionAttribute.cs", "url": "https://github.com/HangfireIO/Hangfire/blob/main/src/Hangfire.Core/DisableConcurrentExecutionAttribute.cs", "checked": "2026-12-05" },
     { "id": "quartz-overlap-policy", "title": "Quartz.NET 4.x: Overlap policy", "url": "https://www.quartz-scheduler.net/documentation/quartz-4.x/how-tos/overlap-policy.html", "checked": "2026-12-05" },
-    { "id": "tickerq-business-calendars", "title": "TickerQ 5.x: Business calendars", "url": "https://tickerq.net/docs/5.x/guides/schedule-policies/business-calendars", "checked": "2026-12-05" }
+    { "id": "tickerq-business-calendars", "title": "TickerQ 5.x: Business calendars", "url": "https://tickerq.net/docs/5.x/guides/schedule-policies/business-calendars", "checked": "2026-12-05" },
+    { "id": "hangfire-background-methods", "title": "Hangfire documentation: Background methods", "url": "https://docs.hangfire.io/en/latest/background-methods/index.html", "checked": "2026-12-05" },
+    { "id": "tickerq-sdk-workers", "title": "TickerQ 5.x: Connect a Node.js, .NET, or Python worker", "url": "https://tickerq.net/docs/5.x/guides/sdk-workers", "checked": "2026-12-05" }
   ]
 }
