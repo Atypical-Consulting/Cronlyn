@@ -1533,23 +1533,77 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         });
     }
 
-    /// <summary>Inserts a row that may hit a unique key; on any failure rolls back to a savepoint (the transaction stays usable) and returns false.</summary>
+    /// <summary>
+    /// Inserts a row that may hit a unique key; on any failure rolls back to a savepoint (the transaction stays usable) and returns false.
+    /// The INSERT goes straight to the connection, past EF Core, which would log the key violation of an expected race (another node inserted
+    /// the same key first) as an error. A failure that is not one runs once more through EF Core, which logs it like any failed command.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "Identifiers from the model, values as parameters (InsertCommand).")]
     private async Task<bool> TryInsertAsync<T>(T row, CancellationToken cancellationToken) where T : class
     {
         var transaction = Db.Database.CurrentTransaction ?? throw new InvalidOperationException("TryInsertAsync runs inside a transaction.");
         await transaction.CreateSavepointAsync(Savepoint, cancellationToken);
         try
         {
-            await InsertAsync(row, cancellationToken);
+            var (text, parameters) = InsertCommand([row], "p");
+            await using var command = Db.Database.GetDbConnection().CreateCommand();
+            command.Transaction = transaction.GetDbTransaction();
+            command.CommandText = text;
+            command.CommandTimeout = Db.Database.GetCommandTimeout() ?? command.CommandTimeout;
+            command.Parameters.AddRange(parameters.ToArray());
+            await command.ExecuteNonQueryAsync(cancellationToken);
         }
         catch (DbException)
         {
             await transaction.RollbackToSavepointAsync(Savepoint, cancellationToken);
-            return false;
+            if (await KeyTakenAsync(row, cancellationToken))
+            {
+                return false;
+            }
+
+            await transaction.CreateSavepointAsync(Savepoint, cancellationToken); // again: SQL Server no longer finds it after that rollback
+            try
+            {
+                await InsertAsync(row, cancellationToken);
+            }
+            catch (DbException)
+            {
+                await transaction.RollbackToSavepointAsync(Savepoint, cancellationToken);
+                return false;
+            }
         }
 
         await transaction.ReleaseSavepointAsync(Savepoint, cancellationToken);
         return true;
+    }
+
+    /// <summary>Whether a stored row already holds the primary key or a unique index value of <paramref name="row"/> (a key left null holds nothing).</summary>
+    private async Task<bool> KeyTakenAsync<T>(T row, CancellationToken cancellationToken) where T : class
+    {
+        var entity = Db.Model.FindEntityType(typeof(T))!;
+        var (table, column) = Table<T>();
+        var sql = Db.GetService<ISqlGenerationHelper>();
+        using var factory = Db.Database.GetDbConnection().CreateCommand();
+        var parameters = new List<DbParameter>();
+        var keys = new List<string>();
+        foreach (var properties in entity.GetIndexes().Where(i => i.IsUnique).Select(i => i.Properties).Prepend(entity.FindPrimaryKey()!.Properties))
+        {
+            var values = properties.Cast<IProperty>().Select(p => (Property: p, Value: p.PropertyInfo!.GetValue(row))).ToList();
+            if (values.Any(v => v.Value is null))
+            {
+                continue;
+            }
+
+            keys.Add("(" + string.Join(" AND ", values.Select(v =>
+            {
+                var parameter = v.Property.GetRelationalTypeMapping().CreateParameter(factory, "k" + parameters.Count.ToString(CultureInfo.InvariantCulture), v.Value, v.Property.IsNullable);
+                parameters.Add(parameter);
+                return $"{column(v.Property.Name)} = {sql.GenerateParameterNamePlaceholder(parameter.ParameterName)}";
+            })) + ")");
+        }
+
+        var query = $"SELECT COUNT(*) AS {sql.DelimitIdentifier("Value")} FROM {table} WHERE {string.Join(" OR ", keys)}"; // identifiers from the model, values as parameters
+        return await Db.Database.SqlQueryRaw<int>(query, [.. parameters]).SingleAsync(cancellationToken) > 0;
     }
 
     /// <summary>A parameterized INSERT built from the model (table, schema, columns, type mappings): writes without the change tracker, so without <c>SaveChanges</c>.</summary>

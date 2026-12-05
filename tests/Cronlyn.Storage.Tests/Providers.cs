@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using Cronlyn.Specs.Steps.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Cronlyn.Storage.Tests;
 
@@ -139,11 +141,16 @@ public abstract partial class EntityFrameworkCoreStorageTests : StorageContractT
 
     protected override Task<StorageHarness> CreateAsync() => StorageHarness.EntityFrameworkCoreAsync(Provider, Pooled);
 
-    private async Task<ServiceProvider> ServicesAsync(int? poolSize = null)
+    private async Task<ServiceProvider> ServicesAsync(int? poolSize = null, ILoggerProvider? logs = null)
     {
         var configure = await TestDatabases.ConfigureAsync(Provider);
         await TestDatabases.CreateTablesAsync(configure);
         var services = new ServiceCollection();
+        if (logs is not null)
+        {
+            services.AddLogging(logging => logging.AddProvider(logs));
+        }
+
         _ = (Pooled, poolSize) switch
         {
             (_, { } size) => services.AddDbContextPool<CronlynTestDbContext>(configure, size),
@@ -187,6 +194,38 @@ public abstract partial class EntityFrameworkCoreStorageTests : StorageContractT
         var storage = check.ServiceProvider.GetRequiredService<IJobStorage>();
         (await storage.GetJobAsync(abandoned.Id, ct)).ShouldBeNull();
         (await storage.GetJobAsync(next.Id, ct)).ShouldNotBeNull().State.ShouldBe(JobState.Enqueued);
+    }
+
+    /// <summary>
+    /// Two nodes that store the same occurrence or the same recurring job: the second insert hits the key and Cronlyn handles it, so EF Core
+    /// must not log "Failed executing DbCommand" as an error for it. A command that fails for any other reason is still logged as one.
+    /// </summary>
+    [Fact]
+    public async Task A_key_race_Cronlyn_handles_logs_no_error_but_any_other_failed_insert_still_does()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var logs = new LogCapture();
+        await using var services = await ServicesAsync(logs: logs);
+        await using var scope = services.CreateAsyncScope();
+        var storage = scope.ServiceProvider.GetRequiredService<IJobStorage>();
+        var recurring = new RecurringJob
+        {
+            Name = "nightly", JobName = "job", Schedule = new RecurringSchedule { Cron = "0 1 * * *" }, Source = RecurringJobSource.Runtime, CreatedAt = T0, UpdatedAt = T0,
+        };
+
+        (await storage.EnqueueAsync(Job() with { OccurrenceKey = "nightly@2026-12-04T01:00Z" }, ct)).Created.ShouldBeTrue();
+        (await storage.EnqueueAsync(Job() with { OccurrenceKey = "nightly@2026-12-04T01:00Z" }, ct)).Created.ShouldBeFalse();
+        (await storage.SaveRecurringJobAsync(new RecurringJobWrite { Job = recurring, ExpectedRevision = 0 }, ct)).ShouldBeTrue();
+        (await storage.SaveRecurringJobAsync(new RecurringJobWrite { Job = recurring, ExpectedRevision = 0 }, ct)).ShouldBeFalse();
+
+        logs.Entries.Where(e => e.Level >= LogLevel.Error).Select(e => e.Message).ShouldBeEmpty();
+
+        if (Provider != "SQLite") // SQLite does not enforce column lengths
+        {
+            // A name longer than the column (200): not a key race, so EF Core logs the failed INSERT as it logs any failed command.
+            (await storage.SaveRecurringJobAsync(new RecurringJobWrite { Job = recurring with { Name = new string('x', 300) }, ExpectedRevision = 0 }, ct)).ShouldBeFalse();
+            logs.Entries.ShouldContain(e => e.Level == LogLevel.Error && e.Category == DbLoggerCategory.Database.Command.Name && e.Message.Contains("INSERT", StringComparison.Ordinal));
+        }
     }
 
     [Fact]
@@ -330,5 +369,26 @@ public abstract partial class EntityFrameworkCoreStorageTests : StorageContractT
 
         leases.Select(l => l.Job.Id).ShouldBe(due.Skip(1).Select(j => j.Id));
         await transaction.CommitAsync(ct);
+    }
+}
+
+/// <summary>Captures every log entry (level, category, message).</summary>
+internal sealed class LogCapture : ILoggerProvider, ILogger
+{
+    private string _category = "";
+
+    public ConcurrentQueue<(LogLevel Level, string Category, string Message)> Entries { get; private init; } = new();
+
+    public ILogger CreateLogger(string categoryName) => new LogCapture { _category = categoryName, Entries = Entries };
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        => Entries.Enqueue((logLevel, _category, formatter(state, exception)));
+
+    public void Dispose()
+    {
     }
 }
