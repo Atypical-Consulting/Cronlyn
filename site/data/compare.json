@@ -31,7 +31,7 @@
         },
         {
           "feature": "MCP server for agents",
-          "cronlyn": { "mark": "yes", "text": "21 tools; permissions, dry runs, bulk replay, secret redaction, human approval before destructive actions", "docs": [["../docs/mcp.html", "MCP server"]] },
+          "cronlyn": { "mark": "yes", "text": "23 tools; permissions, dry runs, bulk replay, secret redaction, human approval before destructive actions", "docs": [["../docs/mcp.html", "MCP server"]] },
           "hangfire": { "mark": "partial", "text": "Community: Nall.Hangfire.Mcp; no permissions, dry runs or approval", "src": ["hangfire-extensions", "nall-hangfire-mcp"] },
           "quartz": { "mark": "yes", "text": "Free, Quartz.Mcp", "src": ["quartz-mcp"] },
           "tickerq": { "mark": "no", "text": "None; the dashboard AI assistant proposes changes for a human to confirm", "src": ["tickerq-ai-assistant", "tickerq-repo"] }
@@ -189,7 +189,7 @@
       "rows": [
         {
           "feature": "Several recurring schedules per job type, added at runtime",
-          "cronlyn": { "mark": "yes", "text": "Named recurring jobs, each with its own schedule and payload; <code>AddOrUpdateRecurringAsync</code>, the dashboard, MCP and HTTP", "docs": [["../docs/scheduling.html#recurring-jobs-and-their-names", "recurring jobs"], ["../docs/scheduling.html#add-or-update", "add or update"]] },
+          "cronlyn": { "mark": "yes", "text": "Named recurring jobs, each with its own schedule and payload; <code>AddOrUpdateRecurringAsync</code>, MCP and HTTP; the dashboard changes and removes them", "docs": [["../docs/scheduling.html#recurring-jobs-and-their-names", "recurring jobs"], ["../docs/scheduling.html#add-or-update", "add or update"], ["../docs/api.html#recurring-jobs", "HTTP"]] },
           "hangfire": { "mark": "yes", "text": "Free: <code>RecurringJob.AddOrUpdate</code> with a unique id, its own arguments and time zone", "src": ["hangfire-recurring", "hangfire-recurring-job-options"] },
           "quartz": { "mark": "yes", "text": "Any number of triggers per job, each with its own data and time zone", "src": ["quartz-multiple-triggers", "quartz-cron-triggers"] },
           "tickerq": { "mark": "yes", "text": "Many cron tickers per function through <code>ICronTickerManager.AddAsync</code>, each with its time zone", "src": ["tickerq-cron-ticker", "tickerq-managers"] }
