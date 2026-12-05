@@ -646,7 +646,15 @@ public abstract class StorageContractTests
             return mine;
         }));
 
+        // A claim can come back empty while another node's claim of the same limited name is in progress (the EF Core provider skips the
+        // name's lock row rather than wait for it), so every try may miss a job that was claimable. A node polls again; so does this test,
+        // once the race is over: nothing completed, so any claim over a limit during the race is still counted below.
         var all = leases.SelectMany(l => l).ToList();
+        while (await h.Storage.TryAcquireAsync(Acquire(limits: limits, names: ["pdf", "sync"]), Ct) is { } late)
+        {
+            all.Add(late);
+        }
+
         all.Count(l => l.Job.JobName == "pdf").ShouldBe(2);
         all.Where(l => l.Job.JobName == "sync").Select(l => l.Job.ConcurrencyKey).Order().ShouldBe(["customer-42", "customer-7"]);
 
