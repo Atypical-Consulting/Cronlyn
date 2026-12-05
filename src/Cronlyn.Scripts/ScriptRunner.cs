@@ -173,7 +173,9 @@ internal static partial class ScriptRunner
         }
         finally
         {
-            Kill(process); // whatever the outcome, no process tree outlives the attempt
+            // A script still running here is killed with its process tree. The children of a script that has exited, on its own or on SIGTERM,
+            // are no longer in its tree (they belong to init now) and are left running: the script must stop them before it exits.
+            Kill(process);
             File.Delete(report);
         }
     }

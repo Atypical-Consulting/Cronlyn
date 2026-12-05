@@ -87,7 +87,7 @@ The channels, the run report, the log rules and the span tag `cronlyn.script.exi
 
 ## Stopping
 
-As for every script job ([Stopping](python-jobs.md#stopping)): on a timeout, a cancellation or a shutdown, the script receives `SIGTERM`, has `StopGracePeriod` to exit, then its process and its children are killed. Node exits at once on `SIGTERM` unless the script listens for it (`process.on("SIGTERM", ...)`). A script that starts child processes, such as Playwright starting a browser, leaves none behind: the whole tree is killed.
+As for every script job ([Stopping](python-jobs.md#stopping)): on a timeout, a cancellation or a shutdown, the script receives `SIGTERM`, has `StopGracePeriod` to exit, then its process and its children are killed. Node exits at once on `SIGTERM` unless the script listens for it (`process.on("SIGTERM", ...)`). The whole tree is killed only while the script is still running: a script that exits, on its own or on `SIGTERM`, leaves running every child it did not stop, so a script that starts child processes, such as Playwright starting a browser, closes them before it exits (`await browser.close()` in a `finally`).
 
 On Windows there is no `SIGTERM`: a stop kills the process tree at once.
 

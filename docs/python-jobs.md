@@ -97,7 +97,7 @@ Both members are optional, and the run report's rules hold: the summary is redac
 
 On a [timeout](execution.md#timeouts), a [cancellation](execution.md#cancellation), or a [shutdown](execution.md#graceful-shutdown) once the host's `ShutdownTimeout` has elapsed, Cronlyn sends `SIGTERM` to the script, waits up to `StopGracePeriod` (on the registered `TimeProvider`), then kills the process and its children. The attempt then ends as any job's would: `TimedOut` (and retried), `Cancelled`, or released for another node without counting toward the retry policy.
 
-Whatever the outcome, a process tree still alive when the attempt ends is killed: a timed-out script leaves no orphan. A script that exits on its own after `SIGTERM` should stop the children it started.
+Cronlyn kills the process tree only while the script's own process is still running: a script that ignores `SIGTERM` past `StopGracePeriod` leaves no orphan. Once the script has exited, on its own or on `SIGTERM`, the children it started are no longer in its tree, and Cronlyn leaves them running: a script that starts background processes must stop them, and wait for them, before it exits, whether it succeeds, fails or is stopped.
 
 On Windows there is no `SIGTERM`: a stop kills the process tree at once.
 
