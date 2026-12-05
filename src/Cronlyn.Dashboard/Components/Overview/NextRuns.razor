@@ -1,0 +1,43 @@
+@inject IScheduleParser Parser
+@* The Overview's Next runs panel: the soonest runs of the recurring jobs in plain words, the schedule as written in the tooltip. *@
+<section class="panel" aria-labelledby="next-runs" data-panel="next-runs">
+    <div class="ph">
+        <h2 id="next-runs">Next runs</h2>
+        <a class="btn btn-sm btn-ghost" href="schedules">All @(Total)@Ui.Icon("arrow-right")</a>
+    </div>
+    @if (Jobs.Count == 0)
+    {
+        <p class="empty">No recurring job is due to run.</p>
+    }
+    else
+    {
+        <div>
+            @foreach (var job in Jobs)
+            {
+                var next = job.NextDueAt!.Value;
+                <div @key="job.Name" class="srow" data-recurring="@job.Name" title="@($"{Ui.Schedule(job.Schedule)} ({job.Schedule.TimeZone ?? "UTC"})")">
+                    <a class="mono" href="jobs/@Uri.EscapeDataString(job.Name)">@job.Name</a>
+                    <span class="when num">
+                        <span>@Ui.Relative(next, Now)</span>
+                        @if (next - Now >= TimeSpan.FromHours(12))
+                        {
+                            <small>@Ui.Local(next, job.Schedule.TimeZone)</small>
+                        }
+                    </span>
+                    <span class="w">@Ui.Describe(Parser, job.Schedule) · @Ui.Zone(job.Schedule.TimeZone)</span>
+                </div>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    /// <summary>The recurring jobs to list, soonest first, each with a next run: Home leaves out the paused, the ended and the ones a rule hides.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<RecurringJob> Jobs { get; set; } = [];
+
+    /// <summary>Every recurring job the user may see, for "All N".</summary>
+    [Parameter] public int Total { get; set; }
+
+    /// <summary>The time relative times are measured from.</summary>
+    [Parameter] public DateTimeOffset Now { get; set; }
+}

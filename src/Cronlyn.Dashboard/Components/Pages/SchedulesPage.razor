@@ -1,0 +1,133 @@
+@inherits LivePage
+@inject IJobStorage Storage
+@inject IScheduleParser Parser
+
+<PageHeader Title="Schedules" Subtitle="Recurring jobs, soonest first. Times are in each schedule's own time zone." />
+
+@if (Error is not null)
+{
+    <Alert>@Error</Alert>
+}
+
+<section class="panel" aria-label="Recurring jobs">
+    @if (_name is { } name)
+    {
+        <div class="filter-chips">
+            <span class="chip filter-chip" data-filter-chip>name: @name<button type="button" aria-label="Clear the filter name: @name" @onclick="ClearFilter">@Ui.Icon("x")</button></span>
+        </div>
+    }
+    @if (_rows.Count == 0)
+    {
+        <p class="empty">No recurring job yet. Declare one in code with <code>job.RunOn("0 2 * * *")</code>, or add one at runtime with <code>AddOrUpdateRecurringAsync</code>.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table schedules" aria-label="Recurring jobs">
+                <thead>
+                    <tr>
+                        <th scope="col">Job</th>
+                        <th scope="col">Runs</th>
+                        <th scope="col" class="hide-p">Expression</th>
+                        <th scope="col" class="hide-p">Time zone</th>
+                        <th scope="col" class="n">Next run</th>
+                        <th scope="col" class="n hide-p"><span class="sr-only">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var (job, canTrigger) in _rows)
+                    {
+                        var zone = job.Schedule.TimeZone ?? "UTC";
+                        <tr @key="job.Name" data-recurring-job="@job.Name">
+                            <td data-label="Job">
+                                <a class="mono" href="jobs/@Uri.EscapeDataString(job.Name)">@job.Name</a>
+                                <span class="sub2">
+                                    @if (job.JobName != job.Name)
+                                    {
+                                        <span class="mono" data-job-type>@job.JobName</span><span aria-hidden="true"> · </span>
+                                    }
+                                    <span data-source>@Ui.Label(job.Source)</span>
+                                </span>
+                            </td>
+                            <td data-label="Runs" class="h" data-schedule-words title="@($"{Ui.Schedule(job.Schedule)} ({zone})")">@Ui.Describe(Parser, job.Schedule)</td>
+                            <td class="hide-p"><code data-schedule-expression>@Ui.Schedule(job.Schedule)</code></td>
+                            <td class="hide-p hint" data-schedule-zone>@zone</td>
+                            <td data-label="Next run" class="n num" data-next-run>
+                                @if (job.IsPaused)
+                                {
+                                    <span class="chip s-expired" title="@PauseTitle(job)">@Ui.Icon("pause")Paused</span>
+                                }
+                                else if (job.NextDueAt is not { } next)
+                                {
+                                    <span class="hint">Ended</span>
+                                }
+                                else
+                                {
+                                    @Ui.When(next, Now)
+                                    @if (next - Now >= TimeSpan.FromHours(1))
+                                    {
+                                        <span class="sub2" data-next-run-local>@Ui.Local(next, job.Schedule.TimeZone)</span>
+                                    }
+                                }
+                            </td>
+                            <td class="n row-actions hide-p">
+                                @if (canTrigger)
+                                {
+                                    <button type="button" class="btn btn-sm btn-ghost" aria-label="Run @job.Name now" @onclick="@(() => RunNowAsync(job.Name))">@Ui.Icon("play")Run now</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private string? _name;
+    private IReadOnlyList<(RecurringJob Job, bool CanTrigger)> _rows = [];
+
+    protected override async Task LoadAsync()
+    {
+        // ?name= keeps the recurring jobs of that name and of that job type, as the old jobs page did: shared links rely on it.
+        _name = Query("name");
+
+        // ponytail: the first 500 recurring jobs (sorting soonest first needs them all); page them here once a deployment has more.
+        var rows = new List<(RecurringJob, bool)>();
+        foreach (var job in (await Storage.QueryRecurringJobsAsync(null, null, 500)).Items)
+        {
+            if (_name is not null && job.Name != _name && job.JobName != _name)
+            {
+                continue;
+            }
+
+            // The queue of each recurring job is resolved only when an Authorize rule may need it.
+            var target = Actions.HasRules ? await Actions.TargetAsync(job) : new JobTarget(job.JobName, null) { RecurringJobName = job.Name };
+            if (Can(CronlynAction.Read, target))
+            {
+                rows.Add((job, Can(CronlynAction.Trigger, target)));
+            }
+        }
+
+        // With a next run, soonest first; then the paused ones; then the ended ones; each group by name.
+        _rows = [.. rows.OrderBy(r => r.Item1.IsPaused ? 1 : r.Item1.NextDueAt is null ? 2 : 0).ThenBy(r => r.Item1.NextDueAt).ThenBy(r => r.Item1.Name, StringComparer.Ordinal)];
+    }
+
+    /// <summary>"Paused by alice@example.com 2 h ago: Waiting for the schema migration", without the author or the reason when the pause has none.</summary>
+    private string PauseTitle(RecurringJob job)
+        => $"Paused{(job.PausedBy is { } by ? $" by {by}" : "")}{(job.PausedAt is { } at ? $" {Ui.Relative(at, Now)}" : "")}{(job.PauseReason is { } reason ? $": {reason}" : "")}";
+
+    private void ClearFilter() => NavigateToQuery(new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = null });
+
+    /// <summary>Triggers the recurring job now; the toast offers to cancel that execution.</summary>
+    private async Task RunNowAsync(string name)
+    {
+        JobId id = default;
+        await RunAsync(async actions => id = await actions.TriggerAsync(name));
+        if (Error is null)
+        {
+            ShowToast($"Triggered {name} now.", ("Cancel it", () => Actions.CancelAsync(id), $"Cancelled the run of {name}."));
+        }
+    }
+}

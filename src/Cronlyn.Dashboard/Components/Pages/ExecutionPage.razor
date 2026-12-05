@@ -1,0 +1,35 @@
+@inherits LivePage
+@inject IJobStorage Storage
+@*
+    The address of an execution, executions/<id>: its job's page with the execution's sheet open over it (the sheet of ?run=<other> when the
+    address names one). An execution that is not found, or that a rule hides, shows the not-found page.
+*@
+@if (_job is { } job)
+{
+    <JobPage Name="@job.JobName" />
+    <ExecutionSheet @key="@(Run ?? Id)" Id="@(Run ?? Id)" />
+}
+else if (_loaded)
+{
+    <PageHeader Title="Execution not found" Trail="@([("Runs", "runs")])" />
+    <Alert Kind="warning">Execution <code>@Id</code> not found: it was deleted, purged by retention, or you may not see it. <a href="runs">Back to the runs</a></Alert>
+}
+
+@code {
+    private JobExecution? _job;
+    private bool _loaded;
+
+    /// <summary>The execution's id: 32 hex digits.</summary>
+    [Parameter] public string Id { get; set; } = "";
+
+    /// <summary>The execution the address's <c>run</c> names, whose sheet opens instead.</summary>
+    [Parameter] public string? Run { get; set; }
+
+    protected override async Task LoadAsync()
+    {
+        var job = JobId.TryParse(Id, out var id) ? await Storage.GetJobAsync(id) : null;
+        // Once shown, the job page stays while the sheet's Delete moves to it: a deleted execution no longer names its job.
+        _job = job is not null && CanSee(job) ? job : _job;
+        _loaded = true;
+    }
+}

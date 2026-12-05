@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <Description>Cronlyn real-time Blazor dashboard, open source: operators see every job, retry or cancel it, and follow executions live.</Description>
+    <PackageTags>$(PackageTags);dashboard;blazor;monitoring</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- Razor generates the components public, with a nullable-oblivious BuildRenderTree: they stay in the API baseline, without RS0041. -->
+    <NoWarn>$(NoWarn);RS0041</NoWarn>
+    <StaticWebAssetsDisableProjectBuildPropsFileGeneration>true</StaticWebAssetsDisableProjectBuildPropsFileGeneration>
+    <!-- DaisyBlazor compiles Styles/main.css (Tailwind v4 and daisyUI v5) into wwwroot/css/daisy.css with the Tailwind standalone CLI,
+         downloaded once per user (set DaisyBlazorTailwindPath to use a local one offline): no Node. The output ships in the package. -->
+    <DaisyBlazorBuildCss>true</DaisyBlazorBuildCss>
+    <DaisyBlazorCssInput>Styles/main.css</DaisyBlazorCssInput>
+    <DaisyBlazorCssOutput>wwwroot/css/daisy.css</DaisyBlazorCssOutput>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
+    <PackageReference Include="DaisyBlazor.Components" />
+    <PackageReference Include="DaisyBlazor.Charts" />
+    <PackageReference Include="Humanizer.Core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cronlyn\Cronlyn.csproj" />
+  </ItemGroup>
+
+  <!-- The brand's design tokens and favicon, served at _content/Cronlyn.Dashboard/: wwwroot holds a copy of brand/ (a linked file is not
+       served while developing), refreshed by every build, so brand/ stays the one source. wwwroot/cronlyn.css composes the tokens; the
+       fonts in wwwroot/fonts are the brand's (SIL OFL), self-hosted so the dashboard works offline. -->
+  <Target Name="CopyBrandAssets" BeforeTargets="BeforeBuild">
+    <Copy SourceFiles="..\..\brand\tokens.css;..\..\brand\daisyui-theme.css;..\..\brand\favicon.svg" DestinationFolder="wwwroot" SkipUnchangedFiles="true" />
+  </Target>
+
+  <ItemGroup>
+    <!-- build/Cronlyn.Dashboard.props replaces the one the static web assets SDK generates (which only imports its two props files, as ours
+         does): the SDK's buildMultiTargeting and buildTransitive props import it. -->
+    <None Include="build/Cronlyn.Dashboard.props" Pack="true" PackagePath="build" />
+    <InternalsVisibleTo Include="Cronlyn.Specs" />
+    <InternalsVisibleTo Include="Cronlyn.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,129 @@
+@*
+    Why it does not run: every check the diagnosis makes, each with its value, so "nothing found" and "not checked" never look the same.
+    A row the diagnosis flags shows the finding's message verbatim.
+*@
+<section class="panel why @Class" aria-labelledby="why" data-diagnosis>
+    <div class="panel-head">
+        <h2 id="why">Why it does not run</h2>
+        <span class="hint">Checked every second</span>
+    </div>
+    <p class="verdict @(Held || Failing ? "bad" : "good")" data-verdict>@Verdict</p>
+    <ul class="checks">
+        @foreach (var (label, status, value) in Rows)
+        {
+            <li data-check="@label" data-status="@status">
+                @Ui.Icon(status switch { "ok" => "circle-check", "held" => "circle-x", _ => "clock" })
+                <span>@label</span>
+                <span class="v">@value</span>
+            </li>
+        }
+    </ul>
+</section>
+
+@code {
+    private static readonly DiagnosisCheck[] Limits = [DiagnosisCheck.ConcurrencyLimit, DiagnosisCheck.RateLimit, DiagnosisCheck.LlmRateLimit, DiagnosisCheck.CostLimit];
+    private static readonly DiagnosisCheck[] Calendars = [DiagnosisCheck.CalendarSkipped, DiagnosisCheck.Postponed];
+    private static readonly DiagnosisCheck[] Shown = [DiagnosisCheck.Paused, DiagnosisCheck.QueuePaused, DiagnosisCheck.NoLiveNode, DiagnosisCheck.NotDueYet, .. Limits, .. Calendars];
+
+    /// <summary>What <c>IJobScheduler.DiagnoseAsync</c> found.</summary>
+    [Parameter, EditorRequired] public JobDiagnosis Diagnosis { get; set; } = default!;
+
+    /// <summary>The job's queue.</summary>
+    [Parameter, EditorRequired] public string Queue { get; set; } = "";
+
+    /// <summary>The job's own recurring job; null for an on-demand job.</summary>
+    [Parameter] public RecurringJob? Recurring { get; set; }
+
+    /// <summary>How many nodes are alive.</summary>
+    [Parameter] public int LiveNodes { get; set; }
+
+    /// <summary>True while the job's executions fail (a Failing health item).</summary>
+    [Parameter] public bool Failing { get; set; }
+
+    /// <summary>The time of the page's last load.</summary>
+    [Parameter] public DateTimeOffset Now { get; set; }
+
+    /// <summary>The grid span of the panel.</summary>
+    [Parameter] public string? Class { get; set; }
+
+    private DiagnosisFinding? Find(params DiagnosisCheck[] checks) => Diagnosis.Findings.FirstOrDefault(f => checks.Contains(f.Check));
+
+    private bool Held => Find(DiagnosisCheck.Paused, DiagnosisCheck.QueuePaused, DiagnosisCheck.NoLiveNode, DiagnosisCheck.Ended) is not null
+        || Find([.. Limits, .. Calendars]) is not null;
+
+    private string Verdict => true switch
+    {
+        _ when Find(DiagnosisCheck.Paused) is not null => "Held back: the job is paused.",
+        _ when Find(DiagnosisCheck.QueuePaused) is not null => $"Held back: queue {Queue} is paused.",
+        _ when Find(DiagnosisCheck.NoLiveNode) is not null => "Held back: no live worker can run it.",
+        _ when Find(Limits) is not null => "Held back: a concurrency or rate limit is reached.",
+        _ when Find(Calendars) is not null => "Held back: a calendar blocks it.",
+        _ when Find(DiagnosisCheck.Ended) is not null => "Held back: the recurring job has ended.",
+        _ when Failing => "Nothing holds it back: it runs, and its executions fail.",
+        _ => "Nothing holds it back.",
+    };
+
+    private IEnumerable<(string Label, string Status, string Value)> Rows
+    {
+        get
+        {
+            yield return Row("Job paused", Find(DiagnosisCheck.Paused), "No");
+            yield return Row($"Queue {Queue} paused", Find(DiagnosisCheck.QueuePaused), "No");
+            yield return Row("Calendar", Find(Calendars), Calendar(Recurring?.Schedule));
+            yield return Row("A worker that can run it", Find(DiagnosisCheck.NoLiveNode), $"{LiveNodes} live");
+            yield return Row("Concurrency and rate limits", Find(Limits), "None reached");
+            yield return Due();
+            foreach (var finding in Diagnosis.Findings.Where(f => !Shown.Contains(f.Check)))
+            {
+                yield return (Label(finding.Check), "held", finding.Message);
+            }
+        }
+    }
+
+    private static (string, string, string) Row(string label, DiagnosisFinding? finding, string ok)
+        => finding is null ? (label, "ok", ok) : (label, "held", finding.Message);
+
+    private (string, string, string) Due()
+    {
+        // A finding about a waiting execution says when it is due; a recurring job without one waits for its next occurrence.
+        if (Diagnosis.JobId is not null && Find(DiagnosisCheck.NotDueYet) is { } notDue)
+        {
+            return ("Due", "waits", notDue.Message);
+        }
+
+        return Recurring switch
+        {
+            null => ("Due", "ok", "Runs when enqueued"),
+            { IsPaused: true } => ("Due", "waits", "None while paused"),
+            { NextDueAt: { } next } => ("Due", "waits", Ui.Relative(next, Now)),
+            _ => ("Due", "waits", "Ended"),
+        };
+    }
+
+    /// <summary>The calendars a schedule skips or postpones on, as the schedule panel says them.</summary>
+    internal static string Calendar(RecurringSchedule? schedule)
+    {
+        var parts = new List<string>(2);
+        if (schedule?.SkipOn is { } skip)
+        {
+            parts.Add($"Skips on {skip}");
+        }
+
+        if (schedule?.PostponeOn is { } postpone)
+        {
+            parts.Add($"Postponed on {postpone}");
+        }
+
+        return parts.Count == 0 ? "None" : string.Join(", ", parts);
+    }
+
+    private static string Label(DiagnosisCheck check) => check switch
+    {
+        DiagnosisCheck.Misfired => "Missed",
+        DiagnosisCheck.OverlapSkipped => "Overlap",
+        DiagnosisCheck.Ended => "Ended",
+        DiagnosisCheck.LlmBudget => "Token budget",
+        DiagnosisCheck.Expired => "Expired",
+        _ => check.ToString(),
+    };
+}

@@ -1,0 +1,405 @@
+@inherits LivePage
+@implements IAsyncDisposable
+@inject IJobScheduler Scheduler
+@inject IJobStorage Storage
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+
+@*
+    The factory floor: each queue a belt, each worker a machine, succeeded jobs leaving on the shipping belt, dead letters on one pallet per
+    error code. The server reads the storage every second and sends scene.js one frame; the module draws it (three.js, or an SVG plan
+    without WebGL) behind these labels, which are the accessible, keyboard-reachable twin of the drawing: each opens the same sheet as a
+    click on its object. Blazor never renders a style on a label, so the positions the module sets survive the re-renders.
+*@
+@{
+    var belts = _snapshot.Queues.Take(_limits.Belts).ToList();
+    var nodes = _snapshot.Nodes.Take(_limits.Machines).ToList();
+    var pallets = Pallets;
+}
+@if (Error is not null)
+{
+    <Alert>@Error</Alert>
+}
+<div class="scene @(Floor ? "floor" : Tall ? "tall" : belts.Count <= 2 ? "small" : null)" data-renderer="@_renderer" @ref="_host">
+    <div class="draw" aria-hidden="true"></div>
+    <div class="ov">
+        @for (var i = 0; i < belts.Count; i++)
+        {
+            var queue = belts[i];
+            var key = $"queue:{i}";
+            var target = DashboardActions.QueueTarget(queue.Name);
+            <div @key="key" class="lane-l" data-scene-label="@key" data-scene-queue="@queue.Name">
+                <button type="button" class="lk" @onclick="@(() => OpenCoreAsync(key))">@queue.Name</button>
+                @if (queue.IsPaused)
+                {
+                    <span class="chip-wrap" data-scene-chip title="@PauseTitle(queue)"><DaisyBlazor.Chip Class="chip s-expired">@Ui.Icon("pause")Paused</DaisyBlazor.Chip></span>
+                }
+                else if (_snapshot.Waiting is { } waiting)
+                {
+                    var count = waiting.GetValueOrDefault(queue.Name);
+                    <span class="w num" data-scene-count title="@Ui.Exact(count)">@Ui.Metric(count) waiting</span>
+                }
+                @if (queue.IsPaused && Can(CronlynAction.Resume, target))
+                {
+                    <button type="button" class="btn btn-xs" data-act="resume" aria-label="Resume queue @queue.Name" title="Resume" @onclick="@(() => ResumeAsync(queue.Name))">@Ui.Icon("play")</button>
+                }
+                else if (!queue.IsPaused && Can(CronlynAction.Pause, target))
+                {
+                    <button type="button" class="btn btn-xs" data-act="pause" aria-label="Pause queue @queue.Name" title="Pause" @onclick="@(() => PauseAsync(queue.Name, null))">@Ui.Icon("pause")</button>
+                }
+            </div>
+        }
+        @if (nodes.Count > 3)
+        {
+            var lost = _snapshot.Nodes.Count(n => n.Status == NodeStatus.Dead);
+            <div @key="@("workers:0")" class="node-l" data-scene-label="workers:0">
+                <a class="lk" href="workers">@(_snapshot.Nodes.Count - lost) live workers</a>
+                <span>@if (_snapshot.RunningTotal is { } running) { <span class="num" title="@Ui.Exact(running)">@Ui.Metric(running)</span><text> running</text> }@if (lost > 0) { <text> · </text><span class="lost">@lost lost</span> }</span>
+            </div>
+        }
+        else
+        {
+            @for (var i = 0; i < nodes.Count; i++)
+            {
+                var node = nodes[i];
+                var key = $"worker:{i}";
+                var lost = node.Status == NodeStatus.Dead;
+                <div @key="key" class="node-l @(lost ? "dead" : null)" data-scene-label="@key" data-scene-node="@node.NodeId">
+                    <button type="button" class="lk" @onclick="@(() => OpenCoreAsync(key))">@node.NodeId</button>
+                    <span data-scene-count>@(lost ? $"Lost {Ui.Relative(node.LastHeartbeatAt, Now)}" : _snapshot.Running is { } running ? $"{Ui.Metric(running.GetValueOrDefault(node.NodeId))} running" : "Live")</span>
+                </div>
+            }
+        }
+        @for (var i = 0; i < pallets.Count; i++)
+        {
+            var pallet = pallets[i];
+            var key = $"pallet:{i}";
+            <div @key="key" class="pal-l" data-scene-label="@key" data-scene-code="@pallet.Code">
+                <button type="button" class="pk" aria-label="Pallet @PalletName(pallet): @Ui.Metric(pallet.Count) dead-lettered" @onclick="@(() => OpenCoreAsync(key))">@PalletName(pallet)</button>
+                <span class="num" data-scene-count title="@Ui.Exact(pallet.Count)">@Ui.Metric(pallet.Count)</span>
+            </div>
+        }
+        <div @key="@("tray:0")" class="tray-l @(pallets.Count == 0 ? "side" : null)" data-scene-label="tray:0">
+            <button type="button" class="lk" @onclick="@(() => OpenCoreAsync("tray:0"))">Dead-lettered <span class="num" title="@Ui.Exact(_snapshot.DeadLettered)">@Ui.Metric(_snapshot.DeadLettered)</span></button>
+            @if (CanChange && _snapshot.DeadLettered > 0)
+            {
+                <a class="btn btn-sm" href="dead-letters">@Ui.Icon("rotate-ccw")Retry all</a>
+            }
+        </div>
+        <div @key="@("ship:0")" class="ship-l" data-scene-label="ship:0">
+            <a class="lk" href="runs?state=Succeeded">Shipped</a>
+            @if (_snapshot.Succeeded is { } succeeded)
+            {
+                <span class="num" data-scene-count><span title="@Ui.Exact(succeeded)">@Ui.Metric(succeeded)</span> succeeded</span>
+            }
+        </div>
+        @if (_snapshot.Queues.Count > belts.Count)
+        {
+            <a @key="@("more:queues")" class="more-l q" data-scene-label="more:queues" href="queues">+@(_snapshot.Queues.Count - belts.Count) queues</a>
+        }
+    </div>
+    @if (Floor && _renderer == "webgl")
+    {
+        <div class="fctl" role="group" aria-label="Camera">
+            @foreach (var (move, glyph, label) in Moves)
+            {
+                <button type="button" class="btn btn-sm btn-ghost btn-square" data-floor="@move" aria-label="@label" title="@label" @onclick="@(() => ViewAsync(move))">@Ui.Icon(glyph)</button>
+            }
+        </div>
+    }
+</div>
+<div class="legend scene-legend">
+    <span class="s-enqueued"><i></i>Waiting</span>
+    <span class="s-running"><i></i>Running</span>
+    <span class="s-succeeded"><i></i>Shipped</span>
+    <span class="s-dead-lettered"><i></i>Dead-lettered</span>
+    <span>One pallet per error code. A pallet holds 50, one Retry page; then it is wrapped and a new one goes on top.</span>
+</div>
+
+<QueueSheet Queue="@OpenQueue" Priority="@(OpenQueue is { } q ? _snapshot.Queues.ToList().IndexOf(q) + 1 : 0)" QueueCount="@_snapshot.Queues.Count"
+            Waiting="@(OpenQueue is { } w ? _snapshot.Waiting?.GetValueOrDefault(w.Name) : null)" Now="@Now"
+            CanPause="@(OpenQueue is { IsPaused: false } p && Can(CronlynAction.Pause, DashboardActions.QueueTarget(p.Name)))"
+            CanResume="@(OpenQueue is { IsPaused: true } r && Can(CronlynAction.Resume, DashboardActions.QueueTarget(r.Name)))"
+            OnPause="@(reason => PauseAsync(_open.Name, reason))" OnResume="@(() => ResumeAsync(_open.Name))" OnClose="Close" />
+<WorkerSheet Node="@OpenNode" Now="@Now" Running="@_sheetRunning" RunningCount="@(OpenNode is { Status: NodeStatus.Active } n ? _sheetRunningCount : null)" OnClose="Close" />
+<PalletSheet Code="@OpenPallet?.Code" Count="@(OpenPallet?.Count ?? 0)" Jobs="@(OpenPallet?.Jobs ?? [])" Grouped="@_snapshot.Grouping.Grouped" Total="@GroupedOf"
+             CanRetry="@CanRetry(OpenPallet)" OnRetry="@(() => RetryPalletAsync(OpenPallet!))" OnClose="Close" />
+<TraySheet Open="@(_open.Kind == "tray")" Jobs="@_snapshot.Grouping.Jobs" Grouped="@_snapshot.Grouping.Grouped" Total="@GroupedOf" DeadLettered="@_snapshot.DeadLettered" CanRetry="@CanChange" OnRetry="RetryJobAsync" OnClose="Close" />
+
+@code {
+    private static readonly (string Move, string Glyph, string Label)[] Moves =
+        [("left", "rotate-ccw", "Turn left"), ("right", "rotate-cw", "Turn right"), ("in", "zoom-in", "Zoom in"), ("out", "zoom-out", "Zoom out"), ("reset", "locate-fixed", "Reset the view")];
+
+    private readonly Dictionary<JobId, string> _keys = [];
+    private SceneSnapshot _snapshot = new() { Queues = [], Nodes = [], Belts = [], Grouping = PalletGrouping.Empty, DeadLettered = 0 };
+    private SceneLimits _limits = SceneLimits.Overview;
+    private SceneFrame? _pending;
+    private ElementReference _host;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<QueuesScene>? _self;
+    private string? _renderer;
+    private bool _still;
+    private bool _hidden;
+    private bool _loaded;
+    private (string? Kind, string Name) _open;
+    private IReadOnlyList<JobExecution> _sheetRunning = [];
+    private long? _sheetRunningCount;
+
+    /// <summary>The Factory floor page: up to 12 belts, 12 machines and 9 pallets, and the camera toolbar; else the overview's 5, 4 and 3.</summary>
+    [Parameter] public bool Floor { get; set; }
+
+    /// <summary>The Queues page's taller scene, with the overview's limits.</summary>
+    [Parameter] public bool Tall { get; set; }
+
+    private IReadOnlyList<PalletGroup> Pallets => _snapshot.Grouping.Pallets(_limits.Pallets);
+
+    /// <summary>The dead letters the grouping was read from, for the sheets' "Grouped from the newest N of M"; 0 under rules, where it would count hidden jobs.</summary>
+    private long GroupedOf => Actions.HasRules ? 0 : _snapshot.Grouping.Total;
+
+    private QueueStatus? OpenQueue => _open.Kind == "queue" ? _snapshot.Queues.FirstOrDefault(q => q.Name == _open.Name) : null;
+
+    private NodeInfo? OpenNode => _open.Kind == "worker" ? _snapshot.Nodes.FirstOrDefault(n => n.NodeId == _open.Name) : null;
+
+    private PalletGroup? OpenPallet => _open.Kind == "pallet" ? _snapshot.Grouping.Groups.FirstOrDefault(g => g.Code == _open.Name) : null;
+
+    /// <summary>Reads the storage, then builds the frame with the crates that moved since the previous read.</summary>
+    protected override async Task LoadAsync()
+    {
+        if (_hidden)
+        {
+            return;
+        }
+
+        _limits = Floor ? SceneLimits.Floor : SceneLimits.Overview;
+        var previous = _loaded ? _snapshot : null;
+        _snapshot = await SceneReader.ReadAsync(
+            Scheduler, Storage, _limits, Actions.HasRules, q => Can(CronlynAction.Read, DashboardActions.QueueTarget(q)), CanSee, Now, previous, _keys);
+        var pallets = Pallets;
+        var arrivals = _still ? [] : SceneReader.Arrivals(previous, _snapshot, pallets);
+        _loaded = true;
+
+        var belts = _snapshot.Queues.Take(_limits.Belts).ToList();
+        var beltKeys = belts.Select((q, i) => (q.Name, Key: $"queue:{i}")).ToList();
+        _pending = new SceneFrame(
+            Floor,
+            _still,
+            [.. belts.Select((q, i) => new SceneBelt($"queue:{i}", q.IsPaused, q.IsPaused ? 0 : _snapshot.Waiting is { } w ? w.GetValueOrDefault(q.Name) : null))],
+            [.. _snapshot.Nodes.Take(_limits.Machines).Select((n, i) => new SceneMachine(
+                $"worker:{i}",
+                n.Status == NodeStatus.Dead,
+                n.Status == NodeStatus.Dead ? 0 : _snapshot.Running?.GetValueOrDefault(n.NodeId),
+                [.. beltKeys.Where(b => n.Queues is null || n.Queues.Contains(b.Name, StringComparer.Ordinal)).Select(b => b.Key)]))],
+            [.. pallets.Select((p, i) => new ScenePallet($"pallet:{i}", p.Count))],
+            _snapshot.Queues.Count - belts.Count,
+            Math.Max(0, _snapshot.Nodes.Count - _limits.Machines),
+            arrivals);
+
+        if (OpenNode is { Status: NodeStatus.Active } node)
+        {
+            await LoadRunningAsync(node);
+        }
+    }
+
+    /// <summary>Mounts the module on the first render, then sends it each new frame once.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender)
+            {
+                var module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Cronlyn.Dashboard/scene/scene.js");
+                if (Disposed)
+                {
+                    await module.DisposeAsync(); // the page closed while the module loaded: DisposeAsync found nothing to release
+                    return;
+                }
+
+                _module = module;
+                _self = DotNetObjectReference.Create(this);
+                var support = await _module.InvokeAsync<SceneSupport?>("mount", _host, _self);
+                _renderer = support is { Webgl: false } ? "svg" : "webgl";
+                _still = support?.ReducedMotion ?? false;
+                Hide(support?.Hidden ?? false);
+                StateHasChanged();
+            }
+
+            if (_module is not null && !_hidden && _pending is { } frame)
+            {
+                _pending = null;
+                await _module.InvokeVoidAsync("update", _host, frame with { Still = _still, Arrivals = _still ? [] : frame.Arrivals });
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit is gone: nothing is left to draw on.
+        }
+        catch (JSException)
+        {
+            // The module failed to load or start, or the page closed meanwhile: the labels stay, without a drawing.
+        }
+    }
+
+    /// <summary>Called by the module for a click on an object of the drawing: opens the same sheet as its label.</summary>
+    [JSInvokable]
+    public Task OpenAsync(string key) => InvokeAsync(async () =>
+    {
+        await OpenCoreAsync(key);
+        StateHasChanged();
+    });
+
+    /// <summary>Called by the module when the browser starts or stops asking for reduced motion: still frames carry no crate.</summary>
+    [JSInvokable]
+    public Task MotionChangedAsync(bool reduced) => InvokeAsync(() => _still = reduced);
+
+    /// <summary>Called by the module when its 3D renderer could not start: it draws the 2D plan, without the camera toolbar.</summary>
+    [JSInvokable]
+    public Task PlanAsync() => InvokeAsync(() =>
+    {
+        _renderer = "svg";
+        StateHasChanged();
+    });
+
+    /// <summary>Called by the module when the scene hides or shows (the overview hides it on phones).</summary>
+    [JSInvokable]
+    public Task HiddenChangedAsync(bool hidden) => InvokeAsync(() => Hide(hidden));
+
+    /// <summary>A hidden scene reads nothing and sends no frame; once it shows, its first read moves no crate (nothing was seen meanwhile).</summary>
+    private void Hide(bool hidden)
+    {
+        _hidden = hidden;
+        _loaded &= !hidden;
+    }
+
+    private async Task OpenCoreAsync(string key)
+    {
+        var parts = key.Split(':');
+        var index = parts.Length == 2 && int.TryParse(parts[1], CultureInfo.InvariantCulture, out var i) ? i : -1;
+        switch (parts[0])
+        {
+            case "queue" when index >= 0 && index < Math.Min(_snapshot.Queues.Count, _limits.Belts):
+                _open = ("queue", _snapshot.Queues[index].Name);
+                break;
+            case "worker" when index >= 0 && index < Math.Min(_snapshot.Nodes.Count, _limits.Machines):
+                _open = ("worker", _snapshot.Nodes[index].NodeId);
+                await LoadRunningAsync(_snapshot.Nodes[index]);
+                break;
+            case "pallet" when Pallets.ElementAtOrDefault(index) is { } pallet:
+                _open = pallet.OtherCodes > 0 ? ("tray", "") : ("pallet", pallet.Code);
+                break;
+            case "tray":
+                _open = ("tray", "");
+                break;
+            case "workers":
+                Navigator.NavigateTo("workers");
+                break;
+            case "ship":
+                Navigator.NavigateTo("runs?state=Succeeded");
+                break;
+        }
+    }
+
+    private void Close() => _open = default;
+
+    /// <summary>What the open worker runs: at most <see cref="WorkerSheet.Shown"/> executions, without the ones a rule hides.</summary>
+    private async Task LoadRunningAsync(NodeInfo node)
+    {
+        if (node.Status != NodeStatus.Active)
+        {
+            (_sheetRunning, _sheetRunningCount) = ([], null);
+            return;
+        }
+
+        _sheetRunning = [.. (await Storage.QueryJobsAsync(new JobQuery { NodeId = node.NodeId, States = [JobState.Running], Limit = WorkerSheet.Shown })).Items.Where(CanSee)];
+        _sheetRunningCount = Actions.HasRules ? null : await Storage.CountJobsAsync(new JobQuery { NodeId = node.NodeId, States = [JobState.Running] });
+    }
+
+    private async Task ViewAsync(string move)
+    {
+        try
+        {
+            if (_module is not null)
+            {
+                await _module.InvokeVoidAsync("view", _host, move);
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit is gone, and the page with it.
+        }
+    }
+
+    private string PauseTitle(QueueStatus queue)
+        => $"Paused{(queue.PausedBy is { } by ? $" by {by}" : "")}{(queue.PausedAt is { } at ? $" {Ui.Relative(at, Now)}" : "")}{(queue.PauseReason is { } reason ? $": {reason}" : "")}";
+
+    private static string PalletName(PalletGroup pallet) => pallet.OtherCodes > 0 ? $"Other ({pallet.OtherCodes} codes)" : pallet.Code;
+
+    private bool CanRetry(PalletGroup? group) => CanChange && group is not null && group.Jobs.Count > 0;
+
+    private async Task PauseAsync(string queue, string? reason)
+    {
+        Close();
+        await RunAsync(a => a.PauseQueueAsync(queue, reason));
+        if (Error is null)
+        {
+            ShowToast($"Paused {queue}. Running jobs finish; nothing new is claimed.", ("Resume", () => Actions.ResumeQueueAsync(queue), $"Resumed queue: {queue}."));
+        }
+    }
+
+    private async Task ResumeAsync(string queue)
+    {
+        Close();
+        await RunAsync(a => a.ResumeQueueAsync(queue));
+        if (Error is null)
+        {
+            ShowToast($"Resumed {queue}.", ("Pause again", () => Actions.PauseQueueAsync(queue), $"Paused queue: {queue}."));
+        }
+    }
+
+    /// <summary>
+    /// Retries the pallet's executions that are still dead-lettered, each permission-checked and audited; the toast counts them, and its
+    /// Cancel cancels only those that are still waiting or running.
+    /// </summary>
+    private async Task RetryPalletAsync(PalletGroup group)
+    {
+        Close();
+        IReadOnlyList<JobExecution> retried = [];
+        await RunAsync(async a => retried = await a.ChangeAsync(BulkKind.Retry, group.Ids));
+        if (Error is null)
+        {
+            JobId[] ids = [.. retried.Select(j => j.Id)];
+            ShowToast($"{Ui.Metric(ids.Length)} retried", ("Cancel them", async () => $"Cancelled {Ui.Metric((await Actions.ChangeAsync(BulkKind.Cancel, ids)).Count)}."));
+        }
+    }
+
+    /// <summary>Retries every dead letter of one job from the tray.</summary>
+    private async Task RetryJobAsync(string job)
+    {
+        Close();
+        var count = 0;
+        await RunAsync(async a => count = await a.RetryManyAsync(new JobFilter { JobName = job, State = JobState.DeadLettered }));
+        if (Error is null)
+        {
+            ShowToast($"Retried {Ui.Metric(count)} dead-lettered {job}. They are back in their queue.");
+        }
+    }
+
+    /// <summary>Stops the refresh, removes the drawing and releases the module.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        Dispose();
+        try
+        {
+            if (_module is not null)
+            {
+                await _module.InvokeVoidAsync("dispose", _host);
+                await _module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit is gone, and the page with it.
+        }
+
+        _self?.Dispose();
+    }
+}

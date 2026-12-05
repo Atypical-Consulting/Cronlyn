@@ -1,0 +1,64 @@
+@inherits LivePage
+@inject ApprovalService Approvals
+@inject IJobStorage Storage
+
+<PageHeader Title="Approvals" Subtitle="Requests waiting for a human decision, newest first: agents' destructive MCP calls and workflows' approval steps." />
+
+<section class="panel" aria-label="Pending requests">
+    @if (_pending.Count == 0)
+    {
+        <p class="empty">No request is waiting for a decision. When an agent asks for a destructive action or a workflow reaches an approval step, it appears here, with a count in the top bar.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th scope="col">Request</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Requested by</th><th scope="col">Created</th><th scope="col">Expires</th></tr></thead>
+                <tbody>
+                    @foreach (var (request, target) in _pending)
+                    {
+                        <tr @key="request.Id" data-approval-id="@request.Id">
+                            <td data-label="Request"><a class="btn btn-sm" href="@($"approvals/{request.Id}")">Review #@request.Id</a></td>
+                            <td data-label="Action"><code>@request.Action</code></td>
+                            <td data-label="Target">
+                                @if (target is null)
+                                {
+                                    <span class="hint">None</span>
+                                }
+                                else
+                                {
+                                    <span class="mono strong">@target.Name</span>
+                                    @if (target.Execution is { } execution)
+                                    {
+                                        <StateBadge State="execution.State" />
+                                    }
+                                }
+                            </td>
+                            <td data-label="Requested by">@request.RequestedBy <span class="tag">@request.Source</span></td>
+                            <td data-label="Created">@Ui.When(request.CreatedAt, Now)</td>
+                            <td data-label="Expires">@(request.ExpiresAt is { } expires ? Ui.When(expires, Now) : (RenderFragment)(b => b.AddContent(0, "Never")))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private IReadOnlyList<(ApprovalRequest Request, ApprovalTarget? Target)> _pending = [];
+
+    protected override async Task LoadAsync()
+    {
+        var visible = new List<(ApprovalRequest, ApprovalTarget?)>();
+        foreach (var request in (await Approvals.QueryAsync(ApprovalState.Pending)).Items)
+        {
+            if (Can(CronlynAction.Read, await Actions.TargetAsync(request)))
+            {
+                visible.Add((request, await ApprovalTarget.OfAsync(request, Storage)));
+            }
+        }
+
+        _pending = visible;
+    }
+}

@@ -1,0 +1,246 @@
+@inject DashboardActions Actions
+@*
+    A recurring job: how it runs, where its schedule comes from, and what an operator may change. Each "…" button opens its form in place;
+    Backfill stays disabled until Preview counted the range in the form.
+*@
+@{
+    var schedule = Recurring.Schedule;
+    var id = $"recurring-{Recurring.Name}";
+}
+<section class="panel schedule-panel @Class" aria-labelledby="@id" data-recurring-job="@Recurring.Name">
+    <div class="panel-head">
+        <h2 id="@id" class="@(IsOwn ? null : "mono")">@(IsOwn ? "Schedule" : Recurring.Name)</h2>
+        @if (Recurring.IsPaused)
+        {
+            <span class="chip s-expired">@Ui.Icon("pause")Paused</span>
+        }
+        else if (Recurring.NextDueAt is null)
+        {
+            <span class="chip s-cancelled">Ended</span>
+        }
+    </div>
+    <dl class="kv">
+        <dt>Runs</dt><dd>@Words · @(schedule.TimeZone ?? "UTC")</dd>
+        <dt>As written</dt><dd><code class="code">@Ui.Schedule(schedule)</code></dd>
+        <dt>Source</dt><dd>@Ui.Label(Recurring.Source)</dd>
+        <dt>Next run</dt>
+        <dd>
+            @if (Recurring.IsPaused)
+            {
+                <text>Paused</text>
+            }
+            else if (Recurring.NextDueAt is { } next)
+            {
+                @Ui.When(next, Now)
+            }
+            else
+            {
+                <text>Ended</text>
+            }
+        </dd>
+        <dt>Last occurrence</dt><dd>@if (Recurring.LastOccurrence is { } last) { @Ui.When(last, Now) } else { <text>None yet</text> }</dd>
+        <dt>Calendar</dt><dd>@WhyPanel.Calendar(schedule)</dd>
+        @if (Recurring.OccurrenceCount > 0 || schedule.MaxOccurrences is not null)
+        {
+            <dt>Occurrences</dt><dd>@Recurring.OccurrenceCount.ToString("N0", CultureInfo.InvariantCulture)@(schedule.MaxOccurrences is { } max ? $" of {max.ToString("N0", CultureInfo.InvariantCulture)}" : "")</dd>
+        }
+        @if (schedule.StartAt is { } start)
+        {
+            <dt>Starts</dt><dd>@Ui.When(start, Now)</dd>
+        }
+        @if (schedule.EndAt is { } end)
+        {
+            <dt>Ends</dt><dd>@Ui.When(end, Now)</dd>
+        }
+        @if (Recurring.UpdatedBy is not null)
+        {
+            <dt>Changed by</dt><dd>@Recurring.UpdatedBy @Ui.When(Recurring.UpdatedAt, Now)</dd>
+        }
+        @if (ShowJob)
+        {
+            <dt>Job</dt><dd class="mono">@Recurring.JobName</dd>
+        }
+    </dl>
+    @if (Recurring.IsPaused)
+    {
+        <p class="hint" data-pause-reason>
+            Paused@(Recurring.PausedBy is null ? "" : $" by {Recurring.PausedBy}")@(Recurring.PausedAt is null ? "" : " ")@Ui.When(Recurring.PausedAt, Now)@(Recurring.PauseReason is null ? "." : $": {Recurring.PauseReason}")
+            No run while paused. Resume to run it again from the next occurrence.
+        </p>
+    }
+    @if (Recurring.Source != RecurringJobSource.Runtime)
+    {
+        <p class="hint" data-declared>
+            @(Recurring.Source == RecurringJobSource.Code ? "Declared in code" : "Declared in configuration"): a change made here lasts until the next deploy that changes the @(Recurring.Source == RecurringJobSource.Code ? "code" : "configuration").
+        </p>
+    }
+    @if (CanTrigger || CanChangeSchedule)
+    {
+        <div class="toolbar" data-schedule-actions>
+            @if (CanTrigger)
+            {
+                <button type="button" class="btn btn-sm btn-primary" @onclick="@(() => Act(() => Actions.TriggerAsync(Recurring.Name)))">@Ui.Icon("play")Trigger now</button>
+                @if (Recurring.IsPaused)
+                {
+                    <button type="button" class="btn btn-sm" @onclick="@(() => Act(() => Actions.ResumeAsync(Recurring.Name)))">@Ui.Icon("play")Resume</button>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-sm" aria-controls="@($"{id}-pause")" aria-expanded="@(Open("pause") ? "true" : "false")" @onclick="@(() => Toggle("pause"))">@Ui.Icon("pause")Pause…</button>
+                }
+            }
+            @if (CanChangeSchedule)
+            {
+                <button type="button" class="btn btn-sm" aria-controls="@($"{id}-schedule")" aria-expanded="@(Open("schedule") ? "true" : "false")" @onclick="@(() => Toggle("schedule"))">@Ui.Icon("calendar-clock")Change schedule…</button>
+            }
+            @if (CanTrigger)
+            {
+                <button type="button" class="btn btn-sm" aria-controls="@($"{id}-backfill")" aria-expanded="@(Open("backfill") ? "true" : "false")" @onclick="@(() => Toggle("backfill"))">@Ui.Icon("history")Backfill…</button>
+            }
+            @if (CanRemove && Recurring.Source == RecurringJobSource.Runtime && !Form.ConfirmRemove)
+            {
+                <button type="button" class="btn btn-sm btn-quiet-danger" @onclick="@(() => Form.ConfirmRemove = true)">@Ui.Icon("trash-2")Remove</button>
+            }
+        </div>
+        @if (CanRemove && Recurring.Source == RecurringJobSource.Runtime && Form.ConfirmRemove)
+        {
+            <div class="confirm" role="group" aria-labelledby="@($"{id}-remove")">
+                <span id="@($"{id}-remove")">Remove the recurring job @Recurring.Name? It creates no more executions; past ones stay.</span>
+                <button type="button" class="btn btn-danger" @onclick="@(() => Act(() => Actions.RemoveAsync(Recurring.Name)))">@Ui.Icon("trash-2")Remove for good</button>
+                <button type="button" class="btn" @onclick="@(() => Form.ConfirmRemove = false)">Keep it</button>
+            </div>
+        }
+    }
+    @if (CanTrigger && !Recurring.IsPaused)
+    {
+        <form class="frm" id="@($"{id}-pause")" hidden="@(!Open("pause"))" aria-label="Pause the recurring job" @onsubmit="PauseAsync">
+            <label class="field grow">Reason (optional)
+                <input name="pauseReason" class="input" autocomplete="off" maxlength="500" placeholder="Waiting for the schema migration"
+                       value="@Form.PauseReason" @onchange="@(e => Form.PauseReason = e.Value as string)" />
+            </label>
+            <button type="button" class="btn btn-primary" @onclick="PauseAsync">Pause job</button>
+        </form>
+    }
+    @if (CanChangeSchedule && schedule.Cron is null)
+    {
+        @* The form edits a cron only: an interval would silently become a cron. *@
+        <p class="hint frm" id="@($"{id}-schedule")" hidden="@(!Open("schedule"))" data-schedule-read-only>Only a cron schedule can be changed here: change this one in the code or configuration that declares it, with the MCP tool <code>schedule_job</code>, or with <code>AddOrUpdateRecurringAsync</code>.</p>
+    }
+    else if (CanChangeSchedule)
+    {
+        <form class="frm" id="@($"{id}-schedule")" hidden="@(!Open("schedule"))" aria-label="Change the schedule" @onsubmit="@(() => Act(() => Actions.ChangeScheduleAsync(Recurring.Name, Form.Cron ?? "", string.IsNullOrWhiteSpace(Form.TimeZone) ? null : Form.TimeZone)))">
+            <label class="field">Cron expression <input name="cron" class="input mono" autocomplete="off" spellcheck="false" @bind="Form.Cron" /></label>
+            <label class="field">Time zone <input name="timeZone" class="input" autocomplete="off" spellcheck="false" placeholder="UTC" @bind="Form.TimeZone" /></label>
+            <button type="submit" class="btn btn-primary">Save</button>
+            <p class="note">5 fields, or 6 with seconds first. An IANA time zone such as <code>Europe/Brussels</code>; empty means UTC. Keeps the payload, calendars, start, end and occurrence limit.</p>
+        </form>
+    }
+    @if (CanTrigger)
+    {
+        var previewed = Form.Previewed is { } range && range == (Form.BackfillFrom, Form.BackfillTo);
+        <form class="frm" id="@($"{id}-backfill")" hidden="@(!Open("backfill"))" aria-label="Backfill a past range" @onsubmit="@(() => BackfillAsync(dryRun: false))">
+            <label class="field">From (UTC) <input type="datetime-local" step="1" name="backfillFrom" class="input" @bind="Form.BackfillFrom" /></label>
+            <label class="field">To (UTC) <input type="datetime-local" step="1" name="backfillTo" class="input" @bind="Form.BackfillTo" /></label>
+            <button type="button" class="btn" @onclick="@(() => BackfillAsync(dryRun: true))">Preview</button>
+            <button type="submit" class="btn btn-primary" disabled="@(!previewed)" title="@(previewed ? null : "Preview the range first")">Backfill</button>
+            <p class="note" data-backfill-result role="status">@(Form.BackfillResult ?? "Creates the missing executions of the range, both ends included. Preview counts them first.")</p>
+        </form>
+    }
+</section>
+
+@code {
+    /// <summary>The recurring job shown.</summary>
+    [Parameter, EditorRequired] public RecurringJob Recurring { get; set; } = default!;
+
+    /// <summary>What the operator types in this recurring job's forms, kept by the page across refreshes.</summary>
+    [Parameter, EditorRequired] public RecurringForm Form { get; set; } = default!;
+
+    /// <summary>The schedule in words ("Every day at 02:00").</summary>
+    [Parameter, EditorRequired] public string Words { get; set; } = "";
+
+    /// <summary>True for the recurring job named like the page: its panel is headed "Schedule".</summary>
+    [Parameter] public bool IsOwn { get; set; }
+
+    /// <summary>True when the recurring job's job type differs from the page's name: the facts name it.</summary>
+    [Parameter] public bool ShowJob { get; set; }
+
+    /// <summary>Whether the user may trigger, pause, resume and backfill it (permission and rules).</summary>
+    [Parameter] public bool CanTrigger { get; set; }
+
+    /// <summary>Whether the user may change its schedule.</summary>
+    [Parameter] public bool CanChangeSchedule { get; set; }
+
+    /// <summary>Whether the user may remove it, once it was added at runtime.</summary>
+    [Parameter] public bool CanRemove { get; set; }
+
+    /// <summary>The time of the page's last load.</summary>
+    [Parameter] public DateTimeOffset Now { get; set; }
+
+    /// <summary>The grid span of the panel.</summary>
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>Runs an action through the page, which shows its error and reloads.</summary>
+    [Parameter] public EventCallback<Func<Task>> OnAction { get; set; }
+
+    /// <summary>What the operator types in a recurring job's forms, and which form is open.</summary>
+    public sealed class RecurringForm
+    {
+        /// <summary>The cron expression typed in Change schedule.</summary>
+        public string? Cron { get; set; }
+
+        /// <summary>The time zone typed in Change schedule; empty means UTC.</summary>
+        public string? TimeZone { get; set; }
+
+        /// <summary>The first instant of the range to backfill, in UTC.</summary>
+        public DateTime? BackfillFrom { get; set; }
+
+        /// <summary>The last instant of the range to backfill, in UTC.</summary>
+        public DateTime? BackfillTo { get; set; }
+
+        /// <summary>The range the last successful Preview counted: Backfill is enabled only while the form holds it.</summary>
+        public (DateTime? From, DateTime? To)? Previewed { get; set; }
+
+        /// <summary>What the last Preview or Backfill said.</summary>
+        public string? BackfillResult { get; set; }
+
+        /// <summary>True while Remove asks for a confirmation.</summary>
+        public bool ConfirmRemove { get; set; }
+
+        /// <summary>The reason typed in Pause.</summary>
+        public string? PauseReason { get; set; }
+
+        /// <summary>The open form: <c>pause</c>, <c>schedule</c> or <c>backfill</c>; null when none is.</summary>
+        public string? Open { get; set; }
+    }
+
+    private bool Open(string form) => Form.Open == form;
+
+    private void Toggle(string form) => Form.Open = Open(form) ? null : form;
+
+    private Task Act(Func<Task> action) => OnAction.InvokeAsync(action);
+
+    private async Task PauseAsync()
+    {
+        var reason = Form.PauseReason?.Trim();
+        await Act(() => Actions.PauseAsync(Recurring.Name, string.IsNullOrEmpty(reason) ? null : reason));
+        (Form.PauseReason, Form.Open) = (null, null);
+    }
+
+    private Task BackfillAsync(bool dryRun) => Act(async () =>
+    {
+        Form.BackfillResult = null;
+        if (Form.BackfillFrom is not { } first || Form.BackfillTo is not { } last)
+        {
+            throw new ArgumentException("Enter both ends of the range to backfill.");
+        }
+
+        var result = await Actions.BackfillAsync(Recurring.Name, Utc(first), Utc(last), dryRun);
+        Form.Previewed = dryRun ? (first, last) : null;
+        Form.BackfillResult = dryRun
+            ? $"The range holds {result.Occurrences.Count} occurrences of {Recurring.Name}. Backfill creates the ones that are missing."
+            : $"{result.Created} executions created for {result.Occurrences.Count} occurrences.";
+    });
+
+    /// <summary>The form's times are UTC, as the label says.</summary>
+    private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
+}

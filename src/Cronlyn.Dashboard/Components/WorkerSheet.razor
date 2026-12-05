@@ -1,0 +1,73 @@
+@* The side sheet of one worker (cronlyn.css .sheet): live or lost, and what it runs. Its page loads the data, so the sheet follows its refresh. *@
+<DaisyBlazor.Modal Open="@(Node is not null)" OpenChanged="@(open => open ? Task.CompletedTask : OnClose.InvokeAsync())" Title="@Node?.NodeId" Class="sheet" CloseOnEscapeKey="true" BackdropClick="true">
+    @if (Node is { } node)
+    {
+        <button type="button" class="btn btn-ghost btn-square sheet-close" aria-label="Close" @onclick="OnClose">@Ui.Icon("x")</button>
+        <div class="sheet-body" data-sheet-node="@node.NodeId">
+            @if (node.Status == NodeStatus.Dead)
+            {
+                <div><DaisyBlazor.Chip Class="chip s-expired">@Ui.Icon("unplug")Lost, @Ui.Relative(node.LastHeartbeatAt, Now)</DaisyBlazor.Chip></div>
+                <div class="err" data-node-lost>This worker stopped sending heartbeats. Cronlyn requeued what it was running; nothing is lost.</div>
+            }
+            else
+            {
+                <div><DaisyBlazor.Chip Class="chip s-running">@Ui.Icon("activity")Live · heartbeat @Ui.Relative(node.LastHeartbeatAt, Now)</DaisyBlazor.Chip></div>
+                @if (RunningCount is { } count)
+                {
+                    <dl data-node-running>
+                        <dt>Running</dt>
+                        <dd class="num" title="@Ui.Exact(count)">@Ui.Metric(count)</dd>
+                    </dl>
+                }
+                <div class="running-now">
+                    <h4>Running now</h4>
+                    @if (Running.Count == 0)
+                    {
+                        <p class="hint">Nothing running on this worker.</p>
+                    }
+                    else
+                    {
+                        <ul class="run-list">
+                            @foreach (var job in Running)
+                            {
+                                <li @key="job.Id" data-run="@job.Id">
+                                    @Ui.Icon(Ui.Glyph(JobState.Running))
+                                    <a class="mono strong" href="jobs/@Uri.EscapeDataString(job.JobName)">@job.JobName</a>
+                                    <span class="hint num">@Ui.Duration(job, Now)</span>
+                                    <a class="id" href="executions/@job.Id">@job.Id</a>
+                                </li>
+                            }
+                        </ul>
+                        @if (RunningCount > Running.Count)
+                        {
+                            <p class="hint">+@Ui.Metric(RunningCount.Value - Running.Count) more on the Runs page.</p>
+                        }
+                    }
+                </div>
+            }
+            <div class="actions">
+                <a class="btn btn-ghost" href="runs?state=Running">All running executions @Ui.Icon("arrow-right")</a>
+            </div>
+        </div>
+    }
+</DaisyBlazor.Modal>
+
+@code {
+    /// <summary>The executions a live worker's sheet lists before "+N more on the Runs page.".</summary>
+    internal const int Shown = 8;
+
+    /// <summary>The worker shown; null closes the sheet.</summary>
+    [Parameter] public NodeInfo? Node { get; set; }
+
+    /// <summary>The time of the page's last load: the heartbeat's age is measured from it.</summary>
+    [Parameter] public DateTimeOffset Now { get; set; }
+
+    /// <summary>The executions the worker runs, at most <see cref="Shown"/>, without the ones a rule hides.</summary>
+    [Parameter] public IReadOnlyList<JobExecution> Running { get; set; } = [];
+
+    /// <summary>How many jobs the worker runs; null while Authorize rules may hide jobs, since a count would reveal them.</summary>
+    [Parameter] public long? RunningCount { get; set; }
+
+    /// <summary>Closes the sheet.</summary>
+    [Parameter] public EventCallback OnClose { get; set; }
+}

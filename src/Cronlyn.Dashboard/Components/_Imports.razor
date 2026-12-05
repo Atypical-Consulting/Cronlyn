@@ -1,0 +1,16 @@
+@using System.Globalization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.AspNetCore.Components.Web
+@using static Microsoft.AspNetCore.Components.Web.RenderMode
+@using Cronlyn
+@using Cronlyn.Storage
+@using Cronlyn.Dashboard
+@using Cronlyn.Dashboard.Internal
+@using Cronlyn.Dashboard.Internal.Pages
+@using Cronlyn.Dashboard.Internal.Scene
+@using System.ComponentModel
+@using Microsoft.Extensions.DependencyInjection
+@namespace Cronlyn.Dashboard.Internal
+@* Rendering internals, not a contract: the Razor compiler makes components public, so they are hidden from IntelliSense instead. *@
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]

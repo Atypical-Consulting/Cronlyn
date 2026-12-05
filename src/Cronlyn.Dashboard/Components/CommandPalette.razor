@@ -1,0 +1,115 @@
+@inherits LivePage
+@inject IJobStorage Storage
+@inject JobRegistry Registry
+
+@* The top bar's search button and the command palette it opens (⌘K or Ctrl+K, bound in cronlyn.js): pages first, then jobs. *@
+<button type="button" class="btn search" aria-keyshortcuts="Meta+K Control+K" data-command-palette @onclick="OpenAsync">
+    @Ui.Icon("search")<span>Search jobs, pages</span><kbd class="kbd" data-shortcut>⌘K</kbd>
+</button>
+<DaisyBlazor.Modal @bind-Open="_open" Class="palette" CloseOnEscapeKey="true" BackdropClick="true">
+    <TitleContent><span class="sr-only">Search jobs and pages</span></TitleContent>
+    <ChildContent>
+        @{ var results = Results(); }
+        <input name="q" class="input" placeholder="Search jobs, pages" autocomplete="off" spellcheck="false" autofocus
+               role="combobox" aria-expanded="true" aria-controls="palette-results" aria-autocomplete="list" aria-label="Search jobs and pages"
+               aria-activedescendant="@(results.Count > 0 ? $"palette-{_selected}" : null)"
+               value="@_query" @oninput="@(e => { _query = e.Value as string ?? ""; _selected = 0; })" @onkeydown="OnKeyDown" />
+        <div id="palette-results" role="listbox" aria-label="Results">
+            @for (var i = 0; i < results.Count; i++)
+            {
+                var (label, href, kind, glyph) = results[i];
+                <a id="palette-@i" role="option" aria-selected="@(i == _selected ? "true" : "false")" href="@href" data-kind="@kind" @onclick="@(() => _open = false)">
+                    @Ui.Icon(glyph)<span class="@(kind == "Job" ? "mono" : null)">@label</span><span class="k">@kind</span>
+                </a>
+            }
+            @if (results.Count == 0)
+            {
+                <p class="none" role="status">No match</p>
+            }
+        </div>
+        <p class="hint">↑ ↓ to move, Enter to open, Esc to close</p>
+    </ChildContent>
+</DaisyBlazor.Modal>
+
+@code {
+    private const int Max = 8;
+
+    private bool _open;
+    private string _query = "";
+    private int _selected;
+    private string? _openFor;
+    private IReadOnlyList<string> _jobs = [];
+
+    /// <summary>Loads the jobs the user may see when the palette opens; following a result (or any link) closes it.</summary>
+    protected override async Task LoadAsync()
+    {
+        if (_openFor != Navigator.Uri)
+        {
+            _open = false;
+        }
+
+        if (!_open || _jobs.Count > 0)
+        {
+            return;
+        }
+
+        // Every source of a name must let the user read it, so a job an Authorize rule hides is never offered.
+        var targets = new List<(string Name, JobTarget Target)>();
+        foreach (var name in Registry.All.Select(d => d.Name))
+        {
+            targets.Add((name, await Actions.TargetAsync(name)));
+        }
+
+        foreach (var job in (await Storage.QueryRecurringJobsAsync(null, null, 500)).Items)
+        {
+            targets.Add((job.Name, await Actions.TargetAsync(job)));
+        }
+
+        foreach (var job in (await Storage.QueryJobsAsync(new JobQuery { Limit = 50 })).Items)
+        {
+            targets.Add((job.JobName, JobTargets.Of(job)));
+        }
+
+        _jobs = [.. targets.GroupBy(t => t.Name, StringComparer.Ordinal)
+            .Where(g => g.All(t => Can(CronlynAction.Read, t.Target)))
+            .Select(g => g.Key)
+            .Order(StringComparer.Ordinal)];
+    }
+
+    private async Task OpenAsync()
+    {
+        (_open, _query, _selected, _jobs, _openFor) = (true, "", 0, [], Navigator.Uri);
+        await LoadAsync();
+    }
+
+    private List<(string Label, string Href, string Kind, string Glyph)> Results()
+    {
+        var query = _query.Trim();
+        return [.. DashboardNav.Items.Where(p => p.Label.Contains(query, StringComparison.OrdinalIgnoreCase)).Select(p => (p.Label, p.Href, "Page", p.Glyph))
+            .Concat(_jobs.Where(j => j.Contains(query, StringComparison.OrdinalIgnoreCase)).Select(j => (j, $"jobs/{Uri.EscapeDataString(j)}", "Job", "square-terminal")))
+            .Take(Max)];
+    }
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        var results = Results();
+        if (results.Count == 0)
+        {
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case "ArrowDown":
+                _selected = (_selected + 1) % results.Count;
+                break;
+            case "ArrowUp":
+                _selected = (_selected + results.Count - 1) % results.Count;
+                break;
+            case "Enter":
+                _open = false;
+                Navigator.NavigateTo(results[Math.Min(_selected, results.Count - 1)].Href);
+                break;
+        }
+    }
+}

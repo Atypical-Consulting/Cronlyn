@@ -1,0 +1,77 @@
+@using DaisyBlazor.Charts
+@inject NavigationManager Navigator
+@*
+    The last runs as bars (height is duration, colour is state), oldest first, beside the next scheduled occurrences. The chart has no click,
+    so a row of real buttons lies over it, one per bar: each opens its execution, with the mouse or the keyboard.
+*@
+<section class="panel runs-panel" aria-labelledby="runs" data-runs-panel>
+    <div class="panel-head">
+        <h2 id="runs">@(Runs.Count == 0 ? (Next.Count == 1 ? "The next run" : $"The next {Next.Count} runs") : $"{Last}{(Next.Count > 0 ? $" and the next {Next.Count}" : "")}")</h2>
+        <span class="hint">height is duration@(Next.Count > 0 ? ", dashed bars are scheduled" : "") · click a bar</span>
+    </div>
+    @if (Runs.Count == 0 && Next.Count == 0)
+    {
+        <p class="empty">No execution yet.</p>
+    }
+    else
+    {
+        var oldestFirst = Runs.Reverse().ToList();
+        <div class="runbars">
+            @if (oldestFirst.Count > 0)
+            {
+                <div class="runbars-plot" style="--n: @oldestFirst.Count">
+                    <BarChart Data="@Points(oldestFirst)" Height="150px" ShowGrid="false" Title="@Last" ShowTitle="false" Class="runbars-chart" aria-hidden="true" />
+                    <div class="runbars-hit" data-run-bars>
+                        @foreach (var job in oldestFirst)
+                        {
+                            var name = $"{Ui.Label(job.State)}, {Ui.Relative(job.CreatedAt, Now)}{(Ui.Duration(job, Now) is { } duration ? $", {duration}" : "")}";
+                            <button type="button" class="@Ui.Css(job.State)" aria-label="@name" title="@name" @key="job.Id" @onclick="@(() => Navigator.NavigateTo(ExecutionSheet.Href(Navigator, job.Id)))"></button>
+                        }
+                    </div>
+                </div>
+            }
+            @if (Next.Count > 0)
+            {
+                <span class="now" title="Now"></span>
+                <div class="runbars-next" style="--n: @Next.Count" data-scheduled>
+                    @foreach (var at in Next)
+                    {
+                        <i class="fut" title="Scheduled · @Ui.Relative(at, Now)"><time class="sr-only" datetime="@at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)">@Ui.Relative(at, Now)</time></i>
+                    }
+                </div>
+            }
+        </div>
+        <div class="legend" aria-hidden="true">
+            @foreach (var state in Legend)
+            {
+                <span class="@Ui.Css(state)"><i></i>@Ui.Label(state)</span>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private string Last => Runs.Count == 1 ? "The last run" : $"Last {Runs.Count} runs";
+
+    private static readonly JobState[] Legend = [JobState.Succeeded, JobState.Running, JobState.Skipped, JobState.DeadLettered];
+
+    /// <summary>The executions to chart, newest first, as the page read them.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<JobExecution> Runs { get; set; } = [];
+
+    /// <summary>The next scheduled occurrences, soonest first; empty for an on-demand, paused or ended job.</summary>
+    [Parameter] public IReadOnlyList<DateTimeOffset> Next { get; set; } = [];
+
+    /// <summary>The time of the page's last load.</summary>
+    [Parameter] public DateTimeOffset Now { get; set; }
+
+    /// <summary>One bar per execution: its duration in milliseconds (its time so far while it runs, 0 when it never ran), in its state's colour.</summary>
+    private List<ChartDataPoint> Points(List<JobExecution> runs) => [.. runs.Select(job => new ChartDataPoint(
+        job.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+        job switch
+        {
+            { State: JobState.Running, StartedAt: { } started } => (Now - started).TotalMilliseconds,
+            { StartedAt: { } started, FinishedAt: { } finished } => (finished - started).TotalMilliseconds,
+            _ => 0,
+        },
+        $"var(--cr-state-{Ui.Css(job.State)[2..]})"))];
+}

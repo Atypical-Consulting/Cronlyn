@@ -1,0 +1,122 @@
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject CronlynDashboardOptions Options
+
+@*
+    Picks the page from the URL below the dashboard's path. Blazor's Router cannot be used: under a route group
+    (MapCronlynDashboard maps at a path chosen at runtime) it looks the endpoint's full template up among the @page templates.
+*@
+@{ var segments = Segments(); }
+<DashboardLayout Section="@(segments is [var first, ..] ? first : "")" AtSectionRoot="@(segments.Length <= 1)">
+    @switch (segments)
+    {
+        case []:
+            <Home />
+            break;
+        case ["floor"]:
+            <FloorPage />
+            break;
+        case ["runs"]:
+            <RunsPage />
+            break;
+        case ["dead-letters"]:
+            <RunsPage DeadLetters="true" />
+            break;
+        case ["llm"]:
+            <LlmUsagePage />
+            break;
+        case ["schedules"]:
+            <SchedulesPage />
+            break;
+        case ["queues"]:
+            <QueuesPage />
+            break;
+        case ["workers"]:
+            <WorkersPage />
+            break;
+        case ["alerts"]:
+            <AlertsPage />
+            break;
+        case ["jobs", var name]:
+            <JobPage Name="@Uri.UnescapeDataString(name)" />
+            break;
+        case ["executions", var id]:
+            <ExecutionPage Id="@id" Run="@Run()" />
+            break;
+        case ["audit"]:
+            <AuditPage />
+            break;
+        case ["approvals"]:
+            <ApprovalsPage />
+            break;
+        case ["approvals", var id]:
+            <ApprovalPage Id="@id" />
+            break;
+        default:
+            <PageTitle>Page not found · Cronlyn</PageTitle>
+            <PageHeader Title="Page not found" />
+            <Alert Kind="warning">This address is not a dashboard page. <a href="runs">Back to the runs</a></Alert>
+            break;
+    }
+    @* An execution's side sheet over any page, named by ?run=<id> (ExecutionSheet.Href); executions/<id> hosts its own. *@
+    @if (Run() is { } run && segments is not ["executions", _])
+    {
+        <ExecutionSheet @key="run" Id="@run" />
+    }
+</DashboardLayout>
+
+@code {
+    private static readonly string[] FilterKeys = ["name", "state", "queue", "tag", "from", "to", "cursor"];
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        RedirectOldAddress();
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        RedirectOldAddress();
+        InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>
+    /// The executions list used to be the dashboard's root: a shared <c>?state=DeadLettered</c> link goes to Dead letters (without its
+    /// state), any other filtered root address to Runs with the same query. While prerendering, ASP.NET Core answers this with a 302,
+    /// after the endpoint's authorization, so an anonymous user is challenged, never redirected.
+    /// </summary>
+    private void RedirectOldAddress()
+    {
+        var query = new Uri(Navigation.Uri).Query.TrimStart('?');
+        if (Segments().Length > 0 || query.Length == 0)
+        {
+            return;
+        }
+
+        var parts = query.Split('&', StringSplitOptions.RemoveEmptyEntries).Select(p => (Key: Uri.UnescapeDataString(p.Split('=')[0]), Part: p)).ToList();
+        if (!parts.Any(p => FilterKeys.Contains(p.Key, StringComparer.Ordinal)))
+        {
+            return;
+        }
+
+        var deadLetters = System.Web.HttpUtility.ParseQueryString(query)["state"] == nameof(JobState.DeadLettered);
+        var kept = deadLetters ? parts.Where(p => p.Key != "state").Select(p => p.Part) : parts.Select(p => p.Part);
+        var rest = string.Join('&', kept);
+        Navigation.NavigateTo(Root() + (deadLetters ? "dead-letters" : "runs") + (rest.Length > 0 ? "?" + rest : ""), replace: true);
+    }
+
+    // In the circuit the base URI is the page's <base href> (the dashboard's root); while prerendering it is the app's root.
+    private string Root() => RendererInfo.IsInteractive ? Navigation.BaseUri : Navigation.BaseUri + Options.Path.Trim('/') + "/";
+
+    private string? Run() => System.Web.HttpUtility.ParseQueryString(new Uri(Navigation.Uri).Query)["run"] is { Length: > 0 } run ? run : null;
+
+    private string[] Segments()
+    {
+        var root = Root();
+        var uri = Navigation.Uri.Split('?', '#')[0];
+        var relative = uri.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? uri[root.Length..] : "";
+        return relative.Split('/', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+}

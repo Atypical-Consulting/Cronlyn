@@ -1,0 +1,67 @@
+@* The side sheet of the factory floor's dead-letter tray: the dead letters by job, each with Retry. *@
+<DaisyBlazor.Modal Open="@Open" OpenChanged="@(open => open ? Task.CompletedTask : OnClose.InvokeAsync())" Title="@($"{Ui.Metric(DeadLettered)} dead-lettered")" Class="sheet" CloseOnEscapeKey="true" BackdropClick="true">
+    @if (Open)
+    {
+        <button type="button" class="btn btn-ghost btn-square sheet-close" aria-label="Close" @onclick="OnClose">@Ui.Icon("x")</button>
+        <div class="sheet-body" data-sheet-tray>
+            <p class="hint">Executions that used every attempt, grouped by job. Retry puts them back in their queue with a fresh attempt count.</p>
+            @if (Jobs.Count == 0)
+            {
+                <p class="empty" data-tray-empty>@Ui.Icon("circle-check")The tray is empty.</p>
+            }
+            else
+            {
+                @if (Total > Grouped)
+                {
+                    <p class="hint" data-grouped>Grouped from the newest @Ui.Metric(Grouped) of @Ui.Metric(Total) dead letters.</p>
+                }
+                <ul class="run-list">
+                    @foreach (var (job, count) in Jobs)
+                    {
+                        <li @key="job" data-job="@job">
+                            @Ui.Icon("octagon-x")
+                            <a class="mono strong" href="jobs/@Uri.EscapeDataString(job)">@job</a>
+                            @if (CanRetry)
+                            {
+                                <button type="button" class="btn btn-xs" data-act="retry" @onclick="@(() => OnRetry.InvokeAsync(job))">@Ui.Icon("rotate-ccw")Retry @Ui.Metric(count)</button>
+                            }
+                            else
+                            {
+                                <span class="num" title="@Ui.Exact(count)">@Ui.Metric(count)</span>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+            <div class="actions">
+                <a class="btn btn-ghost" href="dead-letters">Open Dead letters @Ui.Icon("arrow-right")</a>
+            </div>
+        </div>
+    }
+</DaisyBlazor.Modal>
+
+@code {
+    /// <summary>Whether the sheet is open.</summary>
+    [Parameter] public bool Open { get; set; }
+
+    /// <summary>Each job with a grouped dead letter, most first.</summary>
+    [Parameter] public IReadOnlyList<(string Job, long Count)> Jobs { get; set; } = [];
+
+    /// <summary>How many of the newest dead letters were grouped.</summary>
+    [Parameter] public long Grouped { get; set; }
+
+    /// <summary>Every dead letter: past the grouped share, the sheet says so.</summary>
+    [Parameter] public long Total { get; set; }
+
+    /// <summary>The dead letters the user may see, in the title.</summary>
+    [Parameter] public long DeadLettered { get; set; }
+
+    /// <summary>Whether the user may retry; without <c>jobs:write</c>, Retry is hidden (and refused by the server).</summary>
+    [Parameter] public bool CanRetry { get; set; }
+
+    /// <summary>Retries every dead letter of one job.</summary>
+    [Parameter] public EventCallback<string> OnRetry { get; set; }
+
+    /// <summary>Closes the sheet.</summary>
+    [Parameter] public EventCallback OnClose { get; set; }
+}

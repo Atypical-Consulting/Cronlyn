@@ -1,0 +1,159 @@
+@inherits LivePage
+@inject IJobScheduler Scheduler
+@inject IJobStorage Storage
+
+<PageHeader Title="Queues" Subtitle="Workers take jobs from the highest-priority queue first. Pausing a queue stops new claims; running jobs finish." />
+
+@if (Error is not null)
+{
+    <Alert>@Error</Alert>
+}
+
+<section class="panel scene-panel" aria-labelledby="queues-scene">
+    <div class="ph">
+        <h2 id="queues-scene">Factory floor</h2>
+        <span class="sub">Click a belt, a machine or a pallet</span>
+        <a class="btn btn-sm btn-ghost btn-square" href="floor" aria-label="Open the factory floor" title="Open the factory floor">@Ui.Icon("maximize-2")</a>
+    </div>
+    <QueuesScene Tall="true" />
+</section>
+
+<section class="panel" aria-labelledby="queues">
+    <div class="panel-head">
+        <h2 id="queues">All queues</h2>
+    </div>
+    @if (_queues.Count == 0)
+    {
+        <p class="empty">No queue yet: a queue appears once a job is declared or enqueued on it.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table queues" aria-label="Queues">
+                <thead>
+                    <tr>
+                        <th scope="col">Queue</th>
+                        <th scope="col">Status</th>
+                        @if (_waiting is not null)
+                        {
+                            <th scope="col" class="n">Waiting</th>
+                        }
+                        <th scope="col" class="n"><span class="sr-only">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var queue in _showAll ? _queues : _queues.Take(Shown))
+                    {
+                        var target = DashboardActions.QueueTarget(queue.Name);
+                        var canPause = !queue.IsPaused && Can(CronlynAction.Pause, target);
+                        <tr @key="queue.Name" data-queue="@queue.Name">
+                            <td data-label="Queue"><button type="button" class="rb" @onclick="@(() => _sheet = queue.Name)">@queue.Name</button></td>
+                            <td data-label="Status" data-queue-status>
+                                @if (queue.IsPaused)
+                                {
+                                    <span class="stc">
+                                        <DaisyBlazor.Chip Class="chip s-expired">@Ui.Icon("pause")Paused</DaisyBlazor.Chip>
+                                        <span class="pause-line" data-queue-pause>@PauseLine(queue)</span>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="hint">Active</span>
+                                }
+                            </td>
+                            @if (_waiting is not null)
+                            {
+                                var waiting = _waiting.GetValueOrDefault(queue.Name);
+                                <td data-label="Waiting" class="n num" data-queue-waiting title="@Ui.Exact(waiting)">@Ui.Metric(waiting)<span class="hint"> waiting</span></td>
+                            }
+                            <td class="n row-actions">
+                                @if (queue.IsPaused && Can(CronlynAction.Resume, target))
+                                {
+                                    <button type="button" class="btn btn-sm" data-act="resume" @onclick="@(() => ResumeAsync(queue.Name))">@Ui.Icon("play")Resume<span class="sr-only"> queue @queue.Name</span></button>
+                                }
+                                else if (canPause)
+                                {
+                                    <button type="button" class="btn btn-sm" data-act="pause" aria-expanded="@(_pausing == queue.Name ? "true" : "false")" aria-controls="pause-@queue.Name"
+                                            @onclick="@(() => TogglePauseForm(queue.Name))">@Ui.Icon("pause")Pause<span class="sr-only"> queue @queue.Name</span></button>
+                                }
+                            </td>
+                        </tr>
+                        @if (canPause && _pausing == queue.Name)
+                        {
+                            <tr @key="@("form:" + queue.Name)" class="form-row" data-queue-form="@queue.Name">
+                                <td colspan="4">
+                                    <form id="pause-@queue.Name" class="row-form" aria-label="Pause the queue @queue.Name" @onsubmit="@(() => PauseAsync(queue.Name, _reason))">
+                                        <label class="field">Reason (optional)<input name="reason" class="input" maxlength="500" autocomplete="off" placeholder="Mail provider outage" value="@_reason" @onchange="@(e => _reason = e.Value as string)" /></label>
+                                        <button type="submit" class="btn btn-primary">Pause queue</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (!_showAll && _queues.Count > Shown)
+        {
+            <button type="button" class="btn btn-ghost btn-sm show-more" @onclick="@(() => _showAll = true)">Show @(_queues.Count - Shown) more queues</button>
+        }
+    }
+</section>
+
+<QueueSheet Queue="@SheetQueue" Priority="@(SheetQueue is { } q ? _queues.IndexOf(q) + 1 : 0)" QueueCount="@_queues.Count" Waiting="@(SheetQueue is { } w ? _waiting?.GetValueOrDefault(w.Name) : null)" Now="@Now"
+            CanPause="@(SheetQueue is { IsPaused: false } p && Can(CronlynAction.Pause, DashboardActions.QueueTarget(p.Name)))"
+            CanResume="@(SheetQueue is { IsPaused: true } r && Can(CronlynAction.Resume, DashboardActions.QueueTarget(r.Name)))"
+            OnPause="@(reason => PauseAsync(_sheet!, reason))" OnResume="@(() => ResumeAsync(_sheet!))" OnClose="@(() => _sheet = null)" />
+
+@code {
+    /// <summary>The rows shown before "Show N more queues".</summary>
+    private const int Shown = 12;
+
+    private List<QueueStatus> _queues = [];
+    private Dictionary<string, long>? _waiting;
+    private bool _showAll;
+    private string? _sheet;
+    private string? _pausing;
+    private string? _reason;
+
+    private QueueStatus? SheetQueue => _sheet is null ? null : _queues.Find(q => q.Name == _sheet);
+
+    protected override async Task LoadAsync()
+    {
+        // Queues an Authorize rule hides from this user are left out, like their jobs.
+        _queues = [.. (await Scheduler.GetQueuesAsync()).Where(q => Can(CronlynAction.Read, DashboardActions.QueueTarget(q.Name)))];
+
+        // The waiting jobs come from the backlog the nodes read for their gauges, never from a job scan. Left out when Authorize rules may
+        // hide jobs: a count would reveal them.
+        _waiting = Actions.HasRules
+            ? null
+            : (await Storage.GetBacklogAsync()).GroupBy(b => b.Queue, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Sum(b => b.Count), StringComparer.Ordinal);
+    }
+
+    private RenderFragment PauseLine(QueueStatus queue)
+        => @<text>Paused@(queue.PausedBy is { } by ? $" by {by} " : " ")@Ui.When(queue.PausedAt, Now)@(queue.PauseReason is { } reason ? $": {reason}" : null)</text>;
+
+    private void TogglePauseForm(string queue) => (_pausing, _reason) = (_pausing == queue ? null : queue, null);
+
+    private async Task PauseAsync(string queue, string? reason)
+    {
+        _sheet = null;
+        reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        await RunAsync(a => a.PauseQueueAsync(queue, reason));
+        if (Error is null)
+        {
+            (_pausing, _reason) = (null, null);
+            ShowToast($"Paused {queue}. Running jobs finish; nothing new is claimed.", ("Resume", () => Actions.ResumeQueueAsync(queue), $"Resumed queue: {queue}."));
+        }
+    }
+
+    private async Task ResumeAsync(string queue)
+    {
+        _sheet = null;
+        await RunAsync(a => a.ResumeQueueAsync(queue));
+        if (Error is null)
+        {
+            ShowToast($"Resumed {queue}.", ("Pause again", () => Actions.PauseQueueAsync(queue), $"Paused queue: {queue}."));
+        }
+    }
+}

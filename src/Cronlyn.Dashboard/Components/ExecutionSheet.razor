@@ -1,0 +1,490 @@
+@inherits LivePage
+@inject IJobStorage Storage
+@inject IServiceProvider Services
+@inject SecretRedactor Redactor
+@inject CronlynAuthorization Authorization
+@inject DaisyBlazor.ISnackbar Snackbar
+@*
+    One execution in a side sheet over the page it was opened from (cronlyn.css .sheet): what it is, what happened in each attempt and
+    between them, what it cost, what it logged and what to do. The address carries it as ?run=<id> (DashboardRouter), or executions/<id>
+    (ExecutionPage). Closing it (its Close button, Escape, the backdrop) removes run from the address, or goes to the job's page.
+*@
+<DaisyBlazor.Modal @bind-Open="_open" @bind-Open:after="OnOpenChanged" Class="sheet" CloseOnEscapeKey="true" BackdropClick="true">
+    <TitleContent>
+        <h2 class="sheet-title">
+            @if (_job is { } title)
+            {
+                <small><a href="@JobHref(title.JobName)">@title.JobName</a> · execution</small>@Short(title.Id)
+            }
+            else
+            {
+                @:Execution not found
+            }
+        </h2>
+    </TitleContent>
+    <ChildContent>
+        <button type="button" class="btn btn-ghost btn-square sheet-close" aria-label="Close" @onclick="Close">@Ui.Icon("x")</button>
+        <div class="sheet-body" data-execution-sheet="@Id">
+            @if (_job is not { } job)
+            {
+                <p class="err" role="status">Execution not found: it was deleted, purged by retention, or you may not see it.</p>
+            }
+            else
+            {
+                <div class="sheet-state">
+                    <StateBadge State="job.State" />
+                    @if (ErrorLabel is { } errorLabel)
+                    {
+                        <span class="code" data-error>@errorLabel</span>
+                    }
+                    @if (job.CancelRequested && job.State == JobState.Running)
+                    {
+                        <span class="meta">Cancellation requested</span>
+                    }
+                </div>
+
+                @if ((Error ?? _explainError) is { } error)
+                {
+                    <Alert>@error</Alert>
+                }
+
+                <dl class="sheet-facts">
+                    <dt>Execution id</dt><dd class="mono id-full">@job.Id</dd>
+                    <dt>Queue</dt><dd class="mono">@job.Queue</dd>
+                    <dt>Worker</dt><dd class="mono">@(job.NodeId ?? _attempts.LastOrDefault()?.NodeId ?? "–")</dd>
+                    <dt>Created</dt><dd>@Ui.When(job.CreatedAt, Now)</dd>
+                    <dt>Duration</dt><dd class="num">@(Ui.Duration(job, Now) ?? "–")</dd>
+                    @if (job.State is JobState.Scheduled or JobState.Enqueued)
+                    {
+                        <dt>Due</dt><dd>@Ui.When(job.DueAt, Now)</dd>
+                    }
+                    @if (job.FinishedAt is { } finished)
+                    {
+                        <dt>Finished</dt><dd>@Ui.When(finished, Now)</dd>
+                    }
+                    @if (job.Metadata.TryGetValue(Cronlyn.Engine.Calendars.SkipReasonKey, out var skipReason))
+                    {
+                        <dt>Skipped</dt><dd data-skip-reason>@skipReason</dd>
+                    }
+                    @if (job.ExpiresAt is { } expires)
+                    {
+                        <dt>Expires</dt><dd>@Ui.When(expires, Now)</dd>
+                    }
+                    @if (job.Tags.Count > 0)
+                    {
+                        <dt>Tags</dt>
+                        <dd class="tags">
+                            @foreach (var (key, value) in job.Tags.OrderBy(t => t.Key, StringComparer.Ordinal))
+                            {
+                                <a class="tag" data-tag="@($"{key}:{value}")" href="@TagHref($"{key}:{value}")" title="Executions with this tag">@key: @value</a>
+                            }
+                        </dd>
+                    }
+                </dl>
+
+                <div class="actions" data-sheet-actions>
+                    @if (Can(CronlynAction.Retry, Target(job)) || Can(CronlynAction.Delete, Target(job)))
+                    {
+                        <ExecutionActions Job="job" CanWrite="@Can(CronlynAction.Retry, Target(job))" CanDelete="@Can(CronlynAction.Delete, Target(job))" OnAction="OnActionAsync" />
+                    }
+                    @if (HasFailed)
+                    {
+                        @* Read-only, so viewers may use it too. *@
+                        <button type="button" class="btn" disabled="@_explaining" @onclick="ExplainAsync">@Ui.Icon("scan-search")Explain</button>
+                    }
+                    <a class="btn btn-ghost" href="@JobHref(job.JobName)">Open job@(Ui.Icon("arrow-right"))</a>
+                </div>
+                @if (_explaining)
+                {
+                    <p class="hint" role="status">Reading the attempts and logs…</p>
+                }
+
+                @if (_explanation is { } explanation)
+                {
+                    <section class="explanation" data-explanation="@job.Id" aria-labelledby="why">
+                        <div class="h3row">
+                            <h3 id="why">Why it failed</h3>
+                            @if (explanation.WrittenByModel)
+                            {
+                                <span class="tag">Written by a model</span>
+                            }
+                        </div>
+                        <p data-explanation-summary>@explanation.Summary</p>
+                        <h3>Probable cause</h3>
+                        <p data-explanation-cause>@explanation.ProbableCause</p>
+                        <h3>Suggested fixes</h3>
+                        <ul class="fixes" data-explanation-fixes>
+                            @foreach (var fix in explanation.SuggestedFixes)
+                            {
+                                <li>@fix</li>
+                            }
+                        </ul>
+                    </section>
+                }
+
+                @if (job.State == JobState.Running && job.Progress is { } progress)
+                {
+                    <div class="sheet-progress" data-progress="@progress">
+                        <div class="h3row"><h3>Progress</h3><span class="num hint">@progress %</span></div>
+                        <progress max="100" value="@progress" aria-label="Progress"></progress>
+                    </div>
+                }
+
+                @if (Timeline() is { Count: > 0 } segments)
+                {
+                    <div class="sheet-timeline">
+                        <h3>Timeline</h3>
+                        <ol class="tl" data-timeline aria-label="@string.Join(", ", segments.Select(s => $"{s.Label} {s.Duration}"))">
+                            @foreach (var segment in segments)
+                            {
+                                <li data-segment class="@segment.Css">
+                                    <span class="tl-label">@segment.Label</span>
+                                    <span class="tl-track"><i class="@segment.Kind" style="@segment.Style"></i></span>
+                                    <span class="tl-duration num">@segment.Duration</span>
+                                </li>
+                            }
+                        </ol>
+                    </div>
+                }
+
+                @if (_llm.Count > 0)
+                {
+                    <section class="sheet-llm" data-llm aria-labelledby="llm">
+                        <h3 id="llm">LLM usage</h3>
+                        <table class="llm-table">
+                            <tbody>
+                                @foreach (var row in _llm)
+                                {
+                                    var summary = _llm.Count == 1 || row.Total;
+                                    <tr class="@(row.Total ? "total" : null)">
+                                        <th scope="row">@row.Label</th>
+                                        <td class="mono">@row.Model</td>
+                                        <td class="num" data-llm-tokens="@(summary ? "" : null)" data-input="@(summary ? row.Input : null)" data-output="@(summary ? row.Output : null)"><span title="@Ui.Exact(row.Input)">@Ui.Metric(row.Input)</span> in · <span title="@Ui.Exact(row.Output)">@Ui.Metric(row.Output)</span> out</td>
+                                        <td class="num">
+                                            @if (row.Cost is { } cost)
+                                            {
+                                                <span data-llm-cost="@(summary ? "" : null)">@cost</span> <span class="hint">estimated</span>
+                                            }
+                                            else
+                                            {
+                                                <span data-llm-cost="@(summary ? "" : null)">No price configured</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </section>
+                }
+
+                @if (_attempts.LastOrDefault(a => a.Summary is not null || a.Metrics.Count > 0) is { } report)
+                {
+                    <div class="sheet-report" data-run-report data-attempt="@report.Number">
+                        <h3>Run report</h3>
+                        <dl class="kv">
+                            @if (report.Summary is { } reportSummary)
+                            {
+                                <dt>Summary</dt><dd data-run-summary>@Redact(reportSummary)</dd>
+                            }
+                            @foreach (var (name, value) in report.Metrics.OrderBy(m => m.Key, StringComparer.Ordinal))
+                            {
+                                <div data-metric="@name"><dt class="mono">@name</dt> <dd class="num">@value.ToString(CultureInfo.InvariantCulture)</dd></div>
+                            }
+                        </dl>
+                    </div>
+                }
+
+                <div class="sheet-logs">
+                    <div class="h3row">
+                        <h3 id="@($"logs-{job.Id}")">Logs</h3>
+                        @if (job.State == JobState.Running)
+                        {
+                            <span class="livedot" data-live>live</span>
+                        }
+                        <span class="hint logs-note">UTC · secrets redacted</span>
+                    </div>
+                    @if (_logs.Count == 0)
+                    {
+                        <p class="empty">No log line yet. Lines the job writes through <code>ILogger</code> appear here as they are written.</p>
+                    }
+                    else
+                    {
+                        @* Reversed flex column: the browser keeps the box at its newest line, and holds the position once the operator scrolls up. *@
+                        <div class="logs-scroll" tabindex="0" aria-labelledby="@($"logs-{job.Id}")">
+                            <ol class="logs" data-logs role="log" aria-labelledby="@($"logs-{job.Id}")">
+                                @foreach (var line in _logs)
+                                {
+                                    var (head, rest) = line.Exception is { } exception ? Ui.Split(Redact(exception)!) : ("", null);
+                                    <li class="lv-@line.Level.ToString().ToLowerInvariant()">
+                                        <time datetime="@line.Timestamp.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)" title="@Ui.Utc(line.Timestamp)">@line.Timestamp.UtcDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture)</time>
+                                        <b class="lv">@Level(line.Level)</b>
+                                        <span class="msg">@Redact(line.Message)@if (line.Exception is not null) {<i class="ex">@head</i>}@if (rest is not null) {<details class="trace trace-log"><summary>Stack trace</summary><pre class="code-block">@(_fullPaths ? rest : Ui.ShortPaths(rest))</pre></details>}</span>
+                                    </li>
+                                }
+                            </ol>
+                        </div>
+                    }
+                </div>
+
+                @if (LatestFailed is { } failed)
+                {
+                    <details class="fold" data-stack-trace>
+                        <summary>Stack trace</summary>
+                        <pre class="code-block">@Trace(failed.ExceptionDetails is { Length: > 0 } details ? details : $"{failed.ExceptionType}: {failed.ExceptionMessage}")</pre>
+                        <button type="button" class="link" @onclick="@(() => _fullPaths = !_fullPaths)">@(_fullPaths ? "Cut file paths" : "Show full file paths")</button>
+                    </details>
+                }
+                @if (job.Payload is { Length: > 0 } payload)
+                {
+                    <details class="fold"><summary>Payload</summary><pre class="code-block" data-payload>@Authorization.ShowPayload(Permissions, payload, Redactor)</pre></details>
+                }
+                @if (job.Result is { Length: > 0 } result)
+                {
+                    <details class="fold"><summary>Result</summary><pre class="code-block">@Redact(result)</pre></details>
+                }
+            }
+        </div>
+        @* The toasts of the sheet's actions: the page's own toasts sit under the modal backdrop, inert while the sheet is open. *@
+        <DaisyBlazor.SnackbarProvider Position="DaisyBlazor.Origin.BottomCenter" AlertClass="cr-toast" />
+    </ChildContent>
+</DaisyBlazor.Modal>
+
+@code {
+    private bool _open = true;
+    private JobExecution? _job;
+    private IReadOnlyList<JobAttempt> _attempts = [];
+    private IReadOnlyList<ExecutionLogEntry> _logs = [];
+    private List<LlmRow> _llm = [];
+    private FailureExplanation? _explanation;
+    private string? _explainError;
+    private bool _explaining;
+    private bool _fullPaths;
+
+    /// <summary>The execution's id: 32 hex digits.</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    /// <summary>The current address with <c>run</c> set to <paramref name="id"/>: the link that opens an execution's sheet over the page.</summary>
+    internal static string Href(NavigationManager navigation, JobId id) => navigation.GetUriWithQueryParameter("run", id.ToString());
+
+    /// <summary>One LLM row: an attempt that called a model, or the total of several.</summary>
+    private sealed record LlmRow(string Label, string Model, long Input, long Output, string? Cost, bool Total);
+
+    /// <summary>One segment of the timeline: its label, its bar on the shared axis (left and width in %), its colour and its duration.</summary>
+    private sealed record Segment(string Label, string Css, string Kind, string Style, string Duration);
+
+    private bool HasFailed => _job?.State == JobState.DeadLettered || LatestFailed is not null;
+
+    private JobAttempt? LatestFailed => _attempts.LastOrDefault(a => a.Outcome is AttemptOutcome.Failed or AttemptOutcome.TimedOut);
+
+    /// <summary>The execution's error code, else the short exception type of its latest failed attempt.</summary>
+    private string? ErrorLabel => _job?.ErrorCode ?? LatestFailed?.ExceptionType?.Split('.')[^1];
+
+    private static string Short(JobId id) => id.ToString() is var text ? $"{text[..8]}…{text[^4..]}" : "";
+
+    private static string JobHref(string name) => $"jobs/{Uri.EscapeDataString(name)}";
+
+    private static JobTarget Target(JobExecution job) => new(job.JobName, job.Queue, job.Id);
+
+    /// <summary>On the Runs list, the tag joins the tags already in its filter (and the sheet closes); elsewhere it opens the Runs list filtered by it.</summary>
+    private string TagHref(string tag)
+        => new Uri(Navigator.Uri).AbsolutePath.EndsWith("/runs", StringComparison.Ordinal)
+            ? Navigator.GetUriWithQueryParameters(new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["tag"] = QueryValues("tag").Append(tag).Distinct(StringComparer.Ordinal).ToArray(),
+                ["run"] = null,
+            })
+            : $"runs?tag={Uri.EscapeDataString(tag)}";
+
+    /// <summary>Secrets (passwords, keys, tokens) are replaced by [REDACTED] on the server, before rendering, for every user.</summary>
+    private string? Redact(string? text) => text is null ? null : Redactor.Redact(text);
+
+    /// <summary>A redacted stack trace; its absolute file paths are shortened unless the operator asked for them.</summary>
+    private string Trace(string details) => Redact(_fullPaths ? details : Ui.ShortPaths(details))!;
+
+    private static string Level(Microsoft.Extensions.Logging.LogLevel level) => level switch
+    {
+        Microsoft.Extensions.Logging.LogLevel.Information => "Info",
+        Microsoft.Extensions.Logging.LogLevel.Warning => "Warn",
+        _ => level.ToString(),
+    };
+
+    protected override async Task LoadAsync()
+    {
+        _job = JobId.TryParse(Id, out var id) ? await Storage.GetJobAsync(id) : null;
+        _job = _job is not null && CanSee(_job) ? _job : null;
+        _attempts = _job is null ? [] : await Storage.GetAttemptsAsync(id);
+        _logs = _job is null ? [] : await Storage.GetLogsAsync(id);
+        _llm = Usage(_attempts);
+    }
+
+    /// <summary>
+    /// The wait in the queue (from the creation to the first attempt), each attempt and the backoff between two, on one axis that runs from the
+    /// creation to now (while an attempt runs) or to the last finish. Empty before the first attempt.
+    /// </summary>
+    private List<Segment> Timeline()
+    {
+        if (_job is not { } job || _attempts.Count == 0)
+        {
+            return [];
+        }
+
+        var start = job.CreatedAt;
+        var end = _attempts.Max(a => a.FinishedAt ?? Now);
+        var total = Math.Max((end - start).TotalMilliseconds, 1);
+        string Style(DateTimeOffset from, DateTimeOffset to) => string.Create(CultureInfo.InvariantCulture,
+            $"left: {(from - start).TotalMilliseconds / total * 100:0.##}%; width: {Math.Max((to - from).TotalMilliseconds / total * 100, 0.6):0.##}%");
+
+        var first = _attempts[0];
+        List<Segment> segments = [new("Waiting in queue", "s-enqueued", "", Style(start, first.StartedAt), Ui.Duration(first.StartedAt - start))];
+        for (var i = 0; i < _attempts.Count; i++)
+        {
+            var attempt = _attempts[i];
+            if (i > 0 && _attempts[i - 1].FinishedAt is { } previous)
+            {
+                segments.Add(new("Backoff", "s-skipped", "gap", Style(previous, attempt.StartedAt), Ui.Duration(attempt.StartedAt - previous)));
+            }
+
+            segments.Add(attempt.Outcome is { } outcome
+                ? new($"Attempt {attempt.Number} · {Word(outcome)}", Css(outcome), "", Style(attempt.StartedAt, attempt.FinishedAt ?? Now), Ui.Duration(attempt.StartedAt, attempt.FinishedAt, Now))
+                : new($"Attempt {attempt.Number} · running", "s-running", "live", Style(attempt.StartedAt, Now), "running"));
+        }
+
+        return segments;
+    }
+
+    private static string Word(AttemptOutcome outcome) => outcome == AttemptOutcome.TimedOut ? "timed out" : outcome.ToString().ToLowerInvariant();
+
+    private static string Css(AttemptOutcome outcome) => outcome switch
+    {
+        AttemptOutcome.Succeeded => "s-succeeded",
+        AttemptOutcome.Failed or AttemptOutcome.TimedOut => "s-dead-lettered",
+        AttemptOutcome.Cancelled => "s-cancelled",
+        AttemptOutcome.Skipped => "s-skipped",
+        _ => "s-enqueued", // released or throttled: back in the queue
+    };
+
+    /// <summary>What the attempts' metadata says about LLM calls (Cronlyn.AI): one row per attempt that called a model, and their total from two on.</summary>
+    private static List<LlmRow> Usage(IReadOnlyList<JobAttempt> attempts)
+    {
+        var calls = attempts.Where(a => a.Metadata.ContainsKey("llm.model")).ToList();
+        static long Count(JobAttempt a, string key) => a.Metadata.TryGetValue(key, out var value) && long.TryParse(value, CultureInfo.InvariantCulture, out var n) ? n : 0;
+        static string? Cost(IEnumerable<JobAttempt> priced)
+        {
+            var costs = priced
+                .Where(a => a.Metadata.ContainsKey(Cronlyn.Engine.LlmSpend.CostKey))
+                .GroupBy(a => a.Metadata.GetValueOrDefault(Cronlyn.Engine.LlmSpend.CurrencyKey, ""), StringComparer.Ordinal)
+                .Select(g => $"{Cronlyn.Engine.LlmSpend.Format(g.Sum(a => decimal.Parse(a.Metadata[Cronlyn.Engine.LlmSpend.CostKey], CultureInfo.InvariantCulture)))} {g.Key}".TrimEnd())
+                .ToList();
+            return costs.Count == 0 ? null : string.Join(" + ", costs);
+        }
+
+        List<LlmRow> rows = [.. calls.Select(a => new LlmRow(
+            $"Attempt {a.Number}",
+            a.Metadata["llm.model"] + (a.Metadata.GetValueOrDefault("llm.fallback") is { } fallback ? $" → {fallback}" : ""),
+            Count(a, "llm.input_tokens"),
+            Count(a, "llm.output_tokens"),
+            Cost([a]),
+            Total: false))];
+        if (calls.Count > 1)
+        {
+            rows.Add(new LlmRow("Total", "", calls.Sum(a => Count(a, "llm.input_tokens")), calls.Sum(a => Count(a, "llm.output_tokens")), Cost(calls), Total: true));
+        }
+
+        return rows;
+    }
+
+    /// <summary>The registered explainer (an LLM with Cronlyn.AI, rules otherwise), from the circuit's scope. It redacts secrets itself.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Whatever the explainer throws is shown to the operator in the sheet.")]
+    private async Task ExplainAsync()
+    {
+        (_explanation, _explainError, _explaining) = (null, null, true);
+        try
+        {
+            _explanation = await Services.GetRequiredService<IFailureExplainer>().ExplainAsync(_job!.Id);
+        }
+        catch (Exception exception)
+        {
+            _explainError = exception.Message;
+        }
+        finally
+        {
+            _explaining = false;
+        }
+    }
+
+    private void OnOpenChanged()
+    {
+        if (!_open)
+        {
+            Close();
+        }
+    }
+
+    /// <summary>Removes <c>run</c> from the address; without it (executions/&lt;id&gt;), goes to the job's page.</summary>
+    private void Close() => Close(_job?.JobName);
+
+    private void Close(string? jobName)
+        => Navigator.NavigateTo(Query("run") is not null
+            ? Navigator.GetUriWithQueryParameter("run", (string?)null)
+            : jobName is null ? "runs" : JobHref(jobName));
+
+    /// <summary>Runs the action; Retry, Run again and Cancel keep the sheet open and offer their inverse in a toast, Delete closes it.</summary>
+    private async Task OnActionAsync(string action)
+    {
+        var job = _job!;
+        var what = $"execution {job.Id.ToString()[..8]} of {job.JobName}";
+        JobId? copy = null;
+        await RunAsync(action == "run-again" ? async a => copy = await a.RunAgainAsync(job.Id) : ExecutionActions.For(job.Id, action));
+        if (Error is not null)
+        {
+            return;
+        }
+
+        switch (action)
+        {
+            case "retry":
+                Toast($"Retried {what}.", "Cancel it", () => Actions.CancelAsync(job.Id), $"Cancelled {what}.");
+                break;
+            case "run-again" when copy is { } id:
+                Toast($"Enqueued a new execution of {job.JobName} with the same payload. The succeeded one stays as it was.", "Cancel it",
+                    () => Actions.CancelAsync(id), $"Cancelled execution {id.ToString()[..8]} of {job.JobName}.");
+                break;
+            case "cancel":
+                Toast($"Cancelled {what}.", "Retry it", () => Actions.RetryAsync(job.Id), $"Retried {what}.");
+                break;
+            case "delete":
+                Close(job.JobName);
+                Snackbar.Add($"Deleted {what}.", DaisyBlazor.Severity.Normal, Quiet);
+                break;
+        }
+    }
+
+    /// <summary>Says what happened and offers the real inverse action (never an undo); the inverse says what it did in a toast of its own.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Whatever the inverse action throws is shown to the operator in a toast, redacted.")]
+    private void Toast(string message, string action, Func<Task> inverse, string done) => Snackbar.Add(message, DaisyBlazor.Severity.Normal, o =>
+    {
+        o.Action = action;
+        o.OnAction = async () =>
+        {
+            try
+            {
+                await inverse();
+                Snackbar.Add(done, DaisyBlazor.Severity.Normal, Quiet);
+            }
+            catch (Exception exception)
+            {
+                Snackbar.Add(ErrorRedactor.Redact(exception.Message), DaisyBlazor.Severity.Error, Quiet);
+            }
+
+            await InvokeAsync(StateHasChanged);
+        };
+        Quiet(o);
+    });
+
+    private static void Quiet(DaisyBlazor.SnackbarOptions o)
+    {
+        o.VisibleStateDuration = 6000;
+        o.HideIcon = true;
+        o.ShowCloseIcon = false;
+    }
+}

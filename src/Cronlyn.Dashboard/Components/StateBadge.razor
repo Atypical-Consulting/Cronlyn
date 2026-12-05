@@ -1,0 +1,6 @@
+@* A job state: its brand colour, its Lucide glyph and its name, never colour alone (brand/BRAND.md, "Job states"). *@
+<span class="chip @Ui.Css(State)" data-state="@State">@Ui.Icon(Ui.Glyph(State))@Ui.Label(State)</span>
+
+@code {
+    [Parameter, EditorRequired] public JobState State { get; set; }
+}

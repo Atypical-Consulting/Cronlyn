@@ -1,0 +1,13 @@
+@* An error (announced at once: role="alert") or a warning (a polite status). The class "alert" is what the specs look for after an action. *@
+<div class="alert alert-@Kind" role="@(Kind == "error" ? "alert" : "status")">
+    @Ui.Icon(Kind == "error" ? "circle-x" : "triangle-alert")
+    <div>@ChildContent</div>
+</div>
+
+@code {
+    /// <summary><c>error</c> or <c>warning</c>.</summary>
+    [Parameter] public string Kind { get; set; } = "error";
+
+    /// <summary>The message.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}
