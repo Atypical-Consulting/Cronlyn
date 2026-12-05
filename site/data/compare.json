@@ -64,7 +64,7 @@
         },
         {
           "feature": "Dashboard search and filters",
-          "cronlyn": { "mark": "yes", "text": "Name, state, queue, time range; a filter is a shareable link", "docs": [["../docs/dashboard.html#search-and-filter", "search and filter"]] },
+          "cronlyn": { "mark": "yes", "text": "Name, state, queue, time range; a filter is a shareable link", "docs": [["../docs/dashboard.html#runs-and-dead-letters", "runs and dead letters"]] },
           "hangfire": { "mark": "partial", "text": "Community: a2n.Hangfire.Dashboard; core issue #717 open", "src": ["hangfire-717", "hangfire-extensions"] },
           "quartz": { "mark": "yes", "text": "Since 4.3", "src": ["quartz-dashboard"] },
           "tickerq": { "mark": "yes", "text": "Search by function or job ID; filter by status, node, function", "src": ["tickerq-changelog", "tickerq-dashboard-tour"] }

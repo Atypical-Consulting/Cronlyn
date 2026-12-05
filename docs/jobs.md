@@ -75,7 +75,7 @@ await jobs.EnqueueAsync<ChargeOrder>(payload, new EnqueueOptions
 var page = await jobs.QueryJobsAsync(new JobFilter { Tags = new Dictionary<string, string> { ["order"] = "981" } });
 ```
 
-A query with tags returns the jobs that carry every pair it lists, exactly. The same `JobFilter.Tags` replays jobs in bulk (see [Execution](execution.md#replay-dead-lettered-jobs-in-bulk)), searches the [dashboard](dashboard.md#search-and-filter) (`/cronlyn?tag=order:981`) and the MCP tool [`list_jobs`](mcp.md#tools): "find the job for order 981".
+A query with tags returns the jobs that carry every pair it lists, exactly. The same `JobFilter.Tags` replays jobs in bulk (see [Execution](execution.md#replay-dead-lettered-jobs-in-bulk)), searches the [dashboard](dashboard.md#runs-and-dead-letters) (`/cronlyn/runs?tag=order:981`) and the MCP tool [`list_jobs`](mcp.md#tools): "find the job for order 981".
 
 Tags are set when the job is created: in `EnqueueOptions.Tags`, or by an [enqueue filter](execution.md#enqueue-filters). A running job reads them from `context.Tags` but does not change them; what it learns while running goes in its [run report](#run-report).
 

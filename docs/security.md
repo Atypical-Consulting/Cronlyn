@@ -39,8 +39,8 @@ Each action needs one permission:
 | `Read` | `jobs:read` | lists and pages | `list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `diagnose_job`, `list_job_types`, `list_queues`, `list_nodes`, `get_health`, `list_approvals`, `list_recurring_jobs` | every `GET` but the audit log, `POST /v1/recurring-jobs/{name}/preview` |
 | `Schedule` | `jobs:write` | | `schedule_job` | `POST /v1/jobs`, `PUT /v1/recurring-jobs/{name}` |
 | `Update` | `jobs:write` | | `update_job` | `PATCH /v1/jobs/{id}` |
-| `Retry` | `jobs:write` | Retry, Run again, Retry all | `retry_job`, `retry_jobs` | `.../retry` |
-| `Cancel` | `jobs:write` | Cancel | `cancel_job`, `cancel_jobs` | `.../cancel` |
+| `Retry` | `jobs:write` | Retry, Run again, Retry all, bulk Retry | `retry_job`, `retry_jobs` | `.../retry` |
+| `Cancel` | `jobs:write` | Cancel, bulk Cancel | `cancel_job`, `cancel_jobs` | `.../cancel` |
 | `Trigger` | `jobs:write` | Trigger, Backfill | `trigger_job`, `backfill_job` | `.../trigger`, `.../backfill` |
 | `Pause`, `Resume` | `jobs:write` | Pause, Resume (a recurring job or a queue) | `pause_job`, `pause_queue` (`resume: true`) | `.../pause`, `.../resume` |
 | `ChangeSchedule` | `jobs:write` | Change schedule | `schedule_job` on an existing recurring job | `PUT /v1/recurring-jobs/{name}` on an existing one |
@@ -148,7 +148,7 @@ Write rules that fail closed: treat a null `Queue` as the most protected queue, 
 
 The rules run on the server, wherever an action happens: every dashboard action, every MCP tool, every API route, and `ApprovalService.ApproveAsync` and `RejectAsync` called from your code. For an approval, the job is the one the request is about: the execution or recurring job an agent's call names, or the workflow.
 
-A job the rules refuse for `CronlynAction.Read` is left out of lists: the dashboard's executions, recurring jobs, history, approval list and audit page (the entries about that job), and the MCP and API lists; its pages show "not found". The lists are filtered after paging, so a page can hold fewer items than its size. Bulk calls (**Retry all**, `retry_jobs`, `cancel_jobs`, the API's bulk routes) only change, and only count, the jobs the rules let the user act on. An MCP refusal names the job id or name the caller gave, never the name of a job it resolves to.
+A job the rules refuse for `CronlynAction.Read` is left out of lists: the dashboard's executions, recurring jobs, history, approval list and audit page (the entries about that job), and the MCP and API lists; its pages show "not found". The lists are filtered after paging, so a page can hold fewer items than its size. Bulk calls (**Retry all**, the selection bar's **Retry** and **Cancel**, `retry_jobs`, `cancel_jobs`, the API's bulk routes) only change, and only count, the jobs the rules let the user act on. An MCP refusal names the job id or name the caller gave, never the name of a job it resolves to.
 
 A refusal keeps the usual answer: `CRN-FORBIDDEN` for an MCP tool or an API route (HTTP 403), `CRN-APPROVAL-FORBIDDEN` for an approval, an error on the dashboard page. Every refusal is recorded in the audit log as a failed action, with the user's identity.
 
