@@ -9,7 +9,8 @@ namespace Cronlyn.Redis;
 /// Layout: <c>job:{id}</c> hash; indexes <c>jobs</c>, <c>jobs:name:{name}</c>, <c>state:{state}</c> (by creation, scored with <c>cs</c>, see <c>RedisJobStorage.CreatedScore</c>), <c>ready:{queue}</c> (<c>ready:{queue}\n{tenant}</c> for a job with a tenant, likewise for <c>sched:</c>; <c>tenants:{queue}</c> scores each tenant with the claim turn that served it last),
 /// <c>sched:{queue}</c>, <c>sched</c> (by due time), <c>backlog:{name}\n{queue}</c> (the Enqueued jobs of a name in a queue, by due time) with
 /// <c>backlogs</c> (the set of those that are not empty), <c>jobs:tag:{key}:{value}</c> (by creation, like <c>jobs</c>), <c>held:{name}\n{key}</c> (enqueued jobs taken out of <c>ready:{queue}</c> while their
-/// concurrency key is at its limit, put back when a job of that key stops running), <c>expiring</c>, <c>finished</c>, <c>changes</c> (one member per job change, by its time in milliseconds); running sets per name, per name and key, per recurring job
+/// concurrency key is at its limit, put back when a job of that key stops running), <c>held:{name}</c> (the same while their job name is at its
+/// job-wide limit, put back by an acquire that finds the name with free slots), <c>expiring</c>, <c>finished</c>, <c>changes</c> (one member per job change, by its time in milliseconds); running sets per name, per name and key, per recurring job
 /// and per node; <c>recwait:{name}</c>, the waiting (scheduled or enqueued) jobs of a recurring job; <c>occ:{key}</c>, <c>idem:{name}\n{key}</c>;
 /// <c>attempt:{id}:{n}</c> hashes; <c>logs:{id}</c> lists; <c>node:{id}</c> hashes. Recurring jobs: <c>rec:{name}</c> hashes, indexed by
 /// <c>recnames</c> and <c>recnames:{jobName}</c> (lexicographic sorted sets of names), <c>recdue:{jobName}</c> (the ones not paused, by next due
@@ -44,15 +45,14 @@ internal static class RedisScripts
           if j.node then sets[#sets + 1] = P .. 'node:jobs:' .. j.node end
           return sets
         end
-        -- A job of this name and key stops running: its held jobs go back to their queues, to be checked against the limit again.
-        local function wake(name, ckey)
-          local key = P .. 'held:' .. name .. '\n' .. ckey
-          local held = redis.call('ZRANGE', key, 0, -1, 'WITHSCORES')
+        -- Puts the first upto jobs of a held set (all of them without upto) back in their queues, to be checked against the limits again.
+        local function wake(key, upto)
+          local held = redis.call('ZRANGE', key, 0, (upto or 0) - 1, 'WITHSCORES')
           for i = 1, #held, 2 do
             local f = redis.call('HMGET', P .. 'job:' .. held[i], 'queue', 'tenant')
             if f[1] then redis.call('ZADD', P .. 'ready:' .. lane(f[1], f[2]), held[i + 1], held[i]) end
+            redis.call('ZREM', key, held[i])
           end
-          if #held > 0 then redis.call('DEL', key) end
         end
         -- The backlog of a job name in a queue: its Enqueued jobs by due time (held ones included), and the set of non-empty backlogs.
         -- ponytail: jobs already Enqueued when an older version upgrades are missing from it until they leave the state (one pass over state:1 would backfill).
@@ -78,11 +78,13 @@ internal static class RedisScripts
             local b = backlog(j)
             redis.call('ZREM', P .. 'backlog:' .. b, id)
             if redis.call('ZCARD', P .. 'backlog:' .. b) == 0 then redis.call('SREM', P .. 'backlogs', b) end
+            redis.call('ZREM', P .. 'held:' .. j.name, id)
             if j.ckey then redis.call('ZREM', P .. 'held:' .. j.name .. '\n' .. j.ckey, id) end
             redis.call('ZREM', P .. 'expiring', id)
           elseif s == '2' then
             for _, k in ipairs(runningSets(j)) do redis.call('SREM', k, id) end
-            if j.ckey then wake(j.name, j.ckey) end
+            -- A job of this name and key stops running: the jobs its key held go back to their queues.
+            if j.ckey then wake(P .. 'held:' .. j.name .. '\n' .. j.ckey) end
           else
             redis.call('ZREM', P .. 'finished', id)
           end
@@ -255,7 +257,7 @@ internal static class RedisScripts
         for _, n in ipairs(r.names) do names[n] = true end
         for _, n in ipairs(r.roles) do roles[n] = true end
         local now = tonumber(r.now)
-        -- Returns true, or false and whether the only obstacle is the job's concurrency key being at its limit.
+        -- Returns true, or false and the held set to move the job to when the only obstacle is a concurrency limit (the job-wide one or its key's).
         local function allowed(j)
           if not names[j.name] then return false end
           if j.expires and tonumber(j.expires) <= now then return false end
@@ -265,8 +267,10 @@ internal static class RedisScripts
           local limit = r.limits[j.name]
           if limit then
             local most, per = nn(limit.max), nn(limit.perKey)
-            if most and redis.call('SCARD', P .. 'running:name:' .. j.name) >= most then return false end
-            if per and j.ckey and redis.call('SCARD', P .. 'running:key:' .. j.name .. '\n' .. j.ckey) >= per then return false, true end
+            if most and redis.call('SCARD', P .. 'running:name:' .. j.name) >= most then return false, P .. 'held:' .. j.name end
+            if per and j.ckey and redis.call('SCARD', P .. 'running:key:' .. j.name .. '\n' .. j.ckey) >= per then
+              return false, P .. 'held:' .. j.name .. '\n' .. j.ckey
+            end
           end
           return true
         end
@@ -293,7 +297,19 @@ internal static class RedisScripts
           function s.skip(removed) s.i = s.i + 2; if removed then s.gone = s.gone + 1 end end
           return s
         end
-        -- ponytail: jobs held back by roles or a job-wide limit are rescanned on each acquire; only those held back by their key leave the queue.
+        -- ponytail: jobs held back by roles (or a job name this node does not run) are rescanned on each acquire, as only some nodes are
+        -- concerned; those held back by a concurrency limit leave the queue for a held set.
+        -- A job name below its job-wide limit (or without one) gets back the jobs it held, as many as it has free slots, at most max: they
+        -- were held while the name was saturated, and no script that ends a job knows the limits to wake them.
+        for _, n in ipairs(r.names) do
+          local key = P .. 'held:' .. n
+          if redis.call('EXISTS', key) == 1 then
+            local limit = r.limits[n]
+            local most = limit and nn(limit.max)
+            local free = most and (most - redis.call('SCARD', P .. 'running:name:' .. n)) or max
+            if free > 0 then wake(key, math.min(free, max)) end
+          end
+        end
         -- The ready and scheduled jobs of a queue, of one tenant ('' for the jobs without one).
         local function laneOf(q, t)
           local k = lane(q, t ~= '' and t or nil)
@@ -310,8 +326,8 @@ internal static class RedisScripts
             elseif b then id, from, score = b, L.sched, sb
             else break end
             local j = load(id)
-            local ok, byKey = false, false
-            if j then ok, byKey = allowed(j) end
+            local ok, held = false, nil
+            if j then ok, held = allowed(j) end
             if ok then
               from.skip(true)
               local attempt = tostring(tonumber(j.attempt) + 1)
@@ -320,10 +336,10 @@ internal static class RedisScripts
               changed(id .. ':' .. attempt .. ':s', r.now)
               claimed[#claimed + 1] = redis.call('HGETALL', P .. 'job:' .. id)
               n = n + 1
-            elseif byKey and from == L.ready then
+            elseif held and from == L.ready then
               from.skip(true)
               redis.call('ZREM', L.readyKey, id)
-              redis.call('ZADD', P .. 'held:' .. j.name .. '\n' .. j.ckey, score, id)
+              redis.call('ZADD', held, score, id)
             else
               from.skip(false)
             end
@@ -414,27 +430,37 @@ internal static class RedisScripts
         return 1
         """;
 
-    /// <summary>ARGV: now. Returns how many jobs moved.</summary>
+    /// <summary>
+    /// ARGV: now, the most entries to read. Returns { how many entries were read, how many jobs moved }: every entry read leaves the index, so
+    /// the caller runs it again until it reads fewer than it may.
+    /// </summary>
     public const string Promote = Prelude + """
         local moved = 0
-        for _, id in ipairs(redis.call('ZRANGEBYSCORE', P .. 'sched', '-inf', ARGV[1])) do
+        local due = redis.call('ZRANGEBYSCORE', P .. 'sched', '-inf', ARGV[1], 'LIMIT', 0, tonumber(ARGV[2]))
+        for _, id in ipairs(due) do
           local j = load(id)
-          if j and j.state == '0' then update(id, j, { state = '1' }); moved = moved + 1 end
+          if j and j.state == '0' then update(id, j, { state = '1' }); moved = moved + 1 else redis.call('ZREM', P .. 'sched', id) end
         end
-        return moved
+        return { #due, moved }
         """;
 
-    /// <summary>ARGV: now. Returns the expired ids.</summary>
+    /// <summary>
+    /// ARGV: now, the most entries to read. Returns { how many entries were read, the expired ids... }: every entry read leaves the index, so
+    /// the caller runs it again until it reads fewer than it may.
+    /// </summary>
     public const string Expire = Prelude + """
-        local expired = {}
-        for _, id in ipairs(redis.call('ZRANGEBYSCORE', P .. 'expiring', '-inf', ARGV[1])) do
+        local due = redis.call('ZRANGEBYSCORE', P .. 'expiring', '-inf', ARGV[1], 'LIMIT', 0, tonumber(ARGV[2]))
+        local out = { #due }
+        for _, id in ipairs(due) do
           local j = load(id)
           if j and (j.state == '0' or j.state == '1') then
             update(id, j, { state = '5', finished = ARGV[1] })
-            expired[#expired + 1] = id
+            out[#out + 1] = id
+          else
+            redis.call('ZREM', P .. 'expiring', id)
           end
         end
-        return expired
+        return out
         """;
 
     /// <summary>

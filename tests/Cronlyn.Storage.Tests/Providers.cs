@@ -82,6 +82,37 @@ public sealed class MySqlPooledStorageTests : EntityFrameworkCoreStorageTests
 public sealed class RedisStorageTests : StorageContractTests
 {
     protected override Task<StorageHarness> CreateAsync() => StorageHarness.RedisAsync();
+
+    /// <summary>
+    /// Jobs held back by a saturated job-wide limit leave their queue's ready set, as jobs held by their key do: otherwise every acquire of
+    /// every node rereads all of them inside one Lua script, blocking Redis.
+    /// </summary>
+    [Fact]
+    public async Task An_acquire_takes_the_jobs_of_a_saturated_job_wide_limit_out_of_the_ready_set_and_a_later_acquire_claims_them()
+    {
+        var configuration = await TestDatabases.RedisAsync();
+        await using var h = StorageHarness.Redis(configuration);
+        await using var connection = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(configuration);
+        var redis = connection.GetDatabase();
+        var ct = TestContext.Current.CancellationToken;
+        for (var i = 0; i < 300; i++)
+        {
+            await h.Storage.EnqueueAsync(Job("pdf"), ct);
+        }
+
+        var limits = new Dictionary<string, ConcurrencyLimit>(StringComparer.Ordinal) { ["pdf"] = new(1, null) };
+        var first = await h.Storage.TryAcquireAsync(Acquire(limits: limits), ct);
+        first.ShouldNotBeNull();
+        (await h.Storage.TryAcquireAsync(Acquire(limits: limits), ct)).ShouldBeNull();
+        (await redis.SortedSetLengthAsync("{cronlyn}:ready:default")).ShouldBe(0);
+
+        var succeeded = new AttemptCompletion { Outcome = AttemptOutcome.Succeeded, NewState = JobState.Succeeded, FinishedAt = T0 };
+        (await h.Storage.CompleteAttemptAsync(first, succeeded, ct)).ShouldBeTrue();
+        var second = await h.Storage.TryAcquireAsync(Acquire(limits: limits), ct);
+        (second?.Job.JobName).ShouldBe("pdf");
+        (await h.Storage.TryAcquireAsync(Acquire(limits: limits), ct)).ShouldBeNull();
+        (await h.Storage.CountJobsAsync(new JobQuery { JobName = "pdf", States = [JobState.Enqueued] }, ct)).ShouldBe(298);
+    }
 }
 
 /// <summary>The contract on a Redis Cluster of 3 masters: every script declares the hash-tagged prefix as its key, so it runs on the node of that slot.</summary>
