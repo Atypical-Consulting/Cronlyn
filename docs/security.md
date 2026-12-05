@@ -165,7 +165,7 @@ cronlyn.AddSecurity(s =>
 });
 ```
 
-- `ExposeJobs`: `schedule_job` and `POST /v1/jobs` accept these job types only; any other is refused with `CRN-JOB-NOT-EXPOSED`. None by default. The list is the same for every remote caller: to let a backend service schedule a type that agents may not, add an `Authorize` rule on the caller's name, for example `api-key:billing-service`. See [Exposed job types](mcp.md#exposed-job-types).
+- `ExposeJobs`: `schedule_job` and `POST /v1/jobs` accept these job types only, and `update_job` and `PATCH /v1/jobs/{id}` change the payload of these types only; any other is refused with `CRN-JOB-NOT-EXPOSED`. None by default. The list is the same for every remote caller: to let a backend service schedule a type that agents may not, add an `Authorize` rule on the caller's name, for example `api-key:billing-service`. See [Exposed job types](mcp.md#exposed-job-types).
 - `RequireApproval`: a call that performs one of these actions creates an approval request instead, whatever tool or route performs it (bulk ones included). See [Human approval](mcp.md#human-approval).
 - `MaxChangesPerMinute`: see [Cap changes per caller](mcp.md#cap-changes-per-caller).
 

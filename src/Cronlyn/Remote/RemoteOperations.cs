@@ -471,6 +471,13 @@ internal sealed class RemoteOperations(
     public async Task<UpdateJobResult> UpdateJobAsync(string jobId, DateTimeOffset? runAt, JsonElement? payload, bool dryRun, CancellationToken cancellationToken)
     {
         var job = await FindJobAsync(jobId, cancellationToken);
+        if (payload is not null)
+        {
+            // A new payload is a new job of that type: the same exposed list as scheduling. It keeps a result delivery's
+            // <job>:send, never exposed, from POSTing a body of the caller's choosing signed with the owner's secret.
+            CheckExposed(job.JobName);
+        }
+
         if (job.State is not (JobState.Scheduled or JobState.Enqueued))
         {
             throw NotPending(job);

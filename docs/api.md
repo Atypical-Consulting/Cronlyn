@@ -46,7 +46,7 @@ Routes live under the API's path and a version, `/cronlyn/api/v1`. Each route ha
 | `POST /v1/jobs/batch` | `schedule_jobs` | `jobs:write` | Enqueues 1 to 1000 jobs in one transaction, all or none; see [Batch enqueue](#batch-enqueue) |
 | `GET /v1/events` | `stream_events` | `jobs:read` | The job state changes of the cluster as Server-Sent Events, live; see [Event stream](#event-stream) |
 | `GET /v1/jobs/{id}` | `get_job` | `jobs:read` | One job in full: state, tags, attempts (each with its [run report](jobs.md#run-report): summary and metrics), schedule, result; `?wait=` (seconds, at most 60) answers once it is finished or when the wait is over |
-| `PATCH /v1/jobs/{id}` | `update_job` | `jobs:write` | Moves a job that has not started (`runAt`) and/or replaces its payload |
+| `PATCH /v1/jobs/{id}` | `update_job` | `jobs:write` | Moves a job that has not started (`runAt`) and/or replaces its payload; a new payload only for an [exposed](#exposed-job-types) job type |
 | `DELETE /v1/jobs/{id}` | `delete_job` | `jobs:delete` | Deletes a job |
 | `POST /v1/jobs/{id}/retry` | `retry_job` | `jobs:write` | Runs a finished job again |
 | `POST /v1/jobs/{id}/cancel` | `cancel_job` | `jobs:write` | Cancels a job; the answer says `Cancelled`, `Requested`, `AlreadyFinished` |
@@ -186,7 +186,7 @@ curl -X PUT https://jobs.example.com/cronlyn/api/v1/recurring-jobs/sync-customer
 
 ## Exposed job types
 
-`POST /v1/jobs` and `POST /v1/jobs/batch` only accept the job types listed with `s.ExposeJobs(...)`, the list MCP uses. Any other is refused with `CRN-JOB-NOT-EXPOSED`. Every job can still be read. The list is the same for every caller; to keep a job type away from agents while a backend service may enqueue it, add a rule on the caller: `s.Authorize((user, action, job) => action != CronlynAction.Schedule || job.Name != "charge-order" || user.Identity?.Name == "api-key:billing-service")`.
+`POST /v1/jobs` and `POST /v1/jobs/batch` only accept the job types listed with `s.ExposeJobs(...)`, the list MCP uses, and `PATCH /v1/jobs/{id}` only changes the payload of a job of one of these types. Any other is refused with `CRN-JOB-NOT-EXPOSED`; moving the job with `runAt` alone works for every type. Every job can still be read. The list is the same for every caller; to keep a job type away from agents while a backend service may enqueue it, add a rule on the caller: `s.Authorize((user, action, job) => action != CronlynAction.Schedule || job.Name != "charge-order" || user.Identity?.Name == "api-key:billing-service")`.
 
 ## Errors
 

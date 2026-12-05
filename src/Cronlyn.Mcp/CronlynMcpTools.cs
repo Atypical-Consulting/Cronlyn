@@ -135,7 +135,7 @@ internal sealed class CronlynMcpTools(RemoteOperations operations)
             cancellationToken);
 
     [McpServerTool(Name = McpToolNames.UpdateJob, Idempotent = true, UseStructuredContent = true)]
-    [Description("Moves a job that has not started (runAt; a time in the past makes it due now) and/or replaces its payload. A job that has started is refused with CRN-JOB-STATE. dryRun=true changes nothing and returns the validation result and the due time it would have.")]
+    [Description("Moves a job that has not started (runAt; a time in the past makes it due now) and/or replaces its payload, for an exposed job type only (CRN-JOB-NOT-EXPOSED). A job that has started is refused with CRN-JOB-STATE. dryRun=true changes nothing and returns the validation result and the due time it would have.")]
     public Task<UpdateJobResult> UpdateJobAsync(
         [Description("The job id.")] string jobId,
         [Description("The new due time.")] DateTimeOffset? runAt = null,
