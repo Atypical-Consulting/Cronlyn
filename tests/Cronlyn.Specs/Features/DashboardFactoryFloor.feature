@@ -47,7 +47,7 @@ Feature: Dashboard factory floor
       | Reset the view | reset |
 
   Scenario: Without WebGL the scene draws its 2D plan, with the same labels and no camera toolbar
-    Given the browser has no WebGL
+    And the browser has no WebGL
     And the queues "critical" and "default", highest priority first
     When an operator opens "/cronlyn/floor"
     Then the scene is marked as drawn in 2D
@@ -57,7 +57,7 @@ Feature: Dashboard factory floor
     Then the queue sheet of "default" opens
 
   Scenario: Under reduced motion the scene draws a still frame and moves no crate, and the counts stay exact
-    Given the browser asks for reduced motion
+    And the browser asks for reduced motion
     And the queue "default"
     And an operator has "/cronlyn/floor" open
     When 3 executions of "default" succeed and the clock advances by 1 second
@@ -68,7 +68,7 @@ Feature: Dashboard factory floor
     Then the scene receives a moving frame with 1 crate from "queue:0" to the shipping belt
 
   Scenario: A click on an object in the scene opens the same sheet as its label
-    Given the queues "critical" and "default", highest priority first
+    And the queues "critical" and "default", highest priority first
     And 9 dead-lettered executions of "charge-legacy-gateway" whose last attempt threw "System.TimeoutException"
     When an operator opens "/cronlyn/floor"
     And the scene reports a click on "queue:1"
@@ -77,7 +77,7 @@ Feature: Dashboard factory floor
     Then a sheet opens with the title "TimeoutException"
 
   Scenario: Each queue is a belt, highest priority first, with its backlog
-    Given the queues "critical", "default" and "emails", highest priority first
+    And the queues "critical", "default" and "emails", highest priority first
     And 3 jobs wait in "critical", 14 in "default" and none in "emails"
     And "alice@example.com" paused the queue "emails" with the reason "Mail provider outage"
     And the clock advances by 2 hours
@@ -88,7 +88,7 @@ Feature: Dashboard factory floor
     And the scene receives the belts "queue:0" with 3 waiting, "queue:1" with 14 waiting and "queue:2" paused with 0 waiting
 
   Scenario: The overview shows at most 5 belts and 4 machines, the floor page up to 12 of each
-    Given the queues "q1", "q2", "q3", "q4", "q5", "q6" and "q7", highest priority first
+    And the queues "q1", "q2", "q3", "q4", "q5", "q6" and "q7", highest priority first
     And the live workers "node-1", "node-2", "node-3", "node-4", "node-5" and "node-6", none running a job
     When an operator opens "/cronlyn"
     Then the scene has 5 belt labels and the link "+3 queues" to the Queues page
@@ -101,21 +101,21 @@ Feature: Dashboard factory floor
     And the scene receives 8 belts and 6 machines
 
   Scenario: Each worker is a machine with its running jobs and its status
-    Given the live worker "node-a" running 2 jobs and the live worker "node-b" running none
+    And the live worker "node-a" running 2 jobs and the live worker "node-b" running none
     And the worker "node-c" marked dead, its last heartbeat at 2026-12-04T07:00:00Z
     When an operator opens "/cronlyn/floor"
     Then the scene has the machine labels "node-a" "2 running", "node-b" "0 running" and "node-c" "Lost 3 h ago"
     And the scene receives the machines "worker:0" running 2, "worker:1" running 0 and "worker:2" lost
 
   Scenario: Succeeded jobs ship on the back belt
-    Given 2318 executions succeeded
+    And 2318 executions succeeded
     When an operator opens "/cronlyn/floor"
     Then the shipping label reads "Shipped" "2.3k succeeded"
     And "2.3k" has the title "2 318"
     And "Shipped" links to the runs in the state "Succeeded"
 
   Scenario: Dead letters land on one pallet per error code, the top two plus Other on the overview
-    Given 26 dead-lettered executions with the error code "CRN-LLM-INVALID-OUTPUT"
+    And 26 dead-lettered executions with the error code "CRN-LLM-INVALID-OUTPUT"
     And 14 dead-lettered executions whose last attempt threw "System.ArgumentException"
     And 9 dead-lettered executions whose last attempt threw "System.TimeoutException"
     And 2 dead-lettered executions whose last attempt threw "System.IO.IOException"
@@ -126,12 +126,12 @@ Feature: Dashboard factory floor
     Then the scene has the pallet labels "CRN-LLM-INVALID-OUTPUT" "26", "ArgumentException" "14", "TimeoutException" "9" and "IOException" "2"
 
   Scenario: The floor page shows up to nine pallets
-    Given dead-lettered executions with the error codes "CRN-A" to "CRN-K", 11 codes with one execution each
+    And dead-lettered executions with the error codes "CRN-A" to "CRN-K", 11 codes with one execution each
     When an operator opens "/cronlyn/floor"
     Then the scene has 9 pallet labels, the last one "Other (3 codes)" "3"
 
   Scenario: A pallet holds 50; full ones are wrapped and stacked
-    Given 137 dead-lettered executions of "charge-legacy-gateway" whose last attempt threw "System.TimeoutException"
+    And 137 dead-lettered executions of "charge-legacy-gateway" whose last attempt threw "System.TimeoutException"
     When an operator opens "/cronlyn/floor" and clicks the pallet label "TimeoutException"
     Then a sheet opens with the title "TimeoutException"
     And it shows "Dead-lettered" "137" and "On the dock" "2 wrapped pallets of 50, 37 on the open one"
@@ -139,20 +139,20 @@ Feature: Dashboard factory floor
     And the scene receives the pallet "pallet:0" with 137
 
   Scenario: Past 1 000 dead letters, the pallets group the newest 1 000 and say so
-    Given 1200 dead-lettered executions with the error code "CRN-LLM-INVALID-OUTPUT"
+    And 1200 dead-lettered executions with the error code "CRN-LLM-INVALID-OUTPUT"
     When an operator opens "/cronlyn/floor" and clicks the pallet label "CRN-LLM-INVALID-OUTPUT"
     Then the tray label reads "Dead-lettered 1.2k"
     And the sheet says "Grouped from the newest 1.0k of 1.2k dead letters."
 
   Scenario: Retry a pallet from its sheet
-    Given 9 dead-lettered executions of "charge-legacy-gateway" whose last attempt threw "System.TimeoutException"
+    And 9 dead-lettered executions of "charge-legacy-gateway" whose last attempt threw "System.TimeoutException"
     When "alice@example.com" opens "/cronlyn/floor", clicks the pallet label "TimeoutException" and clicks "Retry 9"
     Then the 9 executions are enqueued again
     And the audit log has 9 "retry" entries by "alice@example.com" from "dashboard"
     And the toast says "9 retried" and offers "Cancel them"
 
   Scenario: A belt opens the queue sheet, and its Pause button pauses the queue
-    Given 14 jobs wait in "default"
+    And 14 jobs wait in "default"
     When an operator opens "/cronlyn/floor" and clicks the belt label "default"
     Then the queue sheet of "default" opens with the status "Active" and "Waiting" "14"
     When they close it and click the Pause button of the belt label "default"
@@ -161,13 +161,13 @@ Feature: Dashboard factory floor
     And the scene receives the belt "queue:0" paused
 
   Scenario: A machine opens its worker and what it runs
-    Given the live worker "node-a" running "import-catalog" and "send-newsletter", its last heartbeat at 2026-12-04T09:59:59Z
+    And the live worker "node-a" running "import-catalog" and "send-newsletter", its last heartbeat at 2026-12-04T09:59:59Z
     When an operator opens "/cronlyn/floor" and clicks the machine label "node-a"
     Then a sheet opens with the title "node-a" and the status "Live · heartbeat 1 s ago"
     And it shows "Running" "2" and lists "import-catalog" and "send-newsletter" under "Running now"
 
   Scenario: A lost machine says its jobs were requeued
-    Given the worker "node-c" marked dead, its last heartbeat at 2026-12-04T07:00:00Z
+    And the worker "node-c" marked dead, its last heartbeat at 2026-12-04T07:00:00Z
     When an operator opens "/cronlyn/floor" and clicks the machine label "node-c"
     Then a sheet opens with the title "node-c" and the status "Lost, 3 h ago"
     And it says "This worker stopped sending heartbeats. Cronlyn requeued what it was running; nothing is lost."
@@ -180,7 +180,7 @@ Feature: Dashboard factory floor
     Then a sheet opens saying "The tray is empty."
 
   Scenario: A viewer sees the floor without its actions, and the server refuses them
-    Given the user "victor@example.com" has "jobs:read" only
+    And the user "victor@example.com" has "jobs:read" only
     And the queue "emails" is active
     And 9 dead-lettered executions of "charge-legacy-gateway" whose last attempt threw "System.TimeoutException"
     When "victor@example.com" opens "/cronlyn/floor"
@@ -191,7 +191,7 @@ Feature: Dashboard factory floor
     And the audit log records the refused "retry" of "charge-legacy-gateway" by "victor@example.com"
 
   Scenario: Rules for single jobs: the floor shows no count and moves no crate that a hidden job would feed
-    Given a rule hides "charge-legacy-gateway" from "bob@example.com"
+    And a rule hides "charge-legacy-gateway" from "bob@example.com"
     And 9 dead-lettered executions of "charge-legacy-gateway" whose last attempt threw "System.TimeoutException"
     And 3 executions of "import-catalog" succeeded
     When "bob@example.com" opens "/cronlyn/floor"
@@ -201,7 +201,7 @@ Feature: Dashboard factory floor
     Then the scene receives no crate
 
   Scenario: A crate moves only for an execution that finished since the last poll
-    Given the queues "critical" and "default", highest priority first
+    And the queues "critical" and "default", highest priority first
     And 5 executions of "default" succeeded
     When an operator opens "/cronlyn/floor"
     Then the scene receives no crate
@@ -213,7 +213,7 @@ Feature: Dashboard factory floor
     Then the scene receives no crate
 
   Scenario: Hundreds of changes in one second move at most 2 crates per belt, and the counts stay exact
-    Given the queues "critical" and "default", highest priority first
+    And the queues "critical" and "default", highest priority first
     And an operator has "/cronlyn/floor" open
     When 300 executions of "default" and 40 of "critical" succeed
     And the clock advances by 1 second
@@ -223,21 +223,21 @@ Feature: Dashboard factory floor
     Then the scene receives no crate
 
   Scenario: Within the cap, dead letters move first
-    Given the queue "default"
+    And the queue "default"
     And an operator has "/cronlyn/floor" open
     When 30 executions of "default" succeed and 1 is dead-lettered with the error code "CRN-LLM-INVALID-OUTPUT"
     And the clock advances by 1 second
     Then the scene receives 2 crates from "queue:0": one to the pallet of "CRN-LLM-INVALID-OUTPUT" and one to the shipping belt
 
   Scenario: A count that falls moves no crate
-    Given 9 dead-lettered executions of "charge-legacy-gateway" whose last attempt threw "System.TimeoutException"
+    And 9 dead-lettered executions of "charge-legacy-gateway" whose last attempt threw "System.TimeoutException"
     And an operator has "/cronlyn/floor" open
     When the 9 executions are retried from code and the clock advances by 1 second
     Then the scene receives no crate
     And the scene has no pallet label "TimeoutException"
 
   Scenario: An execution on a queue without a belt moves no crate, and its count still shows
-    Given the queues "q1", "q2", "q3", "q4", "q5", "q6" and "q7", highest priority first
+    And the queues "q1", "q2", "q3", "q4", "q5", "q6" and "q7", highest priority first
     And an operator has "/cronlyn" open
     When an execution of "q7" is dead-lettered with the error code "CRN-LLM-INVALID-OUTPUT" and the clock advances by 1 second
     Then the scene receives no crate
