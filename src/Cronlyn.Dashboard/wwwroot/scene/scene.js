@@ -1,9 +1,10 @@
 // Cronlyn dashboard: the factory floor (QueuesScene.razor). The server sends one frame a second; this module draws it behind the labels
 // Blazor renders: in 3D with the vendored three.js 0.160.0 (loaded on the first frame, only with WebGL), else as a 2D SVG plan. It only
 // places the labels (by data-scene-label) and reports a click on an object, which opens the same sheet as its label. Colours come from
-// the brand tokens. Under reduced motion, while the tab is hidden or the live connection is down, the floor is a still frame and no crate
+// the brand tokens. Crates flow onto the shipping belt at the rate the belts shipped in the last minute; each dead letter moves on its own
+// to its pallet. Under reduced motion, while the tab is hidden or the live connection is down, the floor is a still frame and no crate
 // moves. Ported from the approved mock (.impeccable/mocks/hifi/home.html).
-import { anchors, backlog, layout, reserve, stack, MAX_WRAPPED, PER_PALLET } from './scene-layout.js';
+import { anchors, backlog, choose, flow, layout, rates, record, reserve, stack, MAX_WRAPPED, PER_PALLET } from './scene-layout.js';
 
 const scenes = new WeakMap();
 const NARROW = 520; // below this width labels keep their pixel size, so refitting never converges: colliding labels hide until a zoom
@@ -15,7 +16,7 @@ let three; // the module promise, shared by every scene on the page
  */
 export function mount(host, dotnet) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const s = { host, dotnet, draw: host.querySelector('.draw'), ov: host.querySelector('.ov'), frame: null, gl: null, webgl: hasWebgl(), reduced: motion.matches, motion, hidden: !host.clientWidth };
+  const s = { history: [], host, dotnet, draw: host.querySelector('.draw'), ov: host.querySelector('.ov'), frame: null, gl: null, webgl: hasWebgl(), reduced: motion.matches, motion, hidden: !host.clientWidth };
   s.onMotion = () => {
     s.reduced = motion.matches;
     dotnet.invokeMethodAsync('MotionChangedAsync', s.reduced).catch(() => {});
@@ -30,20 +31,27 @@ export function mount(host, dotnet) {
     draw(s);
   });
   s.resize.observe(host);
-  // A theme switch recolours the floor; a dropped connection stills it (CSS dims it).
-  s.watch = new MutationObserver(() => { s.signature = null; draw(s); });
+  // A theme switch, the toggle's or the system's, recolours the floor; a dropped connection stills it (CSS dims it).
+  s.recolour = () => { s.signature = null; draw(s); };
+  s.watch = new MutationObserver(s.recolour);
   s.watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-cronlyn-connection'] });
+  s.scheme = matchMedia('(prefers-color-scheme: dark)');
+  s.scheme.addEventListener('change', s.recolour);
   // The labels' widths change once the web fonts load: refit then.
   document.fonts?.ready.then(() => { s.size = null; draw(s); });
   scenes.set(host, s);
   return { webgl: s.webgl, reducedMotion: s.reduced, hidden: s.hidden };
 }
 
-/** Draws a frame. Its arrivals are the crates that moved since the previous poll; they are dropped when nobody can see them move. */
+/**
+ * Draws a frame. Its arrivals are the executions that finished since the previous poll: those to the shipping belt set the flow's rate,
+ * those to a pallet move one by one; they are dropped when nobody can see them move.
+ */
 export async function update(host, frame) {
   const s = scenes.get(host);
   if (!s) return;
   s.frame = frame;
+  record(s.history, frame.arrivals ?? [], performance.now());
   await draw(s, frame.arrivals ?? []);
 }
 
@@ -60,6 +68,7 @@ export function dispose(host) {
   s.motion.removeEventListener('change', s.onMotion);
   s.resize.disconnect();
   s.watch.disconnect();
+  s.scheme.removeEventListener('change', s.recolour);
   s.gl?.dispose();
   scenes.delete(host);
 }
@@ -98,7 +107,7 @@ async function draw(s, arrivals = []) {
       s.dotnet.invokeMethodAsync('PlanAsync').catch(() => {}); // Blazor drops the camera toolbar and keeps the 2D marker
     }
   }
-  if (s.gl) s.gl.show(s.frame, still(s) || document.hidden ? [] : arrivals);
+  if (s.gl) s.gl.show(s.frame, still(s) || document.hidden ? [] : arrivals.filter(a => a.to !== 'ship'));
   else plan(s);
 }
 
@@ -237,7 +246,7 @@ async function floor3d(s) {
 
   const V = (x, y, z) => new THREE.Vector3(x, y, z), color = n => new THREE.Color(css(s.host, n));
   const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, metalness: 0, ...o });
-  let lay, mats = {}, picks = [], heads = new Map(), towers = new Map(), belts = [], running = [], flows = [], pops = [], corners = [], hover = null, lastP = null, raf = 0, last = 0;
+  let lay, mats = {}, picks = [], heads = new Map(), towers = new Map(), belts = [], running = [], flows = [], pops = [], corners = [], hover = null, lastP = null, raf = 0, last = 0, spawnAcc = 0;
   const inflight = new Map(); // crates on their way to each pallet: drawn when they land, so a rebuild meanwhile does not draw them twice
   const laneT = new Map();
 
@@ -406,7 +415,7 @@ async function floor3d(s) {
   // A crate's life is a list of legs: drop onto its belt, ride, hop into a machine, wait, emerge, ride out or land on a pallet.
   const ease = t => 1 - Math.pow(1 - t, 3), SPEED = 3.2;
   const crate = c => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, transparent: true })); m.castShadow = true; moving.add(m); return m; };
-  const drop = p => ({ d: 0.35, f: (k, m) => { m.position.set(p.x, p.y + 1.4 * (1 - k * k), p.z); m.material.opacity = Math.min(1, k * 3); } });
+  const drop = p => ({ d: 0.35, f: (k, m) => { m.position.set(p.x, p.y + 1.4 * (1 - k * k), p.z); m.scale.setScalar(1); m.material.opacity = Math.min(1, k * 3); } });
   const ride = (a, b) => ({ d: Math.max(a.distanceTo(b) / SPEED, 0.05), f: (k, m) => m.position.lerpVectors(a, b, k) });
   const hop = (a, b, h, s1 = 1) => ({ d: 0.6, f: (k, m) => { m.position.lerpVectors(a, b, ease(k)); m.position.y += Math.sin(k * Math.PI) * h; m.scale.setScalar(1 + (s1 - 1) * k); } });
   const into = (a, b) => ({ d: 0.3, f: (k, m) => { m.position.lerpVectors(a, b, k); m.scale.setScalar(1 - k); } });
@@ -415,33 +424,70 @@ async function floor3d(s) {
   const fade = () => ({ d: 0.3, f: (k, m) => { m.material.opacity = 1 - k; } });
   const act = fn => ({ d: 0.001, end: fn });
 
-  /** Sends one crate that finished since the last poll from its belt, through a machine serving it, to the shipping belt or a pallet. */
+  /**
+   * A crate's way from belt <paramref name="l"> into a machine serving it, after <paramref name="wait"> seconds: it drops at the head and
+   * rides to the gate; with a backlog, it joins the back of the line and the crate at the front leaves the gate in its place.
+   */
+  function enter(l, m, wait) {
+    const live = lay.N.filter(n => !n.lost), mine = live.filter(n => n.belts?.includes(l.key)), n = (mine.length ? mine : live)[Math.floor(Math.random() * (mine.length || live.length))];
+    const y = 0.35, head = V(l.x0 + 0.3, y, l.z), gate = V(l.x1 - 0.3, y, l.z), back = Math.min(backlog(l.waiting).cubes, 12);
+    m.scale.setScalar(0);
+    const legs = [hold(wait)];
+    if (back) {
+      const tail = V(Math.max(l.x1 - 0.3 - back * 0.4, head.x), y, l.z), j = crate(color('--cr-state-enqueued'));
+      j.scale.setScalar(0);
+      flows.push({ m: j, t: 0, i: 0, legs: [hold(wait), drop(head), ride(head, tail), fade()] });
+      const front = V(l.x1 + 0.25, y, l.z);
+      legs.push(emerge(front));
+      if (!n) return { legs, out: front };
+      legs.push(hop(front, V(n.x - 0.9, y, n.z), 0.8));
+    } else {
+      legs.push(drop(head), ride(head, gate));
+      if (!n) return { legs, out: gate };
+      legs.push(hop(gate, V(n.x - 0.9, y, n.z), 0.8));
+    }
+    const out = V(n.x + 0.9, y, n.z);
+    legs.push(into(V(n.x - 0.9, y, n.z), V(n.x - 0.3, y, n.z)), hold(0.4 + Math.random() * 0.5), emerge(out));
+    return { legs, out };
+  }
+
+  /** Crates on one belt never overlap: the next leaves 650 ms after the previous one. Returns how long it waits, in seconds. */
+  function slot(l) {
+    const now = performance.now(), wait = Math.max(0, 650 - (now - (laneT.get(l.key) ?? -1e9))) / 1000;
+    laneT.set(l.key, now + wait * 1000);
+    return wait;
+  }
+
+  /** From the machine's output port onto the shipping belt, out of the floor. */
+  function ship(legs, out, m) {
+    const sh = lay.ship, y = 0.35, a = V(Math.min(Math.max(out.x, sh.x0 + 0.3), sh.x1 - 0.6), y, sh.z), b = V(sh.x1 - 0.25, y, sh.z);
+    legs.push(act(() => m.material.color.copy(color('--cr-state-succeeded'))), hop(out, a, 1.1), ride(a, b), fade());
+    flows.push({ m, t: 0, i: 0, legs });
+  }
+
+  /**
+   * The flow: one crate from a belt that shipped in the last minute (paused belts left out), drawn in proportion to what each shipped,
+   * unless that belt sent one in the last 650 ms.
+   */
+  function spawn(perBelt) {
+    const key = choose(perBelt, Math.random()), l = lay.L.find(b => b.key === key);
+    if (!l || performance.now() - (laneT.get(l.key) ?? -1e9) < 650) return;
+    const m = crate(color('--cr-state-enqueued')), { legs, out } = enter(l, m, slot(l));
+    ship(legs, out, m);
+  }
+
+  /** Sends one crate dead-lettered since the last poll from its belt, through a machine serving it, to its pallet. */
   function send(arrival) {
     const l = lay.L.find(b => b.key === arrival.belt);
     if (!l) return void (arrival.to !== 'ship' && land(arrival.to)); // no belt to start from: a crate show() reserved lands at once
-    const live = lay.N.filter(n => !n.lost), n = live.find(m => m.belts?.includes(l.key)) ?? live[0];
-    const now = performance.now(), wait = Math.max(0, 650 - (now - (laneT.get(l.key) ?? -1e9))) / 1000; // crates on one belt never overlap
-    laneT.set(l.key, now + wait * 1000);
-    const y = 0.35, head = V(l.x0 + 0.3, y, l.z), gate = V(l.x1 - 0.3, y, l.z), m = crate(color('--cr-state-enqueued'));
-    m.scale.setScalar(0);
-    const legs = [{ d: wait, f: () => {} }, drop(head), ride(head, gate)];
-    let out = gate;
-    if (n) {
-      const inP = V(n.x - 0.9, y, n.z);
-      out = V(n.x + 0.9, y, n.z);
-      legs.push(hop(gate, inP, 0.8), into(inP, V(n.x - 0.3, y, n.z)), hold(0.4 + Math.random() * 0.5), emerge(out));
-    }
+    const m = crate(color('--cr-state-enqueued')), { legs, out } = enter(l, m, slot(l));
     const T = towers.get(arrival.to);
     if (T) {
       // show() counted it in inflight before drawing the frame; it aims at the cell after the crates already flying to this pallet.
       const idx = T.shown + flows.filter(f => f.to === T.key).length, c = cell(T.t, Math.min(Math.floor(idx / PER_PALLET), MAX_WRAPPED), idx % PER_PALLET);
       legs.push(act(() => m.material.color.copy(color('--cr-state-dead-lettered'))), hop(out, c, 1.4, 0.17 / 0.24));
       flows.push({ m, t: 0, i: 0, legs, to: T.key, end: () => land(arrival.to) });
-    } else {
-      const sh = lay.ship, a = V(Math.min(Math.max(out.x, sh.x0 + 0.3), sh.x1 - 0.6), y, sh.z), b = V(sh.x1 - 0.25, y, sh.z);
-      legs.push(act(() => m.material.color.copy(color('--cr-state-succeeded'))), hop(out, a, 1.1), ride(a, b), fade());
-      flows.push({ m, t: 0, i: 0, legs });
-    }
+    } else ship(legs, out, m);
     animate();
   }
 
@@ -475,6 +521,11 @@ async function floor3d(s) {
   function tick(now) {
     const dt = Math.min((now - (last || now)) / 1000, 0.1);
     last = now;
+    if (!still(s)) {
+      const perBelt = rates(s.history, now, key => !!lay.L.find(b => b.key === key)?.paused);
+      spawnAcc = Math.min(spawnAcc + dt * flow([...perBelt.values()].reduce((a, n) => a + n, 0)), 2);
+      while (spawnAcc >= 1) { spawnAcc--; spawn(perBelt); }
+    } else spawnAcc = 0;
     for (const f of flows) step(f, dt);
     flows = flows.filter(f => !f.done);
     for (const p of pops) { p.t += dt; const k = Math.min(p.t / 0.35, 1); p.m.scale.setScalar(0.3 + 0.7 * ease(k)); p.done = k >= 1; }

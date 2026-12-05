@@ -154,7 +154,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Dashboard overview | 6 Needs attention rows, 6 next runs, the factory floor in the Queues panel (12 queues listed on a phone); Throughput over the last 60 minutes per minute (`range=1h`), the last 24 hours or 7 days read at most once a minute |
 | Dashboard factory floor | At `/cronlyn/floor`; 5 belts, 4 machines and 3 pallets on the Overview and the Queues page, 12, 12 and 9 on the floor page; more than 3 machines share one label |
 | Factory floor pallets | One per error code (else the short exception type of the last attempt, else `Unknown`), grouped from the newest 1 000 dead letters; 50 per pallet, 3 wrapped pallets high at most |
-| Factory floor crates | One per execution that succeeded or was dead-lettered since the last read, at most 2 per belt per second, dead letters first; none on the first read, under `prefers-reduced-motion` or while the connection is down |
+| Factory floor crates | One per execution dead-lettered since the last read, to its pallet, at most 2 per belt per second; successes flow at the last minute's rate, 0.4 to 3 crates a second while anything shipped, none when nothing did; none on the first read, under `prefers-reduced-motion`, while the tab is hidden or while the connection is down |
 | Factory floor drawing | three.js 0.160.0 and OrbitControls (MIT), vendored in `Cronlyn.Dashboard` (`wwwroot/vendor/three/`, about 702 KB) and loaded only when a scene is on screen; a 2D SVG plan without WebGL |
 | Dashboard command palette | ⌘K or Ctrl+K; 8 results at most, pages first |
 | Dashboard theme | Follows the system's light or dark setting; the toggle in the top bar overrides it, stored in the browser (`localStorage`) |
