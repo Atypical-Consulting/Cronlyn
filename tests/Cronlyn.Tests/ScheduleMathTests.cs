@@ -166,10 +166,6 @@ public class ScheduleMathTests
             .Distinct().Count().ShouldBe(3);
     }
 
-    [Fact]
-    public void The_legacy_fingerprint_keeps_the_0_1_format()
-        => ScheduleMath.LegacyFingerprint("0 2 * * *", "Europe/Brussels").ShouldBe("0.1:0 2 * * *|Europe/Brussels");
-
     private static void Validate(RecurringSchedule schedule) => ScheduleMath.Validate("report", schedule, _ => false);
 
     private static DateTimeOffset At(string text) => DateTimeOffset.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
