@@ -653,3 +653,74 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
 /* A row's name that opens its side sheet: a button that reads as the row's link. */
 .rb { padding: 0; border: 0; background: none; color: var(--cr-color-primary); font: inherit; font-weight: var(--cr-weight-medium); text-align: left; cursor: pointer; }
 .rb:hover { color: var(--cr-color-primary-hover); text-decoration: underline; text-underline-offset: 0.2em; }
+
+/* ---------------------------------------------------------------- job page: health and actions in the header, KPI tiles, then panels on a 12-column grid */
+.page-head:has(> .page-actions) { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--cr-space-4); }
+.page-head:has(> .page-actions) > :not(.page-actions) { grid-column: 1; }
+.page-actions { grid-column: 2; grid-row: 1 / span 3; align-self: end; display: flex; flex-wrap: wrap; gap: var(--cr-space-2); }
+.page-actions:empty { display: none; }
+.err .code { justify-self: start; font: var(--cr-weight-medium) var(--cr-text-xs) / 1.6 var(--cr-font-mono); color: var(--cr-color-error); }
+.job-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--cr-space-4); align-items: start; }
+.job-grid > * { grid-column: 1 / -1; margin: 0; }
+.job-grid > .kpi { grid-column: span 3; }
+.job-grid > .span-5 { grid-column: span 5; }
+.job-grid > .span-7 { grid-column: span 7; }
+.kpi {
+  display: grid; gap: 2px; align-content: start; height: 100%; padding: 16px 20px;
+  border: 1px solid var(--cr-color-border); border-radius: var(--cr-radius-lg); background: var(--cr-color-surface);
+}
+.kpi .l, .kpi .c { color: var(--cr-color-text-muted); font-size: var(--cr-text-sm); }
+.kpi .v { font: var(--cr-weight-semibold) 1.875rem / 1.2 var(--cr-font-display); letter-spacing: var(--cr-tracking-tight); font-variant-numeric: tabular-nums; }
+.kpi .v:has(> .chip) { font-size: var(--cr-text-base); line-height: 2.25rem; }
+.kpi .v small { color: var(--cr-color-text-muted); font: var(--cr-weight-medium) 0.9375rem var(--cr-font-body); letter-spacing: 0; }
+.kpi.bad .v { color: var(--cr-state-dead-lettered); }
+.verdict { margin: 0; font-weight: var(--cr-weight-semibold); }
+.verdict.bad { color: var(--cr-state-dead-lettered); }
+.verdict.good { color: var(--cr-state-succeeded); }
+.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: var(--cr-text-sm); }
+.checks li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: var(--cr-space-2); align-items: center; }
+.checks li > .i { width: 1rem; height: 1rem; }
+.checks [data-status="ok"] > .i { color: var(--cr-state-succeeded); }
+.checks [data-status="held"] > .i { color: var(--cr-state-dead-lettered); }
+.checks [data-status="waits"] > .i { color: var(--cr-color-text-muted); }
+.checks .v { color: var(--cr-color-text-muted); font-size: var(--cr-text-xs); text-align: right; }
+.kv { display: grid; grid-template-columns: 8.125rem minmax(0, 1fr); gap: var(--cr-space-2) var(--cr-space-3); margin: 0; font-size: var(--cr-text-sm); }
+.kv dt { color: var(--cr-color-text-muted); }
+.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.kv .code { font-family: var(--cr-font-mono); font-size: var(--cr-text-xs); }
+.frm { display: flex; flex-wrap: wrap; align-items: end; gap: var(--cr-space-2); padding: var(--cr-space-3); border-radius: var(--cr-radius-md); background: var(--cr-color-surface-sunken); }
+.frm[hidden] { display: none; }
+.frm .field.grow { flex: 1 1 15rem; }
+.frm .note, .note { flex-basis: 100%; margin: 0; color: var(--cr-color-text-muted); font-size: var(--cr-text-xs); }
+/* The runs: the chart draws the bars (D3, no click); a row of transparent buttons lies over its columns, one per bar. The chart keeps
+   6 px on its right and centres each bar in an equal column, so equal flex columns with the same right inset line up with the bars. */
+.runbars { display: flex; align-items: flex-end; gap: 0; min-height: 150px; border-bottom: 1px solid var(--cr-color-border); }
+/* A column per bar or slot, at most 2rem wide, so a job with few runs does not draw one wide slab. */
+.runbars-plot, .runbars-next { flex: var(--n) 1 0; max-width: calc(var(--n) * 2rem); }
+.runbars-plot { position: relative; min-width: 0; }
+.runbars-chart text { display: none; } /* a timestamp per bar is noise: each bar names its execution on hover */
+.runbars-hit { position: absolute; inset: 0 6px 0 0; display: flex; }
+.runbars-hit button { all: unset; flex: 1; min-width: 0; border-radius: var(--cr-radius-xs); cursor: pointer; }
+.runbars-hit button:hover { background: color-mix(in srgb, var(--st) 14%, transparent); }
+.runbars-hit button:focus-visible { outline: 2px solid var(--cr-color-focus); outline-offset: -2px; }
+.runbars .now { flex: 0 0 2px; align-self: stretch; margin: 8px 3px 0; background: var(--cr-color-text); opacity: 0.6; }
+.runbars-next { display: flex; align-items: flex-end; gap: 3px; align-self: stretch; padding: 8px 6px 28px 3px; }
+.runbars-next .fut { flex: 1; min-width: 3px; height: 24%; border: 1px dashed var(--cr-state-scheduled); border-bottom: 0; border-radius: 2px 2px 0 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--cr-color-text-muted); font-size: var(--cr-text-xs); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 2px; background: var(--st); }
+@media (max-width: 56.25rem) {
+  .job-grid > .kpi { grid-column: span 6; }
+  .job-grid > .span-5, .job-grid > .span-7 { grid-column: 1 / -1; }
+}
+@media (max-width: 37.5rem) {
+  .page-head:has(> .page-actions) { grid-template-columns: minmax(0, 1fr); }
+  .page-actions { grid-column: 1; grid-row: auto; }
+  .page-actions .btn { flex: 1 1 auto; }
+  .job-grid { gap: var(--cr-space-3); }
+  .kpi { padding: 14px; }
+  .kpi .v { font-size: var(--cr-text-2xl); }
+  .kv { grid-template-columns: minmax(0, 7rem) minmax(0, 1fr); }
+  .runbars-next { gap: 1px; }
+  .runbars .now { margin-inline: 2px; }
+}

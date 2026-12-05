@@ -213,3 +213,76 @@ override Cronlyn.Dashboard.Internal.Pages.QueuesPage.LoadAsync() -> System.Threa
 override Cronlyn.Dashboard.Internal.Pages.RunsPage.LoadAsync() -> System.Threading.Tasks.Task!
 override Cronlyn.Dashboard.Internal.Pages.SchedulesPage.LoadAsync() -> System.Threading.Tasks.Task!
 override Cronlyn.Dashboard.Internal.Sidebar.LoadAsync() -> System.Threading.Tasks.Task!
+~override Cronlyn.Dashboard.Internal.Job.RunsPanel.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Internal.Job.SchedulePanel.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Internal.Job.WhyPanel.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Internal.Job.RunsPanel
+Cronlyn.Dashboard.Internal.Job.RunsPanel.Next.get -> System.Collections.Generic.IReadOnlyList<System.DateTimeOffset>!
+Cronlyn.Dashboard.Internal.Job.RunsPanel.Next.set -> void
+Cronlyn.Dashboard.Internal.Job.RunsPanel.Now.get -> System.DateTimeOffset
+Cronlyn.Dashboard.Internal.Job.RunsPanel.Now.set -> void
+Cronlyn.Dashboard.Internal.Job.RunsPanel.Runs.get -> System.Collections.Generic.IReadOnlyList<Cronlyn.JobExecution!>!
+Cronlyn.Dashboard.Internal.Job.RunsPanel.Runs.set -> void
+Cronlyn.Dashboard.Internal.Job.RunsPanel.RunsPanel() -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.CanChangeSchedule.get -> bool
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.CanChangeSchedule.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.CanRemove.get -> bool
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.CanRemove.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.CanTrigger.get -> bool
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.CanTrigger.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.Class.get -> string?
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.Class.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.Form.get -> Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm!
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.Form.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.IsOwn.get -> bool
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.IsOwn.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.Now.get -> System.DateTimeOffset
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.Now.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.OnAction.get -> Microsoft.AspNetCore.Components.EventCallback<System.Func<System.Threading.Tasks.Task!>!>
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.OnAction.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.Recurring.get -> Cronlyn.RecurringJob!
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.Recurring.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.BackfillFrom.get -> System.DateTime?
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.BackfillFrom.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.BackfillResult.get -> string?
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.BackfillResult.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.BackfillTo.get -> System.DateTime?
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.BackfillTo.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.ConfirmRemove.get -> bool
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.ConfirmRemove.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.Cron.get -> string?
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.Cron.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.Open.get -> string?
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.Open.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.PauseReason.get -> string?
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.PauseReason.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.Previewed.get -> (System.DateTime? From, System.DateTime? To)?
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.Previewed.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.RecurringForm() -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.TimeZone.get -> string?
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.RecurringForm.TimeZone.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.SchedulePanel() -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.ShowJob.get -> bool
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.ShowJob.set -> void
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.Words.get -> string!
+Cronlyn.Dashboard.Internal.Job.SchedulePanel.Words.set -> void
+Cronlyn.Dashboard.Internal.Job.WhyPanel
+Cronlyn.Dashboard.Internal.Job.WhyPanel.Class.get -> string?
+Cronlyn.Dashboard.Internal.Job.WhyPanel.Class.set -> void
+Cronlyn.Dashboard.Internal.Job.WhyPanel.Diagnosis.get -> Cronlyn.JobDiagnosis!
+Cronlyn.Dashboard.Internal.Job.WhyPanel.Diagnosis.set -> void
+Cronlyn.Dashboard.Internal.Job.WhyPanel.Failing.get -> bool
+Cronlyn.Dashboard.Internal.Job.WhyPanel.Failing.set -> void
+Cronlyn.Dashboard.Internal.Job.WhyPanel.LiveNodes.get -> int
+Cronlyn.Dashboard.Internal.Job.WhyPanel.LiveNodes.set -> void
+Cronlyn.Dashboard.Internal.Job.WhyPanel.Now.get -> System.DateTimeOffset
+Cronlyn.Dashboard.Internal.Job.WhyPanel.Now.set -> void
+Cronlyn.Dashboard.Internal.Job.WhyPanel.Queue.get -> string!
+Cronlyn.Dashboard.Internal.Job.WhyPanel.Queue.set -> void
+Cronlyn.Dashboard.Internal.Job.WhyPanel.Recurring.get -> Cronlyn.RecurringJob?
+Cronlyn.Dashboard.Internal.Job.WhyPanel.Recurring.set -> void
+Cronlyn.Dashboard.Internal.Job.WhyPanel.WhyPanel() -> void
+Cronlyn.Dashboard.Internal.PageHeader.Actions.get -> Microsoft.AspNetCore.Components.RenderFragment?
+Cronlyn.Dashboard.Internal.PageHeader.Actions.set -> void

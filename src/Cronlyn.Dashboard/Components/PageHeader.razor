@@ -21,6 +21,10 @@
     {
         <p class="page-sub">@Subtitle</p>
     }
+    @if (Actions is not null)
+    {
+        <div class="page-actions" data-header-actions>@Actions</div>
+    }
 </header>
 
 @code {
@@ -44,4 +48,7 @@
 
     /// <summary>Shown next to the title: a state chip, a count.</summary>
     [Parameter] public RenderFragment? Badges { get; set; }
+
+    /// <summary>The page's actions, main one first, at the right of the title (under it on a phone).</summary>
+    [Parameter] public RenderFragment? Actions { get; set; }
 }
