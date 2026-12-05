@@ -962,7 +962,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
 
         var attempts = Db.Set<AttemptRow>().Where(a => a.JobId == id && a.Number == lease.Attempt);
         string? metadata = null;
-        if (completion.AttemptMetadata is { Count: > 0 } extra)
+        if (JobChanges.MetadataOf(completion) is { Count: > 0 } extra)
         {
             var current = JsonSerializer.Deserialize<Dictionary<string, string>>(await attempts.AsNoTracking().Select(a => a.Metadata).FirstOrDefaultAsync(cancellationToken) ?? "{}")!;
             foreach (var (k, v) in extra)

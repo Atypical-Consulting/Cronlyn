@@ -93,6 +93,13 @@ Feature: Event stream
     When a client follows GET "/cronlyn/api/v1/events?jobName=import-order&after={id of the Started event}" with the key "watcher"
     Then the stream has received 1 event "job": "Succeeded"
 
+  Scenario: A dead-lettered attempt keeps its event after the job is retried by hand
+    And the job "sync-invoices" throws "TimeoutException" on every attempt and retries 0 times after 10 seconds
+    And the job "sync-invoices" was enqueued and dead-lettered while a client followed and read the "DeadLettered" event
+    And the job "sync-invoices" is retried by hand and node "worker" runs it again
+    When a client follows GET "/cronlyn/api/v1/events?jobName=sync-invoices&after={id of the Started event}" with the key "watcher"
+    Then the stream has received 3 events "job", in order: "DeadLettered" with attempt 1 and the exception type "System.TimeoutException", "Started" with attempt 2, "DeadLettered" with attempt 2 and the exception type "System.TimeoutException"
+
   Scenario: Refuse a malformed resume cursor
     When a client opens GET "/cronlyn/api/v1/events" with the key "watcher" and the header "Last-Event-ID" "not-a-cursor"
     Then the response is HTTP 400 and the problem has the code "CRN-INVALID-REQUEST"

@@ -60,10 +60,16 @@ internal readonly record struct JobChangeCursor(long UnixMilliseconds, JobId Job
 /// <summary>Builds the changes of <see cref="IJobStorage.ReadChangesAsync"/> from what every provider already stores: no event table.</summary>
 internal static class JobChanges
 {
+    /// <summary>The attempt metadata key that keeps the event a failed attempt's end made: <c>DeadLettered</c> or <c>RetryScheduled</c>.</summary>
+    internal const string EndKey = "cronlyn.event";
+
+    /// <summary>The attempt metadata key that keeps the next attempt's due time a <c>RetryScheduled</c> end announced, round-trip format.</summary>
+    internal const string NextAttemptKey = "cronlyn.next_attempt_at";
+
     /// <summary>
     /// The changes of <paramref name="job"/> at or after <paramref name="since"/>: <c>Started</c> at each attempt's start; at its end
     /// <c>Succeeded</c>, <c>Cancelled</c>, <c>Skipped</c>, or for a failure <c>DeadLettered</c> (the last attempt of a dead-lettered job) or
-    /// <c>RetryScheduled</c>; nothing for a released or throttled attempt; and <c>Cancelled</c>, <c>Skipped</c> or <c>Expired</c> when the job
+    /// <c>RetryScheduled</c>, as stored with the attempt when it ended (<see cref="MetadataOf"/>); nothing for a released or throttled attempt; and <c>Cancelled</c>, <c>Skipped</c> or <c>Expired</c> when the job
     /// finished without an attempt ending. Exception messages are as stored: the reader redacts them.
     /// </summary>
     public static IEnumerable<JobEvent> Of(JobExecution job, IReadOnlyCollection<JobAttempt> attempts, DateTimeOffset since)
@@ -80,8 +86,7 @@ internal static class JobChanges
                 yield return JobEvents.From(job, kind, end, attempt.Number) with
                 {
                     Outcome = attempt.Outcome,
-                    // The due time is the next attempt's only while this one is the last.
-                    NextAttemptAt = kind == JobEventKind.RetryScheduled && attempt.Number == job.Attempt && job.State is JobState.Scheduled or JobState.Enqueued ? job.DueAt : null,
+                    NextAttemptAt = kind == JobEventKind.RetryScheduled ? NextAttemptOf(job, attempt) : null,
                     ExceptionType = attempt.ExceptionType,
                     ExceptionMessage = attempt.ExceptionMessage,
                     ErrorCode = attempt.ErrorCode,
@@ -97,6 +102,30 @@ internal static class JobChanges
         }
     }
 
+    /// <summary>
+    /// The attempt metadata to store with <paramref name="completion"/>: its <see cref="AttemptCompletion.AttemptMetadata"/> and, for a failure,
+    /// the event its end makes and the next attempt's due time. Decided when the attempt ends, from the state the job moves to: the job's
+    /// state later says nothing about this attempt once a replay sets it back to <see cref="JobState.Enqueued"/>.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string>? MetadataOf(AttemptCompletion completion)
+    {
+        if (completion.Outcome is not (AttemptOutcome.Failed or AttemptOutcome.TimedOut))
+        {
+            return completion.AttemptMetadata;
+        }
+
+        var metadata = new Dictionary<string, string>(completion.AttemptMetadata ?? new Dictionary<string, string>(StringComparer.Ordinal), StringComparer.Ordinal)
+        {
+            [EndKey] = completion.NewState == JobState.DeadLettered ? nameof(JobEventKind.DeadLettered) : nameof(JobEventKind.RetryScheduled),
+        };
+        if (completion.NewState is JobState.Scheduled or JobState.Enqueued && completion.NextDueAt is { } next)
+        {
+            metadata[NextAttemptKey] = next.ToString("O", CultureInfo.InvariantCulture);
+        }
+
+        return metadata;
+    }
+
     /// <summary>Sorts <paramref name="changes"/> in cursor order and keeps the first <paramref name="limit"/>.</summary>
     public static IReadOnlyList<JobEvent> Page(IEnumerable<JobEvent> changes, int limit) => [.. changes.OrderBy(JobChangeCursor.Of).Take(limit)];
 
@@ -105,7 +134,14 @@ internal static class JobChanges
         AttemptOutcome.Succeeded => JobEventKind.Succeeded,
         AttemptOutcome.Cancelled => JobEventKind.Cancelled,
         AttemptOutcome.Skipped => JobEventKind.Skipped,
-        AttemptOutcome.Failed or AttemptOutcome.TimedOut => attempt.Number == job.Attempt && job.State == JobState.DeadLettered ? JobEventKind.DeadLettered : JobEventKind.RetryScheduled,
+        AttemptOutcome.Failed or AttemptOutcome.TimedOut => attempt.Metadata.GetValueOrDefault(EndKey) is { } end
+            ? (end == nameof(JobEventKind.DeadLettered) ? JobEventKind.DeadLettered : JobEventKind.RetryScheduled)
+            : attempt.Number == job.Attempt && job.State == JobState.DeadLettered ? JobEventKind.DeadLettered : JobEventKind.RetryScheduled, // stored before 0.3
         _ => null, // released or throttled: it gives the job back, nothing ended for the caller
     };
+
+    private static DateTimeOffset? NextAttemptOf(JobExecution job, JobAttempt attempt)
+        => attempt.Metadata.GetValueOrDefault(NextAttemptKey) is { } next ? DateTimeOffset.Parse(next, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
+            // stored before 0.3: the job's due time, only while this attempt is the last
+            : attempt.Number == job.Attempt && job.State is JobState.Scheduled or JobState.Enqueued ? job.DueAt : null;
 }
