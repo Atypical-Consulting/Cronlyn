@@ -656,10 +656,10 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
 }
 
 /* ---------------------------------------------------------------- overview (Home): DESIGN.md "Overview", a 12-column grid */
-.page-head .status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: var(--cr-space-1); font: var(--cr-weight-semibold) var(--cr-text-base) / 1.4 var(--cr-font-display); }
-.page-head .status.bad { color: var(--cr-state-dead-lettered); }
-.page-head .status.ok { color: var(--cr-state-succeeded); }
-.page-head .status small { font: var(--cr-weight-regular) var(--cr-text-sm) var(--cr-font-body); color: var(--cr-color-text-muted); }
+.page-head .headline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: var(--cr-space-1); font: var(--cr-weight-semibold) var(--cr-text-base) / 1.4 var(--cr-font-display); }
+.page-head .headline.bad { color: var(--cr-state-dead-lettered); }
+.page-head .headline.ok { color: var(--cr-state-succeeded); }
+.page-head .headline small { font: var(--cr-weight-regular) var(--cr-text-sm) var(--cr-font-body); color: var(--cr-color-text-muted); }
 .overview { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--cr-space-4); align-items: stretch; }
 .overview > * { grid-column: span 8; }
 .overview > .kpi { grid-column: span 3; }
@@ -711,7 +711,10 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
 .seg a { padding: 0 12px; color: var(--cr-color-text-muted); font-size: 0.8125rem; line-height: 28px; text-decoration: none; }
 .seg a:hover { color: var(--cr-color-text); }
 .seg [aria-current] { background: var(--cr-color-surface-sunken); color: var(--cr-color-text); font-weight: var(--cr-weight-semibold); }
-.overview .fig { flex: 1; min-height: 180px; }
+.overview .fig { flex: 1; }
+.overview .fig > div { min-height: 200px; }
+.overview .fig.dense g:has(> title) > text { display: none; }
+.overview .axis { display: flex; justify-content: space-between; margin-top: -18px; padding-left: 28px; color: var(--cr-color-text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--cr-color-text-muted); font-size: var(--cr-text-xs); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 10px; height: 10px; border-radius: 2px; background: var(--st); }
@@ -742,6 +745,13 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
   .kpi .v { font-size: 1.5rem; }
   .kpi > [class*="kpi-spark-"], .kpi > .spl { display: none; }
   .overview > .att { order: -1; }
+  /* The Queues panel stays a list of short rows: the name over its status, then the waiting count and the action. */
+  .overview .queues tr { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "name wait act" "status wait act"; align-items: center; gap: 2px var(--cr-space-3); }
+  .overview .queues td[data-label]::before { display: none; }
+  .overview .queues td:nth-child(1) { grid-area: name; }
+  .overview .queues td:nth-child(2) { grid-area: status; font-size: var(--cr-text-xs); }
+  .overview .queues td:nth-child(3) { grid-area: wait; text-align: right; }
+  .overview .queues td:nth-child(4) { grid-area: act; }
 }
 /* A row's name that opens its side sheet: a button that reads as the row's link. */
 .rb { padding: 0; border: 0; background: none; color: var(--cr-color-primary); font: inherit; font-weight: var(--cr-weight-medium); text-align: left; cursor: pointer; }

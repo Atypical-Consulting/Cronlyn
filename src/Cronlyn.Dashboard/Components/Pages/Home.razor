@@ -11,11 +11,11 @@
     @if (_rows.Count > 0)
     {
         var failing = _rows.Count(r => r.Kind == nameof(HealthItemKind.Failing));
-        <p class="status bad">@Ui.Icon("octagon-x")<span>@(failing > 0 ? $"{Plural(failing, "job")} failing" : $"{Plural(_rows.Count, "item")} {(_rows.Count == 1 ? "needs" : "need")} attention")@if (Counted(JobState.DeadLettered) is { } dead && dead > 0) { <text> · </text>@Count(dead)<text> dead-lettered</text> }</span></p>
+        <p class="headline bad">@Ui.Icon("octagon-x")<span>@(failing > 0 ? $"{Plural(failing, "job")} failing" : $"{Plural(_rows.Count, "item")} {(_rows.Count == 1 ? "needs" : "need")} attention")@if (Counted(JobState.DeadLettered) is { } dead && dead > 0) { <text> · </text>@Count(dead)<text> dead-lettered</text> }</span></p>
     }
     else
     {
-        <p class="status ok">@Ui.Icon("circle-check")All clear @if (Counted(JobState.Running) is { } running) { <small>· @Count(running) running</small> }</p>
+        <p class="headline ok">@Ui.Icon("circle-check")All clear @if (Counted(JobState.Running) is { } running) { <small>· @Count(running) running</small> }</p>
     }
 </PageHeader>
 

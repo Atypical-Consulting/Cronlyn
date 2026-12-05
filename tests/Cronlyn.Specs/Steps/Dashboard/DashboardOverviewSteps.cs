@@ -153,10 +153,10 @@ public sealed partial class DashboardOverviewSteps(CronlynTestContext context, D
     // ---------------------------------------------------------------- headline and tiles
 
     [Then(@"^the headline reads ""([^""]+)""$")]
-    public void ThenTheHeadlineReads(string text) => Text(Page.Find("p.status").TextContent).ShouldBe(text);
+    public void ThenTheHeadlineReads(string text) => Text(Page.Find("p.headline").TextContent).ShouldBe(text);
 
     [Then(@"^the headline carries no dead-lettered count$")]
-    public void ThenTheHeadlineCarriesNoDeadLetteredCount() => Page.Find("p.status").TextContent.ShouldNotContain("dead-lettered");
+    public void ThenTheHeadlineCarriesNoDeadLetteredCount() => Page.Find("p.headline").TextContent.ShouldNotContain("dead-lettered");
 
     [Then(@"^the KPI tiles read:$")]
     public void ThenTheKpiTilesRead(DataTable table)

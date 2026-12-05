@@ -17,7 +17,17 @@
     }
     else
     {
-        <BarChart Class="fig" Labels="@Labels" Series="@Series" Stacked="true" ShowLegend="false" Height="200px" Title="@($"Executions {Caption}")" ShowTitle="false" />
+        <BarChart Class="@(Dense ? "fig dense" : "fig")" Labels="@Labels" Series="@Series" Stacked="true" ShowLegend="false" Height="100%" Title="@($"Executions {Caption}")" ShowTitle="false" />
+        @if (Dense)
+        {
+            @* A clock time does not fit under one of 60 or 24 bars: four of them under the chart, each bar's own in its tooltip. *@
+            <div class="axis" aria-hidden="true">
+                @foreach (var i in new[] { 0, Labels.Count / 3, Labels.Count * 2 / 3, Labels.Count - 1 })
+                {
+                    <span>@Labels[i]</span>
+                }
+            </div>
+        }
         <div class="legend">
             <span class="s-succeeded"><i></i>Succeeded</span>
             <span class="s-skipped"><i></i>Skipped, expired, cancelled</span>
@@ -46,6 +56,8 @@
 
     /// <summary>True while rules for single jobs are set: a count would reveal the jobs a rule hides.</summary>
     [Parameter] public bool Hidden { get; set; }
+
+    private bool Dense => Labels.Count > 12;
 
     private string Caption => Range switch
     {
