@@ -804,31 +804,40 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
 
     public async Task<IReadOnlyList<JobEvent>> ReadChangesAsync(DateTimeOffset since, int limit, CancellationToken cancellationToken)
     {
-        // The scripts index each change by its time in milliseconds (see RedisScripts.changed): the first `limit` entries name the jobs to load.
-        var entries = await Redis.SortedSetRangeByScoreWithScoresAsync(P + "changes", since.UtcTicks / TimeSpan.TicksPerMillisecond, double.PositiveInfinity, take: limit);
-        var ids = entries.Select(e => (string)e.Element!).Select(m => m[..m.IndexOf(':', StringComparison.Ordinal)]).Distinct(StringComparer.Ordinal).ToList();
-        var batch = Redis.CreateBatch();
-        var reads = ids.Select(id => batch.HashGetAllAsync(P + "job:" + id)).ToList();
-        batch.Execute();
-        List<JobExecution> jobs = [.. (await Task.WhenAll(reads)).Where(h => h.Length > 0).Select(h => ToJob(ToDictionary(h)))];
-        batch = Redis.CreateBatch();
-        var attemptReads = jobs.Select(j => Enumerable.Range(1, j.Attempt).Select(n => batch.HashGetAllAsync($"{P}attempt:{Key(j.Id)}:{n}")).ToList()).ToList();
-        batch.Execute();
-        var changes = new List<JobEvent>();
-        for (var i = 0; i < jobs.Count; i++)
+        // The scripts index each change by its time in milliseconds (see RedisScripts.changed): the first `take` entries name the jobs to load.
+        // An entry can name no change (the end of a released or throttled attempt, a deleted job), so the page is read again with twice the
+        // entries until it holds `limit` changes or the index has no more: a short page means no more changes.
+        for (var take = limit; ; take *= 2)
         {
-            var attempts = await Task.WhenAll(attemptReads[i]);
-            changes.AddRange(JobChanges.Of(jobs[i], [.. attempts.Where(h => h.Length > 0).Select(h => ToAttempt(jobs[i].Id, ToDictionary(h)))], since));
-        }
+            var entries = await Redis.SortedSetRangeByScoreWithScoresAsync(P + "changes", since.UtcTicks / TimeSpan.TicksPerMillisecond, double.PositiveInfinity, take: take);
+            var ids = entries.Select(e => (string)e.Element!).Select(m => m[..m.IndexOf(':', StringComparison.Ordinal)]).Distinct(StringComparer.Ordinal).ToList();
+            var batch = Redis.CreateBatch();
+            var reads = ids.Select(id => batch.HashGetAllAsync(P + "job:" + id)).ToList();
+            batch.Execute();
+            List<JobExecution> jobs = [.. (await Task.WhenAll(reads)).Where(h => h.Length > 0).Select(h => ToJob(ToDictionary(h)))];
+            batch = Redis.CreateBatch();
+            var attemptReads = jobs.Select(j => Enumerable.Range(1, j.Attempt).Select(n => batch.HashGetAllAsync($"{P}attempt:{Key(j.Id)}:{n}")).ToList()).ToList();
+            batch.Execute();
+            var changes = new List<JobEvent>();
+            for (var i = 0; i < jobs.Count; i++)
+            {
+                var attempts = await Task.WhenAll(attemptReads[i]);
+                changes.AddRange(JobChanges.Of(jobs[i], [.. attempts.Where(h => h.Length > 0).Select(h => ToAttempt(jobs[i].Id, ToDictionary(h)))], since));
+            }
 
-        // An entry can name no change (the end of a released or throttled attempt), so a full page can leave out jobs whose changes come
-        // before the later changes of the jobs it loaded: keep only the changes up to its last entry's millisecond.
-        if (entries.Length == limit)
-        {
+            if (entries.Length < take)
+            {
+                return JobChanges.Page(changes, limit);
+            }
+
+            // A full read can leave out jobs whose changes come before the later changes of the jobs it loaded: keep only the changes up to
+            // its last entry's millisecond.
             var last = (long)entries[^1].Score;
             changes.RemoveAll(c => c.At.UtcTicks / TimeSpan.TicksPerMillisecond > last);
+            if (changes.Count >= limit)
+            {
+                return JobChanges.Page(changes, limit);
+            }
         }
-
-        return JobChanges.Page(changes, limit);
     }
 }

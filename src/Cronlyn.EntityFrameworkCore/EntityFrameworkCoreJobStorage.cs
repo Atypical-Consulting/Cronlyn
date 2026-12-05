@@ -335,24 +335,42 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
 
     public async Task<IReadOnlyList<JobEvent>> ReadChangesAsync(DateTimeOffset since, int limit, CancellationToken cancellationToken)
     {
-        // The first `limit` changes are among the first `limit` of each source: attempts started, attempts ended, jobs finished.
+        // Three sources name the jobs to load: attempts started, attempts ended, jobs finished, the first `take` of each. A row can name no
+        // change (the end of a released or throttled attempt, a job that finished with its attempt), so the page is read again with twice the
+        // rows until it holds `limit` changes or no source has more: a short page means no more changes.
         var t = Ticks(since);
         var attempts = Db.Set<AttemptRow>().AsNoTracking();
-        List<string> ids =
-        [
-            .. await attempts.Where(a => a.StartedAt >= t).OrderBy(a => a.StartedAt).Take(limit).Select(a => a.JobId).ToListAsync(cancellationToken),
-            .. await attempts.Where(a => a.FinishedAt >= t).OrderBy(a => a.FinishedAt).Take(limit).Select(a => a.JobId).ToListAsync(cancellationToken),
-            .. await Jobs.Where(j => j.FinishedAt >= t).OrderBy(j => j.FinishedAt).Take(limit).Select(j => j.Id).ToListAsync(cancellationToken),
-        ];
-        var changes = new List<JobEvent>();
-        foreach (var chunk in ids.Distinct(StringComparer.Ordinal).Chunk(500)) // under every provider's parameter limit
+        for (var take = limit; ; take *= 2)
         {
-            var jobs = await Jobs.Where(j => chunk.Contains(j.Id)).ToListAsync(cancellationToken);
-            var byJob = (await attempts.Where(a => chunk.Contains(a.JobId)).ToListAsync(cancellationToken)).ToLookup(a => a.JobId, StringComparer.Ordinal);
-            changes.AddRange(jobs.SelectMany(j => JobChanges.Of(ToModel(j), [.. byJob[j.Id].Select(ToModel)], since)));
-        }
+            List<(string Id, long At)>[] sources =
+            [
+                [.. (await attempts.Where(a => a.StartedAt >= t).OrderBy(a => a.StartedAt).Take(take).Select(a => new { a.JobId, a.StartedAt }).ToListAsync(cancellationToken)).Select(r => (r.JobId, r.StartedAt))],
+                [.. (await attempts.Where(a => a.FinishedAt >= t).OrderBy(a => a.FinishedAt).Take(take).Select(a => new { a.JobId, a.FinishedAt }).ToListAsync(cancellationToken)).Select(r => (r.JobId, r.FinishedAt!.Value))],
+                [.. (await Jobs.Where(j => j.FinishedAt >= t).OrderBy(j => j.FinishedAt).Take(take).Select(j => new { j.Id, j.FinishedAt }).ToListAsync(cancellationToken)).Select(r => (r.Id, r.FinishedAt!.Value))],
+            ];
+            var changes = new List<JobEvent>();
+            foreach (var chunk in sources.SelectMany(s => s.Select(r => r.Id)).Distinct(StringComparer.Ordinal).Chunk(500)) // under every provider's parameter limit
+            {
+                var jobs = await Jobs.Where(j => chunk.Contains(j.Id)).ToListAsync(cancellationToken);
+                var byJob = (await attempts.Where(a => chunk.Contains(a.JobId)).ToListAsync(cancellationToken)).ToLookup(a => a.JobId, StringComparer.Ordinal);
+                changes.AddRange(jobs.SelectMany(j => JobChanges.Of(ToModel(j), [.. byJob[j.Id].Select(ToModel)], since)));
+            }
 
-        return JobChanges.Page(changes, limit);
+            // A full source can leave out jobs whose changes come before the later changes of the jobs it loaded: keep only the changes up to
+            // the earliest last row of a full source.
+            var full = sources.Where(s => s.Count == take).ToList();
+            if (full.Count == 0)
+            {
+                return JobChanges.Page(changes, limit);
+            }
+
+            var last = full.Min(s => s[^1].At);
+            changes.RemoveAll(c => c.At.UtcTicks > last);
+            if (changes.Count >= limit)
+            {
+                return JobChanges.Page(changes, limit);
+            }
+        }
     }
 
     public async Task<Page<JobExecution>> QueryJobsAsync(JobQuery query, CancellationToken cancellationToken)

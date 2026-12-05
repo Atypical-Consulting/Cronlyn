@@ -1131,6 +1131,32 @@ public abstract class StorageContractTests
     }
 
     [Fact]
+    public async Task ReadChanges_fill_the_page_past_attempt_ends_that_are_no_change()
+    {
+        // Three attempts start before `since`; two are released after it (no change), then the third fails into a retry, then the first
+        // released job starts again. The page holds the first changes after `since`, however many attempt ends before them were no change.
+        await using var h = await CreateAsync();
+        var leases = new List<JobLease>();
+        foreach (var name in (string[])["job", "other", "pdf"])
+        {
+            var job = Job(name);
+            await h.Storage.EnqueueAsync(job, Ct);
+            leases.Add(await AcquireAsync(h.Storage, job.Id, T0));
+        }
+
+        (await h.Storage.CompleteAttemptAsync(leases[0], Completion(JobState.Enqueued, T0.AddSeconds(2), AttemptOutcome.Released), Ct)).ShouldBeTrue();
+        (await h.Storage.CompleteAttemptAsync(leases[1], Completion(JobState.Enqueued, T0.AddSeconds(3), AttemptOutcome.Released), Ct)).ShouldBeTrue();
+        (await h.Storage.CompleteAttemptAsync(leases[2], Completion(JobState.Scheduled, T0.AddSeconds(4)) with { NextDueAt = T0.AddMinutes(1) }, Ct)).ShouldBeTrue();
+        var again = await h.Storage.TryAcquireAsync(Acquire(now: T0.AddSeconds(5), names: ["job"]), Ct);
+        (again!.Job.Id, again.Attempt).ShouldBe((leases[0].Job.Id, 2));
+
+        (await ChangesAsync(h.Storage, T0.AddSeconds(1), limit: 1)).Select(c => (c.JobId, c.Kind, c.At)).ShouldBe(
+            [(leases[2].Job.Id, JobEventKind.RetryScheduled, T0.AddSeconds(4))]);
+        (await ChangesAsync(h.Storage, T0.AddSeconds(1), limit: 2)).Select(c => (c.JobId, c.Kind, c.At)).ShouldBe(
+            [(leases[2].Job.Id, JobEventKind.RetryScheduled, T0.AddSeconds(4)), (leases[0].Job.Id, JobEventKind.Started, T0.AddSeconds(5))]);
+    }
+
+    [Fact]
     public void A_change_cursor_round_trips_and_refuses_anything_else()
     {
         var cursor = new JobChangeCursor(1764925205000, JobId.Parse("0193a4c27e1b7d3a9a514c2f0e6b8d11", CultureInfo.InvariantCulture), 1, JobEventKind.Started);
