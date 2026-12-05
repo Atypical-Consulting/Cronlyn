@@ -33,7 +33,8 @@ internal static class ResultDelivery
 
     /// <summary>
     /// Registers a delivery job for each job that sends its result, with the sending job's retry policy, queue, alert channels and timeout
-    /// (30 seconds by default). Fails the configuration when a sending job returns no result or has a signing secret that is not a base64 key.
+    /// (30 seconds by default). Fails the configuration when a sending job returns no result, sends to a path that is not relative to the
+    /// client's base address, or has a signing secret that is not a base64 key.
     /// </summary>
     internal static void Register(CronlynBuilder builder)
     {
@@ -49,6 +50,15 @@ internal static class ResultDelivery
 
             var name = JobName(job.Name);
             var target = job.Options.ResultTarget!;
+            if (!Uri.TryCreate(target.Path, UriKind.Relative, out _) || target.Path is ['/', ..])
+            {
+                // A leading '/' would drop the base address's own path; an absolute URI would bypass the client's checked base address.
+                throw new CronlynException(
+                    CronlynErrorCodes.InvalidRequest,
+                    $"The job '{job.Name}' sends its result to the path '{target.Path}', which is not relative to the client's base address.",
+                    "Give a relative path without a leading '/', such as \"api/orders\".");
+            }
+
             if (target.SigningSecret is { } secret && !StandardWebhooks.IsValidSecret(secret))
             {
                 // The message never echoes the secret.
@@ -126,11 +136,16 @@ internal static class ResultDelivery
     /// POSTs the result through the named client, with an <c>Idempotency-Key</c> that is the delivery's id (and, with a signing secret, the
     /// Standard Webhooks headers), and maps the answer:
     /// 2xx succeeds; 408, 429, 5xx, a network error or the timeout fail the attempt (retried, at the <c>Retry-After</c> time if any);
-    /// any other status dead-letters the delivery with <see cref="CronlynErrorCodes.DeliveryRefused"/>. The run report says what the target answered.
+    /// any other status, or a followed redirect that turned the POST into another method, dead-letters the delivery with
+    /// <see cref="CronlynErrorCodes.DeliveryRefused"/>. The run report says what the target answered.
     /// </summary>
     private static async Task<string?> PostAsync(IServiceProvider services, JobContext context, string? payload, ResultTarget target, CancellationToken cancellationToken)
     {
         using var client = services.GetRequiredService<IHttpClientFactory>().CreateClient(target.Client);
+
+        // The engine's token, on its TimeProvider, is the only limit: the client's 100-second real-clock default would cut a longer
+        // job.Timeout short. The factory returns a new HttpClient per call, so this touches this send only.
+        client.Timeout = Timeout.InfiniteTimeSpan;
         var json = payload ?? "null";
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(target.Path, UriKind.Relative))
         {
@@ -161,7 +176,16 @@ internal static class ResultDelivery
 
         using (response)
         {
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (response.RequestMessage is { } sent && sent.Method != HttpMethod.Post)
+            {
+                // A followed 301, 302 or 303 sent a GET with no body: its 2xx says nothing about the result. 307 and 308 keep the POST.
+                throw new CronlynException(
+                    CronlynErrorCodes.DeliveryRefused,
+                    $"The HTTP client '{target.Client}' redirected the delivery to a {sent.Method}; the result was not delivered.",
+                    "Point the client's base address at the target's final address, or set AllowAutoRedirect = false on its primary handler so a redirect dead-letters the delivery.");
+            }
+
+            var body = await ReadBodyAsync(response, cancellationToken);
             var status = (int)response.StatusCode;
             context.Summary = $"{status} from {target.Client}: {(body.Length > SummaryBodyLength ? body[..SummaryBodyLength] : body)}";
             if (response.IsSuccessStatusCode)
@@ -188,6 +212,19 @@ internal static class ResultDelivery
 
     /// <summary>The job type of a delivery job: it has no class of its own.</summary>
     private sealed class DeliveryJob;
+
+    /// <summary>The response body for the run report, or empty when it cannot be read (an unknown charset, for one): the status alone decides.</summary>
+    private static async Task<string> ReadBodyAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await response.Content.ReadAsStringAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException or IOException)
+        {
+            return "";
+        }
+    }
 }
 
 /// <summary>The rule every outgoing HTTP target of Cronlyn follows: alert webhooks and result deliveries.</summary>

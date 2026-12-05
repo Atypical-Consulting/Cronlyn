@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using Cronlyn.Engine;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cronlyn.Tests;
 
@@ -18,4 +19,8 @@ public class ResultDeliveryTests
 
     [Fact]
     public void No_retry_after_leaves_the_retry_policy_s_delay() => ResultDelivery.RetryAt(null, Now).ShouldBeNull();
+
+    [Fact]
+    public void A_node_resolves_an_http_client_factory_without_add_http_client()
+        => new ServiceCollection().AddCronlyn(c => c.UseInMemory()).BuildServiceProvider().GetService<IHttpClientFactory>().ShouldNotBeNull();
 }

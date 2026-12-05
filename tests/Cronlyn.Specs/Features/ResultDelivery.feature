@@ -17,12 +17,22 @@ Feature: Result delivery
     And that request has the header "Content-Type" "application/json; charset=utf-8"
     And that request has the header "Idempotency-Key" equal to the id of the "import-order:send" job
 
+  Scenario: Post a null result as null
+    And the job "import-order" returns null and sends its result to "erp" at "api/orders"
+    When the job "import-order" runs
+    Then the "erp" endpoint has received 1 POST to "/api/orders" with the body null
+
   Scenario: The delivery is a job of its own, linked to the job that produced the result
     And the job "import-order" returns {"orderId": 981} and sends its result to "erp" at "api/orders"
     And the job "import-order" is enqueued with the tag "order" "981" for the tenant "acme"
     When the job "import-order" runs
     Then a job "import-order:send" exists with the tag "cronlyn.source-job" set to the id of the "import-order" job
     And it carries the tag "order" "981" and the tenant "acme"
+
+  Scenario: A job in a chain sends its result and continues the chain
+    And a chain "import-order" then "notify-sales" enqueued with the tag "order" "981" for the tenant "acme", where "import-order" sends its result to "erp" at "api/orders"
+    When "import-order" succeeds
+    Then the jobs "notify-sales" and "import-order:send" exist, each with the tag "order" "981" and the tenant "acme"
 
   Scenario: Send nothing when the job fails
     And the job "import-order" throws on every attempt and sends its result to "erp" at "api/orders"
@@ -66,12 +76,26 @@ Feature: Result delivery
       | 403    |
       | 404    |
       | 422    |
+      | 302    |
+
+  Scenario: A redirect that turns the POST into a GET dead-letters the delivery
+    And the job "import-order" returns {"orderId": 981}, retries 3 times and sends its result to "erp" at "api/orders"
+    And the "erp" endpoint redirects the POST to a GET that answers 200
+    When the job "import-order" runs
+    Then the job "import-order:send" is "DeadLettered" after 1 attempt with the code "CRN-DELIVERY-REFUSED" saying the client "erp" redirected it to a GET
 
   Scenario: The delivery's run report says what the target answered
     And the job "import-order" returns {"orderId": 981} and sends its result to "erp" at "api/orders"
     And the "erp" endpoint answers 201 with the body {"erpId": "SO-1042"}
     When the job "import-order" runs
     Then the summary of the "import-order:send" job is '201 from erp: {"erpId": "SO-1042"}'
+
+  Scenario: An answer whose body cannot be read still counts by its status
+    And the job "import-order" returns {"orderId": 981} and sends its result to "erp" at "api/orders"
+    And the "erp" endpoint answers 201 with the content type "text/plain; charset=utf8mb4"
+    When the job "import-order" runs
+    Then the job "import-order:send" is "Succeeded"
+    And the summary of the "import-order:send" job is '201 from erp: '
 
   Scenario: Replaying a dead-lettered delivery sends the same body again
     And the job "import-order" returns {"orderId": 981} and sends its result to "erp" at "api/orders"
@@ -112,6 +136,11 @@ Feature: Result delivery
     And the job "import-order" sends its result to "legacy" at "api/orders"
     When the application starts
     Then startup fails with "CRN-INVALID-REQUEST" saying the client "legacy" must use HTTPS
+
+  Scenario: Refuse a path that is not relative to the client's base address at startup
+    And the job "import-order" returns {"orderId": 981} and sends its result to "erp" at "/api/orders"
+    When the application starts
+    Then startup fails with "CRN-INVALID-REQUEST" saying the path "/api/orders" of "import-order" is not relative
 
   Scenario: Allow plain HTTP on loopback for a local receiver
     And a named HTTP client "local" with the base address "http://localhost:5080/"

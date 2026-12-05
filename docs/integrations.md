@@ -30,7 +30,7 @@ public sealed class ErpTokenHandler : DelegatingHandler;   // adds the access to
 
 When `import-order` succeeds, Cronlyn enqueues the job `import-order:send`, which POSTs the `ErpOrder` result to `https://erp.example.com/api/orders`. A failed attempt sends nothing, and a dead-lettered `import-order` never sends.
 
-`job.SendResultTo(httpClientName, path, signingSecret)` works on any job that returns a result (`IJob<TPayload, TResult>`). The path is resolved against the client's base address as `HttpClient` does: keep the trailing `/` on the base address, and no leading `/` on the path.
+`job.SendResultTo(httpClientName, path, signingSecret)` works on any job that returns a result (`IJob<TPayload, TResult>`). The path is resolved against the client's base address as `HttpClient` does: keep the trailing `/` on the base address, and no leading `/` on the path, which the [startup checks](#startup-checks) refuse.
 
 ### The request
 
@@ -60,8 +60,9 @@ To find the delivery of one execution, filter on its tag: `JobFilter.Tags = { ["
 | `2xx` | The delivery succeeds |
 | `408`, `429`, `5xx`, a network error, or no answer within the timeout | A failed attempt: retried with the job's [retry policy](execution.md#retries); a `Retry-After` header (seconds or a date) replaces the policy's delay, and the attempt still counts |
 | Any other `3xx` or `4xx` | Dead-lettered at once, without retrying, with code `CRN-DELIVERY-REFUSED` naming the HTTP status and the client |
+| A redirect the client followed that turned the POST into a `GET` (`301`, `302`, `303`) | Dead-lettered at once with code `CRN-DELIVERY-REFUSED`, whatever the `GET` answered: the result was not delivered |
 
-When the target answers, the delivery's [run report](jobs.md#run-report) says what it answered: `<status> from <client>: <the first 200 characters of the response body>`, for example `201 from erp: {"erpId": "SO-1042"}`. The summary is redacted like every summary.
+When the target answers, the delivery's [run report](jobs.md#run-report) says what it answered: `<status> from <client>: <the first 200 characters of the response body>`, for example `201 from erp: {"erpId": "SO-1042"}`. The summary is redacted like every summary. A body that cannot be read, such as one in an unknown charset, leaves the summary with nothing after `201 from erp:`; the status alone decides the outcome.
 
 ### Replay and alerts
 
@@ -79,15 +80,15 @@ With a `signingSecret`, each request carries the three headers of [Standard Webh
 | `webhook-timestamp` | The time of the attempt, in Unix seconds |
 | `webhook-signature` | `v1,<base64 HMAC-SHA256>` of `{webhook-id}.{webhook-timestamp}.{body}`, keyed with the secret |
 
-The secret has the Standard Webhooks form, `whsec_` followed by the base64 key. Any Standard Webhooks library verifies the request; it also rejects a timestamp more than a few minutes old, so a request replayed later by someone else fails.
+The secret is the base64 key, with or without the `whsec_` prefix of the Standard Webhooks form. Any Standard Webhooks library verifies the request; it also rejects a timestamp more than a few minutes old, so a request replayed later by someone else fails.
 
 The signing secret stays in memory: it is never stored, logged, put in the delivery's payload or metadata, or written to the audit log or an exception message. Read it from configuration or a secret store, never from source code.
 
 ### The client is yours
 
-Cronlyn resolves the named client from `IHttpClientFactory` and adds nothing to it but the headers above. Authentication, proxies, certificates and handlers are those you registered with `AddHttpClient`.
+Cronlyn resolves the named client from `IHttpClientFactory` and adds nothing to it but the headers above. Authentication, proxies, certificates and handlers are those you registered with `AddHttpClient`. Only its `HttpClient.Timeout` is lifted: `job.Timeout` alone limits the wait, on the engine's clock.
 
-That includes redirects: .NET's default handler follows them. When the target must not redirect, set `AllowAutoRedirect = false` on the primary handler, and a `3xx` then dead-letters the delivery:
+That includes redirects: .NET's default handler follows them. A `307` or `308` keeps the POST and its body, and the delivery counts by the final answer. A `301`, `302` or `303` turns it into a `GET` with no body, so Cronlyn dead-letters the delivery with `CRN-DELIVERY-REFUSED` rather than record a success: point the base address at the target's final address. When the target must not redirect at all, set `AllowAutoRedirect = false` on the primary handler, and every `3xx` then dead-letters the delivery:
 
 ```csharp
 builder.Services.AddHttpClient("erp", c => c.BaseAddress = new("https://erp.example.com/"))
@@ -96,9 +97,10 @@ builder.Services.AddHttpClient("erp", c => c.BaseAddress = new("https://erp.exam
 
 ### Startup checks
 
-The start of the application fails with a `CronlynException` `CRN-INVALID-REQUEST` when:
+A misconfigured delivery throws a `CronlynException` `CRN-INVALID-REQUEST`: the job, path and secret checks from `AddCronlyn(...)`, when the services are configured, and the client checks when the host starts. It is thrown when:
 
 - the job returns no result (`IJob`, `IJob<TPayload>` or a delegate job): there is nothing to send;
+- the path is not a relative URI, or starts with `/`: give `api/orders`, not `/api/orders`;
+- the signing secret is not a Standard Webhooks secret (a base64 key, with or without `whsec_`): the error names the job, never the secret;
 - the client has no absolute base address, which is also the case for a name never registered with `AddHttpClient`; the error names the client and the job;
-- the base address uses plain `http://` outside `localhost` and loopback addresses: the client must use HTTPS. `http://localhost:5080/` is accepted, for a receiver on your machine;
-- the signing secret is not a Standard Webhooks secret (`whsec_` followed by base64): the error names the job, never the secret.
+- the base address uses plain `http://` outside `localhost` and loopback addresses: the client must use HTTPS. `http://localhost:5080/` is accepted, for a receiver on your machine.

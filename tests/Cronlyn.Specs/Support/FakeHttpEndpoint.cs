@@ -39,7 +39,7 @@ internal sealed class FakeHttpEndpoint(Func<TimeProvider> clock) : HttpMessageHa
         (time as TestClock)?.Pulse(); // a step waiting for this request checks again
         if (Answer(count) is { } response)
         {
-            response.RequestMessage = request;
+            response.RequestMessage ??= request; // a scripted answer may carry another request: one a followed redirect sent
             return response;
         }
 

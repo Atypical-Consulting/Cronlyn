@@ -60,7 +60,7 @@ public sealed class ResultTestJob(ResultDeliveryState state, TestJobRegistry reg
 /// <summary>ResultDelivery.feature: a job's result posted through a named HTTP client to a fake endpoint.</summary>
 [Binding]
 [Scope(Feature = "Result delivery")]
-public sealed class ResultDeliverySteps(CronlynTestContext context, ResultDeliveryState state)
+public sealed class ResultDeliverySteps(CronlynTestContext context, ResultDeliveryState state, LifecycleProbe probe)
 {
     [Given(@"^a named HTTP client ""([^""]+)"" with the base address ""([^""]+)""((?: and a fake endpoint)?)$")]
     public void GivenANamedHttpClient(string name, string baseAddress, string suffix)
@@ -138,9 +138,41 @@ public sealed class ResultDeliverySteps(CronlynTestContext context, ResultDelive
         exception.Message.ShouldBe($"The signing secret of the job '{job}' is not a Standard Webhooks secret."); // names the job, never the secret
     }
 
+    [Then(@"^startup fails with ""([^""]+)"" saying the path ""([^""]+)"" of ""([^""]+)"" is not relative$")]
+    public void ThenStartupFailsSayingThePathIsNotRelative(string code, string path, string job)
+    {
+        var exception = context.LastException.ShouldBeOfType<CronlynException>();
+        exception.Code.ShouldBe(code);
+        exception.Message.ShouldBe($"The job '{job}' sends its result to the path '{path}', which is not relative to the client's base address.");
+    }
+
     // ---------------------------------------------------------------- sending jobs and endpoints
 
-    [Given(@"^the job ""([^""]+)"" returns (\{.*\})((?:, retries \d+ times)?) and sends its result to ""([^""]+)"" at ""([^""]+)""((?: signed with the secret ""[^""]+"")?)$")]
+    /// <summary>A chain has no enqueue options: an enqueue filter tags its first job and sets its tenant, which the next steps inherit.</summary>
+    [Given(@"^a chain ""([^""]+)"" then ""([^""]+)"" enqueued with the tag ""([^""]+)"" ""([^""]+)"" for the tenant ""([^""]+)"", where ""\1"" sends its result to ""([^""]+)"" at ""([^""]+)""$")]
+    public async Task GivenAChainThatSendsItsResult(string parent, string child, string key, string value, string tenant, string client, string path)
+    {
+        context.ServiceConfiguration.Add(s => s.AddSingleton(probe));
+        probe.OnEnqueue = job =>
+        {
+            if (job.JobName == parent)
+            {
+                job.SetTag(key, value);
+                job.Tenant = tenant;
+            }
+        };
+        context.CronlynConfiguration.Add(c => c
+            .AddEnqueueFilter<TestEnqueueFilter>()
+            .AddJob<ParentTestJob, JsonObject?, JsonObject?>(parent, j => j.SendResultTo(client, path))
+            .AddJob<ChildTestJob, JsonObject?>(child));
+        await context.EnsureStartedAsync();
+        context.LastJobId = await context.Scheduler.Chain()
+            .Then<ParentTestJob>(new JsonObject { ["orderId"] = 981 })
+            .Then<ChildTestJob>()
+            .EnqueueAsync();
+    }
+
+    [Given(@"^the job ""([^""]+)"" returns (\{.*\}|null)((?:, retries \d+ times)?) and sends its result to ""([^""]+)"" at ""([^""]+)""((?: signed with the secret ""[^""]+"")?)$")]
     public void GivenTheJobReturnsAndSends(string job, string result, string retriesPart, string client, string path, string secretPart)
     {
         state.Results[job] = JsonNode.Parse(result);
@@ -196,6 +228,23 @@ public sealed class ResultDeliverySteps(CronlynTestContext context, ResultDelive
     [Given(@"^the ""([^""]+)"" endpoint answers (\d+) with the body (.+)$")]
     public void GivenTheEndpointAnswersWithABody(string client, int status, string body)
         => state.Endpoints[client].Answer = _ => new HttpResponseMessage((HttpStatusCode)status) { Content = new StringContent(body) };
+
+    [Given(@"^the ""([^""]+)"" endpoint answers (\d+) with the content type ""([^""]+)""$")]
+    public void GivenTheEndpointAnswersWithAContentType(string client, int status, string contentType)
+        => state.Endpoints[client].Answer = _ =>
+        {
+            var content = new ByteArrayContent("SO-1042"u8.ToArray());
+            content.Headers.TryAddWithoutValidation("Content-Type", contentType).ShouldBeTrue();
+            return new HttpResponseMessage((HttpStatusCode)status) { Content = content };
+        };
+
+    /// <summary>What a handler that follows a 301, 302 or 303 hands back: the answer to the GET it sent in place of the POST.</summary>
+    [Given(@"^the ""([^""]+)"" endpoint redirects the POST to a GET that answers (\d+)$")]
+    public void GivenTheEndpointRedirectsToAGet(string client, int status)
+        => state.Endpoints[client].Answer = _ => new HttpResponseMessage((HttpStatusCode)status)
+        {
+            RequestMessage = new HttpRequestMessage(HttpMethod.Get, new Uri("https://erp.example.test/orders/981")),
+        };
 
     [Given(@"^the ""([^""]+)"" endpoint does not answer within (\d+) seconds on every request$")]
     public void GivenTheEndpointDoesNotAnswer(string client, int seconds)
@@ -317,6 +366,17 @@ public sealed class ResultDeliverySteps(CronlynTestContext context, ResultDelive
         attempt.ExceptionMessage.ShouldBe($"The HTTP client '{client}' refused the delivery with HTTP {status}.");
     }
 
+    [Then(@"^the job ""([^""]+)"" is ""DeadLettered"" after 1 attempt with the code ""([^""]+)"" saying the client ""([^""]+)"" redirected it to a (\w+)$")]
+    public async Task ThenTheJobIsRefusedForARedirect(string job, string code, string client, string method)
+    {
+        var execution = await JobAsync(job);
+        execution.State.ShouldBe(JobState.DeadLettered);
+        execution.ErrorCode.ShouldBe(code);
+        var attempt = (await context.JobStorage.GetAttemptsAsync(execution.Id)).ShouldHaveSingleItem();
+        attempt.ErrorCode.ShouldBe(code);
+        attempt.ExceptionMessage.ShouldBe($"The HTTP client '{client}' redirected the delivery to a {method}; the result was not delivered.");
+    }
+
     [Then(@"^the ""([^""]+)"" endpoint has received (\d+) POSTs? to ""([^""]+)""((?: with the body .+)?)$")]
     public void ThenTheEndpointHasReceived(string client, int count, string path, string bodyPart)
     {
@@ -404,6 +464,17 @@ public sealed class ResultDeliverySteps(CronlynTestContext context, ResultDelive
         state.Delivery!.Tags.ShouldContainKeyAndValue(key, value);
         state.Delivery.Tags.Count.ShouldBe(2); // that tag and cronlyn.source-job
         state.Delivery.Tenant.ShouldBe(tenant);
+    }
+
+    [Then(@"^the jobs ""([^""]+)"" and ""([^""]+)"" exist, each with the tag ""([^""]+)"" ""([^""]+)"" and the tenant ""([^""]+)""$")]
+    public async Task ThenTheJobsExistWithTheTagAndTenant(string first, string second, string key, string value, string tenant)
+    {
+        foreach (var name in new[] { first, second })
+        {
+            var job = await JobAsync(name);
+            job.Tags.ShouldContainKeyAndValue(key, value);
+            job.Tenant.ShouldBe(tenant);
+        }
     }
 
     [Then(@"^no job ""([^""]+)"" exists$")]
