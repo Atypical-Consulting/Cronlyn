@@ -98,7 +98,7 @@ internal interface IJobStorage
     /// first claimable one, in the order above, of the tenant of that queue claimed least recently (never claimed first; ties by tenant, ordinal,
     /// the jobs without a tenant counting as the tenant <c>""</c>). A queue that never held a tenant job is claimed exactly as above.
     /// The claimed job becomes <see cref="JobState.Running"/> with <c>NodeId</c>, <c>StartedAt = Now</c> and <c>Attempt + 1</c>, and a new
-    /// <see cref="JobAttempt"/> row is started. Returns null when nothing is claimable.
+    /// <see cref="JobAttempt"/> row is started. Returns null when nothing is claimable, or when the only claimable jobs are held by another node's claim in progress: the caller polls again.
     /// </summary>
     Task<JobLease?> TryAcquireAsync(AcquireRequest request, CancellationToken cancellationToken = default);
 
