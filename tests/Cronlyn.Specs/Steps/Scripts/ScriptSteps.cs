@@ -19,7 +19,7 @@ namespace Cronlyn.Specs.Steps.Scripts;
 [Binding]
 [Scope(Feature = "Python jobs")]
 [Scope(Feature = "Node.js jobs")]
-public sealed class ScriptSteps(CronlynTestContext context, IUnitTestRuntimeProvider runtime, FeatureContext feature)
+public sealed class ScriptSteps(CronlynTestContext context, IUnitTestRuntimeProvider runtime, FeatureContext feature, ScenarioContext scenario)
 {
     private readonly bool _node = feature.FeatureInfo.Title == "Node.js jobs";
 
@@ -42,6 +42,36 @@ public sealed class ScriptSteps(CronlynTestContext context, IUnitTestRuntimeProv
         if (!path.Split(Path.PathSeparator).Any(dir => File.Exists(Path.Combine(dir, OperatingSystem.IsWindows() ? executable + ".exe" : executable))))
         {
             runtime.TestIgnore($"{executable} is not on PATH: the {feature.FeatureInfo.Title} scenarios run real {executable} processes.");
+        }
+    }
+
+    /// <summary>
+    /// A scenario that failed while its script ran: kills the script and its child before the nodes stop. Otherwise the runner waits for the
+    /// script on the fake clock, which no step moves any more: stopping the node takes its whole real-time shutdown timeout, and both
+    /// processes outlive the test run (a script that ignores SIGTERM, or its child, is never killed).
+    /// </summary>
+    [AfterScenario(Order = 0)]
+    public void KillTheScriptOfAFailedScenario()
+    {
+        if (scenario.TestError is null || _pids is not var (script, child))
+        {
+            return;
+        }
+
+        foreach (var pid in (int[])[script, child])
+        {
+            try
+            {
+                using var process = Process.GetProcessById(pid);
+                if (process.ProcessName.StartsWith(_node ? "node" : "python", StringComparison.OrdinalIgnoreCase)) // not a process that reused the id
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+            {
+                // Already gone.
+            }
         }
     }
 
