@@ -4,7 +4,7 @@ description: Build a small Cronlyn app step by step, from dotnet new cronlyn-wor
 ---
 # Tutorial: from an empty folder to an agent-operated scheduler
 
-You will build `Acme.Jobs`, a small ASP.NET Core app on .NET 11 with:
+You will build `Acme.Jobs`, a small ASP.NET Core app on .NET 11 (add `-f net10.0` to `dotnet new cronlyn-worker` for .NET 10) with:
 
 1. a recurring job,
 2. a job that fails, backs off and dead-letters,

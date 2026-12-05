@@ -10,7 +10,8 @@ Thanks for helping. Bug reports, corrections to the docs or the [comparison page
 
 ## Setup
 
-- The .NET 11 SDK (the version in [`global.json`](global.json)).
+- The .NET 11 SDK (the version in [`global.json`](global.json)). It builds the packages for both of their target frameworks, `net10.0` and `net11.0`.
+- Optional: the .NET 10 runtime, to run the unit tests and the specs on .NET 10 as CI does (see below).
 - Docker, for the scenarios tagged `infra` (real PostgreSQL, SQL Server, MySQL and Redis through Testcontainers). Optional: you can leave them out.
 
 ```bash
@@ -46,6 +47,13 @@ Tests assert with [Shouldly](https://github.com/shouldly/shouldly), never xUnit'
 dotnet test -- --filter-not-trait "Category=v2"                                        # v1 scope
 dotnet test -- --filter-not-trait "Category=v2" --filter-not-trait "Category=infra"    # v1 without Docker
 dotnet test                                                                            # everything, v2 included
+```
+
+The test projects run on .NET 11. To run one on .NET 10 against the `net10.0` build of the packages (needs the .NET 10 runtime), add `-p:CronlynTargetFramework=net10.0`:
+
+```bash
+dotnet test --project tests/Cronlyn.Tests -p:CronlynTargetFramework=net10.0
+dotnet test --project tests/Cronlyn.Specs -p:CronlynTargetFramework=net10.0 -- --filter-not-trait "Category=infra" --filter-not-trait "Category=slow"
 ```
 
 Gherkin tags become xUnit `Category` traits (`v1`, `v2`, `ai`, `infra`); a scenario tag overrides its feature's tag. `tests/Cronlyn.E2E` (trait `slow`) packs the packages, creates an app from the template and drives it in a real browser; add `--filter-not-trait "Category=slow"` to leave it out. A scenario with no step definitions fails by design: it stays red until it is implemented.
