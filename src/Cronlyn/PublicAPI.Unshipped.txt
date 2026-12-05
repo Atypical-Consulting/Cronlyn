@@ -907,3 +907,24 @@ override Cronlyn.ThroughputBucket.GetHashCode() -> int
 override Cronlyn.ThroughputBucket.ToString() -> string!
 static Cronlyn.ThroughputBucket.operator !=(Cronlyn.ThroughputBucket? left, Cronlyn.ThroughputBucket? right) -> bool
 static Cronlyn.ThroughputBucket.operator ==(Cronlyn.ThroughputBucket? left, Cronlyn.ThroughputBucket? right) -> bool
+Cronlyn.HmacEncoding
+Cronlyn.HmacEncoding.Base64 = 1 -> Cronlyn.HmacEncoding
+Cronlyn.HmacEncoding.Hex = 0 -> Cronlyn.HmacEncoding
+Cronlyn.WebhookRequest
+Cronlyn.WebhookRequest.Body.get -> System.ReadOnlyMemory<byte>
+Cronlyn.WebhookRequest.Header(string! name) -> string?
+Cronlyn.WebhookRequest.Json.get -> System.Text.Json.Nodes.JsonNode?
+Cronlyn.WebhookRequest.Query(string! name) -> string?
+Cronlyn.WebhookOptions<TPayload>
+Cronlyn.WebhookOptions<TPayload>.DeliveryIdHeader.get -> string?
+Cronlyn.WebhookOptions<TPayload>.DeliveryIdHeader.set -> void
+Cronlyn.WebhookOptions<TPayload>.Map(System.Func<Cronlyn.WebhookRequest!, TPayload?>! map) -> void
+Cronlyn.WebhookOptions<TPayload>.MaxBodySize.get -> int
+Cronlyn.WebhookOptions<TPayload>.MaxBodySize.set -> void
+Cronlyn.WebhookOptions<TPayload>.RequireApiKey() -> void
+Cronlyn.WebhookOptions<TPayload>.Verify(System.Func<Cronlyn.WebhookRequest!, bool>! rule) -> void
+Cronlyn.WebhookOptions<TPayload>.VerifyHmac(string! header, string! secret, Cronlyn.HmacEncoding encoding, string? prefix = null) -> void
+Cronlyn.WebhookOptions<TPayload>.VerifyStandardWebhooks(string! secret) -> void
+Cronlyn.JobBuilder<TPayload>.RunOnWebhook(string! name, System.Action<Cronlyn.WebhookOptions<TPayload>!>! configure) -> Cronlyn.JobBuilder<TPayload>!
+const Cronlyn.CronlynErrorCodes.WebhookSignature = "CRN-WEBHOOK-SIGNATURE" -> string!
+const Cronlyn.CronlynErrorCodes.WebhookTooLarge = "CRN-WEBHOOK-TOO-LARGE" -> string!

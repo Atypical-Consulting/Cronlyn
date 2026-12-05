@@ -8,7 +8,11 @@ var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddCronlyn(cronlyn =>
 {
     cronlyn.UseInMemory();
-    cronlyn.AddSendWelcomeEmailJob(job => job.Timeout = TimeSpan.FromSeconds(30));
+    cronlyn.AddSendWelcomeEmailJob(job =>
+    {
+        job.Timeout = TimeSpan.FromSeconds(30);
+        job.RunOnWebhook("welcome", hook => hook.VerifyHmac("X-Signature", "aot-sample-secret", HmacEncoding.Hex)); // trimmed and AOT-compiled too
+    });
 });
 
 using var host = builder.Build();

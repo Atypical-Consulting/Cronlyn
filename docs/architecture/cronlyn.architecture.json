@@ -243,13 +243,27 @@
       ]
     },
     {
+      "id": "senders",
+      "type": "external",
+      "icon": "start",
+      "label": "Webhook senders",
+      "sublabel": "Shopify, GitHub, Stripe",
+      "row": 5,
+      "col": 0,
+      "explanation": "Other systems that push events as signed webhooks (Shopify, GitHub, Stripe, Clerk, your own services). Untrusted: each request must pass its webhook's verifier, and a sender's retry with the same delivery id returns the same job. Webhook secrets stay in memory, never stored, logged, audited or shown.",
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
       "id": "api",
       "type": "security",
       "label": "Cronlyn.Api",
-      "sublabel": "/cronlyn/api/v1",
+      "sublabel": "/cronlyn/api/v1, /cronlyn/hooks",
       "row": 4,
       "col": 1,
-      "explanation": "HTTP API: the operations of the dashboard and MCP over REST (recurring jobs listed, read, created or replaced with PUT, removed and previewed included), with the same permissions, rules, dry runs, approvals, change cap and audit (source api). ProblemDetails errors carry the CRN codes; cursor pages; OpenAPI document; no live event stream in 0.2.0. Hosts the API key scheme (SHA-256, constant-time, audited as api-key:<name>), accepted by the MCP endpoint and the API only. NativeAOT compatible.",
+      "explanation": "HTTP API: the operations of the dashboard and MCP over REST (recurring jobs listed, read, created or replaced with PUT, removed and previewed included), with the same permissions, rules, dry runs, approvals, change cap and audit (source api). ProblemDetails errors carry the CRN codes; cursor pages; OpenAPI document; no live event stream in 0.2.0. Hosts the API key scheme (SHA-256, constant-time, audited as api-key:<name>), accepted by the MCP endpoint, the API and RequireApiKey webhooks only. Webhook triggers (app.MapCronlynWebhooks(), POST /cronlyn/hooks/{name}): each job.RunOnWebhook has exactly one verifier (Standard Webhooks, HMAC-SHA256, an API key with jobs:write, or a Verify rule), checked in constant time before the body is parsed; bodies up to 1 MiB; the delivery id is the idempotency key; 202 {jobId} at once, audited with the source webhook. NativeAOT compatible.",
       "size": [
         180,
         64
@@ -416,6 +430,13 @@
       "variant": "security"
     },
     {
+      "id": "webhook-call",
+      "from": "senders",
+      "to": "api",
+      "label": "signed webhooks",
+      "variant": "security"
+    },
+    {
       "id": "api-store",
       "from": "api",
       "to": "storage",
@@ -453,11 +474,12 @@
       "items": [
         "Dashboard, MCP and approvals share one permission model (cronlyn.Security)",
         "Without it: dashboard local requests only (no proxy, no forwarding headers), MCP read-only",
-        "API keys hashed, constant-time, never logged, accepted only by the MCP endpoint",
+        "API keys hashed, constant-time, never logged, accepted only by the MCP endpoint, the HTTP API and RequireApiKey webhooks",
         "Secrets redacted before reaching an LLM, an agent, the dashboard, logs or traces",
         "An open dashboard loses access within a minute of a revoked role or an expired sign-in",
         "Alert webhook URLs are secrets: HTTPS only, never stored, logged, audited or shown",
-        "Job results leave over HTTPS only (loopback excepted), with an Idempotency-Key and an optional Standard Webhooks signature whose secret is never stored"
+        "Job results leave over HTTPS only (loopback excepted), with an Idempotency-Key and an optional Standard Webhooks signature whose secret is never stored",
+        "Inbound webhooks need exactly one verifier (no anonymous webhooks): signatures compared in constant time before parsing, Standard Webhooks timestamps within 5 minutes, bodies up to 1 MiB, secrets never stored"
       ]
     }
   ]

@@ -1,6 +1,6 @@
 # HTTP API
 
-`Cronlyn.Api` exposes the scheduler's operations over plain HTTP and JSON, for scripts, CI pipelines, other languages and internal tools. It does what the [dashboard](dashboard.md) and the [MCP server](mcp.md) do, with the same [permissions](security.md), the same rules per job, the same dry runs, approvals and audit log, and the same error codes. It is described by an OpenAPI document, and it works in NativeAOT apps. It has no live event stream: to follow jobs, poll `GET /v1/jobs` or wait on one job with `GET /v1/jobs/{id}?wait=60`.
+`Cronlyn.Api` exposes the scheduler's operations over plain HTTP and JSON, for scripts, CI pipelines, other languages and internal tools. It does what the [dashboard](dashboard.md) and the [MCP server](mcp.md) do, with the same [permissions](security.md), the same rules per job, the same dry runs, approvals and audit log, and the same error codes. It is described by an OpenAPI document, and it works in NativeAOT apps. It has no live event stream: to follow jobs, poll `GET /v1/jobs` or wait on one job with `GET /v1/jobs/{id}?wait=60`. For SaaS webhooks, which send their own JSON and signatures, `Cronlyn.Api` also maps [webhook triggers](integrations.md#trigger-a-job-from-a-webhook).
 
 ```bash
 dotnet add package Cronlyn.Api
