@@ -12,6 +12,8 @@
     <PackageReference Include="Cronos" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <!-- IHttpClientFactory: job.SendResultTo posts through the application's named HttpClient. -->
+    <PackageReference Include="Microsoft.Extensions.Http" />
   </ItemGroup>
 
   <!-- The source generator and analyzers ship inside this package, not as a separate one. -->

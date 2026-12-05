@@ -269,6 +269,19 @@
         180,
         64
       ]
+    },
+    {
+      "id": "targets",
+      "type": "external",
+      "label": "Your HTTP endpoints",
+      "sublabel": "ERP, partner APIs",
+      "row": 0,
+      "col": 3,
+      "explanation": "Result delivery from Cronlyn core: job.SendResultTo(\"erp\", \"api/orders\", signingSecret) makes a successful job enqueue its <job>:send delivery job, which POSTs the result as JSON through your named HttpClient (IHttpClientFactory: auth, proxy and certificates are yours), with an Idempotency-Key and, with a signing secret, Standard Webhooks headers. Retried, replayed and alerted like any job; a 4xx other than 408 or 429 dead-letters it with CRN-DELIVERY-REFUSED. The base address must be absolute and HTTPS (loopback excepted), checked at startup; the signing secret stays in memory.",
+      "size": [
+        180,
+        64
+      ]
     }
   ],
   "boundaries": [
@@ -414,6 +427,13 @@
       "to": "chat",
       "label": "alerts, HTTPS",
       "variant": "security"
+    },
+    {
+      "id": "deliver",
+      "from": "worker",
+      "to": "targets",
+      "label": "job results, HTTPS",
+      "variant": "security"
     }
   ],
   "cards": [
@@ -436,7 +456,8 @@
         "API keys hashed, constant-time, never logged, accepted only by the MCP endpoint",
         "Secrets redacted before reaching an LLM, an agent, the dashboard, logs or traces",
         "An open dashboard loses access within a minute of a revoked role or an expired sign-in",
-        "Alert webhook URLs are secrets: HTTPS only, never stored, logged, audited or shown"
+        "Alert webhook URLs are secrets: HTTPS only, never stored, logged, audited or shown",
+        "Job results leave over HTTPS only (loopback excepted), with an Idempotency-Key and an optional Standard Webhooks signature whose secret is never stored"
       ]
     }
   ]

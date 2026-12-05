@@ -34,6 +34,7 @@ When Cronlyn refuses an input or fails an operation, it throws a `CronlynExcepti
 | `CRN-APPROVAL-REQUIRED` | The [remote client](api.md#remote-client) made a call the server holds for approval; the exception carries `ApprovalRequestId`; nothing changes | [HTTP API](api.md#remote-client) |
 | `CRN-WORKFLOW-VERSION-MISSING` | A durable workflow run resumes but the version it started with is no longer registered; its job is dead-lettered without retries and the run is `Failed` | [Chaining and workflows](workflows.md#change-a-workflows-code-versions) |
 | `CRN-ALERT-FAILED` | A test alert (`AlertService.SendTestAsync`, the dashboard's **Send test alert**) was refused by its channel or got no answer within 10 seconds; the error names the channel and the HTTP status, never the webhook URL | [Alerts](alerts.md#send-a-test-alert) |
+| `CRN-DELIVERY-REFUSED` | A [result delivery](integrations.md#what-the-target-answers) got an answer retrying cannot fix: a `3xx` or `4xx` other than `408` and `429`, or a followed redirect that turned the POST into a `GET`; the `<job>:send` job is dead-lettered without retries; the error names the HTTP status (or the redirect) and the client | [Integrations](integrations.md#what-the-target-answers) |
 | `CRN-APPROVAL-FORBIDDEN` | A user without `approvals:decide`, refused by an `Authorize` rule, or who created the request (four-eyes) tried to approve it, or one of the first two tried to reject it; the request stays pending; audited | [Security](security.md#four-eyes-approvals) |
 
 ## Analyzers
@@ -101,12 +102,13 @@ The analyzers ship inside the `Cronlyn` package.
 | `QueryJobsAsync` and API pages | 50 jobs, at most 500, newest first |
 | Tenant claims | Round-robin between the tenants of a queue once it held a job with a tenant; jobs without a tenant share one turn |
 | Cron time zone | UTC |
-| Tags | None; at most 20 a job, keys of 1 to 64 letters, digits, `.`, `_`, `-` (`cronlyn.` reserved), values of 1 to 200 characters, no control characters; a tag the secret redactor would hide is refused; every violation is `CRN-INVALID-REQUEST`; set at enqueue only; inherited by continuations and compensations; filter with `JobFilter.Tags`, `tags` in MCP arguments and API bodies, `tag=key:value` (repeatable) in API query strings |
+| Tags | None; at most 20 a job, keys of 1 to 64 letters, digits, `.`, `_`, `-` (`cronlyn.` reserved: Cronlyn sets `cronlyn.source-job` on a result delivery, which does not count toward the 20), values of 1 to 200 characters, no control characters; a tag the secret redactor would hide is refused; every violation is `CRN-INVALID-REQUEST`; set at enqueue only; inherited by continuations and compensations; filter with `JobFilter.Tags`, `tags` in MCP arguments and API bodies, `tag=key:value` (repeatable) in API query strings |
 | Run report | None; summary redacted then cut to 1000 characters when saved, at most 20 metrics an attempt |
 | Job events | In process, after the storage recorded the change, at most once; up to 10,000 waiting events, then dropped |
 | Alerts | None until a channel is registered; `job.FailingAfter` 1 (the first dead letter), no `SlowAfter`, `AlertChannels` = `alerts.DefaultChannels` (none) |
 | Alert checks | `Failing` after each recorded dead letter or success, `Slow` by a timer on the running node, the deadline rules every 15 seconds on every node; one message per incident and channel across nodes |
 | Alert posts | 10-second timeout; no redirects; a refused post retried by the sending node every 2 minutes for 1 hour; HTTPS only (`http://` for loopback only) |
+| Result delivery (`job.SendResultTo`) | A `<job>:send` job with the job's retry policy, queue, tags, tenant and alert channels; a 30-second timeout unless the job sets `Timeout`; `Retry-After` honoured; redirects as the named client handles them, but one that turns the POST into a `GET` is refused; the client's `HttpClient.Timeout` does not apply; a relative path without a leading `/`; HTTPS only (`http://` for loopback only) |
 | Success deadline (`RequireSuccessBy(deadlineCron, timeZone, grace)`) | UTC, no grace; the first deadline judged is the first after the job was registered |
 | Queue gauges | Read from the storage every 15 seconds, per job name and actual queue |
 | Idempotency window | 24 hours |

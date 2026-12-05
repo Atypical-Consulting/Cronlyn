@@ -11,6 +11,7 @@ A step text is bound **exactly once** in this project. Before adding a binding, 
 | `ExecutionAndReliability.feature` | CORE | `Steps/Core/` |
 | `JobChaining.feature`, v1 scenarios (continuation, compensation) | CORE | `Steps/Core/` |
 | `JobChaining.feature`, `@v2` scenarios (fan-out/fan-in) | V2 | `Steps/V2/` |
+| `ResultDelivery.feature` | CORE | `Steps/Core/ResultDeliverySteps.cs` |
 | `Observability.feature` (health check: CORE; STORAGE may help with the unreachable provider) | CORE | `Steps/Core/` |
 | `StructuredErrors.feature` | CORE | `Steps/Core/` |
 | `NaturalLanguageSchedules.feature` | CORE | `Steps/Core/` |

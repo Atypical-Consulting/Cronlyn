@@ -112,4 +112,10 @@ public static class CronlynErrorCodes
     /// webhook URL.
     /// </summary>
     public const string AlertFailed = "CRN-ALERT-FAILED";
+
+    /// <summary>
+    /// The target of a result delivery (<c>job.SendResultTo</c>) answered a <c>3xx</c> or a <c>4xx</c> other than 408 and 429: the delivery job
+    /// moves to <see cref="JobState.DeadLettered"/> without retrying; the message names the HTTP status and the client.
+    /// </summary>
+    public const string DeliveryRefused = "CRN-DELIVERY-REFUSED";
 }
