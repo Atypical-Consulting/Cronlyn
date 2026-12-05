@@ -15,9 +15,6 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
     private static readonly RedisKey[] Slot = [P];
     private readonly Lazy<ConnectionMultiplexer> _connection;
 
-    // 1 once this storage has indexed the waiting jobs 0.1 wrote (see IndexWaitingJobsAsync).
-    private int _waitingIndexed;
-
     /// <param name="options">A StackExchange.Redis configuration: one server, a cluster's nodes, or Sentinels with <c>serviceName</c>; TLS, password and so on. Copied, never changed.</param>
     public RedisJobStorage(ConfigurationOptions options)
     {
@@ -358,18 +355,9 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
     // ---------------------------------------------------------------- nodes
 
     public async Task<IReadOnlyList<JobId>> HeartbeatAsync(NodeInfo node, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        // The node's first heartbeat is its start: the place for the one-time upgrade work.
-        if (Volatile.Read(ref _waitingIndexed) == 0)
-        {
-            await IndexWaitingJobsAsync(cancellationToken);
-            Volatile.Write(ref _waitingIndexed, 1);
-        }
-
-        return Ids(await EvalAsync(RedisScripts.Heartbeat, [
+        => Ids(await EvalAsync(RedisScripts.Heartbeat, [
             node.NodeId, JsonSerializer.Serialize(node.Roles), Ticks(now), node.StartedAt == default ? "" : Ticks(node.StartedAt),
             node.Queues is null ? "" : JsonSerializer.Serialize(node.Queues)]));
-    }
 
     public async Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(DateTimeOffset silentSince, DateTimeOffset now, CancellationToken cancellationToken)
         => Ids(await EvalAsync(RedisScripts.MarkDead, [Ticks(silentSince), Ticks(now)]));
@@ -753,19 +741,17 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         Metadata = h.TryGetValue("meta", out var meta) && meta != "{}" ? JsonSerializer.Deserialize<Dictionary<string, string>>(meta)! : [with(StringComparer.Ordinal)],
     };
 
-    /// <summary>A recurring job from its hash; a 0.1 hash (no schedule) is read from its legacy fields, as the 0.2 upgrade describes.</summary>
+    /// <summary>A recurring job from its hash.</summary>
     private static RecurringJob ToRecurring(Dictionary<string, string> h)
     {
-        var legacy = !h.ContainsKey("sched");
-        var codeCron = h.GetValueOrDefault("codeCron");
         return new RecurringJob
         {
             Name = h["name"],
-            JobName = h.GetValueOrDefault("job") ?? h["name"],
-            Schedule = legacy ? new RecurringSchedule { Cron = h["cron"], TimeZone = h.GetValueOrDefault("tz") } : Engine.ScheduleMath.FromJson(h["sched"]),
+            JobName = h["job"],
+            Schedule = Engine.ScheduleMath.FromJson(h["sched"]),
             Payload = h.GetValueOrDefault("payload"),
-            Source = legacy ? codeCron is null ? RecurringJobSource.Runtime : RecurringJobSource.Code : (RecurringJobSource)Int(h, "src"),
-            SeedFingerprint = legacy ? Engine.ScheduleMath.LegacyFingerprint(codeCron, h.GetValueOrDefault("codeTz")) : h.GetValueOrDefault("fp"),
+            Source = (RecurringJobSource)Int(h, "src"),
+            SeedFingerprint = h.GetValueOrDefault("fp"),
             IsPaused = h.GetValueOrDefault("paused") == "1",
             PauseReason = h.GetValueOrDefault("reason"),
             PausedBy = h.GetValueOrDefault("pausedBy"),
@@ -776,7 +762,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
             PendingOccurrence = Time(h, "pocc"),
             PendingSince = Time(h, "psince"),
             OccurrenceCount = h.TryGetValue("count", out var count) ? int.Parse(count, CultureInfo.InvariantCulture) : 0,
-            Revision = h.TryGetValue("rev", out var revision) ? long.Parse(revision, CultureInfo.InvariantCulture) : 1,
+            Revision = long.Parse(h["rev"], CultureInfo.InvariantCulture),
             UpdatedAt = Time(h["updated"]),
             UpdatedBy = h.GetValueOrDefault("by"),
         };
@@ -806,34 +792,6 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         };
         var result = (RedisResult[])(await EvalAsync(RedisScripts.Acquire, [Json(args)]))!;
         return [.. result.Select(hash => ToJob(ToDictionary((RedisResult[])hash!))).Select(job => new JobLease(job, request.NodeId, job.Attempt))];
-    }
-
-    /// <summary>
-    /// The 0.1 upgrade shim (remove in 0.3): puts the waiting jobs 0.1 wrote into their recurring job's <c>recwait</c> set, so a later
-    /// CancelPrevious insert cancels them. Idempotent; ZSCAN over the scheduled and enqueued indexes and one short script per batch, so Redis
-    /// is never blocked for long. Run at every start, so the last node of a rolling upgrade also catches what the 0.1 nodes wrote meanwhile.
-    /// </summary>
-    private async Task IndexWaitingJobsAsync(CancellationToken cancellationToken)
-    {
-        const int batchSize = 500;
-        foreach (var state in (JobState[])[JobState.Scheduled, JobState.Enqueued])
-        {
-            var batch = new List<RedisValue>(batchSize);
-            await foreach (var entry in Redis.SortedSetScanAsync(StateKey(state), pageSize: batchSize).WithCancellation(cancellationToken))
-            {
-                batch.Add(entry.Element);
-                if (batch.Count == batchSize)
-                {
-                    await EvalAsync(RedisScripts.IndexWaiting, [.. batch]);
-                    batch.Clear();
-                }
-            }
-
-            if (batch.Count > 0)
-            {
-                await EvalAsync(RedisScripts.IndexWaiting, [.. batch]);
-            }
-        }
     }
 
     public async Task<IReadOnlyList<JobEvent>> ReadChangesAsync(DateTimeOffset since, int limit, CancellationToken cancellationToken)

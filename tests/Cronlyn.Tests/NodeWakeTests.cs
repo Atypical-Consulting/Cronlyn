@@ -78,14 +78,14 @@ public class NodeWakeTests
 
         // Registered at 10:05, node down until 13:05; the fake clock never moves again, so the loop's poll never fires: only the end of each
         // catch-up run can wake the node to the cycle that creates the next one.
-        // Stored as a 0.1 node seeded it (the legacy fingerprint keeps the row and its cursor), with no next due time yet.
+        // Stored as the declaration seeds it (the same fingerprint keeps the row and its cursor), with no next due time yet.
         var schedule = new RecurringSchedule { Cron = "0 * * * *" };
         await host.Storage.SaveRecurringJobAsync(new RecurringJobWrite
         {
             Job = new RecurringJob
             {
                 Name = "hourly", JobName = "hourly", Schedule = schedule, Source = RecurringJobSource.Code, CreatedAt = start, UpdatedAt = start,
-                SeedFingerprint = ScheduleMath.LegacyFingerprint(schedule.Cron, schedule.TimeZone),
+                SeedFingerprint = ScheduleMath.Fingerprint(schedule, null),
             },
             ExpectedRevision = 0,
         }, ct);

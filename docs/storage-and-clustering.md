@@ -46,7 +46,7 @@ The trade-off: on a cluster, Cronlyn's data sits on one primary and its replicas
 
 The API's [event stream](api.md#event-stream) reads the sorted set `{cronlyn}:changes`: each script that starts or ends an attempt, or finishes a job without one (cancelled, skipped, expired), adds the change to it, scored by its time in milliseconds, in the same script, so the index never disagrees with the job. Retention removes a job's entries when it deletes the job.
 
-Upgrading from 0.1 needs no step on Redis. 0.2 keeps, for each recurring job, the set of its waiting (scheduled or enqueued) jobs, which a [`CancelPrevious`](scheduling.md#overlapping-runs) occurrence cancels; at each start, a 0.2 node adds the waiting jobs 0.1 wrote to those sets, in batches of 500 so Redis is never blocked for long. The recurring jobs 0.1 wrote are converted by their first query or write.
+Redis keeps, for each recurring job, the set of its waiting (scheduled or enqueued) jobs, which a [`CancelPrevious`](scheduling.md#overlapping-runs) occurrence cancels. 0.1 kept no such set: a storage 0.1 wrote goes through a 0.2 node, which adds the waiting jobs 0.1 wrote to those sets and converts its recurring jobs at start, before 0.3; see [Upgrading](upgrading.md#from-02-to-03).
 
 After upgrading from 0.1, jobs already waiting appear in the `cronlyn.queue.*` gauges once they change state: the per-queue index those gauges read is kept from 0.2 on, and is not rebuilt for older jobs.
 
@@ -73,7 +73,7 @@ The 0.2 migration changes two tables for [several recurring jobs per job](schedu
 - `recurring_jobs` gets the job type (`JobName`), the schedule as one JSON column (`Schedule`), its origin (`Source`, `SeedFingerprint`), the pause details (`PauseReason`, `PausedBy`, `PausedAt`), the next due time (`NextDueAt`), the occurrence a node has claimed and not stored yet (`PendingOccurrence`, `PendingSince`), the occurrence count (`OccurrenceCount`) and a `Revision` for compare-and-set updates, with an index on `(IsPaused, NextDueAt)` for the due recurring jobs and one on `PendingSince` for the claims to take over.
 - `jobs` gets an `Overlap` column, the policy each occurrence was enqueued with. A job enqueued with `BufferOne` or `CancelPrevious` is claimed under its recurring job's row in the `locks` table (named `recurring/` and the recurring job's name, created by its first claim), only while no job of that recurring job is `Running`, so two nodes never run two of them at once. `locks.Name` grows to 250 characters to hold those names.
 
-The 0.1 columns `Cron`, `TimeZone`, `CodeCron` and `CodeTimeZone` stay, nullable, until 0.3, and nothing is converted by the migration itself: a recurring job 0.1 wrote is read from them (job type and name alike, `Source` `Code` when it had a cron in code, else `Runtime`), its next due time is computed at the next start, and its first write stores the schedule as JSON and empties them. A schedule an operator changed at runtime under 0.1 is kept while the code still declares the cron it was seeded with.
+The 0.1 columns `Cron`, `TimeZone`, `CodeCron` and `CodeTimeZone` stayed, nullable, through 0.2, and nothing was converted by the migration itself: 0.2 read a recurring job 0.1 wrote from them and its first write stored the schedule as JSON and emptied them. The 0.3 migration drops them, so a database 0.1 wrote is started once on 0.2 before 0.3; see [Upgrading](upgrading.md#from-02-to-03).
 
 ## Register the DbContext
 
