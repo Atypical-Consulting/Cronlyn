@@ -1,6 +1,6 @@
 # Integrations
 
-Cronlyn connects jobs to the systems around them. Another system's signed webhook, from Shopify, GitHub, Stripe or your own services, can [enqueue a job](#trigger-a-job-from-a-webhook), once per delivery. A system that cannot call you, an ERP, a helpdesk API, a table, a mailbox, can be [polled](#trigger-a-job-by-polling): you write the read, Cronlyn keeps the cursor and enqueues one job per new item. A job can send its result to another system's HTTP endpoint, an ERP, an accounting API, a partner, through a delivery job that is retried, replayed and alerted like any other, with no code of yours.
+Cronlyn connects jobs to the systems around them. Another system's signed webhook, from Shopify, GitHub, Stripe or your own services, can [enqueue a job](#trigger-a-job-from-a-webhook), once per delivery. A system that cannot call you, an ERP, a helpdesk API, a table, a mailbox, can be [polled](#trigger-a-job-by-polling): you write the read, Cronlyn keeps the cursor and enqueues one job per new item. A file that lands in a folder can [run a job](#trigger-a-job-when-a-file-lands), once it is complete and once across nodes. A job can send its result to another system's HTTP endpoint, an ERP, an accounting API, a partner, through a delivery job that is retried, replayed and alerted like any other, with no code of yours.
 
 ## Trigger a job from a webhook
 
@@ -250,6 +250,82 @@ The SFTP poll keeps no cursor: the keys alone dedupe the files it lists again, w
 ### Poll startup checks
 
 `job.RunOnPoll` with an interval under 1 second throws a `CronlynException` `CRN-INVALID-REQUEST` from `AddCronlyn(...)`, when the services are configured. The error names the job and the minimum interval.
+
+## Trigger a job when a file lands
+
+Partners and legacy systems still exchange files: an EDI drop, a nightly CSV export, a scanner's PDFs on a share. `RunOnFiles` runs one job per file that lands in a folder, once the file is complete, once across nodes, with the same path on every attempt and replay:
+
+```csharp
+cronlyn.AddParseInvoicesJob(job =>                       // IJob<IncomingFile, InvoiceBatch>
+    job.RunOnFiles("/mnt/edi/inbox", "*.csv", files => files.AfterSuccess = AfterFile.Move));   // Move (default) or Delete
+
+[CronlynJob("parse-invoices")]
+public sealed class ParseInvoices : IJob<IncomingFile, InvoiceBatch>
+{
+    public async Task<InvoiceBatch> ExecuteAsync(IncomingFile file, JobContext context, CancellationToken cancellationToken)
+    {
+        await using var stream = File.OpenRead(file.FullPath);   // the same path on every attempt and replay
+        return await InvoiceBatch.ReadAsync(stream, cancellationToken);
+    }
+}
+```
+
+`job.RunOnFiles(folder, pattern, configure)` exists only on a job whose payload is an `IncomingFile`: on any other job, the compiler refuses it. It takes:
+
+- `folder`, the inbox. It must exist when the node [starts](#file-trigger-startup-checks), and Cronlyn must be able to write to it;
+- `pattern`, the file names to take, `*` by default. It is matched as `Directory.EnumerateFiles` matches it: `*` for any characters, `?` for one;
+- `configure`, which sets the `FileTriggerOptions`:
+
+| Option | What it does | Default |
+| --- | --- | --- |
+| `Every` | The time between two scans of the folder (at least 1 second) | 30 seconds |
+| `AfterSuccess` | `AfterFile.Move` moves the file to `DoneFolder` once its job succeeds; `AfterFile.Delete` deletes it | `AfterFile.Move` |
+| `DoneFolder` | Where succeeded files go | `<folder>/done` |
+
+The job's payload, an `IncomingFile`, has:
+
+| Member | What it is |
+| --- | --- |
+| `FullPath` | Where the file is now, under `<folder>/.cronlyn/work`: open it from there |
+| `Name` | The file's name in the inbox, such as `invoices-001.csv` |
+| `Length` | Its length in bytes when it was taken |
+| `LastWriteTime` | Its last write time when it was taken |
+
+`RunOnFiles` is a [poll](#trigger-a-job-by-polling): the scans run as the job `<job>:poll`, here `parse-invoices:poll`, listed, paused and triggered like any recurring job. It combines with the job's other triggers and with [`SendResultTo`](#send-a-jobs-result).
+
+### Only complete files
+
+A file is taken once it stops changing: the same length and last write time on two scans in a row. A file still being written, by a slow upload or a copy over the network, waits for the next scan. Only the files at the top of the folder are scanned, never its subfolders, and names that start with `.` are ignored, so an uploader that writes `.invoices-001.csv` and renames it when done is never read half-written.
+
+The previous scan's sightings are the poll's [cursor](#the-cursor), in the storage: a restart or another node carries on from them.
+
+### Once per file, on any number of nodes
+
+A complete file is renamed into `<folder>/.cronlyn/work/`, under a name of its own, before its job is enqueued. The rename is atomic, since `work` is a subfolder of the inbox, on the same volume: when two nodes scan at the same time, only one rename succeeds, and only that node enqueues the job. The job carries the tag `cronlyn.file`, the id of the claim (the start of the file's name in `work`).
+
+The job's `IncomingFile.FullPath` points into `work`, and the file stays there through every retry and every replay.
+
+If the node stops between the rename and the enqueue, the file waits in `work` without a job: each scan enqueues a job for every file in `work` that has none, so it runs after the restart.
+
+### After the job
+
+- **It succeeds:** the file moves to `DoneFolder` (a `done` folder on another volume works too: the file is copied, then deleted), or is deleted with `AfterFile.Delete`. When `done` already holds a file of the same name, the moved one gets the claim's id before its extension: `invoices-001-<id>.csv`. A move or delete that fails logs `FileNotMoved` (warning) and leaves the file in `work`, where it runs again only if its job is deleted.
+- **It fails:** the file stays in `work`, at the path in the job's payload, while the job retries. Once it is dead-lettered, [replay](execution.md#dead-letter-and-replay) it after a fix: the replay reads the same file, and moves it on success.
+- **To give up on a file**, delete the file from `work`, then its job. Deleting the job alone enqueues the file again at the next scan.
+
+A file dropped again under the same name, once the first one has left the inbox, is a new file: it runs again.
+
+### Folders and permissions
+
+The inbox can be a local folder, a mounted SMB or NFS share, or a volume of a container: Cronlyn lists it on a timer and never relies on file system events, which network shares and containers do not always deliver.
+
+Every node that runs the job needs to read, rename and delete in the inbox, and to create `.cronlyn/work` and `done` in it. A scan that cannot write to it dead-letters its `<job>:poll` execution with `CRN-INVALID-REQUEST`, naming the folder; the next scan tries again.
+
+For a remote source, SFTP or S3, write a [poll](#recipes) instead.
+
+### File trigger startup checks
+
+A node fails to start with a `CronlynException` `CRN-INVALID-REQUEST` when the folder of a `RunOnFiles` job does not exist. The error names the folder and the job. A client application (`AddCronlynClient`) runs no scan and checks nothing.
 
 ## Send a job's result
 

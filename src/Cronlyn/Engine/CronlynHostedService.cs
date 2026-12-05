@@ -99,6 +99,7 @@ internal sealed partial class CronlynHostedService(
     {
         recurring.LoadDeclarations(); // an invalid declaration or calendar fails the start
         ResultDelivery.CheckClients(services, registry); // so does the client of a job that sends its result
+        FileTriggers.CheckFolders(registry); // and the missing folder of a job that runs on files
         if (options.Node.Queues is { Count: 0 })
         {
             throw new InvalidOperationException(

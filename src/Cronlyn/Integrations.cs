@@ -244,4 +244,50 @@ public sealed class PollContext
 public sealed record PollItem<TPayload>(string Key, TPayload Payload);
 
 /// <summary>The poll a job runs on, as <c>job.RunOnPoll</c> declared it, run by the job <c>&lt;job&gt;:poll</c>.</summary>
-internal sealed record PollTrigger(TimeSpan Every, Func<PollContext, CancellationToken, Task<IReadOnlyList<(string Key, object? Payload)>>> Poll);
+/// <param name="Every">The time between two polls.</param>
+/// <param name="Poll">The poll: the key and payload of each item.</param>
+/// <param name="KeyTag">A reserved tag each enqueued job gets, valued with its item's key (<c>job.RunOnFiles</c>); null: none.</param>
+internal sealed record PollTrigger(TimeSpan Every, Func<PollContext, CancellationToken, Task<IReadOnlyList<(string Key, object? Payload)>>> Poll, string? KeyTag = null);
+
+/// <summary>What <c>job.RunOnFiles</c> does with a file once its job succeeds.</summary>
+public enum AfterFile
+{
+    /// <summary>Moves the file to <see cref="FileTriggerOptions.DoneFolder"/>, under a unique name when one of the same name is there.</summary>
+    Move,
+
+    /// <summary>Deletes the file.</summary>
+    Delete,
+}
+
+/// <summary>The payload of a job that runs on files (<c>job.RunOnFiles</c>): one file, claimed into <c>&lt;folder&gt;/.cronlyn/work</c>.</summary>
+/// <param name="FullPath">Where the file is, under <c>&lt;folder&gt;/.cronlyn/work</c>, on every attempt and replay of the job.</param>
+/// <param name="Name">The file's name in the inbox, such as <c>invoices-001.csv</c>.</param>
+/// <param name="Length">The file's length in bytes when it was taken.</param>
+/// <param name="LastWriteTime">The file's last write time when it was taken.</param>
+public sealed record IncomingFile(string FullPath, string Name, long Length, DateTimeOffset LastWriteTime);
+
+/// <summary>The options of <c>job.RunOnFiles</c>: how often the folder is scanned, and what happens to a file once its job succeeds.</summary>
+public sealed class FileTriggerOptions
+{
+    internal FileTriggerOptions(string folder, string pattern)
+    {
+        Folder = folder;
+        Pattern = pattern;
+        DoneFolder = Path.Combine(folder, "done");
+    }
+
+    /// <summary>The inbox, as given to <c>job.RunOnFiles</c>.</summary>
+    internal string Folder { get; }
+
+    /// <summary>The file names to take, matched as <see cref="Directory.EnumerateFiles(string, string)"/> matches them.</summary>
+    internal string Pattern { get; }
+
+    /// <summary>The time between two scans of the folder, at least 1 second. 30 seconds by default.</summary>
+    public TimeSpan Every { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>What happens to a file once its job succeeds. <see cref="AfterFile.Move"/> by default.</summary>
+    public AfterFile AfterSuccess { get; set; } = AfterFile.Move;
+
+    /// <summary>Where <see cref="AfterFile.Move"/> moves succeeded files, created when missing. <c>&lt;folder&gt;/done</c> by default.</summary>
+    public string DoneFolder { get; set; }
+}

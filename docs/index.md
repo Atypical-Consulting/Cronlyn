@@ -53,7 +53,7 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | [Security](security.md) | One permission model for the dashboard, the MCP server and the HTTP API: roles, scopes, claims, API keys, OIDC sign-in, rules per job, exposed job types, approvals |
 | [Observability](observability.md) | Traces, metrics, scheduling lag, storage spans, logs, health checks |
 | [Alerts](alerts.md) | Slack, Teams and webhook messages when a job fails, misses its deadline or runs too long, and when it recovers |
-| [Integrations](integrations.md) | Triggering a job from a signed webhook (Standard Webhooks, HMAC, API keys, your own rule) once per delivery; polling a source with a durable cursor, one job per new item; sending a job's result to another system's HTTP endpoint: named `HttpClient`, idempotency key, retries and `Retry-After`, Standard Webhooks signatures, replay |
+| [Integrations](integrations.md) | Triggering a job from a signed webhook (Standard Webhooks, HMAC, API keys, your own rule) once per delivery; polling a source with a durable cursor, one job per new item; one job per file that lands in a folder; sending a job's result to another system's HTTP endpoint: named `HttpClient`, idempotency key, retries and `Retry-After`, Standard Webhooks signatures, replay |
 | [Aspire](aspire.md) | Dashboard link in the AppHost, Cronlyn telemetry in the Aspire dashboard |
 | [Production checklist](production.md) | The storage, node, job, security and monitoring settings to review before going live |
 | [Troubleshooting](troubleshooting.md) | A job that does not run, runs twice or stays running, build and startup errors, refused calls, missing alerts |

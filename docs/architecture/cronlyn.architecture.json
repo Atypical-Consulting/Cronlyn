@@ -312,6 +312,20 @@
       ]
     },
     {
+      "id": "inbox",
+      "type": "database",
+      "icon": "database",
+      "label": "Inbox folders",
+      "sublabel": "local, SMB, NFS, volumes",
+      "row": 4,
+      "col": 2,
+      "explanation": "Folders partners and legacy systems drop files into, watched by job.RunOnFiles(folder, pattern): the recurring job <job>:poll lists the top of the folder every 30 seconds (no file system events, which shares and containers do not always deliver), takes a file once its length and write time are unchanged on two scans, renames it atomically into <folder>/.cronlyn/work (so one node takes it) and enqueues one job whose IncomingFile points there, through retries and replays. After success the file moves to <folder>/done or is deleted; a failed file stays in work. Every node needs write access to the folder.",
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
       "id": "script-jobs",
       "type": "backend",
       "label": "Cronlyn.Scripts",
@@ -517,6 +531,12 @@
       "from": "worker",
       "to": "sources",
       "label": "polls, cursor kept"
+    },
+    {
+      "id": "files",
+      "from": "worker",
+      "to": "inbox",
+      "label": "claims files, moves to done"
     },
     {
       "id": "python-jobs",

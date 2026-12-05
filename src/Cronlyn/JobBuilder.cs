@@ -115,6 +115,9 @@ public class JobBuilder
 
     /// <summary>The poll that enqueues the job (<c>job.RunOnPoll</c>); null: none.</summary>
     internal PollTrigger? Poll { get; set; }
+
+    /// <summary>The folder whose files enqueue the job (<c>job.RunOnFiles</c>); null: none.</summary>
+    internal FileTriggerOptions? Files { get; set; }
 }
 
 /// <summary>
@@ -237,6 +240,29 @@ public static class JobBuilderExtensions
         ArgumentOutOfRangeException.ThrowIfLessThan(grace, TimeSpan.Zero);
         Engine.CronSchedule.Parse(deadlineCron, timeZone); // an invalid cron or time zone fails the registration
         job.Deadline = new Engine.SuccessDeadline(deadlineCron, timeZone, grace);
+        return job;
+    }
+
+    /// <summary>
+    /// Enqueues the job once per file that lands at the top of <paramref name="folder"/> and matches <paramref name="pattern"/>, once the file is
+    /// unchanged on two scans in a row: the file is renamed into <c>&lt;folder&gt;/.cronlyn/work</c> first, so it is taken once across nodes, and is
+    /// moved to <see cref="FileTriggerOptions.DoneFolder"/> or deleted once its job succeeds. Names starting with <c>.</c> are ignored.
+    /// </summary>
+    /// <param name="job">The job, whose payload is an <see cref="IncomingFile"/>.</param>
+    /// <param name="folder">The inbox, which must exist when the node starts and be writable.</param>
+    /// <param name="pattern">The file names to take, with <c>*</c> and <c>?</c> as <see cref="Directory.EnumerateFiles(string, string)"/> reads them.</param>
+    /// <param name="configure">Sets the scan interval and what happens to a file after success.</param>
+    /// <returns>The job.</returns>
+    public static JobBuilder<IncomingFile> RunOnFiles(this JobBuilder<IncomingFile> job, string folder, string pattern = "*", Action<FileTriggerOptions>? configure = null)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(pattern);
+        var files = new FileTriggerOptions(folder, pattern);
+        configure?.Invoke(files);
+        job.Files = files;
+        job.RunOnPoll(files.Every, (poll, cancellationToken) => Engine.FileTriggers.ScanAsync(poll, files, cancellationToken));
+        job.Poll = job.Poll! with { KeyTag = Engine.FileTriggers.ClaimTag };
         return job;
     }
 

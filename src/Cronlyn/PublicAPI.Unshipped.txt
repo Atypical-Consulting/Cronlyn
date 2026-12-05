@@ -969,3 +969,32 @@ override Cronlyn.JobRequest.ToString() -> string!
 static Cronlyn.JobRequest.Create<TJob>(object! payload, Cronlyn.EnqueueOptions? options = null, System.DateTimeOffset? runAt = null) -> Cronlyn.JobRequest!
 static Cronlyn.JobRequest.operator !=(Cronlyn.JobRequest? left, Cronlyn.JobRequest? right) -> bool
 static Cronlyn.JobRequest.operator ==(Cronlyn.JobRequest? left, Cronlyn.JobRequest? right) -> bool
+Cronlyn.AfterFile
+Cronlyn.AfterFile.Delete = 1 -> Cronlyn.AfterFile
+Cronlyn.AfterFile.Move = 0 -> Cronlyn.AfterFile
+Cronlyn.FileTriggerOptions
+Cronlyn.FileTriggerOptions.AfterSuccess.get -> Cronlyn.AfterFile
+Cronlyn.FileTriggerOptions.AfterSuccess.set -> void
+Cronlyn.FileTriggerOptions.DoneFolder.get -> string!
+Cronlyn.FileTriggerOptions.DoneFolder.set -> void
+Cronlyn.FileTriggerOptions.Every.get -> System.TimeSpan
+Cronlyn.FileTriggerOptions.Every.set -> void
+Cronlyn.IncomingFile
+Cronlyn.IncomingFile.<Clone>$() -> Cronlyn.IncomingFile!
+Cronlyn.IncomingFile.Deconstruct(out string! FullPath, out string! Name, out long Length, out System.DateTimeOffset LastWriteTime) -> void
+Cronlyn.IncomingFile.Equals(Cronlyn.IncomingFile? other) -> bool
+Cronlyn.IncomingFile.FullPath.get -> string!
+Cronlyn.IncomingFile.FullPath.init -> void
+Cronlyn.IncomingFile.IncomingFile(string! FullPath, string! Name, long Length, System.DateTimeOffset LastWriteTime) -> void
+Cronlyn.IncomingFile.LastWriteTime.get -> System.DateTimeOffset
+Cronlyn.IncomingFile.LastWriteTime.init -> void
+Cronlyn.IncomingFile.Length.get -> long
+Cronlyn.IncomingFile.Length.init -> void
+Cronlyn.IncomingFile.Name.get -> string!
+Cronlyn.IncomingFile.Name.init -> void
+override Cronlyn.IncomingFile.Equals(object? obj) -> bool
+override Cronlyn.IncomingFile.GetHashCode() -> int
+override Cronlyn.IncomingFile.ToString() -> string!
+static Cronlyn.IncomingFile.operator !=(Cronlyn.IncomingFile? left, Cronlyn.IncomingFile? right) -> bool
+static Cronlyn.IncomingFile.operator ==(Cronlyn.IncomingFile? left, Cronlyn.IncomingFile? right) -> bool
+static Cronlyn.JobBuilderExtensions.RunOnFiles(this Cronlyn.JobBuilder<Cronlyn.IncomingFile!>! job, string! folder, string! pattern = "*", System.Action<Cronlyn.FileTriggerOptions!>? configure = null) -> Cronlyn.JobBuilder<Cronlyn.IncomingFile!>!

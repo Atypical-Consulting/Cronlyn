@@ -352,6 +352,11 @@ public sealed class SyncOrder : IJob<OrderChanged>
     public Task ExecuteAsync(OrderChanged payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
+public sealed record InvoiceBatch(int Count)
+{
+    public static Task<InvoiceBatch> ReadAsync(Stream stream, CancellationToken cancellationToken) => Task.FromResult(new InvoiceBatch(0));
+}
+
 // v2: fan-out and durable workflows
 
 public sealed record CatalogBatch(int Number);
