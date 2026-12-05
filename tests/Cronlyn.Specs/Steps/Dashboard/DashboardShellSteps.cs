@@ -344,6 +344,14 @@ public sealed class DashboardShellSteps(CronlynTestContext context, DashboardDri
     [Then(@"^it says ""([^""]+)""$")]
     public void ThenItSays(string text)
     {
+        // The command palette when it is open, else the LLM usage page's empty state (DashboardLlmUsage.feature).
+        var page = dashboard.Page!;
+        if (page.FindAll(".modal-box.palette").Count == 0)
+        {
+            page.Find("[data-llm-empty]").TextContent.Trim().ShouldBe(text);
+            return;
+        }
+
         Options().ShouldBeEmpty();
         Palette().QuerySelector(".none")!.TextContent.Trim().ShouldBe(text);
     }

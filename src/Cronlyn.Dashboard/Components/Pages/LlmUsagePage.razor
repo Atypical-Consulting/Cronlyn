@@ -1,0 +1,264 @@
+@inherits LivePage
+@using Cronlyn.Engine
+@using DaisyBlazor.Charts
+@inject IJobStorage Storage
+
+@* What LLM calls cost: today by job and by model, from Cronlyn.AI's usage counters, and the spend of the last 7 UTC days. No action. *@
+<PageHeader Title="LLM usage">
+    <p class="page-sub" data-llm-head>Estimated from the token counts providers return and the prices you configured with <code>ai.AddModel</code>. Check the provider's invoice for the real figure.</p>
+</PageHeader>
+
+@if (_empty)
+{
+    <section class="panel">
+        <p class="empty llm-empty" data-llm-empty>@Ui.Icon("coins")<span>No priced LLM call yet. Give a model a price with <code>ai.AddModel</code> to see estimated spend per day, per job and per model.</span></p>
+    </section>
+}
+else
+{
+    var over = _jobs.Where(j => j.Budget is not null).ToList();
+    var calls = _jobs.Sum(j => j.Calls);
+    var tokens = _jobs.Sum(j => j.Tokens);
+    <div class="job-grid llm">
+        <div class="kpi" style="--c: var(--cr-color-primary)">
+            <span class="l">@Ui.Icon("coins")Spend today</span>
+            @if (_spend.Currencies.Count == 0)
+            {
+                <span class="v" data-llm-spend-today>–</span>
+                <span class="c">No priced call today</span>
+            }
+            else
+            {
+                <span class="v num" data-llm-spend-today title="@Exact(_spend.Days[0].Amounts)">@for (var i = 0; i < _spend.Currencies.Count; i++)
+                    {
+                        @(i > 0 ? " + " : null)@Ui.Money(LlmSpendWeek.AmountOf(_spend.Days[0].Amounts, _spend.Currencies[i])) <small>@_spend.Currencies[i]</small>
+                    }</span>
+                <span class="c">estimated · yesterday @Join(_spend.Days[1].Amounts)</span>
+            }
+        </div>
+        <div class="kpi" data-llm-calls>
+            <span class="l">@Ui.Icon("message-square-text")Calls today</span>
+            <span class="v num" title="@Ui.Exact(calls)">@Ui.Metric(calls)</span>
+            <span class="c">from @Jobs(_jobs.Count(j => j.Calls > 0))</span>
+        </div>
+        <div class="kpi" data-llm-tokens-today>
+            <span class="l">@Ui.Icon("text")Tokens today</span>
+            <span class="v num" title="@Ui.Exact(tokens)">@Ui.Metric(tokens)</span>
+            <span class="c">prompt and completion</span>
+        </div>
+        @if (over.Count > 0)
+        {
+            <a class="kpi bad" data-llm-over-budget href="jobs/@Uri.EscapeDataString(over[0].Name)">
+                <span class="l">@Ui.Icon("gauge")Over budget</span>
+                <span class="v num">@Ui.Metric(over.Count)</span>
+                <span class="c">@over[0].Name stopped at its token budget</span>
+            </a>
+        }
+        else
+        {
+            <div class="kpi" data-llm-over-budget>
+                <span class="l">@Ui.Icon("gauge")Over budget</span>
+                <span class="v num">0</span>
+                <span class="c">No job hit its budget</span>
+            </div>
+        }
+
+        <section class="panel span-8" aria-labelledby="llm-days">
+            <div class="panel-head">
+                <h2 id="llm-days">Spend per UTC day</h2>
+                <span class="hint">estimated@(_spend.Currencies.Count > 0 ? ", " + string.Join(", ", _spend.Currencies) : "")</span>
+            </div>
+            <div class="llm-bars" role="img" aria-label="Estimated LLM spend for the last 7 days">
+                <BarChart Class="fig" Labels="@_dayLabels" Series="@DaySeries" ShowLegend="false" Height="100%" Title="Estimated LLM spend per UTC day" ShowTitle="false" />
+            </div>
+            <table class="sr-only" data-llm-days>
+                <caption>Estimated LLM spend per UTC day</caption>
+                <thead><tr><th scope="col">Day</th><th scope="col">Spend</th></tr></thead>
+                <tbody>
+                    @for (var i = _spend.Days.Count - 1; i >= 0; i--)
+                    {
+                        <tr data-llm-day="@_dayLabels[_spend.Days.Count - 1 - i]"><th scope="row">@_dayLabels[_spend.Days.Count - 1 - i]</th><td>@Join(_spend.Days[i].Amounts)</td></tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+
+        <section class="panel span-4" aria-labelledby="llm-models">
+            <div class="panel-head"><h2 id="llm-models">By model today</h2></div>
+            @if (_models.Count == 0)
+            {
+                <p class="empty">No call today.</p>
+            }
+            else
+            {
+                var total = _models.Sum(m => First(m.Cost));
+                <div class="mbars">
+                    @foreach (var model in _models)
+                    {
+                        <div class="mbar" data-llm-model="@model.Name">
+                            <span class="mono">@model.Name</span>
+                            @if (_currencies.Count == 1 && total > 0)
+                            {
+                                <span class="share" aria-hidden="true"><i style="width: @Percent(First(model.Cost), total)"></i></span>
+                            }
+                            <span class="num" title="@Exact(model.Cost)">@Cost(model.Cost)</span>
+                        </div>
+                    }
+                </div>
+            }
+            <p class="hint">Model names are the aliases you registered with <code>ai.AddModel</code>.</p>
+        </section>
+
+        <section class="panel" aria-labelledby="llm-jobs">
+            <div class="panel-head">
+                <h2 id="llm-jobs">By job today</h2>
+                <span class="hint">most expensive first</span>
+            </div>
+            @if (_jobs.Count == 0)
+            {
+                <p class="empty">No job you may see called a model today.</p>
+            }
+            else
+            {
+                var top = First(_jobs[0].Cost);
+                <div class="table-wrap">
+                    <table class="table llm-jobs" aria-labelledby="llm-jobs">
+                        <thead>
+                            <tr>
+                                <th scope="col">Job</th>
+                                <th scope="col" class="hide-p">Model</th>
+                                <th scope="col" class="n hide-p">Calls</th>
+                                <th scope="col" class="n hide-p">Tokens</th>
+                                <th scope="col" class="n">Est. cost</th>
+                                <th scope="col" class="hide-p">Share</th>
+                                <th scope="col" class="hide-p">Budget</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var job in _jobs)
+                            {
+                                <tr @key="job.Name" data-llm-job="@job.Name">
+                                    <td data-label="Job"><a class="mono" href="jobs/@Uri.EscapeDataString(job.Name)">@job.Name</a></td>
+                                    <td class="hide-p mono">@job.Models</td>
+                                    <td class="n num hide-p" title="@Ui.Exact(job.Calls)">@Ui.Metric(job.Calls)</td>
+                                    <td class="n num hide-p" title="@Ui.Exact(job.Tokens)">@Ui.Metric(job.Tokens)</td>
+                                    <td data-label="Est. cost" class="n num" title="@Exact(job.Cost)">@Cost(job.Cost)</td>
+                                    <td class="hide-p">
+                                        @if (_currencies.Count == 1 && top > 0)
+                                        {
+                                            <span class="share" aria-hidden="true"><i style="width: @Percent(First(job.Cost), top)"></i></span>
+                                        }
+                                    </td>
+                                    <td class="hide-p" data-llm-budget>
+                                        @if (job.Budget is { } hit)
+                                        {
+                                            <DaisyBlazor.Chip Class="chip s-dead-lettered">@Ui.Icon("gauge")Exceeded: <span title="@Ui.Exact(hit.Used)">@Ui.Metric(hit.Used)</span> of <span title="@Ui.Exact(hit.Limit)">@Ui.Metric(hit.Limit)</span> tokens</DaisyBlazor.Chip>
+                                        }
+                                        else if (job.QueueLimit is { } limit)
+                                        {
+                                            <span class="hint">Queue @limit.Queue: daily limit of @LlmSpend.Format(limit.Amount) @limit.Currency reached</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="hint">–</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </div>
+}
+
+@code {
+    private readonly LlmSpendWeek _spend = new();
+    private bool _empty;
+    private List<string> _currencies = [];
+    private List<JobRow> _jobs = [];
+    private List<ModelRow> _models = [];
+    private string[] _dayLabels = [];
+
+    private sealed record JobRow(
+        string Name, string Models, long Calls, long Tokens, IReadOnlyList<(string Currency, decimal Amount)> Cost,
+        (long Used, long Limit)? Budget, (string Queue, decimal Amount, string Currency)? QueueLimit);
+
+    private sealed record ModelRow(string Name, IReadOnlyList<(string Currency, decimal Amount)> Cost);
+
+    /// <remarks>
+    /// ponytail: about 4 counter reads per (job, model) pair of the day and one job lookup per job, every second; a slower refresh for this page
+    /// if a day with many pairs makes it heavy.
+    /// </remarks>
+    protected override async Task LoadAsync()
+    {
+        await _spend.LoadAsync(Storage, Now);
+        _dayLabels = [.. _spend.Days.Reverse().Select((d, i) => i == _spend.Days.Count - 1 ? "Today" : d.Day.ToString("ddd d", CultureInfo.InvariantCulture))];
+        var usage = await LlmSpend.ReadUsageAsync(Storage, Now);
+        _empty = usage.Rows.Count == 0 && usage.BudgetHits.Count == 0 && _spend.Days.All(d => d.Amounts.All(a => a.Amount == 0));
+
+        // Only the jobs this user may see: an Authorize rule's hidden jobs leave every figure built from them.
+        var queues = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var name in usage.Rows.Select(r => r.Job).Concat(usage.BudgetHits.Keys).Distinct(StringComparer.Ordinal))
+        {
+            var target = await Actions.TargetAsync(name);
+            if (Can(CronlynAction.Read, target))
+            {
+                queues[name] = target.Queue;
+            }
+        }
+
+        var rows = usage.Rows.Where(r => queues.ContainsKey(r.Job)).ToList();
+        _currencies = [.. rows.Where(r => r.Currency is not null).Select(r => r.Currency!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        _jobs = [.. queues.Keys
+            .Select(name =>
+            {
+                var own = rows.Where(r => r.Job == name).ToList();
+                return new JobRow(
+                    name,
+                    string.Join(", ", own.Select(r => r.Model).Distinct(StringComparer.Ordinal)),
+                    own.Sum(r => r.Calls),
+                    own.Sum(r => r.InputTokens + r.OutputTokens),
+                    Costs(own),
+                    usage.BudgetHits.TryGetValue(name, out var hit) ? hit : null,
+                    queues[name] is { } queue && usage.LimitsReached.TryGetValue(queue, out var limit) ? (queue, limit.Limit, limit.Currency) : null);
+            })
+            .OrderByDescending(j => First(j.Cost))
+            .ThenBy(j => j.Name, StringComparer.Ordinal)];
+        _models = [.. rows.GroupBy(r => r.Model, StringComparer.Ordinal)
+            .Select(g => new ModelRow(g.Key, Costs(g)))
+            .OrderByDescending(m => First(m.Cost))
+            .ThenBy(m => m.Name, StringComparer.Ordinal)];
+    }
+
+    /// <summary>The cost of <paramref name="rows"/> per currency, ordinal order; empty for models without a price.</summary>
+    private static List<(string Currency, decimal Amount)> Costs(IEnumerable<LlmUsageRow> rows)
+        => [.. rows.Where(r => r.Currency is not null).GroupBy(r => r.Currency!, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => (g.Key, g.Sum(r => r.Cost)))];
+
+    /// <summary>The amount in the day's first currency (ordinal order): what the lists sort by and the share bars measure.</summary>
+    private decimal First(IReadOnlyList<(string Currency, decimal Amount)> cost)
+        => _currencies.Count == 0 ? 0 : LlmSpendWeek.AmountOf(cost, _currencies[0]);
+
+    private static string Jobs(int count) => $"{Ui.Metric(count)} job{(count == 1 ? "" : "s")}";
+
+    private static string Percent(decimal part, decimal whole) => string.Create(CultureInfo.InvariantCulture, $"{part / whole * 100:0.#}%");
+
+    /// <summary>"0.0090 EUR + 0.0021 USD", or "–" without a price.</summary>
+    private static string Cost(IReadOnlyList<(string Currency, decimal Amount)> cost)
+        => cost.Count == 0 ? "–" : string.Join(" + ", cost.Select(c => $"{Ui.Money(c.Amount)} {c.Currency}"));
+
+    /// <summary>The exact amounts, for the tooltip: "0.009 EUR".</summary>
+    private static string? Exact(IReadOnlyList<(string Currency, decimal Amount)> cost)
+        => cost.Count == 0 ? null : string.Join(" + ", cost.Select(c => $"{LlmSpend.Format(c.Amount)} {c.Currency}"));
+
+    /// <summary>A day's spend in every currency of the week: "0 EUR" on a day without a call.</summary>
+    private string Join(IReadOnlyList<(string Currency, decimal Amount)> amounts)
+        => string.Join(" + ", _spend.Currencies.Select(c => $"{Ui.Money(LlmSpendWeek.AmountOf(amounts, c))} {c}"));
+
+    private ChartSeries[] DaySeries =>
+    [
+        .. _spend.Currencies.Select((c, i) => new ChartSeries(c, [.. _spend.Days.Reverse().Select(d => (double)LlmSpendWeek.AmountOf(d.Amounts, c))],
+            i == 0 ? "var(--cr-color-primary)" : "var(--cr-color-accent)")),
+    ];
+}

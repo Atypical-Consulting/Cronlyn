@@ -477,12 +477,6 @@ td > .code-error:first-child { margin-left: 0; }
 .findings { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--cr-space-2); }
 .findings li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--cr-space-2); overflow-wrap: anywhere; }
 .findings .tag { flex: none; }
-.spend-today { display: flex; align-items: baseline; justify-content: space-between; gap: var(--cr-space-3); }
-.spend-today strong { font: var(--cr-weight-semibold) var(--cr-text-xl) / 1.2 var(--cr-font-display); font-variant-numeric: tabular-nums; }
-.spend-days { list-style: none; margin: 0; padding: 0; font-size: var(--cr-text-sm); }
-.spend-days li { display: flex; justify-content: space-between; gap: var(--cr-space-3); padding-block: var(--cr-space-1); border-top: 1px solid var(--cr-color-border); color: var(--cr-color-text-muted); }
-.spend-days li .num { color: var(--cr-color-text); }
-.spend-days li .num.zero { color: var(--cr-color-text-muted); }
 
 /* ---------------------------------------------------------------- execution page */
 .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--cr-space-3) var(--cr-space-6); margin: 0; }
@@ -998,4 +992,25 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
   .queues-scene { display: none; }
   .queues-table { display: block; }
   .scene.floor { min-height: 420px; }
+}
+/* ---------------------------------------------------------------- LLM usage: four tiles, the daily bars and By model on one row, By job under them */
+.job-grid.llm { align-items: stretch; }
+.llm > .span-8 { grid-column: span 8; }
+.llm > .span-4 { grid-column: span 4; }
+.llm a.kpi { color: var(--cr-color-text); text-decoration: none; }
+.llm a.kpi:hover { border-color: var(--cr-color-border-strong); }
+.llm .kpi .l { display: flex; align-items: center; gap: var(--cr-space-2); }
+.llm .kpi .l .i { color: var(--c, var(--cr-color-text-muted)); }
+.llm-bars { height: 10rem; }
+.llm-bars .fig, .llm-bars .fig > div { height: 100%; }
+.llm-empty { display: flex; align-items: center; gap: var(--cr-space-3); }
+.llm-empty > .i { flex: none; color: var(--cr-color-text-subtle); }
+.mbars { display: grid; gap: var(--cr-space-3); }
+.mbar { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) auto; gap: var(--cr-space-3); align-items: center; font-size: 0.8125rem; }
+.mbar .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share { display: block; height: 6px; min-width: 60px; overflow: hidden; border-radius: 3px; background: var(--cr-color-surface-sunken); }
+.share i { display: block; height: 100%; background: var(--cr-color-primary); }
+.mbar .share { height: 10px; border-radius: 5px; }
+@media (max-width: 56.25rem) {
+  .llm > .span-8, .llm > .span-4 { grid-column: 1 / -1; }
 }

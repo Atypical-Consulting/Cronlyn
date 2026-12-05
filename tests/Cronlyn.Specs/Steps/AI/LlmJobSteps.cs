@@ -282,13 +282,13 @@ public sealed class LlmJobSteps(CronlynTestContext context)
 
     // ------------------------------------------------------------------ daily cost limit
 
-    [Given(@"^a cost limit of (\d+) EUR per UTC day for the queue ""([^""]+)""$")]
-    public void GivenACostLimit(int limit, string queue)
+    [Given(@"^a cost limit of ([\d.]+) EUR per UTC day for the queue ""([^""]+)""$")]
+    public void GivenACostLimit(string limit, string queue)
     {
         context.RegisterSummarizeTicket(job => job.Queue = queue);
         context.CronlynConfiguration.Add(cronlyn => cronlyn.Queues = ["default", queue]);
         context.ServiceConfiguration.Add(services => services.AddSingleton<ILoggerProvider>(_logs));
-        context.ConfigureAI(ai => ai.CostLimit(queue, perUtcDay: limit, currency: "EUR"));
+        context.ConfigureAI(ai => ai.CostLimit(queue, perUtcDay: decimal.Parse(limit, CultureInfo.InvariantCulture), currency: "EUR"));
     }
 
     [Given(@"^the prices of each model are configured$")]

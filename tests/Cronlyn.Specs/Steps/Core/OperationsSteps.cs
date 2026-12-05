@@ -102,7 +102,17 @@ public sealed class OperationsSteps(CronlynTestContext context, CoreState state)
     // ------------------------------------------------------------ queue pause
 
     [Given(@"^""([^""]+)"" runs on the queue ""([^""]+)""$")]
-    public void GivenRunsOnTheQueue(string name, string queue) => context.RegisterJob(name, job => job.Queue = queue);
+    public void GivenRunsOnTheQueue(string name, string queue)
+    {
+        if (name == CronlynTestContext.SummarizeTicketJobName)
+        {
+            // The LLM job of DashboardLlmUsage.feature.
+            context.RegisterSummarizeTicket(job => job.Queue = queue);
+            return;
+        }
+
+        context.RegisterJob(name, job => job.Queue = queue);
+    }
 
     [When(@"^I pause the queue ""([^""]+)""$")]
     public async Task WhenIPauseTheQueue(string queue)

@@ -33,6 +33,7 @@ A step text is bound **exactly once** in this project. Before adding a binding, 
 | `MCPServer.feature` | MCP | `Steps/Mcp/` |
 | `HttpApi.feature`: routes, errors, OpenAPI, recurring jobs over HTTP and the remote client (`UseApi`); it runs on the MCP host, whose calendars `CalendarSteps` also configures | API | `Steps/Api/` |
 | `Dashboard.feature`, and `DashboardRuns.feature` (`DashboardRunsSteps`: its executions seeded through the storage SPI, a node in client mode so retried jobs stay enqueued, and `StorageProbe.BeforeQueryJobs` holding a bulk run between two pages) | DASH | `Steps/Dashboard/` |
+| `DashboardLlmUsage.feature` (`DashboardLlmUsageSteps`: LLM jobs run on the nodes with the scripted chat client through `DashboardCostSteps`, the second job `classify-feedback` registered by `CronlynTestContext.RegisterClassifyFeedback`; "it says" reads the page's empty state when no command palette is open) | DASH | `Steps/Dashboard/` |
 | `Security.feature`: permissions shared by the dashboard, MCP and approvals, API keys, OIDC, `Authorize` rules, the local-only shortcut, open-dashboard revalidation (`HardeningSteps`), payload visibility (`PayloadVisibilitySteps`, also used by `Dashboard.feature` and `MCPServer.feature`); also the audit-page rule scenario of `Dashboard.feature` | AUTH | `Steps/Security/` |
 | `DurableWorkflows.feature` (v2) | V2 | `Steps/V2/` |
 | `ProjectScaffolding.feature` | TEMPLATES | `Steps/Templates/ProjectScaffoldingSteps.cs` |

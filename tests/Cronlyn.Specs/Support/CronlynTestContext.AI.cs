@@ -9,6 +9,7 @@ namespace Cronlyn.Specs.Support;
 public sealed partial class CronlynTestContext
 {
     public const string SummarizeTicketJobName = "summarize-ticket";
+    public const string ClassifyFeedbackJobName = "classify-feedback";
 
     /// <summary>A valid <see cref="TicketSummary"/> answer.</summary>
     public static readonly string ValidSummaryJson = JsonSerializer.Serialize(
@@ -95,4 +96,22 @@ public sealed partial class CronlynTestContext
 
     public async Task<JobExecution> GetJobOrThrowAsync(JobId id)
         => await Scheduler.GetJobAsync(id) ?? throw new InvalidOperationException($"Job {id} not found.");
+
+    /// <summary>Registers the "classify-feedback" LLM job on the model alias <paramref name="alias"/>, served by the default chat client.</summary>
+    public void RegisterClassifyFeedback(string alias)
+    {
+        EnsureDefaultChatClient();
+        ConfigureAI(ai => ai.AddModel(alias, chatClientKey: "default"));
+        CronlynConfiguration.Add(cronlyn => cronlyn.AddJob<ClassifyFeedbackJob, TicketPayload, TicketSummary>(ClassifyFeedbackJobName, job => job.Model = alias));
+    }
+
+    /// <summary>Enqueues a "classify-feedback" job and remembers its id. Does not wait.</summary>
+    public async Task<JobId> EnqueueFeedbackAsync()
+    {
+        await EnsureStartedAsync();
+        var number = Interlocked.Increment(ref _ticketCount);
+        var id = await Scheduler.EnqueueAsync<ClassifyFeedbackJob>(new TicketPayload("acme", number, $"Feedback {number}: the export is slow."));
+        LastJobId = id;
+        return id;
+    }
 }
