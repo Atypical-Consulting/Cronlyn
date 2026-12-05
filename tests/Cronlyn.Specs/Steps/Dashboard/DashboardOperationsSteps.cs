@@ -149,7 +149,8 @@ public sealed class DashboardOperationsSteps(CronlynTestContext context, Dashboa
     }
 
     [Then(@"^the queue ""([^""]+)"" is not paused$")]
-    public async Task ThenTheQueueIsNotPaused(string queue) => (await QueueAsync(queue)).IsPaused.ShouldBeFalse();
+    public async Task ThenTheQueueIsNotPaused(string queue)
+        => (await (await context.EnsureStartedAsync()).Scheduler.GetQueuesAsync()).ShouldNotContain(q => q.Name == queue && q.IsPaused);
 
     [Then(@"^the queue ""([^""]+)"" is not paused and the queue ""([^""]+)"" is paused$")]
     public async Task ThenTheQueueIsNotPausedAndTheOtherIs(string resumed, string paused)

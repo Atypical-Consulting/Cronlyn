@@ -189,6 +189,14 @@ public sealed class SecuritySteps(CronlynTestContext context, DashboardDriver da
         context.LastResult = await context.CallMcpToolAsync(tool, new Dictionary<string, object?> { ["jobId"] = (await JobAsync(name)).ToString() });
     }
 
+    [When(@"^an agent in the role ""([^""]+)"" calls ""([^""]+)"" with the arguments (\{.*\})$")]
+    public async Task WhenAnAgentInTheRoleCallsWithTheArguments(string role, string tool, string json)
+    {
+        context.AgentClaims.Add(new Claim(ClaimTypes.Role, role));
+        var arguments = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json)!.ToDictionary(a => a.Key, a => (object?)a.Value);
+        context.LastResult = await context.CallMcpToolAsync(tool, arguments);
+    }
+
     [When(@"^a client calls ""([^""]+)"" for ""([^""]+)"" with the key ""([^""]+)"" in the ""X-Api-Key"" header$")]
     public async Task WhenAClientCallsWithTheKeyInTheHeader(string tool, string name, string key)
     {

@@ -132,8 +132,9 @@ namespace Cronlyn
         }
 
         /// <summary>
-        /// Refuses a call with an argument the tool does not declare (compared without regard to case, as the SDK binds them): a typo such as
-        /// <c>jobNmae</c> would otherwise be ignored and widen a filter to every job.
+        /// Refuses a call with an argument the tool does not declare, compared by exact case as the SDK binds them: a typo such as
+        /// <c>jobNmae</c> would otherwise be ignored and widen a filter to every job, and <c>DryRun</c> would pass the checks as a dry run while
+        /// the tool runs with <c>dryRun</c> false.
         /// </summary>
         private static void RefuseUndeclaredArguments(McpServerTool? tool, IReadOnlyDictionary<string, JsonElement> arguments)
         {
@@ -142,7 +143,7 @@ namespace Cronlyn
                 return;
             }
 
-            var declared = properties.EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var declared = properties.EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
             var unknown = arguments.Keys.Where(k => !declared.Contains(k)).ToList();
             if (unknown.Count > 0)
             {
