@@ -307,7 +307,7 @@ To find the delivery of one execution, filter on its tag: `JobFilter.Tags = { ["
 | Answer | Outcome |
 | --- | --- |
 | `2xx` | The delivery succeeds |
-| `408`, `429`, `5xx`, a network error, or no answer within the timeout | A failed attempt: retried with the job's [retry policy](execution.md#retries); a `Retry-After` header (seconds or a date) replaces the policy's delay, and the attempt still counts |
+| `408`, `429`, `5xx`, a network error, or no answer within the timeout | A failed attempt: retried with the job's [retry policy](execution.md#retries) attempts and delays, whatever its `DoNotRetry` exceptions; a `Retry-After` header (seconds or a date) replaces the policy's delay, up to 1 hour (a longer one waits 1 hour), and the attempt still counts |
 | Any other `3xx` or `4xx` | Dead-lettered at once, without retrying, with code `CRN-DELIVERY-REFUSED` naming the HTTP status and the client |
 | A redirect the client followed that turned the POST into a `GET` (`301`, `302`, `303`) | Dead-lettered at once with code `CRN-DELIVERY-REFUSED`, whatever the `GET` answered: the result was not delivered |
 

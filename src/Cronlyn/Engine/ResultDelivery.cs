@@ -25,6 +25,9 @@ internal static class ResultDelivery
     /// <summary>The tag a delivery carries: the id of the job whose result it sends.</summary>
     internal const string SourceJobTag = "cronlyn.source-job";
 
+    /// <summary>The longest a <c>Retry-After</c> makes a delivery wait: a longer delay, or a later date, waits this long.</summary>
+    internal static readonly TimeSpan MaxRetryAfter = TimeSpan.FromHours(1);
+
     /// <summary>How much of the target's answer the run report keeps.</summary>
     private const int SummaryBodyLength = 200;
 
@@ -32,7 +35,7 @@ internal static class ResultDelivery
     internal static string JobName(string sendingJob) => $"{sendingJob}:send";
 
     /// <summary>
-    /// Registers a delivery job for each job that sends its result, with the sending job's retry policy, queue, alert channels and timeout
+    /// Registers a delivery job for each job that sends its result, with the sending job's retry attempts and delays (not its <c>DoNotRetry</c> exceptions), queue, alert channels and timeout
     /// (30 seconds by default). Fails the configuration when a sending job returns no result, sends to a path that is not relative to the
     /// client's base address, or has a signing secret that is not a base64 key.
     /// </summary>
@@ -70,7 +73,8 @@ internal static class ResultDelivery
 
             var options = new JobBuilder
             {
-                Retry = job.Options.Retry,
+                // The delivery is idempotent, so a failure that may pass is retried whatever the job excludes: DoNotRetry protects the job's own work.
+                Retry = RetryPolicy.Exponential(job.Options.Retry.Attempts, job.Options.Retry.InitialDelay, job.Options.Retry.Jitter),
                 Queue = job.Options.Queue,
                 AlertChannels = job.Options.AlertChannels,
                 Timeout = job.Options.Timeout ?? DefaultTimeout,
@@ -206,9 +210,12 @@ internal static class ResultDelivery
         }
     }
 
-    /// <summary>When a <c>Retry-After</c> header asks for the next attempt: <paramref name="now"/> plus its delay, or its date; null without one.</summary>
+    /// <summary>When a <c>Retry-After</c> header asks for the next attempt: <paramref name="now"/> plus its delay, or its date, at most <see cref="MaxRetryAfter"/> from now; null without one.</summary>
     internal static DateTimeOffset? RetryAt(RetryConditionHeaderValue? retryAfter, DateTimeOffset now)
-        => retryAfter is null ? null : (now + retryAfter.Delta) ?? retryAfter.Date;
+    {
+        var at = retryAfter is null ? null : (now + retryAfter.Delta) ?? retryAfter.Date;
+        return at is { } time && time > now + MaxRetryAfter ? now + MaxRetryAfter : at;
+    }
 
     /// <summary>The job type of a delivery job: it has no class of its own.</summary>
     private sealed class DeliveryJob;
