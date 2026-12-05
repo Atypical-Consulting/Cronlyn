@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Claims;
+using Cronlyn.Engine;
 using Cronlyn.Storage;
 using Microsoft.AspNetCore.Components.Authorization;
 
@@ -137,7 +138,7 @@ internal sealed class DashboardActions(
         => await ActAsync(CronlynAction.ChangeSchedule, await TargetAsync(name), "update-schedule", () => scheduler.UpdateRecurringAsync(name, cron, timeZone));
 
     /// <summary>"Retry all": replays every dead-lettered job that matches the filter and that the rules let the user retry; returns how many.</summary>
-    public async Task<int> RetryManyAsync(RetryFilter filter)
+    public async Task<int> RetryManyAsync(JobFilter filter)
     {
         var count = 0;
         await ActAsync(CronlynAction.Retry, null, "retry", async () =>
@@ -161,7 +162,7 @@ internal sealed class DashboardActions(
     }
 
     /// <summary>How many jobs "Retry all" would replay for this user: a count of the jobs the rules hide would reveal them.</summary>
-    public async Task<long> CountRetryableAsync(RetryFilter filter)
+    public async Task<long> CountRetryableAsync(JobFilter filter)
     {
         if (!HasRules)
         {
@@ -181,7 +182,7 @@ internal sealed class DashboardActions(
     /// The matching dead-lettered jobs the rules let the user retry, streamed one page of 500 at a time (keyset cursor: replaying a page never
     /// shifts the next). ponytail: with rules, every matching job is read to check them; filter in storage if dead letters pile up.
     /// </summary>
-    private async IAsyncEnumerable<JobId> RetryableAsync(RetryFilter filter, (ClaimsPrincipal User, CronlynPermissions Permissions) access)
+    private async IAsyncEnumerable<JobId> RetryableAsync(JobFilter filter, (ClaimsPrincipal User, CronlynPermissions Permissions) access)
     {
         string? cursor = null;
         do
@@ -197,11 +198,7 @@ internal sealed class DashboardActions(
         while (cursor is not null);
     }
 
-    private static JobQuery Query(RetryFilter filter) => new()
-    {
-        JobName = filter.JobName, Queue = filter.Queue, States = [JobState.DeadLettered],
-        CreatedAtOrAfter = filter.CreatedAtOrAfter, CreatedBefore = filter.CreatedBefore, OldestFirst = true,
-    };
+    private static JobQuery Query(JobFilter filter) => JobScheduler.ToQuery(filter, [JobState.DeadLettered]) with { OldestFirst = true };
 
     /// <summary>Whether the user may decide <paramref name="request"/>: the same rule <see cref="ApprovalService"/> enforces.</summary>
     public async Task<bool> CanDecideAsync(ApprovalRequest request)

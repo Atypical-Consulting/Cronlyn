@@ -264,6 +264,3 @@ public sealed record ApprovalQuery
     /// <summary>The maximum number of requests per page. 50 by default.</summary>
     public int Limit { get; init; } = 50;
 }
-
-/// <summary>A page of results and the cursor of the next page (null on the last page).</summary>
-public sealed record Page<T>(IReadOnlyList<T> Items, string? NextCursor);

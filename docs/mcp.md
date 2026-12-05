@@ -83,7 +83,7 @@ Every tool that changes something accepts `dryRun: true`. Nothing changes; the r
 cronlyn.AddSecurity(s => s.MaxChangesPerMinute = 20);
 ```
 
-An agent in a loop can change many jobs fast. `MaxChangesPerMinute` caps how many changes each caller (its authenticated identity) makes per minute, across all nodes: every call that changes something counts, a dry run does not, nor a call refused for its permission. Minutes are aligned on the UTC clock. A call over the cap changes nothing: it is refused with `CRN-RATE-LIMITED`, whose message says when the next minute starts, and the refusal is recorded in the audit log. A `retry_jobs` call counts one change per job it replays. Without `MaxChangesPerMinute` (the default), there is no cap.
+An agent in a loop can change many jobs fast. `MaxChangesPerMinute` caps how many changes each caller (its authenticated identity) makes per minute, across all nodes: every call that changes something counts, a dry run does not, nor a call refused for its permission. Minutes are aligned on the UTC clock. A call over the cap changes nothing: it is refused with `CRN-RATE-LIMITED`, whose message says when the next minute starts, and the refusal is recorded in the audit log. A `retry_jobs` call counts one change per job it may replay (its `limit`, 50 by default) and gives back the ones it did not use; with fewer changes left in the minute than its `limit`, it is refused: pass a lower `limit`. Without `MaxChangesPerMinute` (the default), there is no cap.
 
 ## Audit log
 

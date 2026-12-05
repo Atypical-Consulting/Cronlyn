@@ -23,6 +23,11 @@ public enum JobState
     DeadLettered,
 }
 
+/// <summary>A page of results and the cursor of the next page (null on the last page).</summary>
+/// <param name="Items">The page's items.</param>
+/// <param name="NextCursor">Pass it back for the next page; null on the last page.</param>
+public sealed record Page<T>(IReadOnlyList<T> Items, string? NextCursor);
+
 /// <summary>What <see cref="IJobScheduler.CancelAsync"/> did.</summary>
 public enum CancelResult
 {

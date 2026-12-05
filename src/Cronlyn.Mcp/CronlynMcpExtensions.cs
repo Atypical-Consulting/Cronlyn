@@ -56,6 +56,7 @@ namespace Cronlyn
             var arguments = request.Params?.Arguments;
             var action = ActionOf(tool, arguments);
             var refused = false;
+            var reserved = 0;
             CallToolResult result;
             try
             {
@@ -75,9 +76,12 @@ namespace Cronlyn
                     throw CronlynMcpTools.ForbiddenByRule(tool, target);
                 }
 
+                // retry_jobs counts one change per job it may replay (its limit), and gives back the ones it did not use.
+                var changes = tool == McpToolNames.RetryJobs ? BulkLimit(arguments) : 1;
                 if (action != CronlynAction.Read && authorization.MaxChangesPerMinute is { } limit && Argument(arguments, "dryRun") is not { ValueKind: JsonValueKind.True })
                 {
-                    await TakeChangeAsync(services, caller, limit, cancellationToken);
+                    await TakeChangeAsync(services, caller, limit, changes, cancellationToken);
+                    reserved = changes;
                 }
 
                 // A call that carries an approval is checked against it even when its action is not held (a resume with the approval of a
@@ -85,6 +89,12 @@ namespace Cronlyn
                 result = action != CronlynAction.Read && (authorization.ApprovalActions.Contains(action) || Argument(arguments, "approvalRequestId") is { ValueKind: JsonValueKind.Number })
                     ? await RequireApprovalAsync(services, caller, tool, request.Params?.Arguments, cancellationToken) ?? await next(request, cancellationToken)
                     : await next(request, cancellationToken);
+
+                if (reserved > 1)
+                {
+                    var used = result.IsError != true && result.StructuredContent is { } content && content.TryGetProperty("jobIds", out var ids) ? ids.GetArrayLength() : 0;
+                    await GiveBackChangesAsync(services, caller, reserved - used);
+                }
             }
             catch (CronlynException e)
             {
@@ -121,22 +131,40 @@ namespace Cronlyn
         }
 
         /// <summary>Counts one change of the caller in the current minute, or refuses the call when the caller already made <paramref name="limit"/>.</summary>
-        private static async Task TakeChangeAsync(IServiceProvider services, string caller, int limit, CancellationToken cancellationToken)
+        private static async Task TakeChangeAsync(IServiceProvider services, string caller, int limit, int changes, CancellationToken cancellationToken)
         {
             var storage = services.GetRequiredService<IJobStorage>();
             var minute = RateLimiter.WindowStart(services.GetRequiredService<TimeProvider>().GetUtcNow(), OneMinute);
             var counter = RateLimiter.Counter("mcp", caller, minute);
-            if (await RateLimiter.AddAsync(storage, counter, 1, minute, OneMinute, cancellationToken) <= limit)
+            if (await RateLimiter.AddAsync(storage, counter, changes, minute, OneMinute, cancellationToken) <= limit)
             {
                 return;
             }
 
-            await RateLimiter.AddAsync(storage, counter, -1, minute, OneMinute, CancellationToken.None);
+            await RateLimiter.AddAsync(storage, counter, -changes, minute, OneMinute, CancellationToken.None);
             throw new CronlynException(
                 CronlynErrorCodes.RateLimited,
-                $"'{caller}' made {limit} changes this minute, the limit (MaxChangesPerMinute); call again from {minute + OneMinute:O}.",
-                "Wait for the next minute, or raise MaxChangesPerMinute in cronlyn.AddSecurity(...).");
+                changes == 1
+                    ? $"'{caller}' made {limit} changes this minute, the limit (MaxChangesPerMinute); call again from {minute + OneMinute:O}."
+                    : $"This call may make {changes} changes, more than '{caller}' has left this minute under the limit of {limit} (MaxChangesPerMinute).",
+                changes == 1
+                    ? "Wait for the next minute, or raise MaxChangesPerMinute in cronlyn.AddSecurity(...)."
+                    : "Pass a lower limit, wait for the next minute, or raise MaxChangesPerMinute in cronlyn.AddSecurity(...).");
         }
+
+        /// <summary>Gives back changes a call reserved and did not make (a bulk call that replayed fewer jobs than its limit).</summary>
+        private static async Task GiveBackChangesAsync(IServiceProvider services, string caller, int changes)
+        {
+            if (changes > 0)
+            {
+                var minute = RateLimiter.WindowStart(services.GetRequiredService<TimeProvider>().GetUtcNow(), OneMinute);
+                await RateLimiter.AddAsync(services.GetRequiredService<IJobStorage>(), RateLimiter.Counter("mcp", caller, minute), -changes, minute, OneMinute, CancellationToken.None);
+            }
+        }
+
+        /// <summary>How many jobs a <c>retry_jobs</c> call may replay: its <c>limit</c>, 1 to 50, 50 by default.</summary>
+        private static int BulkLimit(IDictionary<string, JsonElement>? arguments)
+            => Argument(arguments, "limit") is { ValueKind: JsonValueKind.Number } value && value.TryGetInt32(out var limit) ? Math.Clamp(limit, 1, 50) : 50;
 
         private static readonly TimeSpan OneMinute = TimeSpan.FromMinutes(1);
 
@@ -236,7 +264,7 @@ namespace Cronlyn
             {
                 McpToolNames.ScheduleJob => new ScheduleJobResult(DryRun: false, Valid: true, [], JobId: null, [], approval.Id),
                 McpToolNames.BackfillJob => new BackfillJobResult(target ?? "", DryRun: false, [], Created: 0, approval.Id),
-                McpToolNames.RetryJobs => new BulkRetryResult(DryRun: false, [], Remaining: 0, approval.Id),
+                McpToolNames.RetryJobs => new BulkRetryResult(DryRun: false, [], NextCursor: null, approval.Id),
                 _ => new ActionResult(target ?? "", DryRun: false, Valid: true, [], approval.Id),
             };
             return new CallToolResult

@@ -1,8 +1,10 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Cronlyn.Engine;
 using Cronlyn.Storage;
 using Cronos;
 using ModelContextProtocol.Server;
@@ -345,61 +347,45 @@ internal sealed class CronlynMcpTools(
     private string? Redact(string? text) => text is null ? null : redactor.Redact(text);
 
     [McpServerTool(Name = McpToolNames.RetryJobs, Idempotent = true, UseStructuredContent = true)]
-    [Description("Replays the dead-lettered jobs that match the filters, oldest first, at most 50 per call with a fresh retry budget each. Call again while 'remaining' is above 0. dryRun=true changes nothing and lists the jobs that would be replayed.")]
+    [Description("Runs again the jobs that match the filters (dead-lettered when state is left out), oldest first, at most 50 per call with a fresh retry budget each. Call again with cursor set to nextCursor until it is null. dryRun=true changes nothing and lists the jobs that would be replayed.")]
     [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "approvalRequestId is part of the tool schema; the approval filter reads it from the call arguments.")]
     public async Task<BulkRetryResult> RetryJobsAsync(
         [Description("Only jobs of this job name.")] string? jobName = null,
         [Description("Only jobs in this queue.")] string? queue = null,
         [Description("Only jobs created at or after this instant.")] DateTimeOffset? createdAtOrAfter = null,
         [Description("Only jobs created before this instant.")] DateTimeOffset? createdBefore = null,
+        [Description("Only jobs in this state: DeadLettered (the default), Cancelled, Expired or Skipped.")] JobState? state = null,
+        [Description("The nextCursor of the previous call, to continue the walk; null for the first call.")] string? cursor = null,
         [Description("Jobs per call, 1 to 50.")] int limit = PageSize,
         [Description("List only; nothing changes.")] bool dryRun = false,
         [Description("The id of an approved approval request, when the operator's policy requires approval for this tool.")] long? approvalRequestId = null,
         CancellationToken cancellationToken = default)
     {
-        var query = new JobQuery
+        var filter = new JobFilter { JobName = jobName, Queue = queue, State = state, CreatedAtOrAfter = createdAtOrAfter, CreatedBefore = createdBefore };
+        if (filter.IsEmpty)
         {
-            JobName = jobName,
-            Queue = queue,
-            States = [JobState.DeadLettered],
-            CreatedAtOrAfter = createdAtOrAfter,
-            CreatedBefore = createdBefore,
+            throw Invalid("retry_jobs needs at least one filter: jobName, queue, state, createdAtOrAfter or createdBefore.");
+        }
+
+        if (state is { } s && !JobScheduler.Replayable.Contains(s))
+        {
+            throw Invalid($"retry_jobs does not apply to {s} jobs; use DeadLettered, Cancelled, Expired or Skipped.");
+        }
+
+        // The cursor carries the time of the first call, so a job replayed by one call is never replayed by the next ones, and a job
+        // created meanwhile is left out. Jobs the Authorize rules hide from this caller are skipped: a page can then hold fewer jobs.
+        var (pinned, after) = cursor is null ? (clock.GetUtcNow().AddTicks(1), null) : ParseCursor(cursor);
+        var query = JobScheduler.ToQuery(filter, [JobState.DeadLettered]) with
+        {
+            CreatedBefore = createdBefore is { } before && before < pinned ? before : pinned,
             OldestFirst = true,
+            Cursor = after,
+            Limit = Math.Clamp(limit, 1, PageSize),
         };
-
-        // Only the jobs the Authorize rules let this caller retry count: the others are neither replayed nor reported as remaining.
-        // Without rules, one page and a count; with rules, the matching jobs stream in chunks of 500 (keeping one page) to count the allowed ones.
-        var take = Math.Clamp(limit, 1, PageSize);
-        var page = new List<JobExecution>();
-        long matching = 0;
-        if (authorization.Rules.Count == 0)
-        {
-            page.AddRange((await storage.QueryJobsAsync(query with { Limit = take }, cancellationToken)).Items);
-            matching = await storage.CountJobsAsync(query, cancellationToken);
-        }
-
-        string? next = null;
-        while (authorization.Rules.Count > 0)
-        {
-            var chunk = await storage.QueryJobsAsync(query with { Cursor = next, Limit = 500 }, cancellationToken);
-            foreach (var job in chunk.Items.Where(j => Allows(CronlynAction.Retry, j)))
-            {
-                matching++;
-                if (page.Count < take)
-                {
-                    page.Add(job);
-                }
-            }
-
-            next = chunk.NextCursor;
-            if (next is null)
-            {
-                break;
-            }
-        }
+        var page = await storage.QueryJobsAsync(query, cancellationToken);
 
         var replayed = new List<string>();
-        foreach (var job in page)
+        foreach (var job in page.Items.Where(j => Allows(CronlynAction.Retry, j)))
         {
             if (dryRun)
             {
@@ -414,7 +400,24 @@ internal sealed class CronlynMcpTools(
             }
         }
 
-        return new BulkRetryResult(dryRun, replayed, Math.Max(0, matching - replayed.Count));
+        return new BulkRetryResult(dryRun, replayed, page.NextCursor is { } next ? FormatCursor(pinned, next) : null);
+    }
+
+    private static string FormatCursor(DateTimeOffset pinned, string after)
+        => Convert.ToBase64String(Encoding.UTF8.GetBytes(FormattableString.Invariant($"{pinned.UtcTicks}|{after}")));
+
+    private static (DateTimeOffset Pinned, string After) ParseCursor(string cursor)
+    {
+        try
+        {
+            var text = Encoding.UTF8.GetString(Convert.FromBase64String(cursor));
+            var bar = text.IndexOf('|', StringComparison.Ordinal);
+            return (new DateTimeOffset(long.Parse(text.AsSpan(0, bar), CultureInfo.InvariantCulture), TimeSpan.Zero), text[(bar + 1)..]);
+        }
+        catch (Exception e) when (e is FormatException or ArgumentOutOfRangeException or OverflowException)
+        {
+            throw Invalid("cursor is not a nextCursor of retry_jobs; pass the nextCursor of the previous call as it is, or no cursor to start over.");
+        }
     }
 }
 
@@ -456,7 +459,8 @@ internal sealed record ActionResult(string Target, bool DryRun, bool Valid, IRea
 
 /// <summary>The result of <c>retry_jobs</c>: the jobs replayed by this call (with <see cref="DryRun"/>, the jobs that would be), and how many more match.</summary>
 /// <remarks>With <see cref="ApprovalRequestId"/>, the call needs a human approval first and nothing was replayed.</remarks>
-internal sealed record BulkRetryResult(bool DryRun, IReadOnlyList<string> JobIds, long Remaining, long? ApprovalRequestId = null);
+/// <summary>A page of <c>retry_jobs</c>: pass <see cref="NextCursor"/> back as <c>cursor</c> for the next page; null once every job was walked.</summary>
+internal sealed record BulkRetryResult(bool DryRun, IReadOnlyList<string> JobIds, string? NextCursor, long? ApprovalRequestId = null);
 
 /// <summary>A page of <c>list_approvals</c>: pass <see cref="NextCursor"/> back for the next page; null on the last page.</summary>
 internal sealed record ApprovalList(IReadOnlyList<ApprovalSummary> Items, string? NextCursor);

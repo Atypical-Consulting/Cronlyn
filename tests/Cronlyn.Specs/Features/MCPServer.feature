@@ -73,6 +73,14 @@ Feature: MCP server
     And the other dead-lettered jobs are left as they are
     And each replay is recorded in the audit log with the agent's identity
 
+  Scenario: A bulk retry counts one change per job it may replay
+    Given 3 "sync-invoices" jobs are dead-lettered
+    And the security allows 2 changes per minute per caller
+    And the agent has the permission "jobs:write"
+    When the agent calls "retry_jobs" for "sync-invoices"
+    Then the call is refused with code "CRN-RATE-LIMITED"
+    And no job is replayed
+
   Scenario: Retry at most one page of dead-lettered jobs per call
     Given 60 "sync-invoices" jobs are dead-lettered
     And the agent has the permission "jobs:write"

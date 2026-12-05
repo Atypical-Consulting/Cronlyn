@@ -12,12 +12,15 @@ namespace Cronlyn.Specs.Steps.Shared;
 public sealed partial class ReplaySteps(CronlynTestContext context)
 {
     /// <summary>A queue no node takes jobs from: a replayed job waits there, enqueued.</summary>
-    private const string Held = "held";
+    internal const string Held = "held";
 
     private readonly Dictionary<string, CancelResult> _cancelled = [];
     private DateTimeOffset? _finishedAt;
 
-    private IJobStorage Storage => context.IsStarted ? context.JobStorage : context.SharedInMemoryStorage;
+    private IJobStorage Storage => StorageOf(context);
+
+    /// <summary>The storage the nodes use, or will use once they start.</summary>
+    internal static IJobStorage StorageOf(CronlynTestContext context) => context.IsStarted ? context.JobStorage : context.SharedInMemoryStorage;
 
     [Given(@"^""([^""]+)"" was cancelled before it started$")]
     public async Task GivenWasCancelledBeforeItStarted(string name)
@@ -39,12 +42,8 @@ public sealed partial class ReplaySteps(CronlynTestContext context)
     [Given(@"^""([^""]+)"" succeeded after 1 attempt$")]
     public async Task GivenSucceededAfterOneAttempt(string name)
     {
-        var id = await StoreHeldAsync(name);
-        var now = context.Clock.GetUtcNow();
-        var lease = await Storage.TryAcquireAsync(new AcquireRequest { NodeId = "spec-node", Queues = [Held], JobNames = [name], Now = now });
-        lease.ShouldNotBeNull().Job.Id.ShouldBe(id);
-        (await Storage.CompleteAttemptAsync(lease, new AttemptCompletion { Outcome = AttemptOutcome.Succeeded, NewState = JobState.Succeeded, FinishedAt = now })).ShouldBeTrue();
-        _finishedAt = now;
+        await StoreHeldAsync(context, name, state: JobState.Succeeded);
+        _finishedAt = context.Clock.GetUtcNow();
     }
 
     [When(@"^I cancel each of them through IJobScheduler$")]
@@ -85,21 +84,38 @@ public sealed partial class ReplaySteps(CronlynTestContext context)
     [Then(@"^""([^""]+)"" is still running$")]
     public async Task ThenIsStillRunning(string name) => ((await context.FindLatestJobAsync(name))?.State).ShouldBe(JobState.Running);
 
-    /// <summary>Stores a waiting <paramref name="name"/> job in <see cref="Held"/> and makes it the scenario's job.</summary>
-    private async Task<JobId> StoreHeldAsync(string name, bool expires = false)
+    private Task<JobId> StoreHeldAsync(string name, bool expires = false) => StoreHeldAsync(context, name, expires: expires);
+
+    /// <summary>
+    /// Stores a waiting <paramref name="name"/> job in <see cref="Held"/>, created at <paramref name="createdAt"/> (now by default), and makes it
+    /// the scenario's job; with a finished <paramref name="state"/>, runs one attempt that ends in it.
+    /// </summary>
+    internal static async Task<JobId> StoreHeldAsync(
+        CronlynTestContext context, string name, DateTimeOffset? createdAt = null, JobState state = JobState.Enqueued, bool expires = false)
     {
+        var storage = StorageOf(context);
         var now = context.Clock.GetUtcNow();
-        var id = new JobId(Guid.CreateVersion7(now));
-        await Storage.EnqueueAsync(new NewJob
+        var created = createdAt ?? now;
+        var id = new JobId(Guid.CreateVersion7(created));
+        await storage.EnqueueAsync(new NewJob
         {
             Id = id,
             JobName = name,
             State = JobState.Enqueued,
             Queue = Held,
-            CreatedAt = now,
-            DueAt = now,
+            CreatedAt = created,
+            DueAt = created,
             ExpiresAt = expires ? now : null,
         });
+        if (state != JobState.Enqueued)
+        {
+            var at = created > now ? created : now;
+            var lease = await storage.TryAcquireAsync(new AcquireRequest { NodeId = "spec-node", Queues = [Held], JobNames = [name], Now = at });
+            lease.ShouldNotBeNull().Job.Id.ShouldBe(id);
+            var completion = new AttemptCompletion { Outcome = state == JobState.Succeeded ? AttemptOutcome.Succeeded : AttemptOutcome.Failed, NewState = state, FinishedAt = at };
+            (await storage.CompleteAttemptAsync(lease, completion)).ShouldBeTrue();
+        }
+
         context.LastJobId = id;
         return id;
     }

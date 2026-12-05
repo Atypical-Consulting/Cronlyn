@@ -95,19 +95,47 @@ public interface IJobScheduler
     Task<bool> RetryAsync(JobId jobId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Replays every dead-lettered job that matches <paramref name="filter"/>, each as <see cref="RetryAsync"/> does (a fresh retry budget, one
-    /// <c>retry</c> audit entry per job). Returns how many were replayed; a job replayed meanwhile by someone else is skipped.
+    /// Runs again every job that matches <paramref name="filter"/>, each as <see cref="RetryAsync"/> does (a fresh retry budget, one
+    /// <c>retry</c> audit entry per job): dead-lettered jobs without <see cref="JobFilter.State"/>, else jobs in that state. Walks the jobs
+    /// oldest first, leaving out the ones created after the call started, so each job is changed once. Returns how many were replayed; a job
+    /// changed meanwhile by someone else is skipped and not counted.
     /// </summary>
-    Task<int> RetryManyAsync(RetryFilter filter, CancellationToken cancellationToken = default);
+    /// <exception cref="CronlynException">
+    /// <see cref="CronlynErrorCodes.InvalidRequest"/>: the filter has no criterion, or its state is not one <see cref="RetryAsync"/> accepts.
+    /// </exception>
+    Task<int> RetryManyAsync(JobFilter filter, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Cancels every job that matches <paramref name="filter"/>, each as <see cref="CancelAsync"/> does (one <c>cancel</c> audit entry per job):
+    /// waiting and running jobs without <see cref="JobFilter.State"/>, else jobs in that state. Walks the jobs as
+    /// <see cref="RetryManyAsync"/> does, and returns how many were cancelled or asked to stop.
+    /// </summary>
+    /// <exception cref="CronlynException">
+    /// <see cref="CronlynErrorCodes.InvalidRequest"/>: the filter has no criterion, or its state is not <see cref="JobState.Scheduled"/>,
+    /// <see cref="JobState.Enqueued"/> or <see cref="JobState.Running"/>.
+    /// </exception>
+    Task<int> CancelManyAsync(JobFilter filter, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes every job that matches <paramref name="filter"/>, in any state, each as <see cref="DeleteAsync"/> does (one <c>delete</c> audit
+    /// entry per job). Walks the jobs as <see cref="RetryManyAsync"/> does, and returns how many were deleted.
+    /// </summary>
+    /// <exception cref="CronlynException"><see cref="CronlynErrorCodes.InvalidRequest"/>: the filter has no criterion.</exception>
+    Task<int> DeleteManyAsync(JobFilter filter, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// A page of the jobs that match <paramref name="filter"/> (an empty filter matches every job), newest first: by creation time, then id. Pass
+    /// the page's <see cref="Page{T}.NextCursor"/> back as <paramref name="cursor"/> for the next page; it is null on the last page, and a job
+    /// created meanwhile never shifts the next pages.
+    /// </summary>
+    /// <exception cref="CronlynException"><see cref="CronlynErrorCodes.InvalidRequest"/>: <paramref name="limit"/> is not between 1 and 500.</exception>
+    Task<Page<JobExecution>> QueryJobsAsync(JobFilter filter, string? cursor = null, int limit = 50, CancellationToken cancellationToken = default);
 
     /// <summary>Deletes a job and its attempts, logs and stored values.</summary>
     Task<bool> DeleteAsync(JobId jobId, CancellationToken cancellationToken = default);
 
     /// <summary>The job with this id, with its current state, or null when it does not exist (never created, or deleted).</summary>
     Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken = default);
-
-    /// <summary>The executions of a job name, oldest first.</summary>
-    Task<IReadOnlyList<JobExecution>> GetExecutionsAsync(string jobName, CancellationToken cancellationToken = default);
 
     /// <summary>Returns once no job is due or running, so test assertions never race the workers.</summary>
     Task WaitUntilIdleAsync(CancellationToken cancellationToken = default);
@@ -141,20 +169,35 @@ public sealed class EnqueueOptions
     public string? Tenant { get; init; }
 }
 
-/// <summary>Which dead-lettered jobs <see cref="IJobScheduler.RetryManyAsync"/> replays. Every filter set must match; an empty filter matches every dead-lettered job.</summary>
-public sealed record RetryFilter
+/// <summary>
+/// Which jobs <see cref="IJobScheduler.QueryJobsAsync"/> reads and the bulk calls (<see cref="IJobScheduler.RetryManyAsync"/>,
+/// <see cref="IJobScheduler.CancelManyAsync"/>, <see cref="IJobScheduler.DeleteManyAsync"/>) change. Every criterion set must match.
+/// </summary>
+public sealed record JobFilter
 {
     /// <summary>Only jobs with this exact name.</summary>
     public string? JobName { get; init; }
 
+    /// <summary>Only jobs in this state.</summary>
+    public JobState? State { get; init; }
+
     /// <summary>Only jobs in this exact queue.</summary>
     public string? Queue { get; init; }
+
+    /// <summary>Only jobs whose last claim was by this node.</summary>
+    public string? NodeId { get; init; }
+
+    /// <summary>Only executions of this recurring job.</summary>
+    public string? RecurringJobName { get; init; }
 
     /// <summary>Only jobs created at or after this instant.</summary>
     public DateTimeOffset? CreatedAtOrAfter { get; init; }
 
     /// <summary>Only jobs created strictly before this instant.</summary>
     public DateTimeOffset? CreatedBefore { get; init; }
+
+    /// <summary>True when no criterion is set: such a filter matches every job, which a bulk call refuses.</summary>
+    internal bool IsEmpty => Equals(new JobFilter());
 }
 
 /// <summary>The outcome of <see cref="IJobScheduler.BackfillAsync"/>.</summary>

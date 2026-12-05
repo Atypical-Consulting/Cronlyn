@@ -325,7 +325,7 @@ public sealed class SecuritySteps(CronlynTestContext context, DashboardDriver da
     public async Task ThenRetryAllCountsOnly(string name)
     {
         var actions = (await dashboard.BunitAsync()).Services.GetRequiredService<DashboardActions>();
-        (await actions.CountRetryableAsync(new RetryFilter())).ShouldBe(1);
+        (await actions.CountRetryableAsync(new JobFilter { State = JobState.DeadLettered })).ShouldBe(1);
         (await context.Scheduler.GetJobAsync(_jobs[name]))!.State.ShouldBe(JobState.DeadLettered);
     }
 
