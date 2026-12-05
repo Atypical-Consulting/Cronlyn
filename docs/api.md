@@ -1,0 +1,177 @@
+# HTTP API
+
+`Cronlyn.Api` exposes the scheduler's operations over plain HTTP and JSON, for scripts, CI pipelines, other languages and internal tools. It does what the [dashboard](dashboard.md) and the [MCP server](mcp.md) do, with the same [permissions](security.md), the same rules per job, the same dry runs, approvals and audit log, and the same error codes. It is described by an OpenAPI document, and it works in NativeAOT apps. It has no live event stream: to follow jobs, poll `GET /v1/jobs` or wait on one job with `GET /v1/jobs/{id}?wait=60`.
+
+```bash
+dotnet add package Cronlyn.Api
+```
+
+```csharp
+builder.Services.AddCronlyn(cronlyn =>
+{
+    cronlyn.AddApi();
+    cronlyn.AddSecurity(s =>
+    {
+        s.AddApiKeys(builder.Configuration.GetSection("Cronlyn:ApiKeys"));
+        s.MapRole("ops-admin", CronlynPermissions.All);
+        s.ExposeJobs("generate-pdf");
+    });
+});
+
+var app = builder.Build();
+app.MapCronlynApi(); // MapCronlynApi(string path = "/cronlyn/api")
+```
+
+```bash
+curl -X POST https://jobs.example.com/cronlyn/api/v1/jobs/0193a4c2-7e1b-7d3a-9a51-4c2f0e6b8d11/retry \
+  -H "X-Api-Key: $CRONLYN_KEY" -H "Content-Type: application/json" -d '{}'
+```
+
+`app.MapCronlynApi()` without `cronlyn.AddApi()` stops the app at startup with `The Cronlyn HTTP API is not registered: call cronlyn.AddApi() in AddCronlyn.`
+
+## Authentication
+
+Every route requires an authenticated caller: your application's default scheme (JWT bearer, for example) or a Cronlyn [API key](security.md#api-keys) sent as `Authorization: Bearer <key>` or `X-Api-Key: <key>`. Without valid credentials, the answer is HTTP 401. The MCP endpoint and the API accept the same keys.
+
+Permissions come from [`AddSecurity`](security.md). Without it, any authenticated caller has `jobs:read` only: it can look, not touch.
+
+## Routes
+
+Routes live under the API's path and a version, `/cronlyn/api/v1`. Each route has its own operation id (in the OpenAPI document and the audit log): the name of the MCP tool that does the same thing, where there is one. The routes that list, create, change and remove recurring schedules come with the recurring job model of [Scheduling](scheduling.md).
+
+| Route | Operation id | Permission | Does |
+| --- | --- | --- | --- |
+| `GET /v1/jobs` | `list_jobs` | `jobs:read` | Lists jobs, newest first; see [Filters](#filters) |
+| `POST /v1/jobs` | `schedule_job` | `jobs:write` | Enqueues an [exposed](#exposed-job-types) job type now, at `runAt` or after `delaySeconds`, with its payload and `idempotencyKey`, `queue`, `tenant`, `timeToLive`, `debounce` |
+| `GET /v1/jobs/{id}` | `get_job` | `jobs:read` | One job in full; `?wait=` (seconds, at most 60) answers once it is finished or when the wait is over |
+| `PATCH /v1/jobs/{id}` | `update_job` | `jobs:write` | Moves a job that has not started (`runAt`) and/or replaces its payload |
+| `DELETE /v1/jobs/{id}` | `delete_job` | `jobs:delete` | Deletes a job |
+| `POST /v1/jobs/{id}/retry` | `retry_job` | `jobs:write` | Runs a finished job again |
+| `POST /v1/jobs/{id}/cancel` | `cancel_job` | `jobs:write` | Cancels a job; the answer says `Cancelled`, `Requested`, `AlreadyFinished` |
+| `GET /v1/jobs/{id}/logs` | `get_execution_logs` | `jobs:read` | Its log lines, oldest first, secrets redacted |
+| `GET /v1/jobs/{id}/explanation` | `explain_failure` | `jobs:read` | Why it failed ([failure diagnosis](mcp.md#failure-diagnosis)) |
+| `GET /v1/jobs/{id}/diagnosis` | `diagnose_job` | `jobs:read` | Why it has not run ([diagnosis](execution.md#why-didnt-a-job-run)) |
+| `POST /v1/jobs/retry` | `retry_jobs` | `jobs:write` | Runs again the finished jobs that match a filter; see [Bulk routes](#bulk-routes) |
+| `POST /v1/jobs/cancel` | `cancel_jobs` | `jobs:write` | Cancels the waiting and running jobs that match a filter |
+| `POST /v1/jobs/delete` | `delete_jobs` | `jobs:delete` | Deletes the jobs that match a filter |
+| `GET /v1/job-types` | `list_job_types` | `jobs:read` | The registered job types, whether they are exposed, and their payload's JSON schema |
+| `GET /v1/job-types/{name}/diagnosis` | `diagnose_job_type` | `jobs:read` | Why a job name has not run |
+| `POST /v1/recurring-jobs/{name}/trigger` | `trigger_job` | `jobs:write` | Runs it now |
+| `POST /v1/recurring-jobs/{name}/pause` | `pause_job` | `jobs:write` | Pauses it, with an optional `reason` |
+| `POST /v1/recurring-jobs/{name}/resume` | `resume_job` | `jobs:write` | Resumes it |
+| `POST /v1/recurring-jobs/{name}/backfill` | `backfill_job` | `jobs:write` | Creates the missing executions of a past range |
+| `GET /v1/queues` | `list_queues` | `jobs:read` | The queues, waiting jobs, pauses |
+| `POST /v1/queues/{name}/pause` | `pause_queue` | `jobs:write` | Pauses a queue, with an optional `reason` |
+| `POST /v1/queues/{name}/resume` | `resume_queue` | `jobs:write` | Resumes it |
+| `GET /v1/nodes` | `list_nodes` | `jobs:read` | The nodes, their roles, queues and running jobs |
+| `GET /v1/health` | `get_health` | `jobs:read` | What needs attention ([health](mcp.md#health)) |
+| `GET /v1/approvals` | `list_approvals` | `jobs:read` | Approval requests |
+| `POST /v1/approvals/{id}/approve` | `approve` | `approvals:decide` | Approves a request ([four-eyes](security.md#four-eyes-approvals) holds) |
+| `POST /v1/approvals/{id}/reject` | `reject` | `approvals:decide` | Rejects a request |
+| `GET /v1/audit` | `list_audit` | `audit:read` | The audit log, newest first; filters `actor`, `source`, `action`, `target`, `atOrAfter`, `before` |
+| `GET /v1/openapi.json` | | any | The OpenAPI document |
+
+[Rules for single jobs](security.md#rules-for-single-jobs) apply to every route: a job a rule refuses is left out of lists and bulk routes, and a call on it is refused with `CRN-FORBIDDEN`.
+
+## Versions
+
+The version is part of the path. Until Cronlyn 1.0, `/v1` can still change in a release, and the release notes say how. From 1.0 on, `/v1` only grows (new routes, new optional fields), and a breaking change comes as `/v2`, mapped next to `/v1`.
+
+## Filters
+
+Every route that selects jobs (`GET /v1/jobs` and the [bulk routes](#bulk-routes)) takes the same filter, with the names of `JobFilter` in camelCase: `jobName`, `state`, `queue`, `nodeId`, `recurringJobName`, `createdAtOrAfter` (included) and `createdBefore` (excluded). In a query string: `GET /v1/jobs?jobName=import-catalog&state=Succeeded&createdAtOrAfter=2026-12-04T00:00:00Z`; in a body, the same names as JSON members. Names and queues match exactly, and the criteria combine.
+
+## Pages
+
+Lists answer one page at a time, 50 items by default (`?limit=` from 1 to 500), with the cursor of the next page:
+
+```json
+{ "items": [ ... ], "nextCursor": "eyJ0IjoiMjAyNi0xMi0wNFQxMDowMDowMFoiLCJpZCI6IjAxOTNhNGMyIn0" }
+```
+
+Pass it back as `?cursor=` for the next page; `nextCursor` is null on the last one. Cursors are opaque: do not build or change them.
+
+## Changes, dry runs and approvals
+
+A route that changes something takes its arguments as a JSON body, with the names the MCP tool uses, plus two optional fields:
+
+```json
+{ "reason": "Mail provider outage, INC-4521", "dryRun": true }
+```
+
+- **`Content-Type: application/json` is required** (HTTP 415 otherwise), even for an empty body `{}`, so a form on another site cannot call the API in the name of a signed-in user. `DELETE /v1/jobs/{id}` takes `?dryRun=true` and `?approvalRequestId=` in the query instead.
+- **Unknown members are refused** with `CRN-INVALID-REQUEST` (HTTP 400): a typo such as `jobNmae` must not widen a filter to every job.
+- **`dryRun: true`** changes nothing and answers 200 with `valid`, `errors` and what the call would do: the next occurrences of a schedule, the new due time of `update_job`, the jobs a bulk route would change. An invalid dry run is still a 200, with `valid: false`.
+- **Approvals.** When the security [requires approval](mcp.md#human-approval) for the action, the call changes nothing and answers HTTP 202 with `approvalRequestId`. Once a person approves the request, send the same request again with `approvalRequestId`. The request must come from the same caller, with the same route and arguments, and an approval is good for one call. An approval asked through MCP is not good for the API, and the other way round.
+- **Change cap.** `s.MaxChangesPerMinute` counts each caller's changes across the API and MCP together, one per job a bulk route changes; a call over the cap answers HTTP 429 with `Retry-After`.
+
+## Bulk routes
+
+`POST /v1/jobs/retry`, `/cancel` and `/delete` take a [filter](#filters) and change at most 50 jobs per call, oldest first. The answer lists the ids changed and `nextCursor`: send the same request with `cursor` set to it until it is null. The cursor remembers where the walk is and the time of the first call (later jobs are left out), so a job is changed once, even when it still matches afterwards (a replayed job that fails again, a running job asked to cancel, a job a rule refuses). Each request takes a bounded time, however many jobs match. A filter without any criterion is refused with `CRN-INVALID-REQUEST`, and `retry` without a `state` runs again the dead-lettered jobs. See [Execution](execution.md#change-many-jobs-at-once).
+
+## Exposed job types
+
+`POST /v1/jobs` only accepts the job types listed with `s.ExposeJobs(...)`, the list MCP uses. Any other is refused with `CRN-JOB-NOT-EXPOSED`. Every job can still be read. The list is the same for every caller; to keep a job type away from agents while a backend service may enqueue it, add a rule on the caller: `s.Authorize((user, action, job) => action != CronlynAction.Schedule || job.Name != "charge-order" || user.Identity?.Name == "api-key:billing-service")`.
+
+## Errors
+
+Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details (`application/problem+json`) carrying the Cronlyn [error code](reference.md#errors) and its fix:
+
+```json
+{
+  "type": "https://cronlyn.dev/errors/CRN-FORBIDDEN",
+  "title": "Forbidden",
+  "status": 403,
+  "detail": "retry_job needs the permission jobs:write.",
+  "code": "CRN-FORBIDDEN",
+  "fix": "Map the caller's role, scope, claim or API key to jobs:write in cronlyn.AddSecurity(...).",
+  "instance": "/cronlyn/api/v1/jobs/0193a4c2-7e1b-7d3a-9a51-4c2f0e6b8d11/retry"
+}
+```
+
+| Status | Codes |
+| --- | --- |
+| 400 | `CRN-INVALID-REQUEST` (with `errors` per field), `CRN-BACKFILL-RANGE` |
+| 401 | No valid credentials (no body) |
+| 403 | `CRN-FORBIDDEN`, `CRN-JOB-NOT-EXPOSED`, `CRN-APPROVAL-FORBIDDEN` |
+| 404 | `CRN-NOT-FOUND` |
+| 409 | `CRN-JOB-STATE`, `CRN-APPROVAL-INVALID` |
+| 415 | A change not sent as JSON |
+| 422 | Any other Cronlyn error |
+| 429 | `CRN-RATE-LIMITED`, with `Retry-After` |
+
+When `RetryAsync` or `UpdateAsync` has nothing to do, the API reads the job once to answer 404 (`CRN-NOT-FOUND`) or 409 (`CRN-JOB-STATE`). Every refusal is recorded in the audit log, read routes included.
+
+## Audit log and secrets
+
+Every change and every refusal is recorded with the caller's identity (the user name, or `api-key:<name>`), the source `api`, the operation id as the action, the arguments and the result; the operation underneath records its own entry too (`retry`, `pause`...), as for MCP. Secrets are redacted the same way as in the [MCP server](mcp.md#secret-redaction): logs, attempt errors, results, explanations, audit arguments and pause reasons. Payloads are shown only to callers with `jobs:write` ([Payloads](security.md#payloads)).
+
+## OpenAPI
+
+`GET /cronlyn/api/v1/openapi.json` is the OpenAPI document of the API, generated by ASP.NET Core: give it to a client generator, Scalar or Swagger UI, or an agent. It needs an authenticated caller, like every route.
+
+## Remote client
+
+An application in [client mode](storage-and-clustering.md#client-mode) can enqueue and manage jobs through the API instead of the database, so it needs no storage credentials at all:
+
+```csharp
+builder.Services.AddCronlynClient(cronlyn =>
+{
+    cronlyn.UseApi(new Uri("https://jobs.example.com/cronlyn/api"), api => api.ApiKey = builder.Configuration["Cronlyn:ApiKey"]);
+    cronlyn.AddGeneratePdfJob();
+});
+```
+
+`IJobScheduler` then works over HTTP: `EnqueueAsync<GeneratePdf>(payload)` serializes the payload with the job's generated JSON metadata and calls `POST /v1/jobs`. The server's errors come back as the same `CronlynException`, with their code and fix. For a bearer token, service discovery or your own handlers, give Cronlyn the `HttpClient` to use:
+
+```csharp
+cronlyn.UseApi(new Uri("https+http://jobs/cronlyn/api"), api =>
+    api.HttpClient = services => services.GetRequiredService<IHttpClientFactory>().CreateClient("cronlyn"));
+```
+
+- The server decides what the client may do: its key needs `jobs:write`, and every job type it enqueues must be exposed on the server (`s.ExposeJobs`).
+- When the server holds a call for approval, the client throws a `CronlynException` with code `CRN-APPROVAL-REQUIRED` and its `ApprovalRequestId`; once a person approves it, nothing more is needed from the client side but calling again is not possible through `IJobScheduler`, so held actions are best left to people. Over the change cap, it throws `CRN-RATE-LIMITED` and does not retry by itself.
+- Bulk calls (`RetryManyAsync`, `CancelManyAsync`, `DeleteManyAsync`) follow the cursor until the end. `WaitForCompletionAsync` repeats `?wait=60` until its timeout.
+- `Chain()`, `WaitUntilIdleAsync` and `GetNextOccurrencesAsync` are not available over HTTP and throw `NotSupportedException`. Over HTTP, enqueueing cannot join your database transaction.
+- A client over HTTP seeds no recurring job: schedules belong to the nodes.
+- `UseApi` is for client mode only: in `AddCronlyn`, it stops the app at startup. An application that uses `UseApi` cannot map the HTTP API itself: `app.MapCronlynApi()` stops it at startup with `MapCronlynApi needs storage: this application sends its jobs to another Cronlyn API with UseApi.`

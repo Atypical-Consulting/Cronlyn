@@ -135,6 +135,17 @@ cronlyn.AddGeneratePdfJob(job => job.RequireRole("worker"));
 
 A job that requires a role only runs on nodes with that role. A node with the role `web` never runs `generate-pdf`.
 
+### Queues per node
+
+```csharp
+cronlyn.Queues = ["critical", "default", "bulk"]; // priority, on every node
+cronlyn.Node.Queues = ["bulk"];                    // this node claims "bulk" only
+```
+
+A node with `Node.Queues` claims jobs from those queues only, still in the priority order of `cronlyn.Queues`: the list says which queues the node serves, never in which order. Without it (the default), a node claims from every queue it knows. An empty list stops the app at startup: a node that runs no job is a [client](#client-mode). Each node's queues are listed in the dashboard and by the MCP tool `list_nodes`, and the diagnosis reports `NoLiveNode` when no live node claims a waiting job's queue.
+
+Roles and queues answer different questions. A role is what a job needs from a node (a GPU, access to a network zone): set it on the job. A queue per node splits capacity (these nodes serve bulk imports, those serve the API's quick jobs): set it on the node.
+
 ### Client mode
 
 An application that only enqueues jobs, such as a public API that hands work to worker services, registers Cronlyn in client mode:
@@ -148,3 +159,13 @@ builder.Services.AddCronlynClient(cronlyn =>
 ```
 
 The client stores jobs and never runs them itself.
+
+A client can also go through a node's [HTTP API](api.md#remote-client) instead of the database, so it holds no storage credentials:
+
+```csharp
+builder.Services.AddCronlynClient(cronlyn =>
+{
+    cronlyn.UseApi(new Uri("https://jobs.example.com/cronlyn/api"), api => api.ApiKey = builder.Configuration["Cronlyn:ApiKey"]);
+    cronlyn.AddGeneratePdfJob();
+});
+```

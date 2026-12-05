@@ -2,7 +2,7 @@
 
 ## Errors
 
-When Cronlyn refuses an input or fails an operation, it throws a `CronlynException` with a code from `CronlynErrorCodes` (the MCP server returns the same code, message and fix). An operation with nothing to do is not an error: it returns `false`, `null` or a result such as `CancelResult.AlreadyFinished`. Only a null or empty argument in code throws the usual `ArgumentException`. A `CronlynException` has:
+When Cronlyn refuses an input or fails an operation, it throws a `CronlynException` with a code from `CronlynErrorCodes` (the MCP server and the HTTP API return the same code, message and fix). An operation with nothing to do is not an error: it returns `false`, `null` or a result such as `CancelResult.AlreadyFinished`. Only a null or empty argument in code throws the usual `ArgumentException`. A `CronlynException` has:
 
 | Member | Content |
 | --- | --- |
@@ -21,13 +21,14 @@ When Cronlyn refuses an input or fails an operation, it throws a `CronlynExcepti
 | `CRN-LLM-RATE-LIMITED` | A job was throttled by the provider for more than 1 hour in total; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#provider-rate-limits-http-429) |
 | `CRN-LLM-TOOL-NOT-ALLOWED` | `AsAIFunction` was called on a job type not allowed as a tool (`job.AllowAsTool`); `CronlynErrorCodes.LlmToolNotAllowed` | [LLM jobs](llm-jobs.md#jobs-as-tools-for-an-llm) |
 | `CRN-BACKFILL-RANGE` | A backfill's range ends in the future or before it starts, or holds more than 1000 occurrences; nothing is created | [Scheduling](scheduling.md#backfill-a-past-range) |
-| `CRN-FORBIDDEN` | An MCP caller lacks the permission (the error names it), or acts on a job an `Authorize` rule refuses; audited | [Security](security.md#permissions) |
-| `CRN-RATE-LIMITED` | An MCP caller made more changes this minute than `MaxChangesPerMinute` allows; nothing changes; audited | [MCP server](mcp.md#cap-changes-per-caller) |
-| `CRN-JOB-NOT-EXPOSED` | An MCP caller tried to schedule a job type not listed in `s.ExposeJobs` | [MCP server](mcp.md#exposed-job-types) |
-| `CRN-APPROVAL-INVALID` | A call carries an `approvalRequestId` that is not approved, already used, created by another caller, or for another tool or other arguments; nothing changes | [MCP server](mcp.md#human-approval) |
-| `CRN-NOT-FOUND` | An MCP call names a job, recurring job or approval request that does not exist | [MCP server](mcp.md#errors) |
-| `CRN-JOB-STATE` | An MCP call asks for something the job's state does not allow (retry a running or succeeded job); nothing changes. In code, the method returns `false` | [MCP server](mcp.md#errors) |
-| `CRN-INVALID-REQUEST` | Input outside the documented limits, from code, MCP or the dashboard: an argument that fails validation (an invalid cron, a payload that does not match the job type), an unknown field in a request, an empty bulk filter, a limit out of range, a reason over 500 characters, a tag that breaks the tag rules, `Debounce` without an idempotency key; the error lists each problem; nothing changes | [Execution](execution.md#change-many-jobs-at-once) |
+| `CRN-FORBIDDEN` | An MCP or API caller lacks the permission (the error names it), or acts on a job an `Authorize` rule refuses; audited; HTTP 403 | [Security](security.md#permissions) |
+| `CRN-RATE-LIMITED` | An MCP or API caller made more changes this minute than `MaxChangesPerMinute` allows; nothing changes; audited; HTTP 429 | [MCP server](mcp.md#cap-changes-per-caller) |
+| `CRN-JOB-NOT-EXPOSED` | An MCP or API caller tried to schedule a job type not listed in `s.ExposeJobs`; HTTP 403 | [MCP server](mcp.md#exposed-job-types) |
+| `CRN-APPROVAL-INVALID` | A call carries an `approvalRequestId` that is not approved, already used, created by another caller or on the other endpoint, or for another operation or other arguments; nothing changes; HTTP 409 | [MCP server](mcp.md#human-approval) |
+| `CRN-NOT-FOUND` | An MCP or API call names a job, recurring job, queue or approval request that does not exist; HTTP 404 | [HTTP API](api.md#errors) |
+| `CRN-JOB-STATE` | An MCP or API call asks for something the job's state does not allow (retry a running job, update a started one); nothing changes; HTTP 409. In code, the method returns `false` | [HTTP API](api.md#errors) |
+| `CRN-INVALID-REQUEST` | Input fails validation: an MCP or API argument (an invalid cron, a payload that does not match the job type, an argument or member the call does not declare), an empty bulk filter, a page size outside 1 to 500, `Debounce` without an idempotency key; the error lists each problem; HTTP 400 | [HTTP API](api.md#errors) |
+| `CRN-APPROVAL-REQUIRED` | The [remote client](api.md#remote-client) made a call the server holds for approval; the exception carries `ApprovalRequestId`; nothing changes | [HTTP API](api.md#remote-client) |
 | `CRN-WORKFLOW-VERSION-MISSING` | A durable workflow run resumes but the version it started with is no longer registered; its job is dead-lettered without retries and the run is `Failed` | [Chaining and workflows](workflows.md#change-a-workflows-code-versions) |
 | `CRN-ALERT-FAILED` | A test alert (`AlertService.SendTestAsync`, the dashboard's **Send test alert**) was refused by its channel or got no answer within 10 seconds; the error names the channel and the HTTP status, never the webhook URL | [Alerts](alerts.md#send-a-test-alert) |
 | `CRN-APPROVAL-FORBIDDEN` | A user without `approvals:decide`, refused by an `Authorize` rule, or who created the request (four-eyes) tried to approve it, or one of the first two tried to reject it; the request stays pending; audited | [Security](security.md#four-eyes-approvals) |
@@ -82,8 +83,11 @@ The analyzers ship inside the `Cronlyn` package.
 | Rate limit (`job.RateLimit`) | None; fixed windows aligned on the UTC clock, one counter per rate-limit key (`*` without a key) |
 | Queue | `default` |
 | Paused queues | None; every node reads them at each poll (`PauseQueueAsync`, audit actions `pause-queue` and `resume-queue`) |
-| Bulk calls (`RetryManyAsync`, `CancelManyAsync`, `DeleteManyAsync`, `retry_jobs`) | Refuse a filter without any criterion; oldest first, jobs created after the first call left out; `retry_jobs`: 50 jobs per call, with a cursor |
-| `QueryJobsAsync` page | 50 jobs, at most 500, newest first |
+| Pause reason (queues and recurring jobs) | Optional, at most 500 characters, cleared on resume |
+| Queues per node (`cronlyn.Node.Queues`) | Every queue the node knows; a list filters them, priority stays that of `cronlyn.Queues` |
+| Waiting for a job (`WaitForCompletionAsync`) | Reads the storage every second; returns the job as it is when the timeout elapses |
+| Bulk calls (`RetryManyAsync`, `CancelManyAsync`, `DeleteManyAsync`, `retry_jobs`, `cancel_jobs`, the API's bulk routes) | Refuse a filter without any criterion; oldest first, jobs created after the first call left out; MCP and API: 50 jobs per call, with a cursor |
+| `QueryJobsAsync` and API pages | 50 jobs, at most 500, newest first |
 | Tenant claims | Round-robin between the tenants of a queue once it held a job with a tenant; jobs without a tenant share one turn |
 | Cron time zone | UTC |
 | Tags | None; at most 20 a job, keys of 1 to 64 letters, digits, `.`, `_`, `-` (`cronlyn.` reserved), values of 1 to 200 characters, no control characters; a tag the secret redactor would hide is refused; every violation is `CRN-INVALID-REQUEST`; set at enqueue only; inherited by continuations and compensations |
@@ -109,15 +113,17 @@ The analyzers ship inside the `Cronlyn` package.
 | Payloads in the dashboard and `get_job` (`s.PayloadPermission`) | Shown to users with `jobs:write`, secrets redacted; `[REDACTED]` for everyone else |
 | Secrets in the dashboard | Redacted for every user (logs, attempt errors, audit page) |
 | Secrets in exceptions on spans and in Cronlyn's logs | Redacted (`exception.message`, `exception.stacktrace`, the span status, the logged exception) |
-| Exposed job types (`s.ExposeJobs`) | None: MCP callers schedule nothing until job types are listed |
-| Approvals (`s.RequireApproval`) | None; by action, for MCP callers only |
-| Changes per caller (`s.MaxChangesPerMinute`) | No cap; with one, per authenticated caller and UTC minute, one per job a bulk tool changes, dry runs not counted |
-| MCP page size | 50 items (`list_jobs`, `get_execution_logs`, `list_approvals`, `retry_jobs`) |
+| HTTP API | `/cronlyn/api`, routes under `/v1`, authentication required, read-only (`jobs:read`) until `cronlyn.AddSecurity` is configured; changes need `Content-Type: application/json` |
+| Exposed job types (`s.ExposeJobs`) | None: MCP and API callers schedule nothing until job types are listed |
+| Approvals (`s.RequireApproval`) | None; by action, for MCP and API callers only |
+| Changes per caller (`s.MaxChangesPerMinute`) | No cap; with one, per authenticated caller and UTC minute, MCP and API together, dry runs not counted |
+| MCP page size | 50 items (every list and bulk tool) |
+| Waiting for a job over MCP and the API (`waitSeconds`, `?wait=`) | At most 60 seconds |
 | Dashboard page size | 50 items (executions list, audit log) |
 | Dashboard theme | Follows the system's light or dark setting; the toggle in the top bar overrides it, stored in the browser (`localStorage`) |
 | Approver role without `cronlyn.AddSecurity` | `CronlynApprover` |
-| API key scheme | `CronlynApiKey`; keys in `Authorization: Bearer` or `X-Api-Key`; audit actor `api-key:<name>` |
-| Audit sources | `code`, `dashboard`, `mcp` |
+| API key scheme | `CronlynApiKey`; keys in `Authorization: Bearer` or `X-Api-Key`, accepted by the MCP endpoint and the HTTP API; audit actor `api-key:<name>` |
+| Audit sources | `code`, `dashboard`, `mcp`, `api` |
 | OIDC preset cookie | `cronlyn.<scheme>`, HTTP-only, `SameSite=Lax`, 8 hours, sliding |
 | Open dashboard revalidation (`s.DashboardRevalidationInterval`) | The sign-in cookie's expiry on every action; `RevalidateDashboardUser` checks every 1 minute |
 | Approving your own approval request | Refused (four-eyes), whatever your permissions |

@@ -37,3 +37,4 @@ Assert.Equal(4, executions.Items.Count);
 - `WaitUntilIdleAsync()` returns once no job is due or running, so assertions never race the workers.
 - The heartbeat runs at 10:00:30, 10:01:00, 10:01:30 and 10:02:00. 10:00:00 is not included: a new schedule starts with the first occurrence strictly after it is registered.
 - `QueryJobsAsync` returns a page of executions (50 by default, `limit` up to 500), newest first, by creation time. Executions created at the same instant, which a fake clock makes common, come in job id order, not in the order they were enqueued; every storage provider, in-memory included, returns the same order.
+- To wait for one job instead of every job, use `WaitForCompletionAsync`; see [Wait for a job](execution.md#wait-for-a-job).

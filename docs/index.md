@@ -25,7 +25,7 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | Page | Covers |
 | --- | --- |
 | [Getting started](getting-started.md) | Install, first job, first recurring job, dashboard |
-| [Jobs](jobs.md) | Defining jobs, payloads, results, DI, tags, run reports, payload versioning, NativeAOT |
+| [Jobs](jobs.md) | Defining jobs, delegate jobs, payloads, results, DI, tags, run reports, payload versioning, NativeAOT |
 | [Scheduling](scheduling.md) | Enqueue, delay, cron, time zones and DST, misfires, holidays, backfill, runtime changes, natural language |
 | [Execution and reliability](execution.md) | Job states, retries, dead letter, idempotency and debounce, timeouts, cancellation, concurrency and rate limits, queues, why a job did not run, middleware, enqueue filters, job events |
 | [Chaining and workflows](workflows.md) | Continuations, compensation, fan-out/fan-in, durable workflows |
@@ -34,9 +34,10 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | [Alerts](alerts.md) | Slack, Teams and webhook messages when a job fails, misses its deadline or runs too long, and when it recovers |
 | [Aspire](aspire.md) | Dashboard link in the AppHost, Cronlyn telemetry in the Aspire dashboard |
 | [Dashboard](dashboard.md) | Mapping, authorization, live activity, logs and progress |
-| [Security](security.md) | One permission model for the dashboard and the MCP server: roles, scopes, claims, API keys, OIDC sign-in, rules per job, exposed job types, approvals |
+| [Security](security.md) | One permission model for the dashboard, the MCP server and the HTTP API: roles, scopes, claims, API keys, OIDC sign-in, rules per job, exposed job types, approvals |
 | [LLM jobs](llm-jobs.md) | `LlmJob`, budgets, rate limits, costs, fallback, jobs as LLM tools |
-| [MCP server](mcp.md) | Tools, permissions, dry runs, approvals, failure diagnosis, secret redaction |
+| [MCP server](mcp.md) | Tools, permissions, dry runs, approvals, health, failure diagnosis, secret redaction |
+| [HTTP API](api.md) | REST routes, OpenAPI, ProblemDetails errors, the remote client for client-mode apps |
 | [Testing](testing.md) | Fake clock, in-memory storage |
 | [Reference](reference.md) | Error codes, analyzers, metrics, defaults, docs for coding assistants, project and item templates |
 
@@ -49,6 +50,7 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | `Cronlyn.Redis` | Storage in Redis: one server, Sentinel or Cluster, TLS |
 | `Cronlyn.Dashboard` | Real-time Blazor dashboard |
 | `Cronlyn.AI` | LLM jobs, LLM fallback for natural-language schedules and failure diagnosis |
+| `Cronlyn.Api` | HTTP API (REST, OpenAPI) and the API key scheme |
 | `Cronlyn.Mcp` | MCP server for agents |
 | `Cronlyn.Workflows` | Durable workflows, human approval, external events |
 | `Cronlyn.Aspire.Hosting` | Aspire AppHost integration: a link to the Cronlyn dashboard |
