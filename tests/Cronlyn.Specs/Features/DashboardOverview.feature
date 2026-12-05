@@ -32,11 +32,11 @@ Feature: Dashboard overview
     And the LLM spend is 0.3066 EUR today and 0.12 EUR yesterday
     When an operator opens the overview
     Then the KPI tiles read:
-      | tile            | value    | caption                        | link                 | sparkline   |
-      | Running         | 2        | on 1 worker · 4 waiting        | runs?state=Running   | last 60 min |
-      | Succeeded       | 39       | 97.5 % success rate            | runs?state=Succeeded | last 60 min |
-      | Dead-lettered   | 1        | across 1 job                   | dead-letters         | last 60 min |
-      | LLM spend today | 0.31 EUR | estimated · yesterday 0.12 EUR | llm                  | last 7 days |
+      | tile            | value      | caption                          | link                 | sparkline   |
+      | Running         | 2          | on 1 worker · 4 waiting          | runs?state=Running   | last 60 min |
+      | Succeeded       | 39         | 97.5 % success rate              | runs?state=Succeeded | last 60 min |
+      | Dead-lettered   | 1          | across 1 job                     | dead-letters         | last 60 min |
+      | LLM spend today | 0.3066 EUR | estimated · yesterday 0.1200 EUR | llm                  | last 7 days |
     And the LLM spend today tile has the tooltip "0.3066 EUR"
 
   Scenario Outline: Counts from 1 000 up are shortened, with the exact value on hover

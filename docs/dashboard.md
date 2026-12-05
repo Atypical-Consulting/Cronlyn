@@ -85,7 +85,7 @@ The dashboard's root answers "is the scheduler fine, and if not, what do I do" o
 | Running | Executions running now | "on 2 workers · 4 waiting" | Attempts running per minute, last 60 min | `runs?state=Running` |
 | Succeeded | Succeeded executions in storage | "97.5 % success rate" (succeeded over succeeded and dead-lettered) | Succeeded per minute, last 60 min | `runs?state=Succeeded` |
 | Dead-lettered | Dead-lettered executions, in the Dead-lettered colour above zero | "across 2 jobs", or "Nothing to retry" with no sparkline | Dead-lettered per minute, last 60 min | `dead-letters` |
-| LLM spend today | Today's estimated amount per currency ("0.31 EUR"), the exact amount on hover | "estimated · yesterday 0.12 EUR", or "No priced LLM call yet" | One point per UTC day, last 7 days | `llm` |
+| LLM spend today | Today's estimated amount per currency, written as on [LLM usage](#llm-usage) ("0.3066 EUR"), the exact amount on hover | "estimated · yesterday 0.1200 EUR", or "No priced LLM call yet" | One point per UTC day, last 7 days | `llm` |
 
 Every count from 1 000 up is written in metric form with one decimal (`490.2k`), the exact value on hover (`490 163`).
 
@@ -154,7 +154,7 @@ Each row shows the job name (a link to its page), the short execution id (`01a24
 
 ### By error
 
-On Dead letters, **By execution** and **By error** switch between the list and the view by error (`/cronlyn/dead-letters?view=errors`), which keeps the page's filter. It groups the matching dead letters by the error of each job's newest dead letter: its Cronlyn code (`CRN-LLM-INVALID-OUTPUT`) or, without one, the short exception type of its last attempt (`HttpRequestException`, the full name on hover), otherwise `Unknown`. Each group shows how many dead letters it holds, the newest one's message verbatim (secrets redacted), the jobs, since when, and **Retry N**, which replays every matching dead letter of those jobs. The footer reads "2 errors · 6 dead-lettered".
+On Dead letters, **By execution** and **By error** switch between the list and the view by error (`/cronlyn/dead-letters?view=errors`), which keeps the page's filter. It groups the matching dead letters by the error of each job's newest dead letter: its Cronlyn code (`CRN-LLM-INVALID-OUTPUT`) or, without one, the short exception type of its last attempt (`HttpRequestException`, the full name on hover), otherwise `Unknown`. Each group shows how many dead letters it holds, the newest one's message verbatim (secrets redacted), the jobs, since when (the first of its dead letters to finish), and **Retry N**, which replays every matching dead letter of those jobs, whatever its own error ("Retried 4 dead-lettered of the jobs last failing with HttpRequestException."). The footer reads "2 errors · 6 dead-lettered".
 
 A job whose dead letters carry two different errors sits in the group of its newest one, and its group's retry replays all of its matching dead letters. Only the jobs registered in this app are grouped (a dashboard hosted apart from the workers lists the others under By execution only), and a job a rule hides never shows up. With rules set, the counts are left out and the button reads **Retry**.
 

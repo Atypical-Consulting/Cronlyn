@@ -549,7 +549,7 @@ else
         {
             { Total: 0 } => $"No matching execution can be {Verb(kind, "ed")}.",
             { Stopped: true } => $"Stopped after {Ui.Metric(run.Done)} of {Ui.Metric(run.Total)}. The other {Ui.Metric(run.Total - run.Done)} are unchanged.",
-            _ when error is not null => $"{Verb(kind, "Ed")} {Ui.Metric(run.Done)} dead-lettered with {error}.",
+            _ when error is not null => $"{Verb(kind, "Ed")} {Ui.Metric(run.Done)} dead-lettered of the jobs last failing with {error}.",
             _ => $"{Verb(kind, "Ed")} {Executions(run.Done)} in {pages} {(pages == 1 ? "page" : "pages")} of {DashboardActions.BulkPageSize}.",
         }, changed);
     }

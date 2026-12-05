@@ -20,6 +20,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Cronlyn\Cronlyn.csproj" />
     <ProjectReference Include="..\..\src\Cronlyn.AI\Cronlyn.AI.csproj" />
+    <ProjectReference Include="..\..\src\Cronlyn.Dashboard\Cronlyn.Dashboard.csproj" />
     <!-- Generates CronlynJsonMetadata for Payloads.cs at build time, and is loaded in-process to compile Payloads.cs again (PayloadJsonTests). -->
     <ProjectReference Include="..\..\src\Cronlyn.Generators\Cronlyn.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
   </ItemGroup>

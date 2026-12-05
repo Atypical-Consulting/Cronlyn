@@ -98,10 +98,13 @@ public sealed partial class DashboardRunsSteps(CronlynTestContext context, Dashb
     [Given(@"^these dead-lettered executions:$")]
     public async Task GivenTheseDeadLetteredExecutions(DataTable table)
     {
+        var created = table.ContainsColumn("created at");
         foreach (var row in table.Rows)
         {
             var at = ExecutionSeed.Time(context, row["dead-lettered at"]);
-            await DeadLetterAsync(row["job"], row["queue"], at, row["error code"] is { Length: > 0 } code ? code : null, row["exception type"], row["message"]);
+            await DeadLetterAsync(
+                row["job"], row["queue"], at, row["error code"] is { Length: > 0 } code ? code : null, row["exception type"], row["message"],
+                created ? ExecutionSeed.Time(context, row["created at"]) : null);
         }
     }
 
@@ -653,13 +656,17 @@ public sealed partial class DashboardRunsSteps(CronlynTestContext context, Dashb
         }
     }
 
-    /// <summary>A dead letter of a registered job (the view by error groups registered jobs only), with one failed attempt at <paramref name="at"/>.</summary>
-    private Task<JobId> DeadLetterAsync(string name, string queue, DateTimeOffset at, string? code, string exception, string message)
+    /// <summary>
+    /// A dead letter of a registered job (the view by error groups registered jobs only), with one failed attempt at <paramref name="at"/>,
+    /// created at <paramref name="createdAt"/> (by default at <paramref name="at"/> too).
+    /// </summary>
+    private Task<JobId> DeadLetterAsync(string name, string queue, DateTimeOffset at, string? code, string exception, string message, DateTimeOffset? createdAt = null)
     {
         context.EnsureJobRegistered(name);
-        return ExecutionSeed.AddAsync(Storage, name, JobState.DeadLettered, at, new ExecutionSeed.Run
+        return ExecutionSeed.AddAsync(Storage, name, JobState.DeadLettered, createdAt ?? at, new ExecutionSeed.Run
         {
             Queue = queue,
+            StartedAt = at,
             Attempts = 1,
             ErrorCode = code,
             ExceptionType = exception,

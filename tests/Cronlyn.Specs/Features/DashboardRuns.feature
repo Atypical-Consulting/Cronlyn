@@ -84,6 +84,16 @@ Feature: Dashboard runs and dead letters
     And the error "HttpRequestException" has the tooltip "System.Net.Http.HttpRequestException"
     And the footer reads "2 errors · 6 dead-lettered"
 
+  Scenario: A group dates from its first dead letter to finish, not from its first created
+    And these dead-lettered executions:
+      | job           | queue   | created at | dead-lettered at | error code | exception type                       | message                       |
+      | sync-invoices | default | 12:00:00   | 13:30:00         |            | System.Net.Http.HttpRequestException | The bank feed is unavailable. |
+      | sync-invoices | default | 12:30:00   | 13:00:00         |            | System.Net.Http.HttpRequestException | The bank feed is unavailable. |
+    When the user opens "/cronlyn/dead-letters?view=errors"
+    Then the groups are, in this order:
+      | error                | executions | jobs          | why                           | since      | action  |
+      | HttpRequestException | 2          | sync-invoices | The bank feed is unavailable. | 40 min ago | Retry 2 |
+
   Scenario: Retry one error group, then cancel exactly the retried jobs from the toast
     And 3 dead-lettered executions of "sync-invoices" and 1 of "charge-card", each with the exception "System.Net.Http.HttpRequestException"
     And 2 dead-lettered executions of "extract-invoice" with the code "CRN-LLM-INVALID-OUTPUT"
@@ -91,7 +101,7 @@ Feature: Dashboard runs and dead letters
     Then the 4 executions of "sync-invoices" and "charge-card" are "Enqueued" with a fresh retry budget
     And the 2 executions of "extract-invoice" are still "DeadLettered"
     And the audit log holds 4 "retry" entries from the source "dashboard" by the user, one per retried execution
-    And the toast reads "Retried 4 dead-lettered with HttpRequestException." with the button "Cancel them"
+    And the toast reads "Retried 4 dead-lettered of the jobs last failing with HttpRequestException." with the button "Cancel them"
     When the user clicks "Cancel them" in the toast
     Then the 4 executions of "sync-invoices" and "charge-card" are "Cancelled"
     And the 2 executions of "extract-invoice" are still "DeadLettered"
