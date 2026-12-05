@@ -430,10 +430,6 @@ code.args:empty { display: none; }
 .states a .num { color: var(--cr-color-text-subtle); font-size: var(--cr-text-xs); font-variant-numeric: tabular-nums; }
 .states a:hover { color: var(--cr-color-text); }
 .states a[aria-current] { border-bottom-color: var(--st); color: var(--cr-color-text); }
-/* Segmented control: By execution / By error. */
-.seg { display: inline-flex; border: 1px solid var(--cr-color-border-strong); border-radius: var(--cr-radius-sm); overflow: hidden; }
-.seg a { padding: 0 var(--cr-space-3); color: var(--cr-color-text-muted); font-size: 0.8125rem; line-height: 28px; text-decoration: none; }
-.seg a[aria-current] { background: var(--cr-color-surface-sunken); color: var(--cr-color-text); font-weight: var(--cr-weight-semibold); }
 /* Filter bar: one row, the name field takes the room left. */
 .fbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cr-space-2); }
 .fbar label { display: block; }
@@ -763,11 +759,13 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
 .att .empty > .i { width: 1.25rem; height: 1.25rem; color: var(--cr-state-succeeded); }
 .att .empty strong { color: var(--cr-color-text); font-weight: var(--cr-weight-semibold); }
 
-/* Throughput: segmented range control, the stacked bars, the legend. */
+/* Segmented control (Overview time range, Runs By execution / By error). */
 .seg { display: inline-flex; overflow: hidden; border: 1px solid var(--cr-color-border-strong); border-radius: var(--cr-radius-md); }
-.seg a { padding: 0 12px; color: var(--cr-color-text-muted); font-size: 0.8125rem; line-height: 28px; text-decoration: none; }
+.seg a { padding: 0 var(--cr-space-3); color: var(--cr-color-text-muted); font-size: 0.8125rem; line-height: 28px; text-decoration: none; }
 .seg a:hover { color: var(--cr-color-text); }
-.seg [aria-current] { background: var(--cr-color-surface-sunken); color: var(--cr-color-text); font-weight: var(--cr-weight-semibold); }
+.seg a[aria-current] { background: var(--cr-color-surface-sunken); color: var(--cr-color-text); font-weight: var(--cr-weight-semibold); }
+
+/* Throughput: the stacked bars, the legend. */
 .overview .fig { flex: 1; }
 .overview .fig > div { min-height: 200px; }
 .overview .fig.dense g:has(> title) > text { display: none; }
