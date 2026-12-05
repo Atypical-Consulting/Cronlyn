@@ -58,6 +58,14 @@ internal static partial class Ui
     public static string Schedule(RecurringSchedule schedule)
         => schedule.Cron ?? $"every {schedule.Interval?.ToString("c", CultureInfo.InvariantCulture)}{(schedule.AfterCompletion ? " after completion" : "")}";
 
+    /// <summary>A schedule's time zone as a short name: "UTC" without one, else the last part of its IANA id ("Europe/Brussels" → "Brussels").</summary>
+    public static string Zone(string? timeZone)
+        => timeZone is null ? "UTC" : timeZone.Split('/')[^1].Replace('_', ' ');
+
+    /// <summary>An estimated LLM amount as a tile shows it: 2 decimals, or up to 4 below 0.01 with trailing zeros cut ("0.31", "0.0042").</summary>
+    public static string Amount(decimal amount)
+        => amount.ToString(amount is > 0 and < 0.01m ? "0.00##" : "0.00", CultureInfo.InvariantCulture);
+
     /// <summary>Where a recurring job comes from, as people read it.</summary>
     public static string Label(RecurringJobSource source) => source switch
     {

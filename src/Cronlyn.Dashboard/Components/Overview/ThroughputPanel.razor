@@ -1,0 +1,75 @@
+@using DaisyBlazor.Charts
+@* The Overview's Throughput panel: executions finished per bucket, stacked by outcome, over 1 h, 24 h or 7 d (the range is in the address). *@
+<section class="panel" aria-labelledby="throughput" data-panel="throughput">
+    <div class="ph">
+        <h2 id="throughput">Throughput</h2>
+        <span class="sub">@Caption</span>
+        <span class="seg" role="group" aria-label="Time range">
+            @foreach (var (key, text) in Ranges)
+            {
+                <a href="?range=@key" aria-current="@(key == Range ? "true" : null)">@text</a>
+            }
+        </span>
+    </div>
+    @if (Hidden)
+    {
+        <p class="empty">Hidden: a count would reveal the jobs a rule hides.</p>
+    }
+    else
+    {
+        <BarChart Class="@(Dense ? "fig dense" : "fig")" Labels="@Labels" Series="@Series" Stacked="true" ShowLegend="false" Height="100%" Title="@($"Executions {Caption}")" ShowTitle="false" />
+        @if (Dense)
+        {
+            @* A clock time does not fit under one of 60 or 24 bars: four of them under the chart, each bar's own in its tooltip. *@
+            <div class="axis" aria-hidden="true">
+                @foreach (var i in new[] { 0, Labels.Count / 3, Labels.Count * 2 / 3, Labels.Count - 1 })
+                {
+                    <span>@Labels[i]</span>
+                }
+            </div>
+        }
+        <div class="legend">
+            <span class="s-succeeded"><i></i>Succeeded</span>
+            <span class="s-skipped"><i></i>Skipped, expired, cancelled</span>
+            <span class="s-dead-lettered"><i></i>Dead-lettered</span>
+        </div>
+    }
+</section>
+
+@code {
+    private static readonly (string Key, string Text)[] Ranges = [("1h", "1 h"), ("24h", "24 h"), ("7d", "7 d")];
+
+    /// <summary>The chosen range: <c>1h</c>, <c>24h</c> or <c>7d</c>.</summary>
+    [Parameter] public string Range { get; set; } = "1h";
+
+    /// <summary>One label per bar, oldest first: <c>HH:mm</c>, <c>HH:00</c>, or <c>ddd d</c> with the last day "Today".</summary>
+    [Parameter] public IReadOnlyList<string> Labels { get; set; } = [];
+
+    /// <summary>Executions that succeeded, per bar.</summary>
+    [Parameter] public IReadOnlyList<double> Succeeded { get; set; } = [];
+
+    /// <summary>Executions skipped, expired or cancelled, per bar.</summary>
+    [Parameter] public IReadOnlyList<double> Other { get; set; } = [];
+
+    /// <summary>Executions dead-lettered, per bar.</summary>
+    [Parameter] public IReadOnlyList<double> DeadLettered { get; set; } = [];
+
+    /// <summary>True while rules for single jobs are set: a count would reveal the jobs a rule hides.</summary>
+    [Parameter] public bool Hidden { get; set; }
+
+    private bool Dense => Labels.Count > 12;
+
+    private string Caption => Range switch
+    {
+        "24h" => "finished per hour, last 24 h, UTC",
+        "7d" => "finished per day, last 7 days, UTC",
+        _ => "finished per minute, last 60 min, UTC",
+    };
+
+    private ChartSeries[] Series =>
+    [
+        new("Succeeded", Succeeded, "var(--cr-state-succeeded)"),
+        new("Skipped, expired, cancelled", Other, "var(--cr-state-skipped)"),
+        new("Dead-lettered", DeadLettered, "var(--cr-state-dead-lettered)"),
+    ];
+}

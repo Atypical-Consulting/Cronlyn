@@ -422,4 +422,12 @@ public sealed class SecuritySteps(CronlynTestContext context, DashboardDriver da
     {
         public const int Forbidden = 403;
     }
+
+    internal async Task EnsureDeadLetteredAsync()
+    {
+        if (_deadLettered.Count > 0)
+        {
+            await JobAsync(_deadLettered[0].Name);
+        }
+    }
 }

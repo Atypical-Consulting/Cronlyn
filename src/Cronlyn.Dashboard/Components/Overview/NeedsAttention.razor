@@ -1,0 +1,78 @@
+@* The Overview's Needs attention panel: one row per subject, glyph | subject over its meta line | one action. Fed by Home, no storage access. *@
+<section class="panel att" aria-labelledby="attention">
+    <div class="ph">
+        <h2 id="attention">Needs attention</h2>
+        @if (Rows.Count > 0)
+        {
+            <span class="sub num">@Rows.Count</span>
+        }
+    </div>
+    @if (Rows.Count == 0)
+    {
+        <div class="empty">@Ui.Icon("circle-check")<div><strong>Nothing needs attention.</strong><br />No failing job, no dead letter, no waiting approval, no paused queue, no lost worker.</div></div>
+    }
+    else
+    {
+        <div class="alist">
+            @foreach (var row in Rows.Take(Shown))
+            {
+                <div @key="(row.Kind, row.Target)" class="arow @row.Tone" data-health="@row.Kind" data-target="@row.Target" title="@row.Title">
+                    @Ui.Icon(row.Glyph)
+                    @if (row.Link is { } link)
+                    {
+                        <a class="rb" href="@link">@row.Subject</a>
+                    }
+                    else
+                    {
+                        <span class="rb">@row.Subject</span>
+                    }
+                    <span class="a">
+                        @if (row.Kind == "Approval")
+                        {
+                            <a class="btn btn-sm" href="@row.Link">Review</a>
+                        }
+                        else if (row.DeadLettered > 0)
+                        {
+                            @if (row.Allowed)
+                            {
+                                <button type="button" class="btn btn-sm" @onclick="@(() => OnRetry.InvokeAsync(row))">@Ui.Icon("rotate-ccw")Retry <span title="@Ui.Exact(row.DeadLettered)">@Ui.Metric(row.DeadLettered)</span></button>
+                            }
+                            else
+                            {
+                                <span class="code" title="@Ui.Exact(row.DeadLettered)">@Ui.Metric(row.DeadLettered) dead</span>
+                            }
+                        }
+                        else if (row.Resumable && row.Allowed)
+                        {
+                            <button type="button" class="btn btn-sm" @onclick="@(() => OnResume.InvokeAsync(row))">@Ui.Icon("play")Resume</button>
+                        }
+                    </span>
+                    <span class="m">@(row.Meta)@if (row.Since is { } since)
+                        {
+                            @(row.Meta.Length > 0 ? " · " : null)<time datetime="@since.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)" title="@Ui.Utc(since)">@(Ui.Relative(since, Now).Replace(" ago", "", StringComparison.Ordinal))</time>
+                        }</span>
+                </div>
+            }
+        </div>
+        @if (Rows.Count > Shown)
+        {
+            <a class="more-link" href="dead-letters">View all @Rows.Count</a>
+        }
+    }
+</section>
+
+@code {
+    private const int Shown = 6;
+
+    /// <summary>The rows, in the order they are shown: failing jobs, approvals, the other kinds, then jobs that only have dead letters.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<AttentionRow> Rows { get; set; } = [];
+
+    /// <summary>The time relative times are measured from.</summary>
+    [Parameter] public DateTimeOffset Now { get; set; }
+
+    /// <summary>Retry on a row: replays the job's dead letters.</summary>
+    [Parameter] public EventCallback<AttentionRow> OnRetry { get; set; }
+
+    /// <summary>Resume on a row: resumes the paused queue or recurring job.</summary>
+    [Parameter] public EventCallback<AttentionRow> OnResume { get; set; }
+}

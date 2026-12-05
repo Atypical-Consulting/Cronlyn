@@ -37,24 +37,23 @@ public sealed partial class DashboardOpsSteps(CronlynTestContext context, Dashbo
     [When(@"^an operator opens ""/cronlyn""$")]
     public Task WhenAnOperatorOpensTheHomePage() => dashboard.RenderAsync<Home>();
 
-    [Then(@"^the ""Needs attention"" panel lists ""([^""]+)"" as failing, its (\d+) dead-lettered jobs, and the paused queue ""([^""]+)"" with its reason$")]
-    public void ThenTheNeedsAttentionPanelLists(string name, int dead, string queue)
+    [Then(@"^the ""Needs attention"" panel lists ""([^""]+)"" as failing with ""([^""]+)"", then the paused queue ""([^""]+)"" with its reason$")]
+    public void ThenTheNeedsAttentionPanelLists(string name, string retry, string queue)
     {
         var page = dashboard.Page!;
         page.WaitForAssertion(() =>
         {
-            // Most serious first: the alert rules' Failing item, then the dead letters, then the pause.
+            // One row per subject, failing jobs first: the job's dead letters ride on its Failing row.
             page.FindAll("[data-health]").Select(i => (i.GetAttribute("data-health"), i.GetAttribute("data-target")))
-                .ShouldBe([("Failing", name), ("DeadLettered", name), ("QueuePaused", queue)]);
-            page.Find($"[data-health='Failing'][data-target='{name}'] [data-health-message]").TextContent.ShouldStartWith($"{name} is failing", Case.Sensitive);
+                .ShouldBe([("Failing", name), ("QueuePaused", queue)]);
+            var failing = page.Find($"[data-health='Failing'][data-target='{name}']");
+            failing.GetAttribute("title").ShouldStartWith($"{name} is failing", Case.Sensitive);
+            Text(failing.QuerySelector(".a")!.TextContent).ShouldBe(retry);
+            failing.QuerySelector("a.rb")!.GetAttribute("href").ShouldBe($"jobs/{name}");
 
             var paused = page.Find($"[data-health='QueuePaused'][data-target='{queue}']");
             paused.TextContent.ShouldContain(ops.PauseReason.ShouldNotBeNull());
-            paused.QuerySelector("a")!.GetAttribute("href").ShouldBe($"runs?queue={queue}");
-
-            var deadLettered = page.Find($"[data-health='DeadLettered'][data-target='{name}']");
-            deadLettered.TextContent.ShouldContain($"'{name}' has {dead} dead-lettered jobs.");
-            deadLettered.QuerySelector("a")!.GetAttribute("href").ShouldBe($"dead-letters?name={name}");
+            paused.QuerySelector("a.rb")!.GetAttribute("href").ShouldBe($"runs?queue={queue}");
         });
     }
 

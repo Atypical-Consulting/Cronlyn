@@ -1,75 +1,198 @@
 @inherits LivePage
+@using Cronlyn.Dashboard.Internal.Overview
+@using DaisyBlazor.Charts
 @inject IJobStorage Storage
 @inject IJobScheduler Scheduler
+@inject ApprovalService Approvals
+@inject DaisyBlazor.ISnackbar Snackbar
 
-<PageHeader Title="Overview" Subtitle="What needs attention now, and what the LLM jobs spent." />
+@* The Overview: is the scheduler fine, and if not, what to do. One load per refresh feeds the headline, the tiles and the four panels. *@
+<PageHeader Title="Overview">
+    @if (_rows.Count > 0)
+    {
+        var failing = _rows.Count(r => r.Kind == nameof(HealthItemKind.Failing));
+        <p class="headline bad">@Ui.Icon("octagon-x")<span>@(failing > 0 ? $"{Plural(failing, "job")} failing" : $"{Plural(_rows.Count, "item")} {(_rows.Count == 1 ? "needs" : "need")} attention")@if (Counted(JobState.DeadLettered) is { } dead && dead > 0) { <text> · </text>@Count(dead)<text> dead-lettered</text> }</span></p>
+    }
+    else
+    {
+        <p class="headline ok">@Ui.Icon("circle-check")All clear @if (Counted(JobState.Running) is { } running) { <small>· @Count(running) running</small> }</p>
+    }
+</PageHeader>
+
+@if (Error is not null)
+{
+    <Alert>@Error</Alert>
+}
 
 <div class="overview">
-    @* What IJobScheduler.GetHealthAsync reports, most serious first: the same answer as get_health and GET /v1/health. *@
-    <section class="panel" aria-labelledby="attention">
-        <div class="panel-head">
-            <h2 id="attention">Needs attention</h2>
-        </div>
-        @if (_health.Count == 0)
+    <a class="kpi" data-kpi="Running" href="runs?state=Running" style="--c: var(--cr-state-running)">
+        <span class="l">@Ui.Icon("loader-circle")Running</span>
+        @Value(JobState.Running)
+        <span class="c">on @Plural(_workers, "worker")@if (Counted(JobState.Enqueued) is { } waiting) { <text> · </text>@Count(waiting)<text> waiting</text> }</span>
+        @if (!Actions.HasRules)
         {
-            <p class="hint">Nothing needs attention.</p>
+            <Sparkline Class="kpi-spark-Running" Data="@(_lastHour.Select(b => (double)(b.Running ?? 0)).ToArray())" Color="var(--cr-state-running)" Width="84px" Height="28px" Title="Running, last 60 min" />
+            <span class="spl">last 60 min</span>
+        }
+    </a>
+    <a class="kpi" data-kpi="Succeeded" href="runs?state=Succeeded" style="--c: var(--cr-state-succeeded)">
+        <span class="l">@Ui.Icon("circle-check")Succeeded</span>
+        @Value(JobState.Succeeded)
+        <span class="c">@SuccessRate</span>
+        @if (!Actions.HasRules)
+        {
+            <Sparkline Class="kpi-spark-Succeeded" Data="@(_lastHour.Select(b => (double)b.Succeeded).ToArray())" Color="var(--cr-state-succeeded)" Width="84px" Height="28px" Title="Succeeded per minute, last 60 min" />
+            <span class="spl">last 60 min</span>
+        }
+    </a>
+    <a class="kpi @(Counted(JobState.DeadLettered) > 0 ? "bad" : null)" data-kpi="DeadLettered" href="dead-letters" style="--c: var(--cr-state-dead-lettered)">
+        <span class="l">@Ui.Icon("octagon-x")Dead-lettered</span>
+        @Value(JobState.DeadLettered)
+        @if (Counted(JobState.DeadLettered) is not { } dead)
+        {
+            <span class="c">Counts hidden by a rule</span>
+        }
+        else if (dead == 0)
+        {
+            <span class="c">Nothing to retry</span>
         }
         else
         {
-            <ul class="rec attention">
-                @foreach (var item in _health)
-                {
-                    <li @key="item" data-health="@item.Kind" data-target="@item.Target">
-                        @if (HealthLink(item) is { } link)
-                        {
-                            <a class="mono strong" href="@link">@item.Target</a>
-                        }
-                        else
-                        {
-                            <span class="mono strong">@item.Target</span>
-                        }
-                        <span class="next">
-                            <span class="tag @(item.Kind <= HealthItemKind.NoLiveNode && item.Kind != HealthItemKind.Slow ? "tag-error" : "tag-warn")">@HealthLabel(item.Kind)</span>
-                            @if (item.At is { } at)
-                            {
-                                <span class="sr-only">Since </span>@Ui.When(at, Now)
-                            }
-                        </span>
-                        <span class="when" data-health-message>@item.Message</span>
-                    </li>
-                }
-            </ul>
+            var jobs = _health.Count(i => i.Kind == HealthItemKind.DeadLettered);
+            <span class="c">across @Plural(jobs, "job")</span>
+            <Sparkline Class="kpi-spark-DeadLettered" Data="@(_lastHour.Select(b => (double)b.DeadLettered).ToArray())" Color="var(--cr-state-dead-lettered)" Width="84px" Height="28px" Title="Dead-lettered per minute, last 60 min" />
+            <span class="spl">last 60 min</span>
         }
-    </section>
-
-    @if (_spend.Count > 0)
-    {
-        <section class="panel" aria-labelledby="spend">
-            <div class="panel-head">
-                <h2 id="spend">LLM spend</h2>
-                <span class="hint">Estimated, per UTC day</span>
-            </div>
-            <p class="spend-today"><span class="hint">Today</span> <strong class="num" data-llm-spend-today>@Amounts(_spend[0].Amounts)</strong></p>
-            <ol class="spend-days">
-                @foreach (var (day, amounts) in _spend.Skip(1))
+    </a>
+    <a class="kpi" data-kpi="LlmSpend" href="llm" style="--c: var(--cr-color-primary)">
+        <span class="l">@Ui.Icon("coins")LLM spend today</span>
+        @if (_currencies.Count == 0)
+        {
+            <span class="v">–</span>
+            <span class="c">No priced LLM call yet</span>
+        }
+        else
+        {
+            <span class="v num" title="@Join(_days[0].Amounts, Cronlyn.Engine.LlmSpend.Format)">@for (var i = 0; i < _currencies.Count; i++)
                 {
-                    <li><span>@day.ToString("ddd d MMM", CultureInfo.InvariantCulture)</span><span class="num @(amounts.All(a => a.Amount == 0) ? "zero" : null)">@Amounts(amounts)</span></li>
-                }
-            </ol>
-        </section>
-    }
+                    @(i > 0 ? " + " : null)@Ui.Amount(AmountOf(_days[0].Amounts, _currencies[i])) <small>@_currencies[i]</small>
+                }</span>
+            <span class="c">estimated · yesterday @Join(_days[1].Amounts, Ui.Amount)</span>
+            <Sparkline Class="kpi-spark-LlmSpend" Data="@(_days.AsEnumerable().Reverse().Select(d => (double)AmountOf(d.Amounts, _currencies[0])).ToArray())" Color="var(--cr-color-primary)" Width="84px" Height="28px" Title="LLM spend per day, last 7 days" />
+            <span class="spl">last 7 days</span>
+        }
+    </a>
+
+    <QueuesPanel Queues="@_queues" Waiting="@_waiting" Workers="@_workers" Now="@Now"
+                 CanPause="@(q => Can(CronlynAction.Pause, DashboardActions.QueueTarget(q)))" CanResume="@(q => Can(CronlynAction.Resume, DashboardActions.QueueTarget(q)))"
+                 OnPause="@PauseQueueAsync" OnResume="@ResumeQueueAsync" />
+    <NeedsAttention Rows="@_rows" Now="@Now" OnRetry="@RetryAsync" OnResume="@ResumeAsync" />
+    <ThroughputPanel Range="@_range" Hidden="@Actions.HasRules" Labels="@_labels" Succeeded="@_succeeded" Other="@_other" DeadLettered="@_deadLettered" />
+    <NextRuns Jobs="@_next" Total="@_recurringTotal" Now="@Now" />
 </div>
 
+@* The LLM spend list stays below the Overview until the LLM usage page takes it. *@
+@if (_days.Count > 0 && _days[0].Amounts.Count > 0)
+{
+    <section class="panel" aria-labelledby="spend">
+        <div class="panel-head">
+            <h2 id="spend">LLM spend</h2>
+            <span class="hint">Estimated, per UTC day</span>
+        </div>
+        <p class="spend-today"><span class="hint">Today</span> <strong class="num" data-llm-spend-today>@Amounts(_days[0].Amounts)</strong></p>
+        <ol class="spend-days">
+            @foreach (var (day, amounts) in _days.Skip(1))
+            {
+                <li><span>@day.ToString("ddd d MMM", CultureInfo.InvariantCulture)</span><span class="num @(amounts.All(a => a.Amount == 0) ? "zero" : null)">@Amounts(amounts)</span></li>
+            }
+        </ol>
+    </section>
+}
+
 @code {
+    private const string HiddenCount = "Hidden: a count would reveal the jobs a rule hides.";
+
+    private readonly Dictionary<JobState, long> _counts = [];
     private IReadOnlyList<HealthItem> _health = [];
-    private List<(DateTimeOffset Day, IReadOnlyList<(string Currency, decimal Amount)> Amounts)> _spend = [];
+    private List<AttentionRow> _rows = [];
+    private List<QueueStatus> _queues = [];
+    private Dictionary<string, long>? _waiting;
+    private int _workers;
+    private IReadOnlyList<ThroughputBucket> _lastHour = [];
+    private (string Range, DateTimeOffset ReadAt, IReadOnlyList<ThroughputBucket> Buckets)? _longRange;
+    private string _range = "1h";
+    private string[] _labels = [];
+    private double[] _succeeded = [], _other = [], _deadLettered = [];
+    private List<RecurringJob> _next = [];
+    private int _recurringTotal;
+    private List<(DateTimeOffset Day, IReadOnlyList<(string Currency, decimal Amount)> Amounts)> _days = [];
+    private List<string> _currencies = [];
     private readonly Dictionary<DateTimeOffset, IReadOnlyList<(string Currency, decimal Amount)>> _pastSpend = [];
 
+    /// <remarks>
+    /// ponytail: about a dozen storage reads per refresh, plus one count per queue for the waiting column; a grouped count in storage if many
+    /// queues or many open dashboards make it heavy.
+    /// </remarks>
     protected override async Task LoadAsync()
     {
+        _counts.Clear();
+        if (!Actions.HasRules)
+        {
+            foreach (var state in (JobState[])[JobState.Running, JobState.Enqueued, JobState.Succeeded, JobState.DeadLettered])
+            {
+                _counts[state] = await Storage.CountJobsAsync(new JobQuery { States = [state] });
+            }
+        }
+
+        _workers = (await Scheduler.GetNodesAsync()).Count(n => n.Status == NodeStatus.Active);
+        _queues = [.. (await Scheduler.GetQueuesAsync()).Where(q => Can(CronlynAction.Read, DashboardActions.QueueTarget(q.Name)))];
+        _waiting = null;
+        if (!Actions.HasRules)
+        {
+            _waiting = [];
+            foreach (var queue in _queues.Take(12))
+            {
+                _waiting[queue.Name] = await Storage.CountJobsAsync(new JobQuery { Queue = queue.Name, States = [JobState.Enqueued] });
+            }
+        }
+
+        var recurring = await RecurringAsync();
+        _recurringTotal = recurring.Count;
+        _next = [.. recurring.Where(r => r is { IsPaused: false, NextDueAt: not null }).OrderBy(r => r.NextDueAt).Take(6)];
+
         _health = await HealthAsync();
+        _rows = await RowsAsync(recurring);
+        await LoadThroughputAsync();
         await LoadSpendAsync();
     }
+
+    // ---------------------------------------------------------------- tiles
+
+    /// <summary>A stored count, or null while rules for single jobs are set: a count would reveal the jobs a rule hides.</summary>
+    private long? Counted(JobState state) => _counts.TryGetValue(state, out var count) ? count : null;
+
+    private RenderFragment Value(JobState state) => Counted(state) is { } count
+        ? @<span class="v num" title="@Ui.Exact(count)">@Ui.Metric(count)</span>
+        : @<span class="v" title="@HiddenCount">–</span>;
+
+    private static RenderFragment Count(long count) => @<span class="num" title="@Ui.Exact(count)">@Ui.Metric(count)</span>;
+
+    private string SuccessRate
+    {
+        get
+        {
+            if (Counted(JobState.Succeeded) is not { } succeeded || Counted(JobState.DeadLettered) is not { } dead)
+            {
+                return "Counts hidden by a rule";
+            }
+
+            return succeeded + dead == 0 ? "100 % success rate" : string.Create(CultureInfo.InvariantCulture, $"{100.0 * succeeded / (succeeded + dead):0.0} % success rate");
+        }
+    }
+
+    private static string Plural(long count, string noun) => $"{Ui.Metric(count)} {noun}{(count == 1 ? "" : "s")}";
+
+    // ---------------------------------------------------------------- Needs attention
 
     /// <summary>The health items about what this user may see: an item on a job or queue a rule hides is left out.</summary>
     /// <remarks>ponytail: read on every refresh, a few storage reads per registered job (the alert rules); cache per node if many dashboards stay open.</remarks>
@@ -99,16 +222,93 @@
         return visible;
     }
 
-    /// <summary>Where an item leads: the job's page, or the Runs or Dead letters page filtered on what it is about.</summary>
-    private string? HealthLink(HealthItem item) => item.Kind switch
+    /// <summary>
+    /// One row per subject: a job's dead letters ride on its Failing row. Failing jobs first, then the pending approvals, the other kinds in
+    /// the health's order, and the jobs whose only item is their dead letters.
+    /// </summary>
+    private async Task<List<AttentionRow>> RowsAsync(IReadOnlyList<RecurringJob> recurring)
     {
-        HealthItemKind.DeadLettered => $"dead-letters?name={Uri.EscapeDataString(item.Target)}",
-        HealthItemKind.QueuePaused => $"runs?queue={Uri.EscapeDataString(item.Target)}",
-        HealthItemKind.NodeDead => null,
-        _ => $"jobs/{Uri.EscapeDataString(item.Target)}",
+        var dead = _health.Where(i => i.Kind == HealthItemKind.DeadLettered).ToDictionary(i => i.Target, StringComparer.Ordinal);
+        var rows = new List<AttentionRow>();
+        foreach (var item in _health.Where(i => i.Kind == HealthItemKind.Failing))
+        {
+            var newest = (await Storage.QueryJobsAsync(new JobQuery { JobName = item.Target, States = [JobState.DeadLettered], Limit = 1 })).Items;
+            var count = dead.Remove(item.Target, out var letters) ? letters.Count : 0;
+            var allowed = count > 0 && Can(CronlynAction.Retry, await Actions.TargetAsync(item.Target));
+            rows.Add(Row(item, newest is [{ ErrorCode: { } code }, ..] ? code : "", "octagon-x", "s-dead-lettered", item.At, count, allowed: allowed));
+        }
+
+        foreach (var request in (await Approvals.QueryAsync(ApprovalState.Pending)).Items)
+        {
+            if (!Can(CronlynAction.Read, await Actions.TargetAsync(request)))
+            {
+                continue;
+            }
+
+            var target = request.Target ?? request.Action;
+            rows.Add(new AttentionRow
+            {
+                Kind = "Approval",
+                Target = target,
+                Subject = $"Review #{request.Id} waiting",
+                Link = $"approvals/{request.Id}",
+                Meta = request.ExpiresAt is { } expires ? $"{target} · expires {Ui.Relative(expires, Now)}" : target,
+                Title = $"{request.RequestedBy} asks to run {request.Action} on {target}.",
+                Glyph = "user-check",
+                Tone = "tone-accent",
+            });
+        }
+
+        foreach (var item in _health.Where(i => i.Kind is not (HealthItemKind.Failing or HealthItemKind.DeadLettered)))
+        {
+            rows.Add(item.Kind switch
+            {
+                HealthItemKind.QueuePaused => Row(item, $"Queue paused · {PauseLine(_queues.Find(q => q.Name == item.Target))}", "pause", "s-expired",
+                    resumable: true, allowed: Can(CronlynAction.Resume, DashboardActions.QueueTarget(item.Target))),
+                HealthItemKind.Paused => Row(item, $"{Label(item.Kind)} · {item.Message}", "pause", "s-expired",
+                    resumable: true, allowed: recurring.FirstOrDefault(r => r.Name == item.Target) is { } job && Can(CronlynAction.Resume, await Actions.TargetAsync(job))),
+                HealthItemKind.NodeDead => Row(item, $"{Label(item.Kind)} · {item.Message}", "unplug", "s-expired"),
+                _ => Row(item, $"{Label(item.Kind)} · {item.Message}", "hourglass", "s-expired"),
+            });
+        }
+
+        foreach (var item in dead.Values)
+        {
+            var allowed = Can(CronlynAction.Retry, await Actions.TargetAsync(item.Target));
+            rows.Add(Row(item, $"{Ui.Metric(item.Count)} dead-lettered{(item.At is { } at ? $" · latest {Ui.Relative(at, Now)}" : "")}", "octagon-x", "s-dead-lettered",
+                dead: item.Count, allowed: allowed));
+        }
+
+        return rows;
+    }
+
+    private static AttentionRow Row(
+        HealthItem item, string meta, string glyph, string tone, DateTimeOffset? since = null, long dead = 0, bool resumable = false, bool allowed = false) => new()
+    {
+        Kind = item.Kind.ToString(),
+        Target = item.Target,
+        Subject = item.Target,
+        Link = item.Kind switch
+        {
+            HealthItemKind.QueuePaused => $"runs?queue={Uri.EscapeDataString(item.Target)}",
+            HealthItemKind.NodeDead => "workers",
+            _ => $"jobs/{Uri.EscapeDataString(item.Target)}",
+        },
+        Meta = meta,
+        Title = item.Message,
+        Glyph = glyph,
+        Tone = tone,
+        Since = since,
+        DeadLettered = dead,
+        Resumable = resumable,
+        Allowed = allowed,
     };
 
-    private static string HealthLabel(HealthItemKind kind) => kind switch
+    /// <summary>"Paused by alice@example.com 2 h ago: Mail provider outage", as the Queues page says it.</summary>
+    private string PauseLine(QueueStatus? queue)
+        => $"Paused{(queue?.PausedBy is { } by ? $" by {by}" : "")}{(queue?.PausedAt is { } at ? $" {Ui.Relative(at, Now)}" : "")}{(queue?.PauseReason is { } reason ? $": {reason}" : "")}";
+
+    private static string Label(HealthItemKind kind) => kind switch
     {
         HealthItemKind.Failing => "Failing",
         HealthItemKind.Slow => "Slow",
@@ -121,18 +321,118 @@
         _ => "Node dead",
     };
 
+    private async Task RetryAsync(AttentionRow row)
+    {
+        var count = 0;
+        await RunAsync(async a => count = await a.RetryManyAsync(new JobFilter { JobName = row.Target, State = JobState.DeadLettered }));
+        if (Error is null)
+        {
+            Toast($"Retried {Ui.Metric(count)} dead-lettered {row.Target}. They are back in their queue.");
+        }
+    }
+
+    private async Task ResumeAsync(AttentionRow row)
+    {
+        if (row.Kind == nameof(HealthItemKind.QueuePaused))
+        {
+            await ResumeQueueAsync(row.Target);
+            return;
+        }
+
+        await RunAsync(a => a.ResumeAsync(row.Target));
+        if (Error is null)
+        {
+            Toast($"Resumed {row.Target}.");
+        }
+    }
+
+    // ---------------------------------------------------------------- Queues
+
+    private async Task PauseQueueAsync(string queue)
+    {
+        await RunAsync(a => a.PauseQueueAsync(queue));
+        if (Error is null)
+        {
+            Toast($"Paused the queue {queue}. Running jobs finish; nothing new is claimed.");
+        }
+    }
+
+    private async Task ResumeQueueAsync(string queue)
+    {
+        await RunAsync(a => a.ResumeQueueAsync(queue));
+        if (Error is null)
+        {
+            Toast($"Resumed the queue {queue}.");
+        }
+    }
+
+    private void Toast(string message) => Snackbar.Add(message, DaisyBlazor.Severity.Normal, o =>
+    {
+        o.VisibleStateDuration = 6000;
+        o.HideIcon = true;
+        o.ShowCloseIcon = false;
+    });
+
+    // ---------------------------------------------------------------- Throughput and Next runs
+
+    /// <summary>
+    /// The last hour on every refresh (it also feeds the tiles' sparklines); the last 24 hours or 7 days at most once a minute. Nothing under
+    /// rules for single jobs: the counts are of every job.
+    /// </summary>
+    private async Task LoadThroughputAsync()
+    {
+        _range = Query("range") is "24h" or "7d" ? Query("range")! : "1h";
+        if (Actions.HasRules)
+        {
+            (_lastHour, _labels, _succeeded, _other, _deadLettered) = ([], [], [], [], []);
+            return;
+        }
+
+        _lastHour = await Scheduler.GetThroughputAsync(ThroughputRange.LastHour);
+        var buckets = _lastHour;
+        if (_range != "1h")
+        {
+            if (_longRange is not { } cached || cached.Range != _range || Now - cached.ReadAt >= TimeSpan.FromMinutes(1))
+            {
+                _longRange = cached = (_range, Now, await Scheduler.GetThroughputAsync(_range == "24h" ? ThroughputRange.LastDay : ThroughputRange.LastWeek));
+            }
+
+            buckets = cached.Buckets;
+        }
+
+        _labels = [.. buckets.Select((b, i) => _range switch
+        {
+            "24h" => b.Start.UtcDateTime.ToString("HH':00'", CultureInfo.InvariantCulture),
+            "7d" => i == buckets.Count - 1 ? "Today" : b.Start.UtcDateTime.ToString("ddd d", CultureInfo.InvariantCulture),
+            _ => b.Start.UtcDateTime.ToString("HH:mm", CultureInfo.InvariantCulture),
+        })];
+        _succeeded = [.. buckets.Select(b => (double)b.Succeeded)];
+        _other = [.. buckets.Select(b => (double)(b.Skipped + b.Expired + b.Cancelled))];
+        _deadLettered = [.. buckets.Select(b => (double)b.DeadLettered)];
+    }
+
+    /// <summary>The recurring jobs this user may see.</summary>
+    private async Task<IReadOnlyList<RecurringJob>> RecurringAsync()
+    {
+        var visible = new List<RecurringJob>();
+        foreach (var job in (await Storage.QueryRecurringJobsAsync(null, null, 500)).Items)
+        {
+            if (!Actions.HasRules || Can(CronlynAction.Read, await Actions.TargetAsync(job)))
+            {
+                visible.Add(job);
+            }
+        }
+
+        return visible;
+    }
+
+    // ---------------------------------------------------------------- LLM spend
 
     /// <summary>Today's LLM spend, read on every refresh, and the 6 days before, read once: they no longer change.</summary>
     private async Task LoadSpendAsync()
     {
         var today = Cronlyn.Engine.LlmSpend.UtcDay(Now);
-        var spend = new List<(DateTimeOffset, IReadOnlyList<(string, decimal)>)> { (today, await Cronlyn.Engine.LlmSpend.ReadAsync(Storage, today)) };
-        if (spend[0].Item2.Count == 0)
-        {
-            _spend = [];
-            return;
-        }
-
+        var days = new List<(DateTimeOffset, IReadOnlyList<(string, decimal)>)> { (today, await Cronlyn.Engine.LlmSpend.ReadAsync(Storage, today)) };
         for (var day = today.AddDays(-1); day > today.AddDays(-7); day = day.AddDays(-1))
         {
             if (!_pastSpend.TryGetValue(day, out var amounts))
@@ -140,11 +440,19 @@
                 _pastSpend[day] = amounts = await Cronlyn.Engine.LlmSpend.ReadAsync(Storage, day);
             }
 
-            spend.Add((day, amounts));
+            days.Add((day, amounts));
         }
 
-        _spend = spend;
+        _days = days;
+        _currencies = [.. days.SelectMany(d => d.Item2.Select(a => a.Item1)).Distinct(StringComparer.Ordinal)];
     }
+
+    private static decimal AmountOf(IReadOnlyList<(string Currency, decimal Amount)> amounts, string currency)
+        => amounts.FirstOrDefault(a => a.Currency == currency).Amount;
+
+    /// <summary>Every currency of the week, in the order they appear, formatted and joined with " + " ("0.31 EUR + 0.12 USD").</summary>
+    private string Join(IReadOnlyList<(string Currency, decimal Amount)> amounts, Func<decimal, string> format)
+        => string.Join(" + ", _currencies.Select(c => $"{format(AmountOf(amounts, c))} {c}"));
 
     private static string Amounts(IReadOnlyList<(string Currency, decimal Amount)> amounts)
         => string.Join(" + ", amounts.Select(a => $"{Cronlyn.Engine.LlmSpend.Format(a.Amount)} {a.Currency}"));

@@ -1,0 +1,97 @@
+@* The Overview's Queues panel. Today the queue table the mock uses on phones; the factory floor lot puts its scene above 600 px and keeps
+   this table below. Its parameters are the contract that lot keeps. *@
+<section class="panel" aria-labelledby="queues-panel" data-panel="queues">
+    <div class="ph">
+        <h2 id="queues-panel">Queues</h2>
+        <span class="sub">@Plural(Queues.Count, "queue") · @Plural(Workers, "worker")</span>
+        <a class="btn btn-sm btn-ghost" href="queues">All queues @Ui.Icon("arrow-right")</a>
+    </div>
+    @if (Queues.Count == 0)
+    {
+        <p class="empty">No queue yet: a queue appears once a job is declared or enqueued on it.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table queues" aria-label="Queues">
+                <thead><tr><th scope="col">Queue</th><th scope="col">Status</th><th scope="col" class="n">Waiting</th><th scope="col" class="n"><span class="sr-only">Actions</span></th></tr></thead>
+                <tbody>
+                    @foreach (var queue in Queues.Take(Shown))
+                    {
+                        <tr @key="queue.Name" data-queue="@queue.Name">
+                            <td data-label="Queue"><a class="mono" href="runs?queue=@Uri.EscapeDataString(queue.Name)">@queue.Name</a></td>
+                            <td data-label="Status">
+                                @if (queue.IsPaused)
+                                {
+                                    <span class="stc">
+                                        <span data-queue-status><DaisyBlazor.Chip Class="chip s-expired">@Ui.Icon("pause")Paused</DaisyBlazor.Chip></span>
+                                        <span class="when" data-queue-pause>Paused@(queue.PausedBy is { } by ? $" by {by} " : " ")@Ui.When(queue.PausedAt, Now)@(queue.PauseReason is { } reason ? $": {reason}" : null)</span>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="hint" data-queue-status>Active</span>
+                                }
+                            </td>
+                            <td data-label="Waiting" class="n" data-queue-waiting>
+                                @if (Waiting is null)
+                                {
+                                    <span title="Hidden: a count would reveal the jobs a rule hides.">–</span>
+                                }
+                                else
+                                {
+                                    var count = Waiting.GetValueOrDefault(queue.Name);
+                                    <span class="num" title="@Ui.Exact(count)">@Ui.Metric(count)</span><span class="hint"> waiting</span>
+                                }
+                            </td>
+                            <td class="n row-actions">
+                                @if (queue.IsPaused && CanResume(queue.Name))
+                                {
+                                    <button type="button" class="btn btn-sm" @onclick="@(() => OnResume.InvokeAsync(queue.Name))">@Ui.Icon("play")Resume<span class="sr-only"> queue @queue.Name</span></button>
+                                }
+                                else if (!queue.IsPaused && CanPause(queue.Name))
+                                {
+                                    <button type="button" class="btn btn-sm" @onclick="@(() => OnPause.InvokeAsync(queue.Name))">@Ui.Icon("pause")Pause<span class="sr-only"> queue @queue.Name</span></button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (Queues.Count > Shown)
+        {
+            <a class="more-link" href="queues">Show @(Queues.Count - Shown) more queues</a>
+        }
+    }
+</section>
+
+@code {
+    private const int Shown = 12;
+
+    /// <summary>The queues the user may see, highest priority first.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<QueueStatus> Queues { get; set; } = [];
+
+    /// <summary>The executions waiting in each queue; null while rules for single jobs are set (a count would reveal the jobs a rule hides).</summary>
+    [Parameter] public IReadOnlyDictionary<string, long>? Waiting { get; set; }
+
+    /// <summary>The live workers (active nodes).</summary>
+    [Parameter] public int Workers { get; set; }
+
+    /// <summary>The time relative times are measured from.</summary>
+    [Parameter] public DateTimeOffset Now { get; set; }
+
+    /// <summary>Whether the user may pause this queue: without, Pause is hidden (and the server refuses it).</summary>
+    [Parameter] public Func<string, bool> CanPause { get; set; } = _ => false;
+
+    /// <summary>Whether the user may resume this queue: without, Resume is hidden (and the server refuses it).</summary>
+    [Parameter] public Func<string, bool> CanResume { get; set; } = _ => false;
+
+    /// <summary>Pause on a row.</summary>
+    [Parameter] public EventCallback<string> OnPause { get; set; }
+
+    /// <summary>Resume on a row.</summary>
+    [Parameter] public EventCallback<string> OnResume { get; set; }
+
+    private static string Plural(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "s")}";
+}

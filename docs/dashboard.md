@@ -50,7 +50,7 @@ Every page has its own address under the dashboard's path, and the sidebar group
 
 | Group | Page | Address | What it shows |
 | ----- | ---- | ------- | ------------- |
-| Monitor | Overview | `/cronlyn` | What needs attention now, and what the LLM jobs spent |
+| Monitor | Overview | `/cronlyn` | The [health, the load and what runs next](#overview), and what the LLM jobs spent |
 | Monitor | Runs | `/cronlyn/runs` | Every execution, newest first, with the [search form](#search-and-filter) |
 | Monitor | Dead letters | `/cronlyn/dead-letters` | Only the dead-lettered executions, with **Retry all** |
 | Configure | Schedules | `/cronlyn/schedules` | The [recurring jobs](#recurring-jobs), soonest first |
@@ -70,9 +70,34 @@ The top bar holds **Search jobs, pages**: the command palette, also opened with 
 
 On a phone, a tab bar at the bottom reaches Overview, Runs, Dead letters (with a dot that counts the dead letters, `99+` past 99) and Schedules; **More** opens the full page list. Between a phone and a desktop, the sidebar becomes a strip with a **Menu** button.
 
-## Needs attention
+## Overview
 
-The Overview opens with a **Needs attention** panel: jobs whose alert rules are broken (failing, slow, a missed deadline, no success within their `RequireSuccessWithin` window), waiting jobs no live node can run, dead-lettered jobs per job name, paused recurring jobs and queues (who paused them, when and why), and nodes that died in the last 24 hours, most serious first. Each item links to its page. It is the answer of `IJobScheduler.GetHealthAsync()`, the same as the MCP tool [`get_health`](mcp.md#health) and `GET /cronlyn/api/v1/health`. With nothing to report, the panel says so in one line.
+The dashboard's root answers "is the scheduler fine, and if not, what do I do" on one page.
+
+**Headline.** Under the title: "1 job failing · 312 dead-lettered" when a job's alert rule is broken, "2 items need attention" when something else is, or "All clear · 3 running".
+
+**KPI tiles.** Four tiles, each a link to its page:
+
+| Tile | Value | Caption | Sparkline | Opens |
+| ---- | ----- | ------- | --------- | ----- |
+| Running | Executions running now | "on 2 workers · 4 waiting" | Attempts running per minute, last 60 min | `runs?state=Running` |
+| Succeeded | Succeeded executions in storage | "97.5 % success rate" (succeeded over succeeded and dead-lettered) | Succeeded per minute, last 60 min | `runs?state=Succeeded` |
+| Dead-lettered | Dead-lettered executions, in the Dead-lettered colour above zero | "across 2 jobs", or "Nothing to retry" with no sparkline | Dead-lettered per minute, last 60 min | `dead-letters` |
+| LLM spend today | Today's estimated amount per currency ("0.31 EUR"), the exact amount on hover | "estimated · yesterday 0.12 EUR", or "No priced LLM call yet" | One point per UTC day, last 7 days | `llm` |
+
+Every count from 1 000 up is written in metric form with one decimal (`490.2k`), the exact value on hover (`490 163`).
+
+**Queues.** Each queue with its status (Active, or Paused with who paused it, when and why), the executions waiting in it and one action, **Pause** or **Resume**; the first 12, then **Show N more queues**. **All queues** opens the Queues page.
+
+**Needs attention.** One row per subject: a glyph, the subject (a link to its page) over a meta line, and one action. A failing job shows its newest error code and how long it has been failing ("HttpRequestException · 6 min") and carries its dead letters: **Retry 3** replays them. A paused queue or recurring job offers **Resume**, a pending approval request **Review**. Failing jobs come first, then the approval requests, the other items most serious first, and the jobs that only have dead letters; 6 rows, then **View all N**. Without `jobs:write` the actions are hidden ("3 dead" stands in for **Retry 3**), and the server refuses them and records the refusal in the [audit log](#audit-log). The items are the answer of `IJobScheduler.GetHealthAsync()`, the same as the MCP tool [`get_health`](mcp.md#health) and `GET /cronlyn/api/v1/health`: jobs whose alert rules are broken (failing, slow, a missed deadline, no success within their `RequireSuccessWithin` window), waiting jobs no live node can run, dead-lettered jobs per job name, paused recurring jobs and queues, and nodes that died in the last 24 hours. With nothing to report, the panel says "Nothing needs attention."
+
+**Throughput.** The executions that finished, per minute over the last 60 minutes, per hour over the last 24 hours or per UTC day over the last 7 days (the **1 h**, **24 h** and **7 d** control, kept in the address as `range=1h`, `24h` or `7d`), stacked as Succeeded, "Skipped, expired, cancelled" and Dead-lettered. Times are UTC; the last bar is the current minute, hour or day. The counts come from the scheduler's [throughput series](observability.md#throughput).
+
+**Next runs.** The 6 recurring jobs that run soonest, in plain words: "Every 10 seconds · Brussels", "in 7 s", and the local date and time when the run is 12 hours away or more ("Sat 5 Dec, 02:00"). The cron expression and the time zone are in the tooltip. Paused and ended jobs are left out; **All N** opens the Schedules page.
+
+While [rules for single jobs](security.md#rules-for-single-jobs) are set, the Running, Succeeded and Dead-lettered tiles show "–", the headline carries no count of them, Throughput is hidden (a count would reveal the jobs a rule hides), and Needs attention, Queues and Next runs list only what you may see.
+
+On a phone, Needs attention comes first, the tiles go in pairs without their sparklines, and every panel takes the full width. The LLM spend of the last 7 days follows the Overview, as described in [LLM cost](#llm-cost).
 
 ## Live activity
 
@@ -128,7 +153,7 @@ The page of a recurring job whose name is not a job type's, such as `<dashboard 
 
 A job's page answers, top to bottom: is it fine, what holds it back, how is it scheduled, and how did its last runs go.
 
-- **The header**: the job's name and a chip, **Healthy** or **Failing for 6 min** (since the first dead-lettered execution of the current streak, as in [Needs attention](#needs-attention)); under it, the schedule in words with its time zone and queue ("Every day at 02:00 · UTC · queue default"), or "Runs on demand · queue payments". At its right, the page's actions, the main one first: **Retry 3 dead-lettered** (only the executions the [rules](security.md#rules-for-single-jobs) let you retry are counted; from 1 000 up the count reads `1.2k`, with the exact value on hover), **Explain** while the job is failing, and **Run now** for a job with no recurring job (see [Actions](#actions)).
+- **The header**: the job's name and a chip, **Healthy** or **Failing for 6 min** (since the first dead-lettered execution of the current streak, as in [Needs attention](#overview)); under it, the schedule in words with its time zone and queue ("Every day at 02:00 · UTC · queue default"), or "Runs on demand · queue payments". At its right, the page's actions, the main one first: **Retry 3 dead-lettered** (only the executions the [rules](security.md#rules-for-single-jobs) let you retry are counted; from 1 000 up the count reads `1.2k`, with the exact value on hover), **Explain** while the job is failing, and **Run now** for a job with no recurring job (see [Actions](#actions)).
 - **The last error**, while the job is failing: the error code, when there is one, and the message of the latest dead-lettered execution's last failed attempt, secrets redacted. **Explain** writes a summary, the probable cause and suggested fixes for that execution, as on the execution's page.
 - **Four tiles** on the last 48 executions: **Last run** (its state, when and how long), **Success rate** (Succeeded out of Succeeded and Dead-lettered, "last 5 runs"), **Duration p50** with the p95 under it, then **Next run** for a recurring job, or **Dead-lettered** ("waiting for a retry", "nothing to retry") for an on-demand one.
 - **Why it does not run**: a verdict ("Nothing holds it back.", "Held back: queue emails is paused.", "Nothing holds it back: it runs, and its executions fail.") above six checks, each with its value: **Job paused**, **Queue … paused**, **Calendar**, **A worker that can run it** ("1 live"), **Concurrency and rate limits** ("None reached") and **Due** ("in 12 h 16 min", or "Runs when enqueued"). A check that holds the job back gives the scheduler's explanation; see [Why didn't a job run?](execution.md#why-didnt-a-job-run).
@@ -164,7 +189,7 @@ A queue an [Authorize rule](security.md#rules-for-single-jobs) hides from you is
 
 ## Workers
 
-The Workers page (`<dashboard path>/workers`, in the sidebar under **Configure** after Queues, and in the command palette as "Workers") lists the processes that claim and run jobs: one row per live node, then each node lost in the last 24 hours, the window [Needs attention](#needs-attention) uses. A node that stopped on purpose (a graceful shutdown) is not listed. Each row shows the worker's id, **Live** or **Lost**, how many jobs it runs now, and its last heartbeat ("5 s ago"; a lost worker's in the warning colour). A worker that stops sending heartbeats is marked lost and its running jobs are requeued; a lost worker that heartbeats again is live again. With no node, the page says "No worker has sent a heartbeat yet.".
+The Workers page (`<dashboard path>/workers`, in the sidebar under **Configure** after Queues, and in the command palette as "Workers") lists the processes that claim and run jobs: one row per live node, then each node lost in the last 24 hours, the window [Needs attention](#overview) uses. A node that stopped on purpose (a graceful shutdown) is not listed. Each row shows the worker's id, **Live** or **Lost**, how many jobs it runs now, and its last heartbeat ("5 s ago"; a lost worker's in the warning colour). A worker that stops sending heartbeats is marked lost and its running jobs are requeued; a lost worker that heartbeats again is live again. With no node, the page says "No worker has sent a heartbeat yet.".
 
 A worker's id opens its sheet. A live worker's sheet shows "Live · heartbeat 5 s ago", its running count and **Running now**: up to 8 of the executions it runs, each linking to its job and to its execution, then "+N more on the Runs page." or "Nothing running on this worker.", and **All running executions**, which opens the runs filtered on Running. A lost worker's sheet says "This worker stopped sending heartbeats. Cronlyn requeued what it was running; nothing is lost."
 

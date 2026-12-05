@@ -21,6 +21,7 @@
     {
         <p class="page-sub">@Subtitle</p>
     }
+    @ChildContent
     @if (Actions is not null)
     {
         <div class="page-actions" data-header-actions>@Actions</div>
@@ -45,6 +46,9 @@
 
     /// <summary>The title is an identifier (a job name): set in the monospace face.</summary>
     [Parameter] public bool Mono { get; set; }
+
+    /// <summary>Shown under the heading, in place of or after the subtitle: the Overview's health headline.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
 
     /// <summary>Shown next to the title: a state chip, a count.</summary>
     [Parameter] public RenderFragment? Badges { get; set; }

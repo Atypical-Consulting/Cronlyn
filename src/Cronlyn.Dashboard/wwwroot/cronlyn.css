@@ -655,8 +655,94 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
   .table td:has(> code.args:empty) { display: none; }
 }
 
-/* ---------------------------------------------------------------- overview (Home): its panels side by side until they no longer fit */
-.overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: var(--cr-space-4); align-items: start; }
+/* ---------------------------------------------------------------- overview (Home): DESIGN.md "Overview", a 12-column grid */
+.page-head .headline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: var(--cr-space-1); font: var(--cr-weight-semibold) var(--cr-text-base) / 1.4 var(--cr-font-display); }
+.page-head .headline.bad { color: var(--cr-state-dead-lettered); }
+.page-head .headline.ok { color: var(--cr-state-succeeded); }
+.page-head .headline small { font: var(--cr-weight-regular) var(--cr-text-sm) var(--cr-font-body); color: var(--cr-color-text-muted); }
+.overview { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--cr-space-4); align-items: stretch; }
+.overview > * { grid-column: span 8; }
+.overview > .kpi { grid-column: span 3; }
+.overview > .att, .overview > [data-panel="next-runs"] { grid-column: span 4; }
+.overview .panel { display: flex; flex-direction: column; gap: 14px; }
+.overview .panel > * + * { margin-top: 0; }
+.overview .ph { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cr-space-3); }
+.overview .ph h2 { margin-right: auto; font-size: var(--cr-text-base); }
+.overview .ph .sub { color: var(--cr-color-text-muted); font-size: 0.8125rem; }
+.overview .more-link { font-size: 0.8125rem; }
+
+/* The Overview's KPI tiles (the shared .kpi tile, below with the job page): each a link, with a 60-minute (or 7-day) sparkline at the top right. */
+.overview .kpi { position: relative; color: var(--cr-color-text); text-decoration: none; }
+.overview .kpi:hover { border-color: var(--cr-color-border-strong); }
+.overview .kpi .l { display: flex; align-items: center; gap: var(--cr-space-2); font-size: 0.8125rem; }
+.overview .kpi .l .i { color: var(--c, var(--cr-color-text-muted)); }
+.overview .kpi .c { font-size: 0.8125rem; }
+.kpi > [class*="kpi-spark-"] { position: absolute; right: 16px; top: 18px; }
+.kpi > .spl { position: absolute; right: 16px; top: 48px; color: var(--cr-color-text-subtle); font-size: 0.6875rem; }
+
+/* Needs attention: icon | subject over a meta line that wraps | one action that never covers it. */
+.alist { display: flex; flex-direction: column; }
+.arow {
+  display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 10px; align-items: center;
+  margin: 0 -8px; padding: 10px 8px; border-top: 1px solid var(--cr-color-border); border-radius: var(--cr-radius-md);
+}
+.arow:first-child { border-top-color: transparent; }
+.arow:hover { background: var(--cr-color-surface-sunken); }
+.arow > .i { grid-row: 1 / 3; width: 1.125rem; height: 1.125rem; color: var(--st); }
+.arow.tone-accent > .i { color: var(--cr-color-accent-text); }
+.arow > .rb { overflow: hidden; font: var(--cr-weight-medium) 0.8125rem var(--cr-font-mono); text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+.arow > .rb:hover { text-decoration: underline; }
+.arow .m { grid-column: 2; color: var(--cr-color-text-muted); font-size: var(--cr-text-xs); overflow-wrap: anywhere; }
+.arow .a { grid-row: 1 / 3; grid-column: 3; align-self: center; padding-left: 6px; }
+.arow .code { color: var(--cr-color-text-muted); font: var(--cr-weight-medium) var(--cr-text-xs) var(--cr-font-mono); }
+.att .empty { display: flex; align-items: flex-start; gap: 10px; padding: 0; }
+.att .empty > .i { width: 1.25rem; height: 1.25rem; color: var(--cr-state-succeeded); }
+.att .empty strong { color: var(--cr-color-text); font-weight: var(--cr-weight-semibold); }
+
+/* Throughput: segmented range control, the stacked bars, the legend. */
+.seg { display: inline-flex; overflow: hidden; border: 1px solid var(--cr-color-border-strong); border-radius: var(--cr-radius-md); }
+.seg a { padding: 0 12px; color: var(--cr-color-text-muted); font-size: 0.8125rem; line-height: 28px; text-decoration: none; }
+.seg a:hover { color: var(--cr-color-text); }
+.seg [aria-current] { background: var(--cr-color-surface-sunken); color: var(--cr-color-text); font-weight: var(--cr-weight-semibold); }
+.overview .fig { flex: 1; }
+.overview .fig > div { min-height: 200px; }
+.overview .fig.dense g:has(> title) > text { display: none; }
+.overview .axis { display: flex; justify-content: space-between; margin-top: -18px; padding-left: 28px; color: var(--cr-color-text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+/* Next runs: name over the schedule in words; the relative time, and the local date when far away, on the right. */
+.srow { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--cr-space-3); padding: 9px 0; border-top: 1px solid var(--cr-color-border); }
+.srow:first-child { padding-top: 0; border-top: 0; }
+.srow > a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+.srow > a:hover { text-decoration: underline; }
+.srow .w { color: var(--cr-color-text-muted); font-size: var(--cr-text-xs); }
+.srow .when { grid-row: 1 / 3; grid-column: 2; align-self: center; font-size: 0.8125rem; text-align: right; }
+.srow .when small { display: block; color: var(--cr-color-text-subtle); font-size: var(--cr-text-xs); }
+
+/* The Queues slot's table. */
+.overview .queues .stc { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.overview .queues .when { color: var(--cr-color-text-muted); font-size: var(--cr-text-xs); }
+.overview .queues td a { text-decoration: none; }
+.overview .queues td a:hover { text-decoration: underline; }
+
+@media (max-width: 56.25rem) {
+  .overview > *, .overview > .att, .overview > [data-panel="next-runs"], .overview > .kpi { grid-column: span 6; }
+}
+@media (max-width: 37.5rem) {
+  /* A phone: tiles in pairs without sparklines, every panel full width, Needs attention first. */
+  .overview { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .overview > *, .overview > .att, .overview > [data-panel="next-runs"] { grid-column: 1 / -1; }
+  .overview > .kpi { grid-column: span 1; }
+  .overview .kpi .v { font-size: 1.5rem; }
+  .kpi > [class*="kpi-spark-"], .kpi > .spl { display: none; }
+  .overview > .att { order: -1; }
+  /* The Queues panel stays a list of short rows: the name over its status, then the waiting count and the action. */
+  .overview .queues tr { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "name wait act" "status wait act"; align-items: center; gap: 2px var(--cr-space-3); }
+  .overview .queues td[data-label]::before { display: none; }
+  .overview .queues td:nth-child(1) { grid-area: name; }
+  .overview .queues td:nth-child(2) { grid-area: status; font-size: var(--cr-text-xs); }
+  .overview .queues td:nth-child(3) { grid-area: wait; text-align: right; }
+  .overview .queues td:nth-child(4) { grid-area: act; }
+}
 /* A row's name that opens its side sheet: a button that reads as the row's link. */
 .rb { padding: 0; border: 0; background: none; color: var(--cr-color-primary); font: inherit; font-weight: var(--cr-weight-medium); text-align: left; cursor: pointer; }
 .rb:hover { color: var(--cr-color-primary-hover); text-decoration: underline; text-underline-offset: 0.2em; }
