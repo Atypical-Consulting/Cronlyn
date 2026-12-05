@@ -220,6 +220,14 @@ td > .chip + .code-error { margin-left: var(--cr-space-2); }
 }
 .input.mono { font-family: var(--cr-font-mono); font-size: 0.8125rem; }
 textarea.input { padding: var(--cr-space-2) var(--cr-space-3); resize: vertical; min-height: 5rem; }
+/* The native arrow sits against the right edge; this one is drawn at the same inset as the date inputs' calendar icon. */
+select.input {
+  appearance: none; padding-inline-end: calc(var(--cr-space-3) * 2 + 0.625rem);
+  background-image: linear-gradient(45deg, transparent 50%, var(--cr-color-text-muted) 50%), linear-gradient(135deg, var(--cr-color-text-muted) 50%, transparent 50%);
+  background-position: calc(100% - var(--cr-space-3) - 0.3125rem) 50%, calc(100% - var(--cr-space-3)) 50%;
+  background-size: 0.3125rem 0.3125rem; background-repeat: no-repeat;
+}
+@media (forced-colors: active) { select.input { appearance: auto; background-image: none; padding-inline-end: var(--cr-space-3); } }
 .input::placeholder { color: var(--cr-color-text-muted); }
 .input:focus-visible { outline-offset: 0; border-color: var(--cr-color-focus); }
 .filter-actions { display: flex; gap: var(--cr-space-2); }
