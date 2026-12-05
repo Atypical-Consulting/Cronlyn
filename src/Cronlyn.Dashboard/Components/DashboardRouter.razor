@@ -35,7 +35,7 @@
             <JobPage Name="@Uri.UnescapeDataString(name)" />
             break;
         case ["executions", var id]:
-            <ExecutionPage Id="@id" />
+            <ExecutionPage Id="@id" Run="@Run()" />
             break;
         case ["audit"]:
             <AuditPage />
@@ -51,6 +51,11 @@
             <PageHeader Title="Page not found" />
             <Alert Kind="warning">This address is not a dashboard page. <a href="runs">Back to the runs</a></Alert>
             break;
+    }
+    @* An execution's side sheet over any page, named by ?run=<id> (ExecutionSheet.Href); executions/<id> hosts its own. *@
+    @if (Run() is { } run && segments is not ["executions", _])
+    {
+        <ExecutionSheet @key="run" Id="@run" />
     }
 </DashboardLayout>
 
@@ -96,6 +101,8 @@
 
     // In the circuit the base URI is the page's <base href> (the dashboard's root); while prerendering it is the app's root.
     private string Root() => RendererInfo.IsInteractive ? Navigation.BaseUri : Navigation.BaseUri + Options.Path.Trim('/') + "/";
+
+    private string? Run() => System.Web.HttpUtility.ParseQueryString(new Uri(Navigation.Uri).Query)["run"] is { Length: > 0 } run ? run : null;
 
     private string[] Segments()
     {

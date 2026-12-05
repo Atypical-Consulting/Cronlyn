@@ -385,3 +385,13 @@ Cronlyn.Dashboard.Internal.PageHeader.ChildContent.set -> void
 ~override Cronlyn.Dashboard.Internal.Overview.NextRuns.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override Cronlyn.Dashboard.Internal.Overview.QueuesPanel.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override Cronlyn.Dashboard.Internal.Overview.ThroughputPanel.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Internal.ExecutionSheet
+Cronlyn.Dashboard.Internal.ExecutionSheet.ExecutionSheet() -> void
+~override Cronlyn.Dashboard.Internal.ExecutionSheet.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Internal.ExecutionSheet.Id.get -> string!
+Cronlyn.Dashboard.Internal.ExecutionSheet.Id.set -> void
+override Cronlyn.Dashboard.Internal.ExecutionSheet.LoadAsync() -> System.Threading.Tasks.Task!
+Cronlyn.Dashboard.Internal.ExecutionActions.CanWrite.get -> bool
+Cronlyn.Dashboard.Internal.ExecutionActions.CanWrite.set -> void
+Cronlyn.Dashboard.Internal.Pages.ExecutionPage.Run.get -> string?
+Cronlyn.Dashboard.Internal.Pages.ExecutionPage.Run.set -> void

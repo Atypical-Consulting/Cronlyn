@@ -3,6 +3,7 @@ using System.Web;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 using Bunit;
+using Cronlyn.Dashboard.Internal;
 using Cronlyn.Dashboard.Internal.Pages;
 using Cronlyn.Specs.Steps.AI;
 using Cronlyn.Specs.Steps.Shared;
@@ -170,7 +171,7 @@ public sealed partial class DashboardSearchSteps(CronlynTestContext context, Das
 
         page.WaitForAssertion(() => Button().ShouldNotBeNull());
         await Button()!.ClickAsync(new MouseEventArgs());
-        page.FindAll(".alert").ShouldBeEmpty();
+        page.FindAll(".alert:not(.cr-toast)").ShouldBeEmpty(); // the toast of the action is an alert too
     }
 
     // ---------------------------------------------------------------- audit page
@@ -179,9 +180,9 @@ public sealed partial class DashboardSearchSteps(CronlynTestContext context, Das
     public async Task GivenAnOperatorRetried(string name)
     {
         var job = (await context.FindLatestJobAsync(name)).ShouldNotBeNull();
-        var page = await dashboard.RenderAsync<ExecutionPage>((nameof(ExecutionPage.Id), job.Id.ToString()));
+        var page = await dashboard.RenderAsync<ExecutionSheet>((nameof(ExecutionSheet.Id), job.Id.ToString()));
         await page.FindAll("button").Single(b => b.TextContent.Trim() == "Retry").ClickAsync(new MouseEventArgs());
-        page.FindAll(".alert").ShouldBeEmpty();
+        page.FindAll(".alert:not(.cr-toast)").ShouldBeEmpty();
         context.Clock.Advance(TimeSpan.FromSeconds(1));
     }
 

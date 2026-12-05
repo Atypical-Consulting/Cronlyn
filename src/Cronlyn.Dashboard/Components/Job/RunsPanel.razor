@@ -6,7 +6,7 @@
 *@
 <section class="panel runs-panel" aria-labelledby="runs" data-runs-panel>
     <div class="panel-head">
-        <h2 id="runs">@(Runs.Count == 0 ? $"The next {Next.Count} runs" : $"Last {Runs.Count} runs{(Next.Count > 0 ? $" and the next {Next.Count}" : "")}")</h2>
+        <h2 id="runs">@(Runs.Count == 0 ? (Next.Count == 1 ? "The next run" : $"The next {Next.Count} runs") : $"{Last}{(Next.Count > 0 ? $" and the next {Next.Count}" : "")}")</h2>
         <span class="hint">height is duration@(Next.Count > 0 ? ", dashed bars are scheduled" : "") · click a bar</span>
     </div>
     @if (Runs.Count == 0 && Next.Count == 0)
@@ -20,12 +20,12 @@
             @if (oldestFirst.Count > 0)
             {
                 <div class="runbars-plot" style="--n: @oldestFirst.Count">
-                    <BarChart Data="@Points(oldestFirst)" Height="150px" ShowGrid="false" Title="@($"Last {Runs.Count} runs")" ShowTitle="false" Class="runbars-chart" aria-hidden="true" />
+                    <BarChart Data="@Points(oldestFirst)" Height="150px" ShowGrid="false" Title="@Last" ShowTitle="false" Class="runbars-chart" aria-hidden="true" />
                     <div class="runbars-hit" data-run-bars>
                         @foreach (var job in oldestFirst)
                         {
                             var name = $"{Ui.Label(job.State)}, {Ui.Relative(job.CreatedAt, Now)}{(Ui.Duration(job, Now) is { } duration ? $", {duration}" : "")}";
-                            <button type="button" class="@Ui.Css(job.State)" aria-label="@name" title="@name" @key="job.Id" @onclick="@(() => Navigator.NavigateTo($"executions/{job.Id}"))"></button>
+                            <button type="button" class="@Ui.Css(job.State)" aria-label="@name" title="@name" @key="job.Id" @onclick="@(() => Navigator.NavigateTo(ExecutionSheet.Href(Navigator, job.Id)))"></button>
                         }
                     </div>
                 </div>
@@ -51,6 +51,8 @@
 </section>
 
 @code {
+    private string Last => Runs.Count == 1 ? "The last run" : $"Last {Runs.Count} runs";
+
     private static readonly JobState[] Legend = [JobState.Succeeded, JobState.Running, JobState.Skipped, JobState.DeadLettered];
 
     /// <summary>The executions to chart, newest first, as the page read them.</summary>

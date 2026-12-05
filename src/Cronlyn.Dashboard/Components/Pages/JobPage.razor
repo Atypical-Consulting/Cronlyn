@@ -17,7 +17,7 @@
         {
             @if (_failing is { } failing)
             {
-                <span class="chip s-dead-lettered" data-health-chip>@Ui.Icon("octagon-x")Failing for @Ui.Duration(Now - (failing.At ?? Now))</span>
+                <span class="chip s-dead-lettered" data-health-chip>@Ui.Icon("octagon-x")Failing for @Ui.Elapsed(Now - (failing.At ?? Now))</span>
             }
             else
             {
@@ -111,7 +111,7 @@ else
         <div class="kpi" data-kpi="Success rate">
             <span class="l">Success rate</span>
             <span class="v">@SuccessRate@if (SuccessRate != "–") { <small> %</small> }</span>
-            <span class="c">last @_runs.Count runs</span>
+            <span class="c">@(_runs.Count == 1 ? "last run" : $"last {_runs.Count} runs")</span>
         </div>
         <div class="kpi" data-kpi="Duration p50">
             <span class="l">Duration p50</span>
@@ -176,7 +176,7 @@ else
                             @foreach (var job in _runs.Take(RecentRuns))
                             {
                                 <tr @key="job.Id" data-job-id="@job.Id">
-                                    <td data-label="Execution"><a class="id" href="executions/@job.Id">@job.Id</a></td>
+                                    <td data-label="Execution"><a class="id" href="@ExecutionSheet.Href(Navigator, job.Id)">@job.Id</a></td>
                                     <td data-label="State"><StateBadge State="job.State" />@if (job.ErrorCode is { } errorCode) { <code class="code-error">@errorCode</code> }</td>
                                     @if (_recurring.Count > 1)
                                     {

@@ -1,20 +1,26 @@
 @*
-    Retry, Cancel and Delete for one execution. Rendered only for users who can change jobs; Delete only with jobs:delete.
-    Retry is the primary action, Cancel a secondary one, Delete is quiet until asked and confirmed here, in the page (never a browser dialog).
+    Retry (Run again on a succeeded execution), Cancel and Delete for one execution: Retry and Cancel only for users who may retry it, Delete only
+    with jobs:delete. Retry is the primary action, Cancel a secondary one, Delete is quiet until asked and confirmed here, in the page (never a
+    browser dialog).
     An action that does not apply to the execution's state stays visible, disabled, with the reason on hover.
 *@
 <div class="actions @(Compact ? "actions-sm" : null)">
-    @* A succeeded execution is never replayed in place: Run again enqueues a copy, and Retry stays visible, disabled. *@
-    @if (Job.State == JobState.Succeeded)
+    @if (CanWrite)
     {
-        <button type="button" class="btn btn-primary" title="Enqueue a new execution with the same payload; this one stays as it is"
-                @onclick="@(() => OnAction.InvokeAsync("run-again"))">@Ui.Icon("rotate-ccw")Run again</button>
+        @* A succeeded execution is never replayed in place: Run again enqueues a copy and takes the place of Retry. *@
+        @if (Job.State == JobState.Succeeded)
+        {
+            <button type="button" class="btn btn-primary" title="Enqueue a new execution with the same payload; this one stays as it is"
+                    @onclick="@(() => OnAction.InvokeAsync("run-again"))">@Ui.Icon("rotate-ccw")Run again</button>
+        }
+        else
+        {
+            <button type="button" class="btn btn-primary" disabled="@(!CanRetry)" title="@(CanRetry ? null : $"A {StateName} execution cannot be retried")"
+                    @onclick="@(() => OnAction.InvokeAsync("retry"))">@Ui.Icon("rotate-ccw")Retry</button>
+        }
+        <button type="button" class="btn" disabled="@(!CanCancel)" title="@(CanCancel ? null : $"A {StateName} execution has nothing left to cancel")"
+                @onclick="@(() => OnAction.InvokeAsync("cancel"))">@Ui.Icon("ban")Cancel</button>
     }
-    <button type="button" class="btn @(Job.State == JobState.Succeeded ? null : "btn-primary")" disabled="@(!CanRetry)"
-            title="@(CanRetry ? null : "Only a dead-lettered, cancelled, expired or skipped execution can be retried")"
-            @onclick="@(() => OnAction.InvokeAsync("retry"))">@Ui.Icon("rotate-ccw")Retry</button>
-    <button type="button" class="btn" disabled="@(!CanCancel)" title="@(CanCancel ? null : "Only a scheduled, enqueued or running execution can be cancelled")"
-            @onclick="@(() => OnAction.InvokeAsync("cancel"))">@Ui.Icon("circle-stop")Cancel</button>
     @if (CanDelete)
     {
         @if (_confirming)
@@ -41,6 +47,9 @@
 
     [Parameter, EditorRequired] public JobExecution Job { get; set; } = default!;
 
+    /// <summary>Shows Retry (or Run again) and Cancel: the user may retry this job.</summary>
+    [Parameter] public bool CanWrite { get; set; } = true;
+
     /// <summary>Shows Delete: the user has <c>jobs:delete</c> for this job.</summary>
     [Parameter] public bool CanDelete { get; set; } = true;
 
@@ -51,6 +60,8 @@
     [Parameter] public EventCallback<string> OnAction { get; set; }
 
     private bool CanRetry => Cronlyn.Engine.JobScheduler.Replayable.Contains(Job.State);
+
+    private string StateName => Ui.Label(Job.State).ToLowerInvariant();
 
     private bool CanCancel => Job.State is JobState.Scheduled or JobState.Enqueued or JobState.Running;
 
