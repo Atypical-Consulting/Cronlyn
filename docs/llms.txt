@@ -26,7 +26,7 @@
 - [Security](security.md): permissions shared by the dashboard, the MCP server and the HTTP API, API keys, OpenID Connect sign-in, rules per job, exposed job types and approvals
 - [Observability](observability.md): traces, metrics, scheduling lag, storage spans, logs and health checks
 - [Alerts](alerts.md): Slack, Teams and webhook messages when a job keeps failing, misses its daily deadline or runs too long, and when it recovers
-- [Integrations](integrations.md): sending a job's result to another system's HTTP endpoint through a named HttpClient, as a delivery job with retries, Retry-After, an idempotency key, Standard Webhooks signatures, replay and alerts
+- [Integrations](integrations.md): triggering a job from another system's signed webhook (Standard Webhooks, HMAC, API key or your own rule), once per delivery id, with typed or mapped payloads; sending a job's result to another system's HTTP endpoint through a named HttpClient, as a delivery job with retries, Retry-After, an idempotency key, Standard Webhooks signatures, replay and alerts
 - [Aspire](aspire.md): linking the Cronlyn dashboard from an Aspire AppHost and sending Cronlyn telemetry to the Aspire dashboard
 - [Production checklist](production.md): the storage, node, job, security and monitoring settings to review before going live
 - [Troubleshooting](troubleshooting.md): symptoms (a job that does not run, runs twice, stays running, is dead-lettered; build and startup errors; refused calls; missing alerts) with their checks and fixes

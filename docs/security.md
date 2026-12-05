@@ -117,7 +117,7 @@ The key is never logged or audited. The audit log records the caller as `api-key
 
 **Rotate** a key by adding the new one next to the old, moving the client, then removing the old entry: several keys can be active at once. **Revoke** a key by removing its entry. The section is read again whenever the configuration reloads (`reloadOnChange` files, Azure App Configuration, Key Vault refresh), so neither needs a restart; a reload with an invalid entry accepts no key at all until it is fixed.
 
-`AddApiKeys` adds the authentication scheme `CronlynApiKey` (`CronlynApiKeys.Scheme`). If your app had a single scheme of its own and no default scheme, that scheme stays the default. Only the MCP endpoint and the HTTP API accept API keys: the dashboard and your app's own endpoints do not, even when API keys are your app's only scheme (ASP.NET Core then makes `CronlynApiKey` the default scheme, but it authenticates nobody outside those two endpoints).
+`AddApiKeys` adds the authentication scheme `CronlynApiKey` (`CronlynApiKeys.Scheme`). If your app had a single scheme of its own and no default scheme, that scheme stays the default. Only the MCP endpoint, the HTTP API and the [webhooks](integrations.md#verify-the-sender) of `hook.RequireApiKey()` accept API keys: the dashboard and your app's own endpoints do not, even when API keys are your app's only scheme (ASP.NET Core then makes `CronlynApiKey` the default scheme, but it authenticates nobody outside those endpoints).
 
 ## OpenID Connect sign-in for the dashboard
 
@@ -208,6 +208,17 @@ cronlyn.AddSecurity(s => s.PayloadPermission = CronlynPermissions.JobsRead); // 
 ## Tags
 
 [Tags](jobs.md#tags) are shown to every user with `jobs:read` and to every agent, in lists, on job pages, in `list_jobs` and `get_job`, and in [job events](execution.md#job-events). They are made to find jobs (an order number, a customer id), not to hold personal data: that goes in the payload, which `PayloadPermission` protects. A tag whose `key=value` the secret redactor recognizes as a secret is refused with `CRN-INVALID-REQUEST`, so a secret never reaches the storage through a tag.
+
+## Webhook triggers
+
+The endpoint of [`app.MapCronlynWebhooks()`](integrations.md#trigger-a-job-from-a-webhook) takes requests from other systems, so every webhook must verify its sender: a webhook without a verifier stops the app at startup, and there are no anonymous webhooks. On each request, in this order:
+
+- the body is read up to `hook.MaxBodySize` (1 MiB by default) and no further: a larger one is refused with `413` before it is read in full;
+- the signature is checked before the body is parsed, and compared in constant time (`CryptographicOperations.FixedTimeEquals`), so its timing tells nothing about the expected value;
+- a Standard Webhooks timestamp more than 5 minutes away from now is refused, so a captured request cannot be replayed later; a replay within the window has the same `webhook-id`, so it returns the same job and runs nothing again;
+- under `RequireApiKey`, the key needs `jobs:write`, and the `Authorize` rules apply to the job.
+
+Webhook secrets stay in memory: they are never stored, logged, written to the audit log or put in a job, an exception or a ProblemDetails. A refusal says what was wrong (a missing header, a signature that does not match, a timestamp outside the window), never the expected signature. Read secrets from configuration or a secret store, and add `RequireRateLimiting` to the route group to limit what a flood of unsigned requests costs.
 
 ## Alert webhooks
 

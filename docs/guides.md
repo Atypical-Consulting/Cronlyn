@@ -63,6 +63,7 @@ The other pages are organised by feature. This one starts from what you want to 
 | Call an LLM from a job, within a daily budget | [Daily cost limit](llm-jobs.md#daily-cost-limit) |
 | Let an AI agent schedule jobs, with a person approving deletions | [Human approval](mcp.md#human-approval) |
 | Start and follow jobs from another service over HTTP | [Routes](api.md#routes) and [Remote client](api.md#remote-client) |
+| Run a job when Shopify, GitHub, Stripe or another system sends a webhook, once per delivery | [Trigger a job from a webhook](integrations.md#trigger-a-job-from-a-webhook) |
 | Send a job's result to an ERP or a partner API, retried until it is accepted | [Send a job's result](integrations.md#send-a-jobs-result) |
 
 ## Move from another scheduler

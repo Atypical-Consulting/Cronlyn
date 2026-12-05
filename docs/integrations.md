@@ -1,6 +1,130 @@
 # Integrations
 
-Cronlyn connects jobs to the systems around them. A job can send its result to another system's HTTP endpoint, an ERP, an accounting API, a partner, through a delivery job that is retried, replayed and alerted like any other, with no code of yours.
+Cronlyn connects jobs to the systems around them. Another system's signed webhook, from Shopify, GitHub, Stripe or your own services, can [enqueue a job](#trigger-a-job-from-a-webhook), once per delivery. A job can send its result to another system's HTTP endpoint, an ERP, an accounting API, a partner, through a delivery job that is retried, replayed and alerted like any other, with no code of yours.
+
+## Trigger a job from a webhook
+
+```csharp
+builder.Services.AddCronlyn(cronlyn =>
+{
+    cronlyn.AddApi();
+
+    cronlyn.AddImportOrderJob(job =>                    // IJob<ShopifyOrder, ErpOrder>
+        job.RunOnWebhook("shopify", hook => hook.VerifyHmac(
+            "X-Shopify-Hmac-Sha256", builder.Configuration["Shopify:Secret"]!, HmacEncoding.Base64)));
+});
+
+var app = builder.Build();
+app.MapCronlynWebhooks();                               // POST /cronlyn/hooks/{name}
+```
+
+A POST to `/cronlyn/hooks/shopify` with a valid signature enqueues `import-order` with the body as its `ShopifyOrder` payload and answers `202 {"jobId": "..."}` at once, before the job runs. The job then runs, retries and alerts like any other; code, schedules and the MCP server can still enqueue it too.
+
+`job.RunOnWebhook(name, hook => ...)` gives the job one webhook, under a name unique in the application. `app.MapCronlynWebhooks(path)` maps them all under `path` (`/cronlyn/hooks` by default) and needs `cronlyn.AddApi()`.
+
+### Verify the sender
+
+Each webhook has exactly one verifier; a webhook with none, or with two, fails the [startup](#webhook-startup-checks). The body is verified before it is parsed, every signature is compared in constant time, and the secret stays in memory.
+
+| Verifier | Checks |
+| --- | --- |
+| `hook.VerifyStandardWebhooks(secret)` | The [Standard Webhooks](https://www.standardwebhooks.com/) headers `webhook-id`, `webhook-timestamp` and `webhook-signature` (Svix, Clerk, Resend, and Cronlyn's own [signed deliveries](#sign-the-request)): any `v1,` signature in the list matches, so the sender can rotate its key, and the timestamp is less than 5 minutes away from now. The secret is the base64 key, with or without `whsec_` |
+| `hook.VerifyHmac(header, secret, encoding, prefix)` | The HMAC-SHA256 of the raw body, keyed with the secret's UTF-8 bytes, is the value of `header`, in `HmacEncoding.Hex` or `HmacEncoding.Base64`, after `prefix` (such as `sha256=`) |
+| `hook.RequireApiKey()` | An [API key](security.md#api-keys) with `jobs:write`, sent as for the HTTP API (`X-Api-Key` or `Authorization: Bearer`); `Authorize` rules apply to the job. The webhook's job does not need to be in `s.ExposeJobs`: its name is fixed in code |
+| `hook.Verify(request => ...)` | Your rule alone: return `true` to accept the request. For any other scheme |
+
+GitHub signs with a hex HMAC after `sha256=` and sends a delivery id:
+
+```csharp
+cronlyn.AddOnPushJob(job =>                             // IJob<PushEvent>
+    job.RunOnWebhook("github", hook =>
+    {
+        hook.VerifyHmac("X-Hub-Signature-256", builder.Configuration["GitHub:Secret"]!, HmacEncoding.Hex, prefix: "sha256=");
+        hook.DeliveryIdHeader = "X-GitHub-Delivery";
+    }));
+```
+
+A Standard Webhooks sender, such as Clerk, needs the secret only:
+
+```csharp
+cronlyn.AddSyncUserJob(job =>
+    job.RunOnWebhook("clerk", hook => hook.VerifyStandardWebhooks(builder.Configuration["Clerk:Secret"]!)));
+```
+
+Stripe signs `{t}.{body}` and sends `t=...,v1=...` in `Stripe-Signature`: verify it with a rule, here with the official `Stripe.net` library:
+
+```csharp
+var stripeSecret = builder.Configuration["Stripe:Secret"]!;
+cronlyn.AddChargeSyncJob(job =>
+    job.RunOnWebhook("stripe", hook => hook.Verify(request =>
+    {
+        try
+        {
+            EventUtility.ValidateSignature(Encoding.UTF8.GetString(request.Body.Span), request.Header("Stripe-Signature"), stripeSecret);
+            return true;
+        }
+        catch (StripeException)
+        {
+            return false;
+        }
+    })));
+```
+
+### Map the request to the payload
+
+Without `Map`, the body is deserialized into the job's payload type with its generated JSON metadata. `hook.Map(request => ...)` builds the payload from the request instead; returning `null` ignores the call, which answers `200 {"ignored": true}` and enqueues nothing:
+
+```csharp
+hook.Map(request => request.Header("X-GitHub-Event") == "ping"
+    ? null
+    : new PushEvent(request.Header("X-GitHub-Event")!, (string)request.Json!["repository"]!["full_name"]!));
+```
+
+A `WebhookRequest` has `Header(name)` and `Query(name)` (null when absent), `Body`, the raw bytes, and `Json`, the body parsed on first use. It holds no ASP.NET Core type.
+
+### Once per delivery
+
+Senders retry a webhook when the receiver is slow. The delivery id becomes the job's [idempotency key](execution.md#idempotency-keys), so a retry within the idempotency window (24 hours) returns the same job id and runs nothing again:
+
+- under `VerifyStandardWebhooks`, the `webhook-id` header;
+- otherwise the header named by `hook.DeliveryIdHeader`, such as `X-GitHub-Delivery`. Without one, each call enqueues a job.
+
+### Answers
+
+The checks run in this order, and the first that fails answers:
+
+| Answer | When |
+| --- | --- |
+| `404` `CRN-NOT-FOUND` | No webhook has this name |
+| `413` `CRN-WEBHOOK-TOO-LARGE` | The body is over `hook.MaxBodySize` (1 MiB by default); Cronlyn stops reading at the limit |
+| `401` `CRN-WEBHOOK-SIGNATURE` | The signature is missing or wrong, the Standard Webhooks timestamp is more than 5 minutes away, the API key is missing or unknown, or the `Verify` rule returned `false` |
+| `403` `CRN-FORBIDDEN` | The API key lacks `jobs:write`, or an `Authorize` rule refuses the job |
+| `400` `CRN-INVALID-REQUEST` | The body is not JSON, or does not fit the payload type |
+| `200 {"ignored": true}` | `Map` returned `null` |
+| `202 {"jobId": "..."}` | The job is enqueued, or was already enqueued for this delivery id |
+
+Errors are ProblemDetails, as in the [HTTP API](api.md#errors). The audit log records each enqueue with the source `webhook` and the action `schedule_job`: the actor is the API key's caller (`api-key:<name>`) under `RequireApiKey`, and `webhook:<name>` otherwise. A refused API key is audited too.
+
+### Rate limiting and hosts
+
+`MapCronlynWebhooks` returns the route group, so ASP.NET Core's endpoint conventions apply to every webhook:
+
+```csharp
+builder.Services.AddRateLimiter(o => o.AddFixedWindowLimiter("webhooks", w => { w.PermitLimit = 100; w.Window = TimeSpan.FromSeconds(1); }));
+
+app.UseRateLimiter();
+app.MapCronlynWebhooks().RequireRateLimiting("webhooks").RequireHost("hooks.example.com");
+```
+
+### Webhook startup checks
+
+A misconfigured webhook throws a `CronlynException` `CRN-INVALID-REQUEST` from `AddCronlyn(...)`, when the services are configured. It is thrown when:
+
+- a webhook has no verifier, or more than one; the error names the webhook and the job;
+- two jobs use the same webhook name; the error names the webhook and both jobs;
+- the secret of `VerifyStandardWebhooks` is not a base64 key: the error names the webhook, never the secret.
+
+`app.MapCronlynWebhooks()` without `cronlyn.AddApi()` throws an `InvalidOperationException` that says which call is missing.
 
 ## Send a job's result
 
