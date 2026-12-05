@@ -3,20 +3,22 @@ using System.Threading.Channels;
 using Cronlyn.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Cronlyn.Specs.Steps.Core;
 
 /// <summary>
 /// ExecutionAndReliability.feature, "An outcome is recorded after the storage comes back": a node retries recording an outcome, with
 /// backoff (docs/execution.md: 1, 2, 4, 8, 16 seconds, then every 30), until the storage answers. On the fake clock, without real waits:
-/// the storage holds each attempt to record the outcome until the step fails it, and failing it runs the node's catch block inline, so
-/// its backoff timer is armed when the step moves the clock to the next try. Never waits for idle while the storage is down, since the
-/// node is not idle until the outcome is recorded.
+/// the storage holds each attempt to record the outcome until the step fails it, then the step waits for the node's
+/// <c>OutcomeNotRecorded</c> log, which the node writes once its backoff timer is armed, so the clock never moves before the retry waits on
+/// it. Never waits for idle while the storage is down, since the node is not idle until the outcome is recorded.
 /// </summary>
 [Binding]
 public sealed class OutageSteps(CronlynTestContext context)
 {
     private FailingCompletions? _storage;
+    private RetryLog? _retries;
     private DateTimeOffset _lastFailureAt;
 
     /// <summary>When the node tries again after its <paramref name="failures"/>-th failed attempt (docs/execution.md, reference.md).</summary>
@@ -28,6 +30,8 @@ public sealed class OutageSteps(CronlynTestContext context)
         var storage = FailingCompletions.Wrap(context.SharedInMemoryStorage);
         _storage = (FailingCompletions)(object)storage;
         _storage.Down = true;
+        _retries = new RetryLog(() => context.Clock);
+        context.ServiceConfiguration.Add(services => services.AddSingleton<ILoggerProvider>(_retries));
         context.Storage = cronlyn =>
         {
             cronlyn.Services.RemoveAll<IJobStorage>();
@@ -39,7 +43,7 @@ public sealed class OutageSteps(CronlynTestContext context)
     public async Task WhenTheJobRunsDuringTheOutage(string name)
     {
         await context.EnqueueAsync(name);
-        await _storage!.FailNextAsync();
+        await FailNextAsync();
         _lastFailureAt = context.Clock.GetUtcNow();
         context.Runs.Of(name).ShouldContain(r => r.JobId == context.LastJobId && r.Exception == null && !r.IsRunning);
     }
@@ -51,11 +55,19 @@ public sealed class OutageSteps(CronlynTestContext context)
         while (NextTry(_storage!.FailedCompletions) is var next && next <= end)
         {
             context.Clock.SetUtcNow(next);
-            await _storage.FailNextAsync();
+            await FailNextAsync();
             _lastFailureAt = next;
         }
 
         context.Clock.SetUtcNow(end);
+    }
+
+    /// <summary>Fails the node's next attempt to record the outcome, and returns once the node waits on the clock for its retry.</summary>
+    private async Task FailNextAsync()
+    {
+        await _storage!.FailNextAsync();
+        var failed = _storage.FailedCompletions;
+        await context.UntilAsync(() => Task.FromResult(_retries!.Count >= failed), "the node arms its retry to record the outcome");
     }
 
     [Then(@"^""([^""]+)"" is still running in the storage, and its node keeps trying to record the outcome$")]
@@ -107,10 +119,7 @@ public class FailingCompletions : DispatchProxy
         return proxy;
     }
 
-    /// <summary>
-    /// Waits for the node's next attempt to record an outcome and fails it. The node awaits that call, so its catch block (log, then arm the
-    /// backoff timer on the fake clock) runs inline, before this method returns.
-    /// </summary>
+    /// <summary>Waits for the node's next attempt to record an outcome and fails it. The node handles the failure on its own thread.</summary>
     public async Task FailNextAsync()
     {
         var call = await _calls.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30));
@@ -122,8 +131,7 @@ public class FailingCompletions : DispatchProxy
     {
         if (targetMethod!.Name == nameof(IJobStorage.CompleteAttemptAsync) && Down)
         {
-            // Without RunContinuationsAsynchronously: FailNextAsync runs the node's continuation on its own thread.
-            var call = new TaskCompletionSource<bool>();
+            var call = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _calls.Writer.TryWrite(call);
             return call.Task;
         }
@@ -136,5 +144,32 @@ public class FailingCompletions : DispatchProxy
         {
             throw exception.InnerException;
         }
+    }
+}
+
+/// <summary>Counts the node's <c>OutcomeNotRecorded</c> logs, each written once its retry timer is armed, and pulses the clock so waits see it.</summary>
+internal sealed class RetryLog(Func<global::Cronlyn.Testing.TestClock> clock) : ILoggerProvider, ILogger
+{
+    private int _count;
+
+    public int Count => Volatile.Read(ref _count);
+
+    public ILogger CreateLogger(string categoryName) => this;
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+    {
+        if (eventId.Name == "OutcomeNotRecorded")
+        {
+            Interlocked.Increment(ref _count);
+            clock().Pulse();
+        }
+    }
+
+    public void Dispose()
+    {
     }
 }

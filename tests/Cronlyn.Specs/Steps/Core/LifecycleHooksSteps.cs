@@ -246,10 +246,6 @@ public sealed class LifecycleHooksSteps(CronlynTestContext context, LifecyclePro
     [Then(@"^the event handler receives ""(\w+)"" for ""([^""]+)"" exactly once$")]
     public async Task ThenTheHandlerReceivesExactlyOnce(string kind, string name)
     {
-        // The node arms its retry on the clock once its failed call returns, which can be after the outage step returned: wait for it,
-        // or the clock would move before the retry is armed and the idle wait would hang on it.
-        await context.UntilAsync(
-            () => Task.FromResult(probe.Logs.Entries.Any(e => e.EventName == "OutcomeNotRecorded")), "the node arms its retry to record the outcome");
         for (var second = 0; second < 30 && (await context.JobStorage.GetJobAsync(context.LastJobId!.Value))?.State != JobState.Succeeded; second++)
         {
             context.Clock.Advance(TimeSpan.FromSeconds(1));

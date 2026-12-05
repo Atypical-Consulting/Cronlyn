@@ -652,9 +652,11 @@ internal sealed partial class CronlynHostedService(
             }
             catch (Exception exception)
             {
+                // The retry is armed before the log: whoever reads the log knows the node now waits on the clock.
                 var delay = TimeSpan.FromSeconds(Math.Min(1 << Math.Min(retry, 5), 30));
+                var wait = Task.Delay(delay, timeProvider);
                 Log.OutcomeNotRecorded(logger, redactor.ForLogs(exception), job.Id, delay);
-                await Task.Delay(delay, timeProvider);
+                await wait;
             }
         }
 
