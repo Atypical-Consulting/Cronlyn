@@ -101,7 +101,7 @@ Feature: Dashboard runs and dead letters
     Then the 4 executions of "sync-invoices" and "charge-card" are "Enqueued" with a fresh retry budget
     And the 2 executions of "extract-invoice" are still "DeadLettered"
     And the audit log holds 4 "retry" entries from the source "dashboard" by the user, one per retried execution
-    And the toast reads "Retried 4 dead-lettered with HttpRequestException." with the button "Cancel them"
+    And the toast reads "Retried 4 dead-lettered of the jobs last failing with HttpRequestException." with the button "Cancel them"
     When the user clicks "Cancel them" in the toast
     Then the 4 executions of "sync-invoices" and "charge-card" are "Cancelled"
     And the 2 executions of "extract-invoice" are still "DeadLettered"
