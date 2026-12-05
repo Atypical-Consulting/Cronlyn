@@ -949,3 +949,23 @@ override Cronlyn.PollItem<TPayload>.GetHashCode() -> int
 override Cronlyn.PollItem<TPayload>.ToString() -> string!
 static Cronlyn.PollItem<TPayload>.operator !=(Cronlyn.PollItem<TPayload>? left, Cronlyn.PollItem<TPayload>? right) -> bool
 static Cronlyn.PollItem<TPayload>.operator ==(Cronlyn.PollItem<TPayload>? left, Cronlyn.PollItem<TPayload>? right) -> bool
+Cronlyn.IJobScheduler.EnqueueManyAsync(System.Collections.Generic.IReadOnlyList<Cronlyn.JobRequest!>! jobs, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.JobId>!>!
+Cronlyn.JobRequest
+Cronlyn.JobRequest.<Clone>$() -> Cronlyn.JobRequest!
+Cronlyn.JobRequest.Deconstruct(out string! JobName, out System.Text.Json.JsonElement? Payload, out Cronlyn.EnqueueOptions? Options, out System.DateTimeOffset? RunAt) -> void
+Cronlyn.JobRequest.Equals(Cronlyn.JobRequest? other) -> bool
+Cronlyn.JobRequest.JobName.get -> string!
+Cronlyn.JobRequest.JobName.init -> void
+Cronlyn.JobRequest.JobRequest(string! JobName, System.Text.Json.JsonElement? Payload = null, Cronlyn.EnqueueOptions? Options = null, System.DateTimeOffset? RunAt = null) -> void
+Cronlyn.JobRequest.Options.get -> Cronlyn.EnqueueOptions?
+Cronlyn.JobRequest.Options.init -> void
+Cronlyn.JobRequest.Payload.get -> System.Text.Json.JsonElement?
+Cronlyn.JobRequest.Payload.init -> void
+Cronlyn.JobRequest.RunAt.get -> System.DateTimeOffset?
+Cronlyn.JobRequest.RunAt.init -> void
+override Cronlyn.JobRequest.Equals(object? obj) -> bool
+override Cronlyn.JobRequest.GetHashCode() -> int
+override Cronlyn.JobRequest.ToString() -> string!
+static Cronlyn.JobRequest.Create<TJob>(object! payload, Cronlyn.EnqueueOptions? options = null, System.DateTimeOffset? runAt = null) -> Cronlyn.JobRequest!
+static Cronlyn.JobRequest.operator !=(Cronlyn.JobRequest? left, Cronlyn.JobRequest? right) -> bool
+static Cronlyn.JobRequest.operator ==(Cronlyn.JobRequest? left, Cronlyn.JobRequest? right) -> bool
