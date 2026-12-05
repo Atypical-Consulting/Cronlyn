@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Claims;
+using System.Text.Json;
 using Cronlyn.Engine;
 using Cronlyn.Storage;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -116,7 +117,8 @@ internal sealed class DashboardActions(
 
     public async Task TriggerAsync(string name) => await ActAsync(CronlynAction.Trigger, await TargetAsync(name), "trigger", () => scheduler.TriggerRecurringAsync(name));
 
-    public async Task PauseAsync(string name) => await ActAsync(CronlynAction.Pause, await TargetAsync(name), "pause", () => scheduler.PauseRecurringAsync(name));
+    public async Task PauseAsync(string name, string? reason = null)
+        => await ActAsync(CronlynAction.Pause, await TargetAsync(name), "pause", () => scheduler.PauseRecurringAsync(name, reason));
 
     public async Task ResumeAsync(string name) => await ActAsync(CronlynAction.Resume, await TargetAsync(name), "resume", () => scheduler.ResumeRecurringAsync(name));
 
@@ -131,7 +133,37 @@ internal sealed class DashboardActions(
     /// <summary>The target of an action on a whole queue, for the <c>Authorize</c> rules.</summary>
     public static JobTarget QueueTarget(string queue) => new(JobTargets.AnyJob, queue);
 
-    public async Task PauseQueueAsync(string queue) => await ActAsync(CronlynAction.Pause, QueueTarget(queue), "pause-queue", () => scheduler.PauseQueueAsync(queue));
+    public async Task PauseQueueAsync(string queue, string? reason = null)
+        => await ActAsync(CronlynAction.Pause, QueueTarget(queue), "pause-queue", () => scheduler.PauseQueueAsync(queue, reason));
+
+    /// <summary>
+    /// "Run again" on a succeeded job: enqueues a new execution of the same job with its payload, queue and tenant (the succeeded one stays as
+    /// it was), audited as <c>run-again</c> on the succeeded job with the new job's id. Needs <c>jobs:write</c>, like any enqueue.
+    /// </summary>
+    public async Task RunAgainAsync(JobId jobId)
+    {
+        var job = await storage.GetJobAsync(jobId);
+        await ActAsync(CronlynAction.Schedule, job is null ? new JobTarget(jobId.ToString(), null, jobId) : JobTargets.Of(job), "run-again", async () =>
+        {
+            if (job is not { State: JobState.Succeeded })
+            {
+                throw new InvalidOperationException("Only a succeeded execution runs again; retry a failed one instead.");
+            }
+
+            var id = await scheduler.EnqueueAsync(
+                job.JobName, job.Payload is null ? null : JsonElement.Parse(job.Payload), new EnqueueOptions { Queue = job.Queue, Tenant = job.Tenant });
+            await storage.AppendAuditAsync(new AuditEntry
+            {
+                Timestamp = clock.GetUtcNow(),
+                Actor = actor.Name,
+                Source = Source,
+                Action = "run-again",
+                Target = jobId.ToString(),
+                Result = id.ToString(),
+                Succeeded = true,
+            });
+        });
+    }
 
     public async Task ResumeQueueAsync(string queue) => await ActAsync(CronlynAction.Resume, QueueTarget(queue), "resume-queue", () => scheduler.ResumeQueueAsync(queue));
 

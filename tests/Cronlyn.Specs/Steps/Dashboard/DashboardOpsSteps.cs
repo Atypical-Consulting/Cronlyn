@@ -1,0 +1,82 @@
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Bunit;
+using Cronlyn.Dashboard.Internal.Pages;
+using Cronlyn.Specs.Steps.Shared;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+
+namespace Cronlyn.Specs.Steps.Dashboard;
+
+/// <summary>Dashboard.feature: queue pauses with a reason, the Needs attention panel and Run again.</summary>
+[Binding]
+public sealed partial class DashboardOpsSteps(CronlynTestContext context, DashboardDriver dashboard, OpsState ops)
+{
+    [When(@"^""([^""]+)"" pauses the queue ""([^""]+)"" on the dashboard with the reason ""([^""]+)""$")]
+    public async Task WhenAUserPausesTheQueue(string user, string queue, string reason)
+    {
+        await dashboard.BunitAsync();
+        dashboard.Authorization!.SetAuthorized(user);
+        var page = await dashboard.RenderAsync<Home>();
+        await page.Find($"[data-queue='{queue}'] input[name='reason']").ChangeAsync(new ChangeEventArgs { Value = reason });
+        await page.Find($"[data-queue='{queue}'] .queue-form button").ClickAsync(new MouseEventArgs());
+        page.FindAll(".alert").ShouldBeEmpty();
+    }
+
+    [Then(@"^the queues panel shows ""([^""]+)"" as ""([^""]+)""$")]
+    public async Task ThenTheQueuesPanelShows(string queue, string text)
+    {
+        var page = await dashboard.RenderAsync<Home>();
+        page.WaitForAssertion(() => Text(page.Find($"[data-queue='{queue}'] [data-queue-pause]").TextContent).ShouldBe(text));
+    }
+
+    [When(@"^an operator opens ""/cronlyn""$")]
+    public Task WhenAnOperatorOpensTheHomePage() => dashboard.RenderAsync<Home>();
+
+    [Then(@"^the ""Needs attention"" panel lists the paused queue ""([^""]+)"" with its reason and the (\d+) dead-lettered ""([^""]+)"" jobs$")]
+    public void ThenTheNeedsAttentionPanelLists(string queue, int dead, string name)
+    {
+        var page = dashboard.Page!;
+        page.WaitForAssertion(() =>
+        {
+            var paused = page.Find($"[data-health='QueuePaused'][data-target='{queue}']");
+            paused.TextContent.ShouldContain(ops.PauseReason.ShouldNotBeNull());
+            paused.QuerySelector("a")!.GetAttribute("href").ShouldNotBeNull().ShouldContain($"queue={queue}");
+
+            var deadLettered = page.Find($"[data-health='DeadLettered'][data-target='{name}']");
+            deadLettered.TextContent.ShouldContain($"'{name}' has {dead} dead-lettered jobs.");
+            deadLettered.QuerySelector("a")!.GetAttribute("href").ShouldNotBeNull().ShouldContain("state=DeadLettered");
+            page.FindAll("[data-health]").Count.ShouldBe(2);
+        });
+    }
+
+    [Given(@"^""([^""]+)"" succeeded after 1 attempt with the payload (\{.*\})$")]
+    public async Task GivenSucceededWithThePayload(string name, string payload)
+    {
+        await context.EnqueueAsync(name, JsonNode.Parse(payload)!.AsObject());
+        await context.WaitUntilIdleAsync();
+        var job = (await context.JobStorage.GetJobAsync(context.LastJobId!.Value)).ShouldNotBeNull();
+        (job.State, job.Attempt).ShouldBe((JobState.Succeeded, 1));
+    }
+
+    [Then(@"^a new ""([^""]+)"" execution is enqueued with the payload (\{.*\})$")]
+    public async Task ThenANewExecutionIsEnqueuedWithThePayload(string name, string payload)
+    {
+        var jobs = (await context.JobStorage.QueryJobsAsync(new Cronlyn.Storage.JobQuery { JobName = name })).Items;
+        var copy = jobs.Where(j => j.Id != context.LastJobId).ShouldHaveSingleItem();
+        JsonNode.DeepEquals(JsonNode.Parse(copy.Payload!), JsonNode.Parse(payload)).ShouldBeTrue(copy.Payload);
+    }
+
+    [Then(@"^the succeeded execution is unchanged$")]
+    public async Task ThenTheSucceededExecutionIsUnchanged()
+    {
+        var job = (await context.JobStorage.GetJobAsync(context.LastJobId!.Value)).ShouldNotBeNull();
+        (job.State, job.Attempt).ShouldBe((JobState.Succeeded, 1));
+    }
+
+    /// <summary>The text as a reader sees it: runs of white space as one space.</summary>
+    private static string Text(string html) => Spaces().Replace(html, " ").Trim();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Spaces();
+}

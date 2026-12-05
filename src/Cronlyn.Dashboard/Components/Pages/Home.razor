@@ -126,32 +126,36 @@
     </section>
 
     <div class="side">
-        @if (Registry.All.Count > 0)
-        {
-            <section class="panel" aria-labelledby="health">
-                <div class="panel-head">
-                    <h2 id="health">Health</h2>
-                    <span class="hint">Every few seconds</span>
-                </div>
-                @if (_health.Count == 0)
-                {
-                    <p class="empty">Every job is healthy.</p>
-                }
-                else
-                {
-                    <ul class="rec health">
-                        @foreach (var item in _health)
-                        {
-                            <li @key="item.IncidentId" data-health-kind="@item.Kind">
-                                <span><span class="tag @(item.Kind == HealthItemKind.Slow ? "tag-warn" : "tag-error")">@Ui.Icon("triangle-alert")@HealthLabel(item.Kind)</span> <a class="mono strong" href="jobs/@Uri.EscapeDataString(item.JobName)">@item.JobName</a></span>
-                                <span class="next"><span class="sr-only">Since </span>@Ui.When(item.Since, Now)</span>
-                                <span class="health-message" data-health-message>@item.Message</span>
-                            </li>
-                        }
-                    </ul>
-                }
-            </section>
-        }
+        @* What IJobScheduler.GetHealthAsync reports, most serious first: the same answer as get_health and GET /v1/health. *@
+        <section class="panel" aria-labelledby="attention">
+            <div class="panel-head">
+                <h2 id="attention">Needs attention</h2>
+            </div>
+            @if (_health.Count == 0)
+            {
+                <p class="hint">Nothing needs attention.</p>
+            }
+            else
+            {
+                <ul class="rec attention">
+                    @foreach (var item in _health)
+                    {
+                        <li @key="(item.Kind, item.Target)" data-health="@item.Kind" data-target="@item.Target">
+                            @if (HealthLink(item) is { } link)
+                            {
+                                <a class="mono strong" href="@link">@item.Target</a>
+                            }
+                            else
+                            {
+                                <span class="mono strong">@item.Target</span>
+                            }
+                            <span class="next"><span class="tag @(item.Kind <= HealthItemKind.NoLiveNode ? "tag-danger" : "tag-warn")">@HealthLabel(item.Kind)</span></span>
+                            <span class="when">@item.Message</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
 
         @if (Actions.AlertChannels is { Count: > 0 } channels)
         {
@@ -220,18 +224,23 @@
                                 {
                                     <text>Running</text>
                                 }
-                                @if (Can(queue.IsPaused ? CronlynAction.Resume : CronlynAction.Pause, DashboardActions.QueueTarget(queue.Name)))
+                                @if (queue.IsPaused && Can(CronlynAction.Resume, DashboardActions.QueueTarget(queue.Name)))
                                 {
-                                    @if (queue.IsPaused)
-                                    {
-                                        <button type="button" class="btn btn-sm" @onclick="@(() => RunAsync(a => a.ResumeQueueAsync(queue.Name)))">@Ui.Icon("play")Resume<span class="sr-only"> queue @queue.Name</span></button>
-                                    }
-                                    else
-                                    {
-                                        <button type="button" class="btn btn-sm" @onclick="@(() => RunAsync(a => a.PauseQueueAsync(queue.Name)))">@Ui.Icon("pause")Pause<span class="sr-only"> queue @queue.Name</span></button>
-                                    }
+                                    <button type="button" class="btn btn-sm" @onclick="@(() => RunAsync(a => a.ResumeQueueAsync(queue.Name)))">@Ui.Icon("play")Resume<span class="sr-only"> queue @queue.Name</span></button>
                                 }
                             </span>
+                            @if (queue.IsPaused)
+                            {
+                                <span class="when" data-queue-pause>Paused@(queue.PausedBy is { } by ? $" by {by} " : " ")@Ui.When(queue.PausedAt, Now)@(queue.PauseReason is { } reason ? $": {reason}" : null)</span>
+                            }
+                            else if (Can(CronlynAction.Pause, DashboardActions.QueueTarget(queue.Name)))
+                            {
+                                <span class="queue-form">
+                                    <input name="reason" class="input" autocomplete="off" placeholder="Reason (optional)" aria-label="@($"Reason to pause the queue {queue.Name}")"
+                                           value="@_pauseReasons.GetValueOrDefault(queue.Name)" @onchange="@(e => _pauseReasons[queue.Name] = e.Value as string)" />
+                                    <button type="button" class="btn btn-sm" @onclick="@(() => PauseQueueAsync(queue.Name))">@Ui.Icon("pause")Pause<span class="sr-only"> queue @queue.Name</span></button>
+                                </span>
+                            }
                         </li>
                     }
                 </ul>
@@ -271,6 +280,8 @@
 @code {
     private IReadOnlyList<RecurringJob> _recurring = [];
     private IReadOnlyList<QueueStatus> _queues = [];
+    private IReadOnlyList<HealthItem> _health = [];
+    private readonly Dictionary<string, string?> _pauseReasons = new(StringComparer.Ordinal);
     private IReadOnlyList<JobExecution> _executions = [];
     private Dictionary<JobState, long> _counts = [];
     private List<(DateTimeOffset Day, IReadOnlyList<(string Currency, decimal Amount)> Amounts)> _spend = [];
@@ -285,8 +296,6 @@
     private int? _replayed;
     private string? _formFor;
     private string? _name, _state, _queue, _tags, _from, _to;
-    private IReadOnlyList<Cronlyn.Engine.AlertItem> _health = [];
-    private DateTimeOffset? _healthAt;
     private readonly HashSet<string> _tested = new(StringComparer.Ordinal);
 
     protected override async Task LoadAsync()
@@ -348,41 +357,9 @@
 
         // Queues an Authorize rule hides from this user are left out, like their jobs.
         _queues = [.. (await Scheduler.GetQueuesAsync()).Where(q => Can(CronlynAction.Read, DashboardActions.QueueTarget(q.Name)))];
+        _health = await HealthAsync();
         await LoadSpendAsync();
-        await LoadHealthAsync();
     }
-
-    /// <summary>
-    /// The health items of the registered jobs (the rules alerts follow), those an Authorize rule hides left out.
-    /// ponytail: read every 5 seconds, a few storage reads per registered job; cache them per node if many dashboards stay open.
-    /// </summary>
-    private async Task LoadHealthAsync()
-    {
-        if (Registry.All.Count == 0 || (_healthAt is { } at && Now - at < TimeSpan.FromSeconds(5)))
-        {
-            return;
-        }
-
-        _healthAt = Now;
-        var items = await Cronlyn.Engine.AlertRules.AllAsync(Storage, Registry, Redactor, Now, CancellationToken.None);
-        var visible = new List<Cronlyn.Engine.AlertItem>();
-        foreach (var item in items)
-        {
-            if (!Actions.HasRules || Can(CronlynAction.Read, await Actions.TargetAsync(item.JobName)))
-            {
-                visible.Add(item);
-            }
-        }
-
-        _health = visible;
-    }
-
-    private static string HealthLabel(HealthItemKind kind) => kind switch
-    {
-        HealthItemKind.MissedDeadline => "Missed deadline",
-        HealthItemKind.NoRecentSuccess => "No recent success",
-        _ => kind.ToString(),
-    };
 
     /// <summary>Posts a test message to the channel (jobs:write); a refusal shows as the page's error, with the channel's answer.</summary>
     private async Task SendTestAlertAsync(string channel)
@@ -428,6 +405,63 @@
             ["tag"] = tags.Contains(tag, StringComparer.Ordinal) ? tags : [.. tags, tag],
             ["cursor"] = null,
         });
+    }
+
+    /// <summary>The health items about what this user may see: an item on a job or queue a rule hides is left out.</summary>
+    /// <remarks>ponytail: read on every refresh, a few storage reads per registered job (the alert rules); cache per node if many dashboards stay open.</remarks>
+    private async Task<IReadOnlyList<HealthItem>> HealthAsync()
+    {
+        var items = (await Scheduler.GetHealthAsync()).Items;
+        if (!Actions.HasRules)
+        {
+            return items;
+        }
+
+        var visible = new List<HealthItem>();
+        foreach (var item in items)
+        {
+            var target = item.Kind switch
+            {
+                HealthItemKind.QueuePaused => DashboardActions.QueueTarget(item.Target),
+                HealthItemKind.NodeDead => null,
+                _ => await Actions.TargetAsync(item.Target),
+            };
+            if (target is null || Can(CronlynAction.Read, target))
+            {
+                visible.Add(item);
+            }
+        }
+
+        return visible;
+    }
+
+    /// <summary>Where an item leads: the job's page, or the executions list filtered on what it is about.</summary>
+    private string? HealthLink(HealthItem item) => item.Kind switch
+    {
+        HealthItemKind.DeadLettered => Navigator.GetUriWithQueryParameters(new Dictionary<string, object?> { ["name"] = item.Target, ["state"] = nameof(JobState.DeadLettered), ["cursor"] = null }),
+        HealthItemKind.QueuePaused => Navigator.GetUriWithQueryParameters(new Dictionary<string, object?> { ["queue"] = item.Target, ["cursor"] = null }),
+        HealthItemKind.NodeDead => null,
+        _ => $"jobs/{Uri.EscapeDataString(item.Target)}",
+    };
+
+    private static string HealthLabel(HealthItemKind kind) => kind switch
+    {
+        HealthItemKind.Failing => "Failing",
+        HealthItemKind.Slow => "Slow",
+        HealthItemKind.MissedDeadline => "Missed deadline",
+        HealthItemKind.NoRecentSuccess => "No recent success",
+        HealthItemKind.NoLiveNode => "No live node",
+        HealthItemKind.DeadLettered => "Dead-lettered",
+        HealthItemKind.Paused => "Paused",
+        HealthItemKind.QueuePaused => "Queue paused",
+        _ => "Node dead",
+    };
+
+    private async Task PauseQueueAsync(string queue)
+    {
+        var reason = _pauseReasons.GetValueOrDefault(queue)?.Trim();
+        await RunAsync(a => a.PauseQueueAsync(queue, string.IsNullOrEmpty(reason) ? null : reason));
+        _pauseReasons.Remove(queue);
     }
 
     /// <summary>Today's LLM spend, read on every refresh, and the 6 days before, read once: they no longer change.</summary>
