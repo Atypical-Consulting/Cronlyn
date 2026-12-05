@@ -12,6 +12,10 @@ public class ScheduleMathTests
     [Fact]
     public void A_null_name_is_not_valid() => ScheduleMath.IsValidName(null).ShouldBeFalse();
 
+    [Fact]
+    public void A_name_that_does_not_start_with_a_letter_or_a_digit_is_refused()
+        => Should.Throw<CronlynException>(() => ScheduleMath.ValidateName("-report")).Code.ShouldBe(CronlynErrorCodes.ScheduleInvalid);
+
     [Theory]
     [InlineData("0 2 * * *", null)]
     [InlineData(null, "00:45:00")]

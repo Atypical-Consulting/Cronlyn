@@ -1,5 +1,6 @@
 using Cronlyn.Engine;
 using Cronlyn.Storage;
+using Cronlyn.Tests.Payloads;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Cronlyn.Tests;
@@ -25,6 +26,25 @@ public class RateLimiterTests
 
         (counter, throttled.RetryAt, throttled.Reason, throttled.Message).ShouldBe(($"cronlyn:rate:job:report:*:{start.UtcTicks}", start.AddMinutes(1), "rate-limit", "held back"));
         (await RateLimiter.AddAsync(storage, counter, 0, start, TimeSpan.FromMinutes(1))).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Each_rate_limit_key_has_its_own_window()
+    {
+        await using var host = await TestHost.StartAsync(
+            cronlyn => cronlyn.AddFlakyJob(job => job.RateLimit(1, TimeSpan.FromMinutes(1)).RateLimitKey(ticket => ticket.Code)), start: false);
+        string[] codes = ["eu", "us", "eu"];
+        foreach (var code in codes)
+        {
+            await host.Jobs.EnqueueAsync<Flaky>(new Ticket(code, level: 0), cancellationToken: TestContext.Current.CancellationToken);
+        }
+
+        await host.StartNodeAsync();
+        await host.RunUntilDoneAsync(maxClockMoves: 0);
+
+        var jobs = (await host.Storage.QueryJobsAsync(new JobQuery { JobName = "flaky", Limit = 10 })).Items;
+        jobs.Count(j => j.State == JobState.Succeeded).ShouldBe(2);
+        jobs.Single(j => j.State == JobState.Scheduled).DueAt.ShouldBe(TestHost.Start.AddMinutes(1));
     }
 
     [Fact]
