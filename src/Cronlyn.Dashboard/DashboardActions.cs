@@ -320,6 +320,27 @@ internal sealed class DashboardActions(
     /// <summary>The page size of a bulk retry or cancel: each page is changed, and its progress shown, before the next is read.</summary>
     public const int BulkPageSize = 50;
 
+    /// <summary>The job page's "Retry all": replays, a page of 50 at a time, every dead-lettered job that matches the filter and that the rules let the user retry; returns how many.</summary>
+    public async Task<int> RetryManyAsync(JobFilter filter)
+    {
+        var query = JobScheduler.ToQuery(filter, [JobState.DeadLettered]);
+        var createdBefore = clock.GetUtcNow().AddTicks(1);
+        var count = 0;
+        string? cursor = null;
+        do
+        {
+            var page = await PageAsync(BulkKind.Retry, query, createdBefore, cursor);
+            count += (await ChangeAsync(BulkKind.Retry, page.Ids)).Count;
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+
+        return count;
+    }
+
+    /// <summary>How many jobs the job page's "Retry all" would replay for this user: with rules, only those they allow.</summary>
+    public Task<long> CountRetryableAsync(JobFilter filter) => CountChangeableAsync(BulkKind.Retry, JobScheduler.ToQuery(filter, [JobState.DeadLettered]));
+
     private static CronlynAction Action(BulkKind kind) => kind == BulkKind.Retry ? CronlynAction.Retry : CronlynAction.Cancel;
 
     private static string AuditAction(BulkKind kind) => kind == BulkKind.Retry ? "retry" : "cancel";
