@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Cronlyn.Engine;
 
-/// <summary>The dates on which a recurring job does not run (<see cref="JobBuilder.SkipOn(DateOnly[])"/>, <see cref="JobBuilder.SkipOn(string)"/>).</summary>
+/// <summary>The dates on which a recurring job does not run (<see cref="JobBuilderExtensions.SkipOn{T}(T, DateOnly[])"/>, <see cref="JobBuilderExtensions.SkipOn{T}(T, string)"/>).</summary>
 internal static class Holidays
 {
     /// <summary>The job metadata key of a skipped occurrence's reason.</summary>

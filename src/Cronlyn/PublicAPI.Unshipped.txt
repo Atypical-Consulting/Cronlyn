@@ -2,7 +2,6 @@
 Cronlyn.Storage.IJobStorage.AcquireBatchAsync(Cronlyn.Storage.AcquireRequest! request, int maxJobs, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.Storage.JobLease!>!>!
 Cronlyn.Storage.JobQuery.NodeId.get -> string?
 Cronlyn.Storage.JobQuery.NodeId.init -> void
-Cronlyn.JobBuilder.RequireSuccessWithin(System.TimeSpan window) -> Cronlyn.JobBuilder!
 Cronlyn.JobBuilder.SuccessWindow.get -> System.TimeSpan?
 Cronlyn.Storage.AuditQuery.Action.get -> string?
 Cronlyn.Storage.AuditQuery.Action.init -> void
@@ -105,7 +104,6 @@ Cronlyn.EnqueueOptions.Debounce.get -> bool
 Cronlyn.EnqueueOptions.Debounce.init -> void
 Cronlyn.Storage.NewJob.Debounce.get -> bool
 Cronlyn.Storage.NewJob.Debounce.init -> void
-Cronlyn.JobBuilder.RateLimit(int executions, System.TimeSpan per) -> Cronlyn.JobBuilder!
 Cronlyn.JobBuilder<TPayload>.RateLimitKey(System.Func<TPayload, string!>! key) -> Cronlyn.JobBuilder<TPayload>!
 Cronlyn.IJobScheduler.GetQueuesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.QueueStatus!>!>!
 Cronlyn.IJobScheduler.PauseQueueAsync(string! queue, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
@@ -127,8 +125,6 @@ static Cronlyn.QueueStatus.operator ==(Cronlyn.QueueStatus? left, Cronlyn.QueueS
 Cronlyn.CronlynSecurityBuilder.PayloadPermission.get -> Cronlyn.CronlynPermissions
 Cronlyn.CronlynSecurityBuilder.PayloadPermission.set -> void
 Cronlyn.CronlynBuilder.AddCalendar(string! name, System.Collections.Generic.IEnumerable<System.DateOnly>! dates) -> Cronlyn.CronlynBuilder!
-Cronlyn.JobBuilder.SkipOn(params System.DateOnly[]! dates) -> Cronlyn.JobBuilder!
-Cronlyn.JobBuilder.SkipOn(string! calendar) -> Cronlyn.JobBuilder!
 const Cronlyn.CronlynErrorCodes.BackfillRange = "CRN-BACKFILL-RANGE" -> string!
 Cronlyn.IJobScheduler.BackfillAsync(string! name, System.DateTimeOffset first, System.DateTimeOffset last, bool dryRun = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.BackfillResult!>!
 Cronlyn.BackfillResult
@@ -317,3 +313,10 @@ Cronlyn.Storage.InMemoryJobStorage.QueryAuditAsync(Cronlyn.Storage.AuditQuery! q
 Cronlyn.Page<T>.NextCursor.get -> string?
 Cronlyn.JobFilter.Queue.get -> string?
 override Cronlyn.JobFilter.ToString() -> string!
+*REMOVED*Cronlyn.JobBuilder.RequireRole(string! role) -> Cronlyn.JobBuilder!
+static Cronlyn.JobBuilderExtensions.RequireSuccessWithin<T>(this T! job, System.TimeSpan window) -> T!
+static Cronlyn.JobBuilderExtensions.SkipOn<T>(this T! job, params System.DateOnly[]! dates) -> T!
+static Cronlyn.JobBuilderExtensions.SkipOn<T>(this T! job, string! calendar) -> T!
+static Cronlyn.JobBuilderExtensions.RateLimit<T>(this T! job, int executions, System.TimeSpan per) -> T!
+static Cronlyn.JobBuilderExtensions.RequireRole<T>(this T! job, string! role) -> T!
+Cronlyn.JobBuilderExtensions

@@ -47,7 +47,7 @@ public static class CronlynServiceCollectionExtensions
 
     /// <summary>
     /// Registers the <c>cronlyn-storage</c> health check, <c>Unhealthy</c> when the storage provider is unreachable, and a
-    /// <c>cronlyn-job:&lt;name&gt;</c> check per job declared with <see cref="JobBuilder.RequireSuccessWithin"/>. All carry the tag <c>cronlyn</c>.
+    /// <c>cronlyn-job:&lt;name&gt;</c> check per job declared with <see cref="JobBuilderExtensions.RequireSuccessWithin{T}"/>. All carry the tag <c>cronlyn</c>.
     /// </summary>
     public static IHealthChecksBuilder AddCronlyn(this IHealthChecksBuilder builder)
     {

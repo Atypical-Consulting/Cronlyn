@@ -25,7 +25,7 @@ public sealed class CronlynBuilder
     /// <summary>True in client mode: the application stores jobs and never runs them.</summary>
     internal bool IsClient { get; }
 
-    /// <summary>The shared calendars, by name: dates on which the recurring jobs that name them (<see cref="JobBuilder.SkipOn(string)"/>) do not run.</summary>
+    /// <summary>The shared calendars, by name: dates on which the recurring jobs that name them (<see cref="JobBuilderExtensions.SkipOn{T}(T, string)"/>) do not run.</summary>
     internal Dictionary<string, HashSet<DateOnly>> Calendars { get; } = [with(StringComparer.Ordinal)];
 
     /// <summary>
