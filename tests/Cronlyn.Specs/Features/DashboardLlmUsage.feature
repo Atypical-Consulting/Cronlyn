@@ -72,7 +72,7 @@ Feature: Dashboard LLM usage
     And "summarize-ticket" has run 1 time today, using 1000 input tokens and 200 output tokens each time
     When an operator opens the LLM usage page
     Then "By job today" lists, in that order:
-      | Job              | Model   | Calls | Tokens | Est. cost  | Budget                                           |
+      | Job              | Model   | Calls | Tokens | Est. cost  | Budget                                            |
       | summarize-ticket | default | 1     | 1.2k   | 0.0045 EUR | Queue ai-capped: daily limit of 0.004 EUR reached |
 
   Scenario: A job an Authorize rule hides is left out of the figures that would reveal it

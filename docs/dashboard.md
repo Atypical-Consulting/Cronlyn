@@ -50,10 +50,11 @@ Every page has its own address under the dashboard's path, and the sidebar group
 
 | Group | Page | Address | What it shows |
 | ----- | ---- | ------- | ------------- |
-| Monitor | Overview | `/cronlyn` | The [health, the load and what runs next](#overview), and what the LLM jobs spent |
+| Monitor | Overview | `/cronlyn` | The [health, the load and what runs next](#overview) |
 | Monitor | Factory floor | `/cronlyn/floor` | The [factory floor](#factory-floor) full size: queues, workers, shipped jobs and dead letters, with a camera |
 | Monitor | Runs | `/cronlyn/runs` | Every execution, newest first, with [state tabs and a filter bar](#runs-and-dead-letters) |
 | Monitor | Dead letters | `/cronlyn/dead-letters` | Only the dead-lettered executions, [by execution or by error](#by-error), with **Retry all** |
+| Monitor | LLM usage | `/cronlyn/llm` | What the [LLM calls](#llm-usage) cost today and on the 6 days before, by job and by model |
 | Configure | Schedules | `/cronlyn/schedules` | The [recurring jobs](#schedules), soonest first, and **Run now** |
 | Configure | Queues | `/cronlyn/queues` | The [queues](#queues), highest priority first, what waits in each; pause or resume one |
 | Configure | Workers | `/cronlyn/workers` | The live [workers](#workers) and those lost in the last 24 hours, and what each runs |
@@ -98,7 +99,7 @@ Every count from 1 000 up is written in metric form with one decimal (`490.2k`),
 
 While [rules for single jobs](security.md#rules-for-single-jobs) are set, the Running, Succeeded and Dead-lettered tiles show "–", the headline carries no count of them, Throughput is hidden (a count would reveal the jobs a rule hides), and Needs attention, Queues and Next runs list only what you may see.
 
-On a phone, Needs attention comes first, the tiles go in pairs without their sparklines, and every panel takes the full width. The LLM spend of the last 7 days follows the Overview, as described in [LLM cost](#llm-cost).
+On a phone, Needs attention comes first, the tiles go in pairs without their sparklines, and every panel takes the full width.
 
 ## Factory floor
 
@@ -229,7 +230,7 @@ From top to bottom, the sheet shows:
 - **The actions**, right after the facts: **Retry** (**Run again** on a succeeded execution), **Cancel**, **Delete**, **Explain** (on a failed execution) and **Open job**. An action that does not apply stays visible, disabled, with the reason on hover ("A running execution cannot be retried", "A dead-lettered execution has nothing left to cancel"); one the user may not do is hidden, and the server refuses it. Retry, Run again and Cancel keep the sheet open and show a toast with their real inverse; Delete asks first, then closes the sheet and says what it deleted. See [Actions](#actions).
 - **Progress**, while the execution runs and reports it: `Progress` and `40 %` over a bar.
 - **Timeline**: `Waiting in queue` from its creation to its first attempt, then each attempt (`Attempt 1 · failed`, `Attempt 3 · running`) with its duration, and `Backoff` between two attempts, drawn on one time axis.
-- **LLM usage**, for an execution whose attempts called a model: one row per attempt with the model, the input and output tokens and the estimated cost, and their total ("1.8k in · 500 out", the exact count on hover). Storage keeps no timing per call, so the calls inside an attempt are not drawn. See [LLM cost](#llm-cost).
+- **LLM usage**, for an execution whose attempts called a model: one row per attempt with the model, the input and output tokens and the estimated cost, and their total ("1.8k in · 500 out", the exact count on hover). Storage keeps no timing per call, so the calls inside an attempt are not drawn. See [LLM usage](#llm-usage).
 - **Run report**: the summary and the metrics of the latest attempt that recorded one.
 - **Logs**: each line with its UTC clock time, its level (`Info`, `Warn`, `Error`...) and its message, secrets redacted, marked `live` while the execution runs. The list follows new lines, and holds still once you scroll up.
 - **Stack trace**, folded: the latest failed attempt's, with file paths cut to their last folder until **Show full file paths** (then **Cut file paths**).
@@ -278,12 +279,26 @@ With `jobs:write`, **Send test alert** posts a test message to the channel at on
 
 The page lists channels, not incidents: what is wrong right now ("sync-invoices is failing") shows in the Overview's **Needs attention** panel, which the page links to, with the other [health items](alerts.md#what-alerts), each with when it started and a link to the job's page.
 
-## LLM cost
+## LLM usage
 
-For [LLM jobs](llm-jobs.md#cost-per-execution-and-per-day) whose model has a price, the dashboard shows what the calls cost:
+For [LLM jobs](llm-jobs.md#cost-per-execution-and-per-day), the LLM usage page (`<dashboard path>/llm`, in the sidebar under **Monitor** after Dead letters, and in the command palette as "LLM usage") shows what the calls cost. Its head says: "Estimated from the token counts providers return and the prices you configured with `ai.AddModel`. Check the provider's invoice for the real figure."
 
-- the Overview, today's estimated spend (UTC day) and the 6 days before, per currency;
-- an execution's sheet, each attempt's model, input and output tokens and estimated cost, and their total.
+| Tile | Value | Caption |
+| ---- | ----- | ------- |
+| Spend today | Today's estimated spend (UTC day), per currency | "estimated · yesterday 0.0042 EUR" |
+| Calls today | The provider calls made today, structured-output retries included | "from 7 jobs" |
+| Tokens today | Input plus output tokens of today's calls | "prompt and completion" |
+| Over budget | How many jobs stopped at their token budget today | "summarize-thread stopped at its token budget", linking to that job's page, or "No job hit its budget" |
+
+- **Spend per UTC day**: a bar chart of today and the 6 days before ("Sun 29" ... "Fri 4", "Today"), one series per currency; a table hidden from sight gives screen readers the same figures.
+- **By model today**: each model alias, as registered with `ai.AddModel` (after a fallback, the fallback's alias), with its share of today's spend and its estimated cost, most expensive first.
+- **By job today**, most expensive first: Job (a link to its page), Model, Calls, Tokens, Est. cost, Share and Budget. Budget reads "Exceeded: 1.7k of 600 tokens" when an execution of the job stopped at its [token budget](llm-jobs.md#token-budget-per-execution) today, "Queue ai-capped: daily limit of 0.004 EUR reached" when the job's queue reached its [daily cost limit](llm-jobs.md#daily-cost-limit) today, otherwise "–". On a phone, only Job and Est. cost show.
+
+Amounts under 1 show 4 decimals ("0.0090 EUR"), from 1 up 2 decimals ("41.20 EUR"), zero "0 EUR"; the exact amount is on hover ("0.009 EUR"). Several currencies are joined: "0.0090 EUR + 0.0021 USD", and the share bars are left out. Counts from 1 000 up read "3.9k", the exact value on hover. Calls, tokens and cost per job and model are kept for today only; the 6 days before show the day totals. Before any LLM call today and any priced call in the last 7 days, the page says "No priced LLM call yet. Give a model a price with `ai.AddModel` to see estimated spend per day, per job and per model."
+
+The page has no action, so `jobs:read` is enough. A job an [Authorize rule](security.md#rules-for-single-jobs) hides from you is left out of By job today, By model today, Calls, Tokens and Over budget; Spend today and the spend per UTC day stay the day's total.
+
+An execution's sheet shows each attempt's model, input and output tokens and estimated cost, and their total. The Overview's "LLM spend today" tile links to this page.
 
 The amounts are estimates, from the token counts the provider returns and the prices you configured: check your provider's invoice for the real figure.
 

@@ -174,7 +174,8 @@ The analyzers ship inside the `Cronlyn` package.
 | Shortest wait after HTTP 429 | 1 second (`Retry-After: 0` or a past date counts as 1 second) |
 | Model fallback | After 3 consecutive attempts with the provider unavailable (HTTP 429 and invalid output excluded) |
 | LLM prompt and response in traces | Off |
-| LLM spend per UTC day | Recorded for models with a price, kept 32 days; the dashboard shows the last 7 days |
+| LLM spend per UTC day | Recorded for models with a price, kept 32 days; the dashboard's LLM usage page shows the last 7 days |
+| LLM usage per job and model | Calls, input and output tokens and estimated cost per UTC day for every LLM call (cost for models with a price), kept 2 days; the dashboard's LLM usage page shows today |
 | Python jobs (`cronlyn.AddPython`) | `uv run --script <full path>` (`UvPath` `"uv"`, looked up on `PATH`); with `Interpreter`, `<Interpreter> <full path>`; working directory `ContentRootPath`; log lines cut at 4,000 characters; the last 20 lines of standard error in a `CRN-SCRIPT-EXIT` error |
 | Stopping a Python job (`StopGracePeriod`) | 10 seconds between `SIGTERM` and killing the process tree (Windows: killed at once) |
 | Node.js jobs (`cronlyn.AddNode`) | `<NodePath> <full path>` (`NodePath` `"node"`, looked up on `PATH`), no other argument or flag; working directory `ContentRootPath`; packages from the `node_modules` next to the script or above it, never installed by Cronlyn |
