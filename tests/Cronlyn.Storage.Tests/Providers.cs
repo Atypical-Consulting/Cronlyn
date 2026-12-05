@@ -46,6 +46,38 @@ public sealed class MySqlStorageTests : EntityFrameworkCoreStorageTests
     protected override string Provider => "MySQL";
 }
 
+/// <summary>The same contract with the DbContext pooled (<c>AddDbContextPool</c>), the registration the docs show.</summary>
+public sealed class SqlitePooledStorageTests : EntityFrameworkCoreStorageTests
+{
+    protected override string Provider => "SQLite";
+
+    protected override bool Pooled => true;
+}
+
+[Trait("Category", "infra")]
+public sealed class PostgreSqlPooledStorageTests : EntityFrameworkCoreStorageTests
+{
+    protected override string Provider => "PostgreSQL";
+
+    protected override bool Pooled => true;
+}
+
+[Trait("Category", "infra")]
+public sealed class SqlServerPooledStorageTests : EntityFrameworkCoreStorageTests
+{
+    protected override string Provider => "SQL Server";
+
+    protected override bool Pooled => true;
+}
+
+[Trait("Category", "infra")]
+public sealed class MySqlPooledStorageTests : EntityFrameworkCoreStorageTests
+{
+    protected override string Provider => "MySQL";
+
+    protected override bool Pooled => true;
+}
+
 [Trait("Category", "infra")]
 public sealed class RedisStorageTests : StorageContractTests
 {
@@ -71,16 +103,59 @@ public abstract partial class EntityFrameworkCoreStorageTests : StorageContractT
 {
     protected abstract string Provider { get; }
 
-    protected override Task<StorageHarness> CreateAsync() => StorageHarness.EntityFrameworkCoreAsync(Provider);
+    /// <summary>The DbContext is registered with <c>AddDbContextPool</c> instead of <c>AddDbContext</c>.</summary>
+    protected virtual bool Pooled => false;
 
-    private async Task<ServiceProvider> ServicesAsync()
+    protected override Task<StorageHarness> CreateAsync() => StorageHarness.EntityFrameworkCoreAsync(Provider, Pooled);
+
+    private async Task<ServiceProvider> ServicesAsync(int? poolSize = null)
     {
         var configure = await TestDatabases.ConfigureAsync(Provider);
         await TestDatabases.CreateTablesAsync(configure);
         var services = new ServiceCollection();
-        services.AddDbContext<CronlynTestDbContext>(configure);
+        _ = (Pooled, poolSize) switch
+        {
+            (_, { } size) => services.AddDbContextPool<CronlynTestDbContext>(configure, size),
+            (true, null) => services.AddDbContextPool<CronlynTestDbContext>(configure),
+            _ => services.AddDbContext<CronlynTestDbContext>(configure),
+        };
         services.AddCronlyn(c => c.UseEntityFrameworkCore<CronlynTestDbContext>());
         return services.BuildServiceProvider();
+    }
+
+    /// <summary>
+    /// A pooled DbContext goes back to the pool when its scope ends and serves the next scope: nothing Cronlyn did with it (a transaction
+    /// left open by the app, the rows it wrote) may reach the next request.
+    /// </summary>
+    [Fact]
+    public async Task A_pooled_DbContext_carries_nothing_into_the_next_scope()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = await ServicesAsync(poolSize: 1);
+        var abandoned = Job();
+        var next = Job(created: T0.AddSeconds(1));
+        CronlynTestDbContext first;
+        await using (var scope = services.CreateAsyncScope())
+        {
+            first = scope.ServiceProvider.GetRequiredService<CronlynTestDbContext>();
+            await first.Database.BeginTransactionAsync(ct); // never committed: the scope ends with it open
+            await scope.ServiceProvider.GetRequiredService<IJobStorage>().EnqueueAsync(abandoned with { Tenant = "acme" }, ct);
+            (await scope.ServiceProvider.GetRequiredService<IJobStorage>().AcquireBatchAsync(Acquire(), 1, ct)).ShouldHaveSingleItem();
+        }
+
+        await using (var scope = services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CronlynTestDbContext>();
+            db.ShouldBeSameAs(first); // the pool of one gave the same instance back
+            db.Database.CurrentTransaction.ShouldBeNull();
+            db.ChangeTracker.Entries().ShouldBeEmpty();
+            await scope.ServiceProvider.GetRequiredService<IJobStorage>().EnqueueAsync(next, ct);
+        }
+
+        await using var check = services.CreateAsyncScope();
+        var storage = check.ServiceProvider.GetRequiredService<IJobStorage>();
+        (await storage.GetJobAsync(abandoned.Id, ct)).ShouldBeNull();
+        (await storage.GetJobAsync(next.Id, ct)).ShouldNotBeNull().State.ShouldBe(JobState.Enqueued);
     }
 
     [Fact]

@@ -73,7 +73,7 @@ public sealed class SendWelcomeEmail(IEmailSender email) : IJob<WelcomeEmailPayl
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddDbContext<AppDbContext>(o =>
+builder.Services.AddDbContextPool<AppDbContext>(o =>
     o.UseNpgsql(builder.Configuration.GetConnectionString("app")));
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 

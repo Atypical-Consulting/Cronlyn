@@ -68,7 +68,7 @@ At compile time the source generator creates an `AddSendWelcomeEmailJob()` metho
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddDbContext<AppDbContext>(o =>
+builder.Services.AddDbContextPool<AppDbContext>(o =>
     o.UseNpgsql(builder.Configuration.GetConnectionString("app")));
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 
@@ -93,6 +93,8 @@ app.Run();
 ```
 
 `EnqueueAsync` stores the job and returns its id. The job runs as soon as a worker is free.
+
+`AddDbContextPool` reuses DbContext instances instead of building one per request, which makes each enqueue cheaper. `AddDbContext` works too; see [Register the DbContext](storage-and-clustering.md#register-the-dbcontext) for when pooling is allowed.
 
 ## 5. Add a recurring job
 

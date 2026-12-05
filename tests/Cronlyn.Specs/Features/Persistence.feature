@@ -46,6 +46,37 @@ Feature: Persistence
     And the transaction is rolled back
     Then no job exists
 
+  Scenario Outline: The application's DbContext is registered with or without pooling
+    Given Cronlyn stores jobs in "<provider>" through the application's DbContext, registered with <registration>
+    When an order and "send-order-confirmation" are saved in a transaction that is rolled back, then in one that commits
+    And 40 more jobs are enqueued
+    Then only the committed order is stored
+    And the committed "send-order-confirmation" and the 40 jobs each run exactly once
+
+    Examples:
+      | provider | registration     |
+      | SQLite   | AddDbContext     |
+      | SQLite   | AddDbContextPool |
+
+  # Needs Docker: each database server runs in a container started by the step definitions.
+  @infra
+  Scenario Outline: The application's DbContext is registered with or without pooling on a database server
+    Given Cronlyn stores jobs in "<provider>" through the application's DbContext, registered with <registration>
+    And 2 nodes are running
+    When an order and "send-order-confirmation" are saved in a transaction that is rolled back, then in one that commits
+    And 40 more jobs are enqueued across the nodes
+    Then only the committed order is stored
+    And the committed "send-order-confirmation" and the 40 jobs each run exactly once
+
+    Examples:
+      | provider   | registration     |
+      | PostgreSQL | AddDbContext     |
+      | PostgreSQL | AddDbContextPool |
+      | SQL Server | AddDbContext     |
+      | SQL Server | AddDbContextPool |
+      | MySQL      | AddDbContext     |
+      | MySQL      | AddDbContextPool |
+
   Scenario: Purge old executions
     Given a retention of 30 days for finished executions
     When the daily cleanup runs

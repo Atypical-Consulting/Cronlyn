@@ -26,7 +26,10 @@ public sealed class StorageSteps(CronlynTestContext context)
     public CronlynTestContext Context { get; } = context;
 
     /// <summary>Stores the scenario's jobs in a new database of <paramref name="provider"/> (a container for the database servers).</summary>
-    public static async Task UseProviderAsync(CronlynTestContext context, string provider)
+    /// <param name="context">The scenario.</param>
+    /// <param name="provider">A provider name of the features.</param>
+    /// <param name="pooled">Registers the EF Core DbContext with <c>AddDbContextPool</c> instead of <c>AddDbContext</c>.</param>
+    public static async Task UseProviderAsync(CronlynTestContext context, string provider, bool pooled = false)
     {
         switch (provider)
         {
@@ -47,7 +50,9 @@ public sealed class StorageSteps(CronlynTestContext context)
         var configure = await TestDatabases.ConfigureAsync(provider);
         await TestDatabases.CreateTablesAsync(configure);
         context.Storage = c => c.UseEntityFrameworkCore<CronlynTestDbContext>();
-        context.ServiceConfiguration.Add(services => services.AddDbContext<CronlynTestDbContext>(configure));
+        context.ServiceConfiguration.Add(services => _ = pooled
+            ? services.AddDbContextPool<CronlynTestDbContext>(configure)
+            : services.AddDbContext<CronlynTestDbContext>(configure));
     }
 
     [AfterScenario(Order = 100)]
@@ -173,6 +178,72 @@ public sealed class StorageSteps(CronlynTestContext context)
         (await storage.GetJobAsync(Context.LastJobId!.Value)).ShouldBeNull();
         (await storage.CountJobsAsync(new JobQuery())).ShouldBe(0);
         (await scope.ServiceProvider.GetRequiredService<CronlynTestDbContext>().Orders.ToListAsync()).ShouldBeEmpty();
+    }
+
+    // ---------------------------------------------------------------- DbContext registration
+
+    private readonly List<JobId> _enqueued = [];
+
+    [Given(@"^Cronlyn stores jobs in ""([^""]+)"" through the application's DbContext, registered with (AddDbContext|AddDbContextPool)$")]
+    public async Task GivenCronlynStoresJobsThroughTheApplicationsDbContext(string provider, string registration)
+    {
+        await UseProviderAsync(Context, provider, pooled: registration == "AddDbContextPool");
+        Context.EnsureJobRegistered(OrderConfirmation);
+        Context.EnsureJobRegistered(CronlynTestContext.DefaultJobName);
+    }
+
+    /// <summary>Each transaction in its own scope, as two requests: with pooling, the second gets the DbContext the first gave back.</summary>
+    [When(@"^an order and ""([^""]+)"" are saved in a transaction that is rolled back, then in one that commits$")]
+    public async Task WhenAnOrderAndAJobAreSavedInTwoTransactions(string jobName)
+    {
+        await Context.EnsureStartedAsync();
+        foreach (var (customer, commit) in new[] { ("rolled-back", false), ("committed", true) })
+        {
+            await using var scope = Context.FirstNode.Host.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<CronlynTestDbContext>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            db.Orders.Add(new TestOrder { Customer = customer });
+            await db.SaveChangesAsync();
+            var id = await scope.ServiceProvider.GetRequiredService<IJobScheduler>().EnqueueAsync(jobName);
+            if (commit)
+            {
+                await transaction.CommitAsync();
+                Context.LastJobId = id;
+            }
+            else
+            {
+                await transaction.RollbackAsync();
+            }
+        }
+    }
+
+    /// <summary>Every node enqueues its share; all of them run before the step ends.</summary>
+    [When(@"^(\d+) more jobs are enqueued(?: across the nodes)?$")]
+    public async Task WhenMoreJobsAreEnqueuedAcrossTheNodes(int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            _enqueued.Add(await Context.Nodes[i % Context.Nodes.Count].Scheduler.EnqueueAsync(CronlynTestContext.DefaultJobName));
+        }
+
+        await Context.WaitUntilIdleAsync();
+    }
+
+    [Then(@"^only the committed order is stored$")]
+    public async Task ThenOnlyTheCommittedOrderIsStored()
+    {
+        await using var scope = Context.FirstNode.Host.Services.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<CronlynTestDbContext>().Orders.Select(o => o.Customer).ToListAsync()).ShouldBe(["committed"]);
+    }
+
+    [Then(@"^the committed ""([^""]+)"" and the (\d+) jobs each run exactly once$")]
+    public async Task ThenTheCommittedJobAndTheJobsEachRunExactlyOnce(string jobName, int count)
+    {
+        Context.Runs.Of(jobName).Select(r => r.JobId).ShouldBe([Context.LastJobId!.Value]);
+        _enqueued.Count.ShouldBe(count);
+        Context.Runs.Of(CronlynTestContext.DefaultJobName).Select(r => r.JobId.Value).Order().ShouldBe(_enqueued.Select(id => id.Value).Order());
+        (await Context.JobStorage.CountJobsAsync(new JobQuery { States = [JobState.Succeeded] })).ShouldBe(count + 1);
+        (await Context.JobStorage.CountJobsAsync(new JobQuery())).ShouldBe(count + 1); // the rolled-back job was never stored
     }
 
     // ---------------------------------------------------------------- retention
