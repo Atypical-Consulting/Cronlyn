@@ -21,6 +21,12 @@
 - [Security](security.md): permissions shared by the dashboard, the MCP server and the HTTP API, API keys, OpenID Connect sign-in, rules per job, exposed job types and approvals
 - [Testing](testing.md): testing jobs and schedules with a fake clock
 
+## Operate
+
+- [Production checklist](production.md): the storage, node, job, security and monitoring settings to review before going live
+- [Troubleshooting](troubleshooting.md): symptoms (a job that does not run, runs twice, stays running, is dead-lettered; build and startup errors; refused calls; missing alerts) with their checks and fixes
+- [Upgrading](upgrading.md): what to change from one version to the next, starting with 0.1 to 0.2
+
 ## AI
 
 - [LLM jobs](llm-jobs.md): LLM calls as background jobs, with budgets, rate limits and costs

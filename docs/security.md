@@ -213,21 +213,6 @@ cronlyn.AddSecurity(s => s.PayloadPermission = CronlynPermissions.JobsRead); // 
 
 Slack and Teams webhook URLs carry their secret in their path, and a webhook channel can have a signing secret. Cronlyn keeps them in memory only: never stored, logged, shown in the dashboard, written to the audit log or recorded in a trace (with a parent-based sampler); only HTTPS is accepted outside loopback, and redirects are never followed. See [Alerts](alerts.md#webhook-urls-are-secrets).
 
-## Migrating from earlier previews
+## Migrating from earlier versions
 
-Earlier previews configured the dashboard, the MCP server and approvals separately. Those settings are gone:
-
-| Before | Now |
-| --- | --- |
-| `app.MapCronlynDashboard(d => d.AdminPolicy = "CronlynAdmin")` | `s.MapRole("<admin role>", CronlynPermissions.All)` |
-| `d.ViewerPolicy = "CronlynViewer"` | `s.MapRole("<viewer role>", CronlynPermissions.JobsRead \| CronlynPermissions.AuditRead)` |
-| `mcp.GrantWrite(policy: ...)`, `mcp.GrantDelete(policy: ...)` | `MapRole`, `MapScope`, `MapClaim` or an API key with `jobs:write`, `jobs:delete` |
-| `McpPermissions.Read`, `Write`, `Delete` | `CronlynPermissions.JobsRead`, `JobsWrite`, `JobsDelete` |
-| `cronlyn.Security(...)` | `cronlyn.AddSecurity(...)` |
-| `mcp.ExposeJobs(...)`, `mcp.MaxChangesPerMinute` | `s.ExposeJobs(...)`, `s.MaxChangesPerMinute` in `AddSecurity`; they also hold for the HTTP API |
-| `mcp.RequireApproval(McpToolNames.DeleteJob, ...)` | `s.RequireApproval(CronlynAction.Delete, ...)`: by action, so every tool and route that performs it is held |
-| `CRN-MCP-FORBIDDEN`, `CRN-MCP-RATE-LIMITED`, `CRN-MCP-APPROVAL-INVALID`, `CRN-MCP-JOB-NOT-EXPOSED` | `CRN-FORBIDDEN`, `CRN-RATE-LIMITED`, `CRN-APPROVAL-INVALID`, `CRN-JOB-NOT-EXPOSED` |
-| `Cronlyn.Mcp.CronlynApiKeys` | `Cronlyn.Api.CronlynApiKeys` |
-| `mcp.ApproverRole`, `WaitForApprovalAsync(..., approverRole: ...)`, `ApprovalRequest.ApproverRole` | `approvals:decide`, plus an `Authorize` rule on `CronlynAction.Approve` and `Reject` for per-workflow approvers |
-
-A policy that only required a role maps one to one. A policy with other requirements becomes a claim (`MapClaim`) or an `Authorize` rule.
+The settings that moved into `AddSecurity` in 0.2, and those the previews before 0.1 used, are listed in [Upgrading](upgrading.md).
