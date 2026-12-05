@@ -81,6 +81,8 @@ Besides `*`, lists, ranges and steps, Cronlyn reads these extras:
 | `n#k` | day of week | `0 8 * * 1#2` | The second Monday of every month at 08:00 |
 | `H` | any | `H H(0-5) * * *` | Once a day, at a minute and an hour between 00:00 and 05:59 picked for each recurring job |
 
+`?` is read as `*` in the day of month and day of week fields, so a Quartz-style `0 9 ? * MON-FRI` works as written. Day of week and month names are accepted too: `MON` to `SUN`, `JAN` to `DEC`, in lists and ranges (`0 6 1 JAN,JUL ?` runs at 06:00 on 1 January and 1 July).
+
 `H` spreads recurring jobs that share a schedule, so 1000 per-customer syncs do not all start at 02:00. Its value comes from a stable hash of the recurring job name and the field's position: it is the same on every node, after every restart and in every version. `H` takes the whole range of its field (1 to 28 in day of month), `H(a-b)` a range, and `H/n` or `H(a-b)/n` a step with a picked offset: `H/15` in minutes runs every 15 minutes, at the same offset each hour. The previews show the actual times.
 
 ### Fixed intervals
@@ -168,6 +170,8 @@ cronlyn.AddHourlySyncJob(job => job.Overlap = OverlapPolicy.BufferOne);
 ```
 
 The policy applies per recurring job: the 07:00 run of `sync-customer-42` never skips the one of `sync-customer-43`. To keep a whole job to one run at a time, set `job.MaxConcurrency = 1` ([concurrency limits](execution.md#concurrency-limits)). With `BufferOne` and `CancelPrevious`, the storage never lets two runs of one recurring job be `Running` at once, across nodes, after a crash and for catch-up runs alike. [Triggered](#pause-resume-trigger) runs and backfills are manual: they run whatever the policy. With `CancelPrevious`, a job that ignores its token delays the next run until it ends.
+
+`Skip` decides when an occurrence comes due, against the runs of that recurring job that are `Running` on any node: a run held by another node skips the occurrence too. It does not look at an occurrence that is still waiting, so one that was inserted while the previous one was only `Enqueued` is not skipped and can run alongside the next one on another node. Use `BufferOne` for a strict one-at-a-time guarantee across nodes.
 
 ## Holidays and calendars
 

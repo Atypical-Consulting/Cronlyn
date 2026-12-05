@@ -38,6 +38,15 @@ cronlyn.AddSyncInvoicesJob(job => job.Retry = RetryPolicy
 
 Without `job.Retry`, a job uses 5 attempts, exponential from 2 seconds, with 20% jitter, and retries every exception.
 
+The policy is set per job; there is no application-wide setting. For one policy across many jobs, share a `RetryPolicy` value in your registration code:
+
+```csharp
+RetryPolicy standard = RetryPolicy.Exponential(attempts: 3, initialDelay: TimeSpan.FromSeconds(5));
+
+cronlyn.AddSyncInvoicesJob(job => job.Retry = standard);
+cronlyn.AddSyncCustomerJob(job => job.Retry = standard);
+```
+
 ## Dead letter and replay
 
 A dead-lettered job stays in storage, with every attempt and its exception. An operator replays it from the [dashboard](dashboard.md), an agent through the `retry_job` MCP tool, or code with `IJobScheduler.RetryAsync(jobId)`. A replay starts a fresh retry budget: the job gets the policy's attempts again, and `Attempt` keeps counting (after 5 attempts, the replay is attempt 6). Every replay is recorded in the audit log.

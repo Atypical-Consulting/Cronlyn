@@ -13,6 +13,8 @@ await jobs.Chain()
 
 When `import-catalog` succeeds, `rebuild-search-index` is enqueued with the parent's output as its input. The parent implements `IJob<TPayload, TResult>`, and the child takes `TResult` as its payload. The build checks that the types match.
 
+A chain is declared whole, before its first job is stored: there is no call that adds a continuation to a job that already exists. To follow a job enqueued earlier, enqueue the follow-up from the first job, or from an [`IJobEventHandler`](execution.md#job-events) on `Succeeded`.
+
 ## Compensation
 
 ```csharp

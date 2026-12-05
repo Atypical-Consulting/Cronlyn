@@ -100,6 +100,16 @@ Feature: Schedule kinds
       | 0 17 * * 5L | 2027-01-29T17:00:00Z | 2027-02-26T17:00:00Z | 2027-03-26T17:00:00Z |
       | 0 9 LW * *  | 2027-01-29T09:00:00Z | 2027-02-26T09:00:00Z | 2027-03-31T09:00:00Z |
 
+  Scenario Outline: Quartz-style question marks and day and month names
+    Given the current time is 2026-12-31T12:00:00Z
+    When I register "weekday-report" with cron "<cron>"
+    Then the next 3 occurrences of "weekday-report" are <first>, <second> and <third>
+
+    Examples:
+      | cron              | first                | second               | third                |
+      | 0 9 ? * MON-FRI   | 2027-01-01T09:00:00Z | 2027-01-04T09:00:00Z | 2027-01-05T09:00:00Z |
+      | 0 6 1 JAN,JUL ?   | 2027-01-01T06:00:00Z | 2027-07-01T06:00:00Z | 2028-01-01T06:00:00Z |
+
   Scenario: H spreads recurring jobs of the same schedule over the hours
     Given the current time is 2026-12-04T10:00:00Z
     And "sync-customer" is registered

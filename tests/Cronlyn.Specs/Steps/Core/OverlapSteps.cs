@@ -47,6 +47,20 @@ public sealed class OverlapSteps(CronlynTestContext context, CoreState state)
         Today(stillAt).ShouldBeGreaterThan(context.Clock.GetUtcNow());
     }
 
+    /// <summary>With two nodes on one storage, the run is held by one node and the occurrence is inserted while it is Running.</summary>
+    [Given(@"^the (\d\d:\d\d) run is still running at (\d\d:\d\d) on the other node$")]
+    public async Task GivenTheRunIsRunningOnTheOtherNode(string runAt, string stillAt)
+    {
+        context.NodeCount.ShouldBe(2);
+        var name = context.RegisteredJobNames.Single();
+        context.Runs.SetBehaviour(name, run => context.Runs.Of(name)[0] == run ? run.BlockUntilCancelled() : Task.CompletedTask);
+        await StartFirstRunAsync(runAt);
+        Today(stillAt).ShouldBeGreaterThan(context.Clock.GetUtcNow());
+        var running = (await context.Scheduler.GetExecutionsAsync(name)).ShouldHaveSingleItem();
+        running.State.ShouldBe(JobState.Running);
+        running.NodeId.ShouldNotBeNull();
+    }
+
     [Then(@"^the (\d\d:\d\d) occurrence started at (\d\d:\d\d)$")]
     public async Task ThenTheOccurrenceStartedAt(string occurrence, string at)
     {
