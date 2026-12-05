@@ -512,4 +512,8 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     };
 
     private static Exception CreateException(string name) => (Exception)Activator.CreateInstance(ExceptionType(name), $"Simulated {name}.")!;
+
+    [When(@"^I enqueue ""([^""]+)"" with Debounce and no idempotency key$")]
+    public async Task WhenIEnqueueWithDebounceAndNoKey(string name)
+            => context.LastException = await Should.ThrowAsync<CronlynException>(() => context.EnqueueAsync(name, options: new EnqueueOptions { Debounce = true }));
 }

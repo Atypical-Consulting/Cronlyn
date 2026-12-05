@@ -158,7 +158,8 @@ public sealed class EnqueueOptions
 
     /// <summary>
     /// With <see cref="IdempotencyKey"/>: a job with the same key that has not started yet takes this call's payload and due time instead of
-    /// staying as it was; once it has started, this call creates a new job.
+    /// staying as it was; once it has started, this call creates a new job. Without a key, the call is refused with
+    /// <see cref="CronlynErrorCodes.InvalidRequest"/>.
     /// </summary>
     public bool Debounce { get; init; }
 

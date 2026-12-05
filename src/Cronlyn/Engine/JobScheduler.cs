@@ -297,6 +297,14 @@ internal sealed class JobScheduler(
     /// <summary>Builds a job to insert from its definition: queue, time-to-live, roles, payload version, concurrency key, idempotency window and the current trace.</summary>
     internal static NewJob CreateJob(JobDefinition definition, string? payload, EnqueueOptions? enqueue, CronlynBuilder cronlyn, TimeProvider timeProvider, DateTimeOffset? runAt = null)
     {
+        if (enqueue is { Debounce: true, IdempotencyKey: null })
+        {
+            throw new CronlynException(
+                CronlynErrorCodes.InvalidRequest,
+                $"Debounce needs an idempotency key: the call to enqueue '{definition.Name}' has none.",
+                "Set EnqueueOptions.IdempotencyKey to the key the debounced calls share, for example the id of the document they change.");
+        }
+
         var now = timeProvider.GetUtcNow();
         var due = runAt is { } at && at > now ? at : now;
         var timeToLive = enqueue?.TimeToLive ?? definition.Options.TimeToLive;
@@ -324,7 +332,7 @@ internal sealed class JobScheduler(
             IdempotencyKey = enqueue?.IdempotencyKey,
             Tenant = enqueue?.Tenant is { } tenant ? (string.IsNullOrWhiteSpace(tenant) ? throw new ArgumentException("A tenant cannot be empty.", nameof(enqueue)) : tenant) : null,
             IdempotencyWindowStart = enqueue?.IdempotencyKey is null ? null : now - cronlyn.IdempotencyWindow,
-            Debounce = enqueue is { IdempotencyKey: not null, Debounce: true },
+            Debounce = enqueue?.Debounce == true,
             ConcurrencyKey = definition.Options.ConcurrencyKeySelector is { } selector
                 ? selector(payload is null || definition.PayloadTypeInfo is null ? null : JsonSerializer.Deserialize(payload, definition.PayloadTypeInfo))
                 : null,
