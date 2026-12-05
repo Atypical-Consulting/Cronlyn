@@ -135,9 +135,12 @@ function index(file, title, body) {
     SEARCH.push({ p: title, s: m ? text(m[3]) : title, u: file + (m && m[1] !== '1' ? '#' + m[2] : ''), x });
   }
 }
-function page({ file, title, description, body, active, side = '', toc = [], foot = '', wide = false }) {
+// root: an absolute base for a page served at any depth (404.html), which is also kept out of the index and the search.
+function page({ file, title, description, body, active, side = '', toc = [], foot = '', wide = false, root }) {
   const depth = file.split('/').length - 1;
-  const r = depth ? '../'.repeat(depth) : './';
+  const r = root ?? (depth ? '../'.repeat(depth) : './');
+  // Search titles carry what Cronlyn is, unless the page title already names it.
+  const full = title.includes('Cronlyn') ? title : `${title} · Cronlyn .NET job scheduler`;
   const canonical = BASE_URL + file.replace(/index\.html$/, '');
   const nav = TOP.map(([href, label, key]) =>
     `<a href="${r}${href}"${key === active ? ' aria-current="page"' : ''}>${label}</a>`).join('');
@@ -147,18 +150,18 @@ function page({ file, title, description, body, active, side = '', toc = [], foo
   // Phones and tablets: the docs menu and the on-page contents open from the top of the page, not after the article.
   const mbar = side || hasToc ? `<div class="mbar">${side ? `<details class="mnav"><summary>Docs menu <span>${esc(title)}</span></summary><nav aria-label="Documentation">${side}</nav></details>` : ''}${hasToc ? `<details class="mtoc"><summary>On this page</summary><nav aria-label="On this page">${tocList}</nav></details>` : ''}</div>` : '';
   body = enhance(body);
-  index(file, title, body);
+  if (!root) index(file, title, body);
   return `<!doctype html>
 <html lang="en" data-root="${r}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)} · Cronlyn</title>
+<title>${esc(full)}</title>
 <meta name="description" content="${esc(description)}">
-<link rel="canonical" href="${canonical}">
+${root ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${canonical}">`}
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Cronlyn">
-<meta property="og:title" content="${esc(title)} · Cronlyn">
+<meta property="og:title" content="${esc(full)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${canonical}">
 <meta property="og:image" content="${OG_IMAGE}">
@@ -364,8 +367,9 @@ for (const name of ['tutorial', 'compare']) {
 
 // Architecture: the Archify render, framed by the site chrome.
 // The render has no favicon, so the browser asks for /favicon.ico and gets a 404: add the brand one.
+// It is the full-screen view of architecture/index.html, which is the page to index.
 write('architecture/cronlyn.html', read(path.join(DOCS, 'architecture', 'cronlyn.html'))
-  .replace('</head>', '<link rel="icon" href="../brand/favicon.svg" type="image/svg+xml">\n</head>'));
+  .replace('</head>', '<meta name="robots" content="noindex">\n<link rel="icon" href="../brand/favicon.svg" type="image/svg+xml">\n</head>'));
 write('architecture/index.html', page({
   file: 'architecture/index.html', title: 'Architecture', active: 'architecture', wide: true,
   description: 'The Cronlyn architecture: packages, storage, endpoints, external systems and trust boundaries.',
@@ -376,6 +380,14 @@ write('architecture/index.html', page({
 <iframe class="arch" src="cronlyn.html" title="Cronlyn architecture diagram, interactive" loading="lazy"></iframe>`,
 }));
 pages.push('architecture/index.html');
+
+// GitHub Pages serves 404.html for any missing path under the site, at any depth: its links are absolute.
+write('404.html', page({
+  file: '404.html', title: 'Page not found', root: new URL(BASE_URL).pathname,
+  description: 'This page does not exist. The Cronlyn docs, tutorial and comparison are one click away.',
+  body: `<h1>Page not found</h1>
+<p>This page does not exist, or it moved. Try the <a href="${new URL(BASE_URL).pathname}docs/index.html">documentation</a>, the search, or go back to the <a href="${new URL(BASE_URL).pathname}">home page</a>.</p>`,
+}));
 
 write('search.json', JSON.stringify(SEARCH));
 

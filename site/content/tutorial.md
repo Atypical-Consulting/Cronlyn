@@ -1,6 +1,6 @@
 ---
 title: Tutorial
-description: Build a small Cronlyn app step by step, from dotnet new cronlyn-worker to a recurring job, retries, an LLM job with a token budget, the dashboard and an MCP client.
+description: Build a Cronlyn app step by step: dotnet new cronlyn-worker, a recurring job, retries, an LLM job with a token budget, the dashboard and an MCP client.
 ---
 # Tutorial: from an empty folder to an agent-operated scheduler
 
