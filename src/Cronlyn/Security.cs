@@ -246,7 +246,7 @@ public sealed class CronlynAuthorization
     internal List<string> McpSchemes { get; } = [];
 
     /// <summary>True once <c>cronlyn.AddSecurity(...)</c> is called.</summary>
-    public bool IsConfigured { get; internal set; }
+    internal bool IsConfigured { get; set; }
 
     /// <summary>The permissions of <paramref name="user"/>. An unauthenticated user has none.</summary>
     public CronlynPermissions GetPermissions(ClaimsPrincipal user)

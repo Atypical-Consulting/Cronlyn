@@ -17,7 +17,6 @@ Cronlyn.CronlynAction.Trigger = 4 -> Cronlyn.CronlynAction
 Cronlyn.CronlynAuthorization
 Cronlyn.CronlynAuthorization.GetPermissions(System.Security.Claims.ClaimsPrincipal! user) -> Cronlyn.CronlynPermissions
 Cronlyn.CronlynAuthorization.IsAllowed(System.Security.Claims.ClaimsPrincipal! user, Cronlyn.CronlynAction action, Cronlyn.JobTarget! job) -> bool
-Cronlyn.CronlynAuthorization.IsConfigured.get -> bool
 Cronlyn.CronlynPermissions
 Cronlyn.CronlynPermissions.All = Cronlyn.CronlynPermissions.JobsRead | Cronlyn.CronlynPermissions.JobsWrite | Cronlyn.CronlynPermissions.JobsDelete | Cronlyn.CronlynPermissions.ApprovalsDecide | Cronlyn.CronlynPermissions.AuditRead -> Cronlyn.CronlynPermissions
 Cronlyn.CronlynPermissions.ApprovalsDecide = 8 -> Cronlyn.CronlynPermissions
@@ -553,3 +552,34 @@ Cronlyn.JobBuilderExtensions
 *REMOVED*Cronlyn.Storage.NewJob.ConcurrencyKey.get -> string?
 *REMOVED*Cronlyn.Storage.JobLease.JobLease(Cronlyn.JobExecution! Job, string! NodeId, int Attempt) -> void
 Cronlyn.ApprovalService.QueryAsync(Cronlyn.ApprovalState? state = null, string? cursor = null, int limit = 50, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Page<Cronlyn.ApprovalRequest!>!>!
+*REMOVED*Cronlyn.SecretRedactor.SecretRedactor(System.Collections.Generic.IEnumerable<System.Text.RegularExpressions.Regex!>! extraPatterns) -> void
+*REMOVED*Cronlyn.JobDefinition.ResultType.get -> System.Type?
+*REMOVED*Cronlyn.JobDefinition.ResultTypeInfo.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo?
+*REMOVED*Cronlyn.CronlynActor.Name.get -> string!
+*REMOVED*Cronlyn.JobDefinition.PayloadTypeInfo.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo?
+*REMOVED*const Cronlyn.SecretRedactor.Replacement = "[REDACTED]" -> string!
+*REMOVED*Cronlyn.JobDefinition.Options.get -> Cronlyn.JobBuilder!
+*REMOVED*Cronlyn.CronlynActor.Name.set -> void
+*REMOVED*Cronlyn.RuleBasedScheduleParser.ParseAsync(string! text, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.ScheduleParseResult!>!
+*REMOVED*Cronlyn.JobRegistry.Find(System.Type! jobType) -> Cronlyn.JobDefinition?
+*REMOVED*Cronlyn.JobRegistry.All.get -> System.Collections.Generic.IReadOnlyCollection<Cronlyn.JobDefinition!>!
+*REMOVED*Cronlyn.CronlynActor.Source.set -> void
+*REMOVED*Cronlyn.JobBuilder.Properties.get -> System.Collections.Generic.IDictionary<string!, object?>!
+*REMOVED*Cronlyn.JobDefinition
+*REMOVED*Cronlyn.JobDefinition.PayloadType.get -> System.Type?
+*REMOVED*Cronlyn.ApprovalRequest.Link.get -> string!
+*REMOVED*Cronlyn.JobRegistry.JobRegistry(System.Collections.Generic.IEnumerable<Cronlyn.JobDefinition!>! jobs) -> void
+*REMOVED*Cronlyn.RuleBasedScheduleParser.RuleBasedScheduleParser(System.TimeProvider! timeProvider) -> void
+*REMOVED*Cronlyn.RuleBasedScheduleParser
+*REMOVED*Cronlyn.CronlynActor.Source.get -> string!
+*REMOVED*Cronlyn.JobDefinition.Name.get -> string!
+*REMOVED*Cronlyn.SecretRedactor.Redact(string! text) -> string!
+*REMOVED*Cronlyn.IJobScheduler.Registry.get -> Cronlyn.JobRegistry!
+*REMOVED*Cronlyn.RuleBasedScheduleParser.Describe(string! cron) -> string!
+*REMOVED*Cronlyn.JobRegistry.Find(string! name) -> Cronlyn.JobDefinition?
+*REMOVED*Cronlyn.CronlynActor
+*REMOVED*Cronlyn.CronlynBuilder.Jobs.get -> System.Collections.Generic.IReadOnlyList<Cronlyn.JobDefinition!>!
+*REMOVED*Cronlyn.CronlynActor.CronlynActor() -> void
+*REMOVED*Cronlyn.JobRegistry.Get<TJob>() -> Cronlyn.JobDefinition!
+*REMOVED*Cronlyn.JobRegistry
+*REMOVED*Cronlyn.SecretRedactor

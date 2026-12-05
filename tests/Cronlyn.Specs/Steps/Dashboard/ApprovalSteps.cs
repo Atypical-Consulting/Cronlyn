@@ -1,7 +1,7 @@
 using System.Globalization;
 using Bunit;
 using Cronlyn.Dashboard;
-using Cronlyn.Dashboard.Components.Pages;
+using Cronlyn.Dashboard.Internal.Pages;
 using Cronlyn.Storage;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,7 +30,7 @@ public sealed class ApprovalSteps(CronlynTestContext context, DashboardDriver da
 
         // The approval list links to the request's page.
         var list = await dashboard.RenderAsync<ApprovalsPage>();
-        list.Find($"tr[data-approval-id='{_request.Id}'] a").GetAttribute("href").ShouldBe(_request.Link);
+        list.Find($"tr[data-approval-id='{_request.Id}'] a").GetAttribute("href").ShouldBe($"approvals/{_request.Id}");
 
         // Without the approver role the page offers no decision.
         var page = await dashboard.RenderAsync<ApprovalPage>((nameof(ApprovalPage.Id), _request.Id.ToString(CultureInfo.InvariantCulture)));

@@ -64,7 +64,7 @@ public sealed class CronlynBuilder
     public IList<Regex> Redaction { get; } = [];
 
     /// <summary>The jobs registered so far.</summary>
-    public IReadOnlyList<JobDefinition> Jobs => _jobs;
+    internal IReadOnlyList<JobDefinition> Jobs => _jobs;
 
     /// <summary>The permission model of the dashboard, the MCP server and approvals; see <see cref="AddSecurity"/>.</summary>
     internal CronlynAuthorization Authorization { get; } = new();
@@ -227,7 +227,7 @@ public sealed class NodeOptions
 }
 
 /// <summary>A job registered in code.</summary>
-public sealed class JobDefinition
+internal sealed class JobDefinition
 {
     internal JobDefinition(
         string name,
@@ -284,7 +284,7 @@ public sealed class JobDefinition
 internal delegate Task<string?> JobInvoker(IServiceProvider services, JobContext context, string? payloadJson, CancellationToken cancellationToken);
 
 /// <summary>The jobs registered in code, by name and by type.</summary>
-public sealed class JobRegistry(IEnumerable<JobDefinition> jobs)
+internal sealed class JobRegistry(IEnumerable<JobDefinition> jobs)
 {
     private readonly Dictionary<string, JobDefinition> _byName = jobs.ToDictionary(j => j.Name, StringComparer.Ordinal);
 

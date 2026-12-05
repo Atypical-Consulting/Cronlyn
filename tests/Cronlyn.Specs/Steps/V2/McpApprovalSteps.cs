@@ -41,7 +41,7 @@ public sealed class McpApprovalSteps(CronlynTestContext context, V2Scenario scen
         approval.State.ShouldBe(ApprovalState.Pending);
 
         // Shown in the dashboard: its approval list page renders it.
-        await dashboard.AssertApprovalListedAsync(approval.Id, approval.Link);
+        await dashboard.AssertApprovalListedAsync(approval.Id, $"approvals/{approval.Id}");
     }
 
     [Then(@"^the tool returns (?:the|an) approval request id$")]

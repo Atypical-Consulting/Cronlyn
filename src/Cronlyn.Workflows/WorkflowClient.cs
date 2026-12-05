@@ -20,6 +20,8 @@ namespace Cronlyn.Workflows
             => (_storage, _jobs, _workflows, _clock, _options) = (storage, jobs, workflows, clock, options);
 
         /// <summary>Starts a run of <typeparamref name="TWorkflow"/> with <paramref name="input"/> and returns its id. Its first step runs as soon as a worker is free.</summary>
+        [RequiresUnreferencedCode(CronlynWorkflowExtensions.ReflectionJson)]
+        [RequiresDynamicCode(CronlynWorkflowExtensions.ReflectionJson)]
         public async Task<string> StartAsync<TWorkflow>(object input, CancellationToken cancellationToken = default)
             where TWorkflow : class
         {
@@ -55,6 +57,8 @@ namespace Cronlyn.Workflows
         /// Publishes an event: the workflow waiting for <paramref name="eventName"/> with <paramref name="correlationId"/> resumes with
         /// <paramref name="payload"/>. A workflow that reaches the wait later receives it too, within the finished-execution retention (30 days by default).
         /// </summary>
+        [RequiresUnreferencedCode(CronlynWorkflowExtensions.ReflectionJson)]
+        [RequiresDynamicCode(CronlynWorkflowExtensions.ReflectionJson)]
         public async Task PublishEventAsync(string eventName, string correlationId, object? payload = null, CancellationToken cancellationToken = default)
         {
             var json = JsonSerializer.Serialize(payload, payload?.GetType() ?? typeof(object), WorkflowStore.Json);
@@ -129,10 +133,14 @@ namespace Cronlyn
     /// <summary>Registers durable workflows (<c>AddWorkflow</c>).</summary>
     public static class CronlynWorkflowExtensions
     {
+        internal const string ReflectionJson = "Workflows store inputs, step results and event payloads with reflection-based JSON: Cronlyn.Workflows is not NativeAOT or trim compatible.";
+
         /// <summary>
         /// Registers a durable workflow under <paramref name="name"/>, as version 1. It runs as a job of that name (one execution per resume, never
         /// two at once for the same workflow run); <paramref name="configure"/> sets that job's options (retry policy, queue, timeout).
         /// </summary>
+        [RequiresUnreferencedCode(CronlynWorkflowExtensions.ReflectionJson)]
+        [RequiresDynamicCode(CronlynWorkflowExtensions.ReflectionJson)]
         public static CronlynBuilder AddWorkflow<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TWorkflow, TInput>(
             this CronlynBuilder cronlyn, string name, Action<JobBuilder>? configure = null)
             where TWorkflow : class, IWorkflow<TInput>
@@ -144,6 +152,8 @@ namespace Cronlyn
         /// runs finish; a run whose version is gone fails with <c>CRN-WORKFLOW-VERSION-MISSING</c>. The versions of a name share one job, whose
         /// options come from the first registration of the name.
         /// </summary>
+        [RequiresUnreferencedCode(CronlynWorkflowExtensions.ReflectionJson)]
+        [RequiresDynamicCode(CronlynWorkflowExtensions.ReflectionJson)]
         public static CronlynBuilder AddWorkflow<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TWorkflow, TInput>(
             this CronlynBuilder cronlyn, string name, int version, Action<JobBuilder>? configure = null)
             where TWorkflow : class, IWorkflow<TInput>

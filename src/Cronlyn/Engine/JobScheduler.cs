@@ -20,7 +20,7 @@ internal sealed class JobScheduler(
     internal const string ChainKey = "cronlyn.chain";
     internal const string CompensationKey = "cronlyn.compensation";
 
-    public JobRegistry Registry { get; } = registry;
+    internal JobRegistry Registry { get; } = registry;
 
     public Task<JobId> EnqueueAsync<TJob>(object payload, EnqueueOptions? options = null, CancellationToken cancellationToken = default)
         where TJob : class

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Cronlyn.Storage;
@@ -100,7 +101,7 @@ public sealed record ApprovalDecision(ApprovalState State, string? DecidedBy, st
 }
 
 /// <summary>A workflow registered with <c>AddWorkflow</c>.</summary>
-public sealed record WorkflowDefinition(string Name, Type WorkflowType, Type InputType)
+internal sealed record WorkflowDefinition(string Name, Type WorkflowType, Type InputType)
 {
     /// <summary>The version of the workflow's code: a run records the version it started with and resumes only with that version. 1 by default.</summary>
     public int Version { get; init; } = 1;
@@ -135,6 +136,8 @@ public sealed class WorkflowContext
     internal WorkflowInstance Instance { get; private set; }
 
     /// <summary>Runs <paramref name="run"/> once and stores its result; on replay, returns the stored result without running it.</summary>
+    [RequiresUnreferencedCode(CronlynWorkflowExtensions.ReflectionJson)]
+    [RequiresDynamicCode(CronlynWorkflowExtensions.ReflectionJson)]
     public async Task<T> StepAsync<T>(string name, Func<CancellationToken, Task<T>> run, CancellationToken cancellationToken = default)
     {
         if (await _store.GetStepAsync(name, cancellationToken) is { } stored)
@@ -148,6 +151,8 @@ public sealed class WorkflowContext
     }
 
     /// <summary>Runs <paramref name="run"/> once; on replay, skips it.</summary>
+    [RequiresUnreferencedCode(CronlynWorkflowExtensions.ReflectionJson)]
+    [RequiresDynamicCode(CronlynWorkflowExtensions.ReflectionJson)]
     public Task StepAsync(string name, Func<CancellationToken, Task> run, CancellationToken cancellationToken = default)
         => StepAsync(name, async ct =>
         {
@@ -219,6 +224,8 @@ public sealed class WorkflowContext
     /// <see cref="WorkflowClient.PublishEventAsync"/>, and returns its payload. The workflow is suspended in
     /// <see cref="WorkflowState.WaitingForEvent"/> meanwhile. An event published before the workflow reaches this step is kept and used.
     /// </summary>
+    [RequiresUnreferencedCode(CronlynWorkflowExtensions.ReflectionJson)]
+    [RequiresDynamicCode(CronlynWorkflowExtensions.ReflectionJson)]
     public async Task<TPayload> WaitForEventAsync<TPayload>(string eventName, string correlationId, CancellationToken cancellationToken = default)
     {
         var step = $"event:{eventName}:{correlationId}";

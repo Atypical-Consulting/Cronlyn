@@ -36,15 +36,15 @@ public sealed class CronlynAIBuilder
 }
 
 /// <summary>A model alias registered with <see cref="CronlynAIBuilder.AddModel"/>: the chat client it resolves to, its rate limit, fallback and price.</summary>
-/// <param name="alias">The name jobs use to pick the model (<c>job.Model</c>).</param>
-/// <param name="chatClientKey">The key of the chat client registered with <c>AddKeyedChatClient</c>, or <see langword="null"/> for the unkeyed one.</param>
-public sealed class LlmModelOptions(string alias, object? chatClientKey)
+public sealed class LlmModelOptions
 {
+    internal LlmModelOptions(string alias, object? chatClientKey) => (Alias, ChatClientKey) = (alias, chatClientKey);
+
     /// <summary>The name jobs use to pick the model (<c>job.Model</c>).</summary>
-    public string Alias { get; } = alias;
+    public string Alias { get; }
 
     /// <summary>The key of the chat client registered with <c>AddKeyedChatClient</c>; <see langword="null"/> for the unkeyed one.</summary>
-    public object? ChatClientKey { get; } = chatClientKey;
+    public object? ChatClientKey { get; }
 
     /// <summary>Input plus output tokens per clock minute, per rate-limit key when the job sets one.</summary>
     public int? TokensPerMinute { get; set; }

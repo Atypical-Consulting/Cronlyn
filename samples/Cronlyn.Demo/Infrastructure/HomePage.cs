@@ -97,7 +97,7 @@ public static class HomePage
             totals,
             [.. areas.Select(a => new AreaStatus(a.Name, a.Summary))],
             demos,
-            [.. pending.Select(r => new ApprovalStatus(r.Id, r.Source, r.Action, r.Target, "/cronlyn/" + r.Link))],
+            [.. pending.Select(r => new ApprovalStatus(r.Id, r.Source, r.Action, r.Target, $"/cronlyn/approvals/{r.Id}"))],
             areas.SelectMany(a => a.Demos).OfType<WorkflowsDemo>().FirstOrDefault()?.WaitingOrder,
             DateTimeOffset.Now);
     }

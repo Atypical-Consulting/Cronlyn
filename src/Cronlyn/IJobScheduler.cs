@@ -5,9 +5,6 @@ namespace Cronlyn;
 /// <summary>Enqueues, schedules and manages jobs. Registered as a scoped service: with the EF Core provider it joins the scope's DbContext transaction.</summary>
 public interface IJobScheduler
 {
-    /// <summary>The jobs registered in code.</summary>
-    JobRegistry Registry { get; }
-
     /// <summary>Stores the job and returns its id; it runs as soon as a worker is free.</summary>
     /// <remarks>The payload is an <see cref="object"/> because C# cannot infer it from <typeparamref name="TJob"/>. Analyzer CRN031 checks it at compile time and Cronlyn checks it again at runtime.</remarks>
     Task<JobId> EnqueueAsync<TJob>(object payload, EnqueueOptions? options = null, CancellationToken cancellationToken = default)
@@ -212,7 +209,7 @@ public sealed record BackfillResult(IReadOnlyList<DateTimeOffset> Occurrences, i
 public sealed record QueueStatus(string Name, bool IsPaused);
 
 /// <summary>Who performs the actions of the current DI scope, for the audit log. The dashboard and the MCP server set it from the authenticated user.</summary>
-public sealed class CronlynActor
+internal sealed class CronlynActor
 {
     /// <summary>The authenticated identity, or <c>code</c> for actions from application code.</summary>
     public string Name { get; set; } = "code";

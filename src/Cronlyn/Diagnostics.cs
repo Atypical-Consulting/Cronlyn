@@ -242,7 +242,7 @@ internal sealed class RuleBasedFailureExplainer(IJobStorage storage, SecretRedac
 }
 
 /// <summary>Replaces secrets (connection-string passwords, bearer tokens, API keys, plus <see cref="CronlynBuilder.Redaction"/>) with <c>[REDACTED]</c>.</summary>
-public sealed partial class SecretRedactor(IEnumerable<Regex> extraPatterns)
+internal sealed partial class SecretRedactor(IEnumerable<Regex> extraPatterns)
 {
     /// <summary>The text a secret is replaced with.</summary>
     public const string Replacement = "[REDACTED]";

@@ -24,7 +24,7 @@ public sealed record ScheduleParseResult(string Cron, string TimeZone, IReadOnly
 /// Recognized: "every [N] seconds|minutes|hours", "hourly", "every day|weekday|weekend|Monday[ and Friday] [at TIME]", "daily",
 /// "every month [on the Nth]", "on the Nth of every month", "monthly", followed by an optional time zone ("Brussels time", "in Europe/Paris", "UTC").
 /// </remarks>
-public sealed partial class RuleBasedScheduleParser(TimeProvider timeProvider) : IScheduleParser
+internal sealed partial class RuleBasedScheduleParser(TimeProvider timeProvider) : IScheduleParser
 {
     private static readonly string[] DayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 

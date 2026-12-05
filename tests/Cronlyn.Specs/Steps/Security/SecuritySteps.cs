@@ -310,7 +310,7 @@ public sealed class SecuritySteps(CronlynTestContext context, DashboardDriver da
     {
         await dashboard.BunitAsync();
         dashboard.Authorization!.SetAuthorized("auditor@example.com").SetRoles(role);
-        await dashboard.RenderAsync<Cronlyn.Dashboard.Components.Pages.AuditPage>();
+        await dashboard.RenderAsync<Cronlyn.Dashboard.Internal.Pages.AuditPage>();
     }
 
     [Then(@"^the page lists the retry of ""([^""]+)"" but not the retry of ""([^""]+)""$")]

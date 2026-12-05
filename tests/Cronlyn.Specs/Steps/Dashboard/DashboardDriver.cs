@@ -93,7 +93,7 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
     /// <summary>Renders the dashboard's approval list and checks that it shows the request, linking to its page.</summary>
     public async Task AssertApprovalListedAsync(long id, string link)
     {
-        var list = await RenderAsync<Cronlyn.Dashboard.Components.Pages.ApprovalsPage>();
+        var list = await RenderAsync<Cronlyn.Dashboard.Internal.Pages.ApprovalsPage>();
         var row = list.FindAll($"tr[data-approval-id='{id}']");
         row.Count.ShouldBe(1, $"Approval request {id} is not listed in the dashboard:\n{list.Markup}");
         (row[0].QuerySelector("a")?.GetAttribute("href")).ShouldBe(link);

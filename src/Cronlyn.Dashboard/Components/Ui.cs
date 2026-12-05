@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 
-namespace Cronlyn.Dashboard.Components;
+namespace Cronlyn.Dashboard.Internal;
 
 /// <summary>What every page shows the same way: state labels and glyphs, icons, times and durations, stack traces.</summary>
 internal static partial class Ui

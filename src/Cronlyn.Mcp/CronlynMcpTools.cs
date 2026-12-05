@@ -288,7 +288,7 @@ internal sealed class CronlynMcpTools(
             }
         }
 
-        return new ApprovalList([.. visible.Select(a => new ApprovalSummary(a.Id, a.Source, a.RequestedBy, a.Action, a.Target, a.State, a.CreatedAt, a.ExpiresAt, a.Link))], page.NextCursor);
+        return new ApprovalList([.. visible.Select(a => new ApprovalSummary(a.Id, a.Source, a.RequestedBy, a.Action, a.Target, a.State, a.CreatedAt, a.ExpiresAt, $"approvals/{a.Id}"))], page.NextCursor);
     }
 
     internal static CronlynException Forbidden(string tool, CronlynPermissions permission, bool configured) => new(

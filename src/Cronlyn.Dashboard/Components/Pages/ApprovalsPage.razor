@@ -18,7 +18,7 @@
                     @foreach (var (request, target) in _pending)
                     {
                         <tr @key="request.Id" data-approval-id="@request.Id">
-                            <td data-label="Request"><a class="btn btn-sm" href="@request.Link">Review #@request.Id</a></td>
+                            <td data-label="Request"><a class="btn btn-sm" href="@($"approvals/{request.Id}")">Review #@request.Id</a></td>
                             <td data-label="Action"><code>@request.Action</code></td>
                             <td data-label="Target">
                                 @if (target is null)

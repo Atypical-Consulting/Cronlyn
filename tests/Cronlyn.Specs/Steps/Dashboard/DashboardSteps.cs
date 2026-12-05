@@ -1,7 +1,7 @@
 using System.Net;
 using Bunit;
 using Cronlyn.Dashboard;
-using Cronlyn.Dashboard.Components.Pages;
+using Cronlyn.Dashboard.Internal.Pages;
 using Cronlyn.Storage;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Web;

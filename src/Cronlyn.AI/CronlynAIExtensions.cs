@@ -54,7 +54,7 @@ public static class CronlynAIExtensions
     /// <exception cref="CronlynException"><c>CRN-LLM-TOOL-NOT-ALLOWED</c> when the job was not registered with <c>AllowAsTool</c>.</exception>
     public static AIFunction AsAIFunction<TJob>(this IJobScheduler jobs) where TJob : class
     {
-        var job = jobs.Registry.Get<TJob>();
+        var job = ((Engine.JobScheduler)jobs).Registry.Get<TJob>();
         return job.Options.Properties.TryGetValue(Keys.ToolDescription, out var value) && value is string description
             ? new JobFunction<TJob>(jobs, job, description)
             : throw new CronlynException(
@@ -110,7 +110,7 @@ public static class CronlynAIExtensions
 
     /// <summary>Keys of <see cref="JobBuilder.Properties"/> owned by Cronlyn.AI.</summary>
     [SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "CronlynAIExtensions.Keys is the documented, shipped name of these constants.")]
-    public static class Keys
+    internal static class Keys
     {
         /// <summary>The key of <c>job.Model</c>.</summary>
         public const string Model = "Cronlyn.AI.Model";

@@ -1,6 +1,6 @@
 using Cronlyn.Storage;
 
-namespace Cronlyn.Dashboard.Components;
+namespace Cronlyn.Dashboard.Internal;
 
 /// <summary>
 /// What an approval request is about, for people: the execution an agent's call names (with its job and state), else the recurring job

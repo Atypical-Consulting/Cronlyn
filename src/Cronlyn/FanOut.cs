@@ -73,7 +73,7 @@ public sealed class FanOut
     /// <summary>The job that runs once with the branches' outputs (an array, in the order of the payloads), according to <paramref name="policy"/>.</summary>
     public FanOut FanIn<TJob>(FanInPolicy policy = FanInPolicy.AllMustSucceed) where TJob : class
     {
-        _merge = _scheduler.Jobs.Registry.Get<TJob>();
+        _merge = _scheduler.Scheduler.Registry.Get<TJob>();
         _policy = policy;
         return this;
     }
@@ -100,11 +100,11 @@ public sealed class FanOutScheduler
 
     internal IJobScheduler Jobs { get; }
 
-    private Engine.JobScheduler Scheduler => (Engine.JobScheduler)Jobs;
+    internal Engine.JobScheduler Scheduler => (Engine.JobScheduler)Jobs;
 
     /// <summary>Starts a fan-out: one <typeparamref name="TJob"/> per payload, run in parallel. Finish it with <see cref="FanOut.FanIn{TJob}"/>.</summary>
     public FanOut FanOut<TJob>(IEnumerable<object> payloads) where TJob : class
-        => new(this, Jobs.Registry.Get<TJob>(), [.. payloads]);
+        => new(this, Scheduler.Registry.Get<TJob>(), [.. payloads]);
 
     /// <summary>The state of fan-out <paramref name="id"/>, or null when there is none (or its branches are still being enqueued).</summary>
     public async Task<FanOutStatus?> GetAsync(Guid id, CancellationToken cancellationToken = default)
@@ -115,7 +115,7 @@ public sealed class FanOutScheduler
 
     internal async Task<Guid> EnqueueAsync(JobDefinition branch, IReadOnlyList<object> payloads, JobDefinition merge, FanInPolicy policy, CancellationToken cancellationToken)
     {
-        if (Jobs.Registry.Find(FanInJobName) is null)
+        if (Scheduler.Registry.Find(FanInJobName) is null)
         {
             throw new InvalidOperationException("Fan-out needs its fan-in support: call cronlyn.AddFanOut() in AddCronlyn.");
         }

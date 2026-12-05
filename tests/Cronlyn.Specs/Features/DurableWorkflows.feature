@@ -16,7 +16,7 @@ Feature: Durable workflows
     When the workflow reaches that step
     Then the workflow state is "WaitingForApproval"
     And it does not occupy a worker while it waits
-    And an approval link is available from code, the dashboard and the MCP server
+    And the approval request is available from code, the dashboard and the MCP server
 
   Scenario: Continue after approval
     Given the workflow is waiting for approval

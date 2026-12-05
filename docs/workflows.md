@@ -131,7 +131,7 @@ WorkflowInstance? run = await workflows.GetAsync(workflowId);
 
 A workflow runs as a job of its name. `AddWorkflow` takes the same options as a job (`job => job.Retry = ...`), and never runs two executions of the same workflow run at once. `WorkflowInstance` has the run's `State` (`Running`, `WaitingForApproval`, `WaitingForEvent`, `Succeeded`, `Failed`), the `Version` it started with, the step it waits at, its pending `ApprovalRequestId`, and its `History`: `Started`, `StepCompleted`, `ApprovalRequested`, `Approved`, `Rejected`, `ApprovalExpired`, `EventReceived`, `Succeeded`, `Failed`.
 
-Step results, event payloads and the workflow's input go through reflection-based JSON: `StepAsync<T>`, `WaitForEventAsync<TPayload>`, `StartAsync<TWorkflow>` and `PublishEventAsync` carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`, so a trimmed or NativeAOT app gets a warning where it calls them. Workflows are not for NativeAOT apps yet; the core package and its jobs are.
+Step results, event payloads and the workflow's input go through reflection-based JSON: `AddWorkflow`, `StepAsync`, `WaitForEventAsync<TPayload>`, `StartAsync<TWorkflow>` and `PublishEventAsync` carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`, so a trimmed or NativeAOT app gets a warning where it calls them. Workflows are not for NativeAOT apps yet; the core package and its jobs are.
 
 ### Resume after a crash
 

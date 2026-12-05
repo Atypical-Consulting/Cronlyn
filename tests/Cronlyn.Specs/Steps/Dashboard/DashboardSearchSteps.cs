@@ -3,7 +3,7 @@ using System.Web;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 using Bunit;
-using Cronlyn.Dashboard.Components.Pages;
+using Cronlyn.Dashboard.Internal.Pages;
 using Cronlyn.Specs.Steps.AI;
 using Cronlyn.Specs.Steps.Shared;
 using Cronlyn.Storage;

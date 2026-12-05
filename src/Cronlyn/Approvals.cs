@@ -67,9 +67,6 @@ public sealed record ApprovalRequest
     /// <c>dryRun</c>): the approval is redeemed only by a call with exactly these arguments.
     /// </summary>
     public string? Arguments { get; init; }
-
-    /// <summary>The request's page, relative to the dashboard's path: <c>approvals/{Id}</c>.</summary>
-    public string Link => $"approvals/{Id}";
 }
 
 /// <summary>What <see cref="ApprovalService.RequestAsync"/> creates.</summary>

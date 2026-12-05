@@ -4,7 +4,7 @@ using System.Text.Json;
 using Bunit;
 using Bunit.TestDoubles;
 using Cronlyn.Dashboard;
-using Cronlyn.Dashboard.Components.Pages;
+using Cronlyn.Dashboard.Internal.Pages;
 using Cronlyn.Mcp;
 using Cronlyn.Specs.Regression;
 using Cronlyn.Specs.Steps.Dashboard;
