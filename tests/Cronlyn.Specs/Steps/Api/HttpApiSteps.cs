@@ -444,6 +444,23 @@ public sealed partial class HttpApiSteps(CronlynTestContext context, OpsState op
         }
     }
 
+    [When(@"^the client reads the throughput of the last hour with IJobScheduler$")]
+    public async Task WhenTheClientReadsTheThroughput()
+    {
+        var scheduler = await ClientSchedulerAsync();
+        try
+        {
+            context.LastResult = await scheduler.GetThroughputAsync(ThroughputRange.LastHour);
+        }
+        catch (NotSupportedException e)
+        {
+            context.LastException = e;
+        }
+    }
+
+    [Then(@"^it throws a NotSupportedException with the message ""(.+)""$")]
+    public void ThenItThrowsNotSupported(string message) => context.LastException.ShouldBeOfType<NotSupportedException>().Message.ShouldBe(message);
+
     [When(@"^the client removes the recurring job ""([^""]+)"" with IJobScheduler$")]
     public async Task WhenTheClientRemoves(string name)
         => context.LastResult = await (await ClientSchedulerAsync()).RemoveRecurringAsync(name);
