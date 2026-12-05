@@ -49,7 +49,9 @@ internal sealed record ExecutionLogLine(int Attempt, DateTimeOffset Timestamp, s
 
 /// <summary>The result of <c>schedule_job</c>. With <see cref="DryRun"/>, nothing was scheduled.</summary>
 /// <remarks>With <see cref="ApprovalRequestId"/>, the call needs a human approval first and nothing was scheduled.</remarks>
-internal sealed record ScheduleJobResult(bool DryRun, bool Valid, IReadOnlyList<string> Errors, string? JobId, IReadOnlyList<DateTimeOffset> NextOccurrences, long? ApprovalRequestId = null);
+/// <remarks>With a schedule, <see cref="Change"/> says what the call did to the recurring job: <c>created</c>, <c>updated</c> or <c>unchanged</c>.</remarks>
+internal sealed record ScheduleJobResult(
+    bool DryRun, bool Valid, IReadOnlyList<string> Errors, string? JobId, IReadOnlyList<DateTimeOffset> NextOccurrences, long? ApprovalRequestId = null, string? Change = null);
 
 /// <summary>The result of <c>retry_job</c>, <c>pause_job</c>, <c>pause_queue</c> and <c>delete_job</c>. With <see cref="DryRun"/>, nothing changed.</summary>
 /// <remarks>With <see cref="ApprovalRequestId"/>, the call needs a human approval first and nothing changed.</remarks>
@@ -86,7 +88,7 @@ internal sealed record JobTypeInfo(string Name, string Queue, bool Exposed, Json
 
 /// <summary>A recurring schedule of a job type, with its next run and its pause.</summary>
 internal sealed record ScheduleInfo(
-    string Name, string Cron, string? TimeZone, DateTimeOffset? NextRunAt, DateTimeOffset? LastOccurrence, bool IsPaused, string? PausedBy, DateTimeOffset? PausedAt, string? PauseReason);
+    string Name, string? Cron, string? TimeZone, DateTimeOffset? NextRunAt, DateTimeOffset? LastOccurrence, bool IsPaused, string? PausedBy, DateTimeOffset? PausedAt, string? PauseReason);
 
 /// <summary>The answer of <c>list_queues</c>, highest priority first.</summary>
 internal sealed record QueueList(IReadOnlyList<QueueInfo> Items);

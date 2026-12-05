@@ -274,7 +274,7 @@ public abstract class StorageContractTests
         await h.Storage.EnqueueAsync(running, Ct);
         await AcquireAsync(h.Storage, running.Id, T0);
 
-        var overlapping = Job() with { RecurringJobName = "job", OccurrenceKey = "job@2", SkipIfRecurringJobRunning = true };
+        var overlapping = Job() with { RecurringJobName = "job", OccurrenceKey = "job@2", Overlap = OverlapPolicy.Skip };
         var allowed = Job() with { RecurringJobName = "job", OccurrenceKey = "job@3" };
         await h.Storage.EnqueueAsync(overlapping, Ct);
         await h.Storage.EnqueueAsync(allowed, Ct);
@@ -1015,81 +1015,6 @@ public abstract class StorageContractTests
 
         (await h.Storage.UpdatePendingJobAsync(running, T0.AddHours(2), null, 1, T0, Ct)).ShouldBeFalse();
         (await h.Storage.UpdatePendingJobAsync(new JobId(Guid.CreateVersion7()), T0.AddHours(2), null, 1, T0, Ct)).ShouldBeFalse();
-    }
-
-    // ---------------------------------------------------------------- recurring jobs
-
-    [Fact]
-    public async Task A_pause_keeps_its_reason_author_and_time_until_the_resume()
-    {
-        await using var h = await CreateAsync();
-        await h.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "nightly", Cron = "0 1 * * *", Now = T0 }, Ct);
-
-        await h.Storage.UpdateRecurringJobAsync(new RecurringJobUpdate { Name = "nightly", IsPaused = true, PauseReason = "Migration", Now = T0.AddHours(1), UpdatedBy = "alice" }, Ct);
-        var paused = await h.Storage.GetRecurringJobAsync("nightly", Ct);
-        (paused!.IsPaused, paused.PauseReason, paused.PausedBy, paused.PausedAt).ShouldBe((true, "Migration", "alice", (DateTimeOffset?)T0.AddHours(1)));
-
-        // A change that is not a pause or a resume keeps the pause as it is.
-        await h.Storage.UpdateRecurringJobAsync(new RecurringJobUpdate { Name = "nightly", Cron = "0 2 * * *", Now = T0.AddHours(2), UpdatedBy = "bob" }, Ct);
-        (await h.Storage.GetRecurringJobAsync("nightly", Ct))!.PauseReason.ShouldBe("Migration");
-
-        await h.Storage.UpdateRecurringJobAsync(new RecurringJobUpdate { Name = "nightly", IsPaused = false, Now = T0.AddHours(3), UpdatedBy = "bob" }, Ct);
-        var resumed = await h.Storage.GetRecurringJobAsync("nightly", Ct);
-        (resumed!.IsPaused, resumed.PauseReason, resumed.PausedBy, resumed.PausedAt).ShouldBe((false, (string?)null, (string?)null, (DateTimeOffset?)null));
-    }
-
-    [Fact]
-    public async Task Recurring_jobs_are_seeded_from_code_and_keep_runtime_changes_until_the_code_changes()
-    {
-        await using var h = await CreateAsync();
-        var seeded = await h.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "nightly", Cron = "0 1 * * *", Now = T0 }, Ct);
-        (seeded.Cron, seeded.CodeCron, seeded.TimeZone, seeded.IsPaused, seeded.CreatedAt, seeded.LastOccurrence).ShouldBe(("0 1 * * *", "0 1 * * *", (string?)null, false, T0, (DateTimeOffset?)null));
-
-        (await h.Storage.UpdateRecurringJobAsync(new RecurringJobUpdate { Name = "nightly", Cron = "0 2 * * *", TimeZone = "Europe/Brussels", IsPaused = true, Now = T0.AddHours(1), UpdatedBy = "alice" }, Ct)).ShouldBeTrue();
-        (await h.Storage.UpdateRecurringJobAsync(new RecurringJobUpdate { Name = "missing", IsPaused = true, Now = T0 }, Ct)).ShouldBeFalse();
-
-        var restarted = await h.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "nightly", Cron = "0 1 * * *", Now = T0.AddHours(2) }, Ct);
-        (restarted.Cron, restarted.TimeZone, restarted.IsPaused, restarted.UpdatedBy, restarted.UpdatedAt).ShouldBe(("0 2 * * *", "Europe/Brussels", true, "alice", T0.AddHours(1)));
-
-        var changed = await h.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "nightly", Cron = "0 3 * * *", Now = T0.AddHours(3) }, Ct);
-        (changed.Cron, changed.CodeCron, changed.TimeZone, changed.IsPaused).ShouldBe(("0 3 * * *", "0 3 * * *", (string?)null, true));
-        (await h.Storage.GetRecurringJobAsync("nightly", Ct)).ShouldBe(changed);
-        (await h.Storage.GetRecurringJobAsync("missing", Ct)).ShouldBeNull();
-    }
-
-    [Fact]
-    public async Task Advancing_a_recurring_job_is_a_compare_and_set()
-    {
-        await using var h = await CreateAsync();
-        await h.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "nightly", Cron = "0 1 * * *", Now = T0 }, Ct);
-        var occurrence = T0.AddHours(15);
-
-        var nodes = Enumerable.Range(0, SupportsConcurrentNodes ? 6 : 1).Select(_ => h.NewNode()).ToList();
-        var wins = await Task.WhenAll(nodes.Select(n => n.TryAdvanceRecurringJobAsync("nightly", null, occurrence, Ct)));
-
-        wins.Where(w => w).ShouldHaveSingleItem();
-        (await h.Storage.TryAdvanceRecurringJobAsync("nightly", null, occurrence.AddDays(1), Ct)).ShouldBeFalse();
-        (await h.Storage.TryAdvanceRecurringJobAsync("nightly", occurrence, occurrence.AddDays(1), Ct)).ShouldBeTrue();
-        (await h.Storage.GetRecurringJobAsync("nightly", Ct))!.LastOccurrence.ShouldBe(occurrence.AddDays(1));
-        (await h.Storage.TryAdvanceRecurringJobAsync("missing", null, occurrence, Ct)).ShouldBeFalse();
-
-        (await h.Storage.UpdateRecurringJobAsync(new RecurringJobUpdate { Name = "nightly", IsPaused = false, LastOccurrence = T0.AddDays(5), Now = T0.AddDays(5) }, Ct)).ShouldBeTrue();
-        (await h.Storage.GetRecurringJobAsync("nightly", Ct))!.LastOccurrence.ShouldBe(T0.AddDays(5));
-    }
-
-    [Fact]
-    public async Task Recurring_jobs_removed_from_the_code_are_removed()
-    {
-        await using var h = await CreateAsync();
-        foreach (var name in new[] { "a", "b", "c" })
-        {
-            await h.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = name, Cron = "* * * * *", Now = T0 }, Ct);
-        }
-
-        var removed = await h.Storage.RemoveRecurringJobsExceptAsync(["b"], Ct);
-
-        removed.Order().ShouldBe(["a", "c"]);
-        (await h.Storage.GetRecurringJobsAsync(Ct)).Select(r => r.Name).ShouldBe(["b"]);
     }
 
     // ---------------------------------------------------------------- logs, progress, audit

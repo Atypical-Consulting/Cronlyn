@@ -52,6 +52,7 @@ public static class CronlynServiceCollectionExtensions
         services.TryAddSingleton<AlertMonitor>();
         services.TryAddScoped(sp => new AlertService(
             builder, sp.GetRequiredService<AlertSender>(), sp.GetRequiredService<IJobStorage>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<CronlynActor>()));
+        services.TryAddSingleton<RecurringEngine>();
         services.TryAddSingleton<CronlynHostedService>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, ExecutionLoggerProvider>());
 
@@ -79,7 +80,8 @@ public static class CronlynServiceCollectionExtensions
                     var definition = job;
                     options.Registrations.Add(new HealthCheckRegistration(
                         CronlynTelemetry.JobHealthCheckPrefix + job.Name,
-                        sp => new CronlynJobHealthCheck(sp.GetRequiredService<IJobStorage>(), sp.GetRequiredService<TimeProvider>(), definition),
+                        sp => new CronlynJobHealthCheck(
+                            sp.GetRequiredService<IJobStorage>(), sp.GetRequiredService<TimeProvider>(), definition, sp.GetRequiredService<CronlynBuilder>().MisfireThreshold),
                         HealthStatus.Unhealthy,
                         [CronlynTelemetry.HealthCheckTag]));
                 }

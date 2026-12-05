@@ -195,6 +195,8 @@ internal sealed class InMemoryJobStorage : IJobStorage
                 .OrderBy(c => c.Priority).ThenBy(c => c.Job.DueAt).ThenBy(c => _jobs[c.Job.Id].Sequence)
                 .Select(c => c.Job)
                 .Where(j => WithinLimits(j, running, request.Limits))
+                .Where(j => _jobs[j.Id].Overlap is not (OverlapPolicy.BufferOne or OverlapPolicy.CancelPrevious)
+                    || !running.Any(r => r.RecurringJobName == j.RecurringJobName))
                 .ToList();
             if (candidates.Count == 0)
             {
@@ -408,49 +410,6 @@ internal sealed class InMemoryJobStorage : IJobStorage
     // ---------------------------------------------------------------- recurring jobs
 
     /// <inheritdoc />
-    public Task<RecurringJob> SeedRecurringJobAsync(RecurringJobSeed seed, CancellationToken cancellationToken = default)
-    {
-        lock (_lock)
-        {
-            if (!_recurring.TryGetValue(seed.Name, out var job))
-            {
-                job = new RecurringJob
-                {
-                    Name = seed.Name,
-                    Cron = seed.Cron,
-                    TimeZone = seed.TimeZone,
-                    Payload = seed.Payload,
-                    CodeCron = seed.Cron,
-                    CodeTimeZone = seed.TimeZone,
-                    CreatedAt = seed.Now,
-                    UpdatedAt = seed.Now,
-                    UpdatedBy = "code",
-                };
-            }
-            else if (job.CodeCron != seed.Cron || job.CodeTimeZone != seed.TimeZone)
-            {
-                job = job with
-                {
-                    Cron = seed.Cron,
-                    TimeZone = seed.TimeZone,
-                    CodeCron = seed.Cron,
-                    CodeTimeZone = seed.TimeZone,
-                    Payload = seed.Payload,
-                    UpdatedAt = seed.Now,
-                    UpdatedBy = "code",
-                };
-            }
-            else
-            {
-                job = job with { Payload = seed.Payload };
-            }
-
-            _recurring[seed.Name] = job;
-            return Task.FromResult(job);
-        }
-    }
-
-    /// <inheritdoc />
     public Task<RecurringJob?> GetRecurringJobAsync(string name, CancellationToken cancellationToken = default)
     {
         lock (_lock)
@@ -460,63 +419,99 @@ internal sealed class InMemoryJobStorage : IJobStorage
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<RecurringJob>> GetRecurringJobsAsync(CancellationToken cancellationToken = default)
+    public Task<Page<RecurringJob>> QueryRecurringJobsAsync(string? jobName, string? cursor, int limit, CancellationToken cancellationToken = default)
     {
         lock (_lock)
         {
-            return Task.FromResult<IReadOnlyList<RecurringJob>>([.. _recurring.Values.OrderBy(r => r.Name, StringComparer.Ordinal)]);
+            // The cursor is the last name returned: names are unique and ordered, so an insert never shifts the next page.
+            var page = _recurring.Values
+                .Where(r => jobName is null || r.JobName == jobName)
+                .Where(r => cursor is null || string.CompareOrdinal(r.Name, cursor) > 0)
+                .OrderBy(r => r.Name, StringComparer.Ordinal)
+                .Take(limit + 1)
+                .ToList();
+            return Task.FromResult(new Page<RecurringJob>([.. page.Take(limit)], page.Count > limit ? page[limit - 1].Name : null));
         }
     }
 
     /// <inheritdoc />
-    public Task<bool> UpdateRecurringJobAsync(RecurringJobUpdate update, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<RecurringJob>> GetDueRecurringJobsAsync(
+        DateTimeOffset now, DateTimeOffset staleBefore, IReadOnlyCollection<string> jobNames, int limit, CancellationToken cancellationToken = default)
     {
         lock (_lock)
         {
-            if (!_recurring.TryGetValue(update.Name, out var job))
+            return Task.FromResult<IReadOnlyList<RecurringJob>>([.. _recurring.Values
+                .Where(r => jobNames.Contains(r.JobName, StringComparer.Ordinal))
+                .Select(r => (Job: r, At: DueAt(r)))
+                .Where(r => r.At is not null)
+                .OrderBy(r => r.At).ThenBy(r => r.Job.Name, StringComparer.Ordinal)
+                .Take(limit)
+                .Select(r => r.Job)]);
+        }
+
+        DateTimeOffset? DueAt(RecurringJob r)
+        {
+            var due = !r.IsPaused && r.NextDueAt <= now ? r.NextDueAt : null;
+            var stale = r.PendingSince <= staleBefore ? r.PendingSince : null;
+            return due is null ? stale : stale is null || due < stale ? due : stale;
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<bool> SaveRecurringJobAsync(RecurringJobWrite write, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            var exists = _recurring.TryGetValue(write.Job.Name, out var stored);
+            if (write.ExpectedRevision == 0
+                ? exists
+                : !exists || stored!.Revision != write.ExpectedRevision || stored.LastOccurrence != write.ExpectedLastOccurrence)
             {
                 return Task.FromResult(false);
             }
 
-            _recurring[update.Name] = job with
+            _recurring[write.Job.Name] = write.Job with
             {
-                Cron = update.Cron ?? job.Cron,
-                TimeZone = update.TimeZone ?? job.TimeZone,
-                IsPaused = update.IsPaused ?? job.IsPaused,
-                PauseReason = update.IsPaused switch { true => update.PauseReason, false => null, null => job.PauseReason },
-                PausedBy = update.IsPaused switch { true => update.UpdatedBy, false => null, null => job.PausedBy },
-                PausedAt = update.IsPaused switch { true => update.Now, false => null, null => job.PausedAt },
-                LastOccurrence = update.LastOccurrence ?? job.LastOccurrence,
-                UpdatedAt = update.Now,
-                UpdatedBy = update.UpdatedBy ?? job.UpdatedBy,
+                Revision = write.ExpectedRevision + 1,
+                PendingOccurrence = stored?.PendingOccurrence,
+                PendingSince = stored?.PendingSince,
             };
             return Task.FromResult(true);
         }
     }
 
     /// <inheritdoc />
-    public Task<bool> TryAdvanceRecurringJobAsync(string name, DateTimeOffset? expectedLastOccurrence, DateTimeOffset occurrence, CancellationToken cancellationToken = default)
+    public Task<bool> TryAdvanceRecurringJobAsync(RecurringJobAdvance advance, CancellationToken cancellationToken = default)
     {
         lock (_lock)
         {
-            if (!_recurring.TryGetValue(name, out var job) || job.LastOccurrence != expectedLastOccurrence)
+            if (!_recurring.TryGetValue(advance.Name, out var job)
+                || job.Revision != advance.ExpectedRevision
+                || job.LastOccurrence != advance.ExpectedLastOccurrence
+                || job.PendingSince != advance.ExpectedPendingSince)
             {
                 return Task.FromResult(false);
             }
 
-            _recurring[name] = job with { LastOccurrence = occurrence };
+            _recurring[advance.Name] = job with
+            {
+                LastOccurrence = advance.LastOccurrence,
+                NextDueAt = advance.NextDueAt,
+                PendingOccurrence = advance.PendingOccurrence,
+                PendingSince = advance.PendingSince,
+                OccurrenceCount = job.OccurrenceCount + advance.OccurrencesAdded,
+            };
             return Task.FromResult(true);
         }
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<string>> RemoveRecurringJobsExceptAsync(IReadOnlyCollection<string> keep, CancellationToken cancellationToken = default)
+    public Task<bool> RemoveRecurringJobAsync(string name, long? expectedRevision, CancellationToken cancellationToken = default)
     {
         lock (_lock)
         {
-            var removed = _recurring.Keys.Where(name => !keep.Contains(name, StringComparer.Ordinal)).ToList();
-            removed.ForEach(name => _recurring.Remove(name));
-            return Task.FromResult<IReadOnlyList<string>>(removed);
+            return Task.FromResult(
+                _recurring.TryGetValue(name, out var job) && (expectedRevision is null || job.Revision == expectedRevision) && _recurring.Remove(name));
         }
     }
 
@@ -705,6 +700,7 @@ internal sealed class InMemoryJobStorage : IJobStorage
     private EnqueueResult Insert(NewJob job)
     {
         // The occurrence key first: it is unique forever, so a job that also carries an idempotency key never gets a second execution of its occurrence.
+        ClearPendingMarker(job);
         if (job.OccurrenceKey is { } occurrence)
         {
             var duplicate = _jobs.Values.Select(s => s.Job).FirstOrDefault(j => j.OccurrenceKey == occurrence);
@@ -751,10 +747,8 @@ internal sealed class InMemoryJobStorage : IJobStorage
             _turns.TryAdd((job.Queue, ""), 0);
         }
 
-        var skipped = job.SkipIfRecurringJobRunning && _jobs.Values.Any(s =>
-            s.Job.State == JobState.Running && s.Job.RecurringJobName == job.RecurringJobName);
-
-        _jobs[job.Id] = new StoredJob(++_sequence, new JobExecution
+        var skipped = job.State != JobState.Skipped && Overlaps(job);
+        _jobs[job.Id] = new StoredJob(++_sequence, job.Overlap, new JobExecution
         {
             Id = job.Id,
             JobName = job.JobName,
@@ -776,6 +770,49 @@ internal sealed class InMemoryJobStorage : IJobStorage
             Tags = job.Tags,
         });
         return new EnqueueResult(job.Id, true);
+    }
+
+    /// <summary>Applies the job's overlap policy to the other jobs of its recurring job; true when the job is to be inserted Skipped.</summary>
+    private bool Overlaps(NewJob job)
+    {
+        if (job.RecurringJobName is not { } name || job.Overlap is null or OverlapPolicy.Allow)
+        {
+            return false;
+        }
+
+        var others = _jobs.Values.Where(s => s.Job.RecurringJobName == name).ToList();
+        var running = others.Any(s => s.Job.State == JobState.Running);
+        switch (job.Overlap)
+        {
+            case OverlapPolicy.Skip:
+                return running;
+            case OverlapPolicy.BufferOne:
+                return running && others.Any(s => s.Overlap == OverlapPolicy.BufferOne && s.Job.State is JobState.Scheduled or JobState.Enqueued);
+            default: // CancelPrevious
+                foreach (var other in others)
+                {
+                    other.Job = other.Job.State switch
+                    {
+                        JobState.Scheduled or JobState.Enqueued => other.Job with { State = JobState.Cancelled, FinishedAt = job.CreatedAt },
+                        JobState.Running => other.Job with { CancelRequested = true },
+                        _ => other.Job,
+                    };
+                }
+
+                return false;
+        }
+    }
+
+    /// <summary>Clears the pending marker of <see cref="NewJob.PendingOccurrenceOf"/> when it names the job's occurrence.</summary>
+    private void ClearPendingMarker(NewJob job)
+    {
+        if (job.PendingOccurrenceOf is { } name
+            && _recurring.TryGetValue(name, out var recurring)
+            && recurring.PendingOccurrence is { } pending
+            && Engine.ScheduleMath.OccurrenceKey(name, pending) == job.OccurrenceKey)
+        {
+            _recurring[name] = recurring with { PendingOccurrence = null, PendingSince = null };
+        }
     }
 
     private bool Delete(JobId jobId)
@@ -872,9 +909,10 @@ internal sealed class InMemoryJobStorage : IJobStorage
         return -1;
     }
 
-    private sealed class StoredJob(long sequence, JobExecution job)
+    private sealed class StoredJob(long sequence, OverlapPolicy? overlap, JobExecution job)
     {
         public long Sequence { get; } = sequence;
+        public OverlapPolicy? Overlap { get; } = overlap;
         public JobExecution Job { get; set; } = job;
     }
 }

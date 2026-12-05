@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
-using Cronlyn.Storage;
 
 namespace Cronlyn.Specs.Steps.Core;
 
@@ -102,7 +101,7 @@ public sealed class SchedulingSteps(CronlynTestContext context, CoreState state)
     public void GivenTheMisfirePolicyIs(string policy)
     {
         var misfire = Enum.Parse<MisfirePolicy>(policy);
-        context.RegisterJob(context.RegisteredJobNames.Single(), job => job.Misfire(misfire));
+        context.RegisterJob(context.RegisteredJobNames.Single(), job => job.Misfire = misfire);
     }
 
     /// <summary>Runs the node until the downtime starts, stops it, moves the clock to the end of the downtime and starts it again.</summary>
@@ -153,16 +152,18 @@ public sealed class SchedulingSteps(CronlynTestContext context, CoreState state)
     public async Task WhenIUpdateTheCron(string name, string cron)
     {
         await context.EnsureStartedAsync();
-        await context.Scheduler.UpdateRecurringAsync(name, cron);
+        var current = (await context.Scheduler.GetRecurringJobAsync(name)).ShouldNotBeNull();
+        using var payload = current.Payload is null ? null : System.Text.Json.JsonDocument.Parse(current.Payload);
+        await context.Scheduler.AddOrUpdateRecurringAsync(name, current.JobName, current.Schedule with { Cron = cron }, payload?.RootElement);
         context.ExpectedAudit = ("update-schedule", name);
     }
 
     [Given(@"^""([^""]+)"" is stored as a recurring job$")]
-    public Task GivenStoredAsARecurringJob(string name) => context.SharedInMemoryStorage.SeedRecurringJobAsync(
-        new RecurringJobSeed { Name = name, Cron = "0 2 * * *", Now = context.Clock.GetUtcNow() });
+    public Task GivenStoredAsARecurringJob(string name) => context.SharedInMemoryStorage.StoreRecurringJobAsync(name, "0 2 * * *", context.Clock.GetUtcNow());
 
+    /// <summary>The job class is still registered, its <c>RunOn</c> deleted: since 0.2 a node removes only the code rows of the job types it registers.</summary>
     [Given(@"^no job class declares ""([^""]+)"" anymore$")]
-    public void GivenNoJobClassDeclares(string name) => context.RegisteredJobNames.ShouldNotContain(name);
+    public void GivenNoJobClassDeclares(string name) => context.RegisterJob(name);
 
     [When(@"^the application starts$")]
     [When(@"^that application starts$")]
@@ -187,7 +188,7 @@ public sealed class SchedulingSteps(CronlynTestContext context, CoreState state)
     private async Task<TimeZoneInfo> ZoneOfAsync(string name)
     {
         var recurring = await context.JobStorage.GetRecurringJobAsync(name) ?? throw new InvalidOperationException($"'{name}' is not a recurring job.");
-        return recurring.TimeZone is null ? TimeZoneInfo.Utc : TimeZoneInfo.FindSystemTimeZoneById(recurring.TimeZone);
+        return recurring.Schedule.TimeZone is null ? TimeZoneInfo.Utc : TimeZoneInfo.FindSystemTimeZoneById(recurring.Schedule.TimeZone);
     }
 
     private static DateTimeOffset At(DateOnly day, TimeOnly time) => new(day.ToDateTime(time), TimeSpan.Zero);

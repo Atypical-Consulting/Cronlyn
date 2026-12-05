@@ -37,7 +37,7 @@ public sealed class CronlynAnalyzer : DiagnosticAnalyzer
                 operation =>
                 {
                     var invocation = (IInvocationOperation)operation.Operation;
-                    CheckCron(operation, invocation, jobBuilder, scheduler);
+                    CheckCron(operation, invocation, jobBuilder);
                     CheckPayload(operation, invocation, scheduler);
                     CheckCancellationToken(operation, invocation, token);
                 },
@@ -45,11 +45,12 @@ public sealed class CronlynAnalyzer : DiagnosticAnalyzer
         });
     }
 
-    private static void CheckCron(OperationAnalysisContext context, IInvocationOperation invocation, INamedTypeSymbol jobBuilder, INamedTypeSymbol scheduler)
+    private static void CheckCron(OperationAnalysisContext context, IInvocationOperation invocation, INamedTypeSymbol jobBuilder)
     {
         var method = invocation.TargetMethod;
-        var applies = method.Name == "RunOn" ? InheritsFrom(method.ContainingType, jobBuilder)
-            : method.Name is "ScheduleRecurringAsync" or "UpdateRecurringAsync" && Implements(method.ContainingType, scheduler);
+        // RunOn(cron, ...) on JobBuilder<TPayload>, or the generic extension on any JobBuilder (its target is the static method).
+        var applies = method.Name == "RunOn"
+            && (InheritsFrom(method.ContainingType, jobBuilder) || method.ContainingType.ToDisplayString() == "Cronlyn.JobBuilderExtensions");
         var cron = applies ? invocation.Arguments.FirstOrDefault(a => a.Parameter?.Name == "cron") : null;
         if (cron?.Value.ConstantValue is { HasValue: true, Value: string expression } && CronCheck.Validate(expression) is { } error)
         {

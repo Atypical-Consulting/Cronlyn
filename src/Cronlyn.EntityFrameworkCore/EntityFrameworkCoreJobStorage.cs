@@ -45,7 +45,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
     /// its own (one round trip instead of the INSERT and its COMMIT, plus a BEGIN on most providers). The others read before they write.
     /// </remarks>
     public Task<EnqueueResult> EnqueueAsync(NewJob job, CancellationToken cancellationToken)
-        => job is { OccurrenceKey: null, IdempotencyKey: null, Tenant: null, Tags.Count: 0 } && !(job.SkipIfRecurringJobRunning && job.RecurringJobName is not null)
+        => job is { OccurrenceKey: null, IdempotencyKey: null, Tenant: null, Tags.Count: 0 } && !(job.Overlap is not null and not OverlapPolicy.Allow && job.RecurringJobName is not null) && job.PendingOccurrenceOf is null
             ? EnqueueCoreAsync(job, cancellationToken)
             : InTransactionAsync(() => EnqueueCoreAsync(job, cancellationToken), cancellationToken);
 
@@ -109,7 +109,8 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         }
 
         var state = job.State;
-        if (state != JobState.Skipped && job.SkipIfRecurringJobRunning && job.RecurringJobName is { } recurring
+        // ponytail: phase 2 brings BufferOne and CancelPrevious to this provider; only Skip is checked here.
+        if (state != JobState.Skipped && job.Overlap == OverlapPolicy.Skip && job.RecurringJobName is { } recurring
             && await Jobs.AnyAsync(j => j.RecurringJobName == recurring && j.State == JobState.Running, cancellationToken))
         {
             state = JobState.Skipped;
@@ -992,126 +993,33 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
 
     // ---------------------------------------------------------------- recurring jobs
 
-    public Task<RecurringJob> SeedRecurringJobAsync(RecurringJobSeed seed, CancellationToken cancellationToken) => InTransactionAsync(async () =>
-    {
-        var t = Ticks(seed.Now);
-        var name = seed.Name;
-        var set = Db.Set<RecurringJobRow>();
-        while (true)
-        {
-            var existing = await set.AsNoTracking().FirstOrDefaultAsync(r => r.Name == name, cancellationToken);
-            if (existing is null)
-            {
-                var row = new RecurringJobRow
-                {
-                    Name = name, Cron = seed.Cron, TimeZone = seed.TimeZone, Payload = seed.Payload,
-                    CodeCron = seed.Cron, CodeTimeZone = seed.TimeZone, CreatedAt = t, UpdatedAt = t,
-                };
-                if (await TryInsertAsync(row, cancellationToken))
-                {
-                    return ToModel(row);
-                }
-
-                continue; // another node seeded it first
-            }
-
-            if (existing.CodeCron != seed.Cron || existing.CodeTimeZone != seed.TimeZone)
-            {
-                // The schedule in code changed: the code wins over a runtime change.
-                await set.Where(r => r.Name == name).ExecuteUpdateAsync(s => s
-                    .SetProperty(r => r.Cron, seed.Cron)
-                    .SetProperty(r => r.TimeZone, seed.TimeZone)
-                    .SetProperty(r => r.CodeCron, seed.Cron)
-                    .SetProperty(r => r.CodeTimeZone, seed.TimeZone)
-                    .SetProperty(r => r.Payload, seed.Payload)
-                    .SetProperty(r => r.UpdatedAt, t), cancellationToken);
-            }
-            else if (existing.Payload != seed.Payload)
-            {
-                await set.Where(r => r.Name == name).ExecuteUpdateAsync(s => s.SetProperty(r => r.Payload, seed.Payload), cancellationToken);
-            }
-
-            return ToModel(await set.AsNoTracking().FirstAsync(r => r.Name == name, cancellationToken));
-        }
-    }, cancellationToken);
-
     public async Task<RecurringJob?> GetRecurringJobAsync(string name, CancellationToken cancellationToken)
     {
         var row = await Db.Set<RecurringJobRow>().AsNoTracking().FirstOrDefaultAsync(r => r.Name == name, cancellationToken);
         return row is null ? null : ToModel(row);
     }
 
-    public async Task<IReadOnlyList<RecurringJob>> GetRecurringJobsAsync(CancellationToken cancellationToken)
+    /// <summary>Reads the 0.1 table, so the dashboard and the previews keep working; phase 2 migrates it and pages in SQL.</summary>
+    public async Task<Page<RecurringJob>> QueryRecurringJobsAsync(string? jobName, string? cursor, int limit, CancellationToken cancellationToken)
     {
-        var rows = await Db.Set<RecurringJobRow>().AsNoTracking().OrderBy(r => r.Name).ToListAsync(cancellationToken);
-        return [.. rows.Select(ToModel)];
+        // ponytail: every row read and paged in memory; fine for the few recurring jobs of 0.1, replaced in phase 2.
+        var rows = (await Db.Set<RecurringJobRow>().AsNoTracking().ToListAsync(cancellationToken))
+            .Where(r => (jobName is null || r.Name == jobName) && (cursor is null || string.CompareOrdinal(r.Name, cursor) > 0))
+            .OrderBy(r => r.Name, StringComparer.Ordinal)
+            .Take(limit + 1)
+            .ToList();
+        return new Page<RecurringJob>([.. rows.Take(limit).Select(ToModel)], rows.Count > limit ? rows[limit - 1].Name : null);
     }
 
-    public async Task<bool> UpdateRecurringJobAsync(RecurringJobUpdate update, CancellationToken cancellationToken)
-    {
-        var t = Ticks(update.Now);
-        long? last = update.LastOccurrence is { } l ? Ticks(l) : null;
-        return await Db.Set<RecurringJobRow>().Where(r => r.Name == update.Name).ExecuteUpdateAsync(s =>
-        {
-            if (update.Cron is not null)
-            {
-                s.SetProperty(r => r.Cron, update.Cron);
-            }
+    public Task<IReadOnlyList<RecurringJob>> GetDueRecurringJobsAsync(
+        DateTimeOffset now, DateTimeOffset staleBefore, IReadOnlyCollection<string> jobNames, int limit, CancellationToken cancellationToken)
+        => throw new NotSupportedException("phase 2");
 
-            if (update.TimeZone is not null)
-            {
-                s.SetProperty(r => r.TimeZone, update.TimeZone);
-            }
+    public Task<bool> SaveRecurringJobAsync(RecurringJobWrite write, CancellationToken cancellationToken) => throw new NotSupportedException("phase 2");
 
-            if (update.IsPaused is { } paused)
-            {
-                var reason = paused ? update.PauseReason : null;
-                var by = paused ? update.UpdatedBy : null;
-                long? at = paused ? t : null;
-                s.SetProperty(r => r.IsPaused, paused);
-                s.SetProperty(r => r.PauseReason, reason);
-                s.SetProperty(r => r.PausedBy, by);
-                s.SetProperty(r => r.PausedAt, at);
-            }
+    public Task<bool> TryAdvanceRecurringJobAsync(RecurringJobAdvance advance, CancellationToken cancellationToken) => throw new NotSupportedException("phase 2");
 
-            if (last is not null)
-            {
-                s.SetProperty(r => r.LastOccurrence, last);
-            }
-
-            s.SetProperty(r => r.UpdatedAt, t);
-            s.SetProperty(r => r.UpdatedBy, update.UpdatedBy);
-        }, cancellationToken) == 1;
-    }
-
-    public async Task<bool> TryAdvanceRecurringJobAsync(string name, DateTimeOffset? expectedLastOccurrence, DateTimeOffset occurrence, CancellationToken cancellationToken)
-    {
-        long? next = Ticks(occurrence);
-        var q = Db.Set<RecurringJobRow>().Where(r => r.Name == name);
-        if (expectedLastOccurrence is { } expected)
-        {
-            var e = Ticks(expected);
-            q = q.Where(r => r.LastOccurrence == e);
-        }
-        else
-        {
-            q = q.Where(r => r.LastOccurrence == null);
-        }
-
-        return await q.ExecuteUpdateAsync(s => s.SetProperty(r => r.LastOccurrence, next), cancellationToken) == 1;
-    }
-
-    public async Task<IReadOnlyList<string>> RemoveRecurringJobsExceptAsync(IReadOnlyCollection<string> keep, CancellationToken cancellationToken)
-    {
-        var kept = keep.ToList();
-        var removed = await Db.Set<RecurringJobRow>().AsNoTracking().Where(r => !kept.Contains(r.Name)).Select(r => r.Name).ToListAsync(cancellationToken);
-        if (removed.Count > 0)
-        {
-            await Db.Set<RecurringJobRow>().Where(r => removed.Contains(r.Name)).ExecuteDeleteAsync(cancellationToken);
-        }
-
-        return removed;
-    }
+    public Task<bool> RemoveRecurringJobAsync(string name, long? expectedRevision, CancellationToken cancellationToken) => throw new NotSupportedException("phase 2");
 
     // ---------------------------------------------------------------- logs, progress, audit
 
@@ -1508,14 +1416,13 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         Metadata = JsonSerializer.Deserialize<Dictionary<string, string>>(a.Metadata)!,
     };
 
+    // ponytail: the 0.1 row read as a 0.2 recurring job until phase 2 migrates the table.
     private static RecurringJob ToModel(RecurringJobRow r) => new()
     {
         Name = r.Name,
-        Cron = r.Cron,
-        TimeZone = r.TimeZone,
+        JobName = r.Name,
+        Schedule = new RecurringSchedule { Cron = r.Cron, TimeZone = r.TimeZone },
         Payload = r.Payload,
-        CodeCron = r.CodeCron,
-        CodeTimeZone = r.CodeTimeZone,
         IsPaused = r.IsPaused,
         PauseReason = r.PauseReason,
         PausedBy = r.PausedBy,

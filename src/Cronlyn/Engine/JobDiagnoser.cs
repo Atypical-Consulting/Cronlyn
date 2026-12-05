@@ -23,13 +23,25 @@ internal static class JobDiagnoser
         }
 
         var definition = registry.Find(jobName);
-        var recurring = await storage.GetRecurringJobAsync(jobName, cancellationToken);
+        // ponytail: the job type's first 50 recurring jobs; a job type with more is diagnosed on those.
+        var recurringJobs = (await storage.QueryRecurringJobsAsync(jobName, null, 50, cancellationToken)).Items;
         execution ??= await SubjectAsync(storage, jobName, cancellationToken);
         var waiting = execution is null || Waiting.Contains(execution.State);
 
-        if (recurring is { IsPaused: true })
+        foreach (var recurring in recurringJobs)
         {
-            Add(DiagnosisCheck.Paused, $"The recurring job '{jobName}' is paused{PausedBy(recurring.PausedBy, recurring.PausedAt, recurring.PauseReason)}: its occurrences create no execution until it is resumed.");
+            if (recurring.IsPaused)
+            {
+                Add(DiagnosisCheck.Paused, $"The recurring job '{recurring.Name}' is paused{PausedBy(recurring.PausedBy, recurring.PausedAt, recurring.PauseReason)}: its occurrences create no execution until it is resumed.");
+            }
+            else if (recurring.NextDueAt is null && recurring.OccurrenceCount >= recurring.Schedule.MaxOccurrences)
+            {
+                Add(DiagnosisCheck.Ended, $"The recurring job '{recurring.Name}' has ended: it reached its {recurring.Schedule.MaxOccurrences} occurrences.");
+            }
+            else if (recurring.NextDueAt is null && recurring.Schedule.EndAt is { } end)
+            {
+                Add(DiagnosisCheck.Ended, $"The recurring job '{recurring.Name}' has ended: its end date {end:O} has passed.");
+            }
         }
 
         var queue = execution?.Queue ?? definition?.Options.Queue ?? "default";
@@ -38,18 +50,26 @@ internal static class JobDiagnoser
             Add(DiagnosisCheck.QueuePaused, $"The queue '{queue}' is paused{PausedBy(pause.PausedBy, pause.PausedAt, pause.PauseReason)}: none of its jobs starts until it is resumed.");
         }
 
-        if (recurring is { LastOccurrence: { } last })
+        foreach (var recurring in recurringJobs)
         {
-            await CheckLastOccurrenceAsync(storage, jobName, last, definition, Add, cancellationToken);
+            if (recurring.LastOccurrence is { } last)
+            {
+                await CheckLastOccurrenceAsync(storage, recurring.Name, last, definition, Add, cancellationToken);
+            }
         }
 
         await CheckNodesAsync(storage, jobName, definition, queue, Add, cancellationToken);
 
         if (execution is { } job)
         {
+            if (waiting && job.Metadata.TryGetValue(Calendars.PostponedFromKey, out var from) && job.Metadata.TryGetValue(Calendars.PostponeReasonKey, out var why))
+            {
+                Add(DiagnosisCheck.Postponed, $"The execution is postponed from {from} to {job.DueAt.ToUniversalTime():O}: {why}.");
+            }
+
             await CheckExecutionAsync(storage, job, definition, now, waiting, Add, cancellationToken);
         }
-        else if (recurring is { IsPaused: false } && TryNext(recurring, now) is { } next)
+        else if (recurringJobs.Where(r => !r.IsPaused && r.NextDueAt is not null).Min(r => r.NextDueAt) is { } next)
         {
             Add(DiagnosisCheck.NotDueYet, $"No execution of '{jobName}' is waiting; its next occurrence is at {next:O}.");
         }
@@ -71,18 +91,18 @@ internal static class JobDiagnoser
         IJobStorage storage, string jobName, DateTimeOffset last, JobDefinition? definition, Action<DiagnosisCheck, string> add, CancellationToken cancellationToken)
     {
         // ponytail: looks for the occurrence among the recurring job's 50 latest executions; enough for a diagnosis, not an audit.
-        var key = $"{jobName}@{last.UtcDateTime:O}";
+        var key = ScheduleMath.OccurrenceKey(jobName, last);
         var recent = await storage.QueryJobsAsync(new JobQuery { RecurringJobName = jobName, Limit = 50 }, cancellationToken);
         if (recent.Items.FirstOrDefault(j => j.OccurrenceKey == key) is not { } occurrence)
         {
             add(DiagnosisCheck.Misfired, $"The occurrence of {last:O} has no execution: it was missed while no node was up, and the misfire policy "
-                + $"{definition?.Options.MisfirePolicy.ToString() ?? "of the job"} did not catch it up.");
+                + $"{definition?.Options.Misfire.ToString() ?? "of the job"} did not catch it up.");
         }
         else if (occurrence.State == JobState.Skipped)
         {
-            if (occurrence.Metadata.TryGetValue(Holidays.SkipReasonKey, out var reason))
+            if (occurrence.Metadata.TryGetValue(Calendars.SkipReasonKey, out var reason))
             {
-                add(DiagnosisCheck.Holiday, $"The occurrence of {last:O} was skipped: {reason}.");
+                add(DiagnosisCheck.CalendarSkipped, $"The occurrence of {last:O} was skipped: {reason}.");
             }
             else
             {
@@ -180,18 +200,6 @@ internal static class JobDiagnoser
         if (job.State == JobState.Scheduled && job.DueAt > now)
         {
             add(DiagnosisCheck.NotDueYet, $"Execution {job.Id} is due at {job.DueAt:O}.");
-        }
-    }
-
-    private static DateTimeOffset? TryNext(RecurringJob recurring, DateTimeOffset now)
-    {
-        try
-        {
-            return CronSchedule.Parse(recurring.Cron, recurring.TimeZone).Next(now);
-        }
-        catch (ArgumentException)
-        {
-            return null;
         }
     }
 }

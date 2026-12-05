@@ -44,10 +44,10 @@ public sealed class NaturalLanguageDemo : IDemo
             {
                 var result = await parser.ParseAsync(phrase, cancellationToken);
                 var next = string.Join(", ", result.NextOccurrences.Take(3).Select(o => o.ToString("ddd yyyy-MM-dd HH:mm zzz", System.Globalization.CultureInfo.InvariantCulture)));
-                facts.Add($"\"{phrase}\" → {result.Cron} ({result.TimeZone}): \"{parser.Describe(result.Cron)}\"; next {next}");
+                facts.Add($"\"{phrase}\" → {result.Cron ?? $"every {result.Schedule.Interval}"} ({result.TimeZone}): \"{parser.Describe(result.Schedule)}\"; next {next}");
                 if (phrase == Phrases[0])
                 {
-                    await round.Jobs.ScheduleRecurringAsync("weekday-digest", result.Cron, result.TimeZone, cancellationToken: cancellationToken);
+                    await round.Jobs.AddOrUpdateRecurringAsync("weekday-digest", "weekday-digest", result.Schedule, cancellationToken: cancellationToken);
                 }
             }
             catch (CronlynException error)

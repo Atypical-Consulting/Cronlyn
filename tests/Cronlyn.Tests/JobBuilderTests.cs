@@ -17,6 +17,6 @@ public class JobBuilderTests
             .RunOn("0 1 * * *", payload: new Report("eu"));
 
         (job.ExecutionRateLimit, job.RequiredRoles.Single(), job.SuccessWindow).ShouldBe(((10, TimeSpan.FromMinutes(1)), "reports", TimeSpan.FromDays(1)));
-        (job.SkipDates.Single(), job.SkipCalendars.Single()).ShouldBe((new DateOnly(2026, 12, 25), "holidays"));
+        (job.SkipDates.Dates.Single(), job.SkipCalendars.Single()).ShouldBe((new DateOnly(2026, 12, 25), "holidays"));
     }
 }

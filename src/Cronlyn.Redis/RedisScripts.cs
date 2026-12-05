@@ -477,59 +477,6 @@ internal static class RedisScripts
         return 0
         """;
 
-    /// <summary>ARGV[1]: the seed as JSON. Returns the recurring job hash.</summary>
-    public const string Seed = Prelude + """
-        local s = cjson.decode(ARGV[1])
-        local key = P .. 'rec:' .. s.name
-        local tz, payload = nn(s.tz), nn(s.payload)
-        local function setOrDel(field, value)
-          if value then redis.call('HSET', key, field, value) else redis.call('HDEL', key, field) end
-        end
-        if redis.call('EXISTS', key) == 0 then
-          redis.call('HSET', key, 'name', s.name, 'cron', s.cron, 'codeCron', s.cron, 'paused', '0', 'created', s.now, 'updated', s.now)
-          setOrDel('tz', tz); setOrDel('codeTz', tz); setOrDel('payload', payload)
-          redis.call('SADD', P .. 'recs', s.name)
-        else
-          local h = redis.call('HMGET', key, 'codeCron', 'codeTz')
-          if nn(h[1]) ~= s.cron or nn(h[2]) ~= tz then
-            redis.call('HSET', key, 'cron', s.cron, 'codeCron', s.cron, 'updated', s.now)
-            setOrDel('tz', tz); setOrDel('codeTz', tz)
-          end
-          setOrDel('payload', payload)
-        end
-        return redis.call('HGETALL', key)
-        """;
-
-    /// <summary>ARGV[1]: the update as JSON. Returns 1, or 0 when the job does not exist.</summary>
-    public const string UpdateRecurring = Prelude + """
-        local u = cjson.decode(ARGV[1])
-        local key = P .. 'rec:' .. u.name
-        if redis.call('EXISTS', key) == 0 then return 0 end
-        if nn(u.cron) then redis.call('HSET', key, 'cron', u.cron) end
-        if nn(u.tz) then redis.call('HSET', key, 'tz', u.tz) end
-        if nn(u.paused) then redis.call('HSET', key, 'paused', u.paused) end
-        if u.paused == '1' then
-          redis.call('HSET', key, 'pausedAt', u.now)
-          if nn(u.reason) then redis.call('HSET', key, 'reason', u.reason) else redis.call('HDEL', key, 'reason') end
-          if nn(u.by) then redis.call('HSET', key, 'pausedBy', u.by) else redis.call('HDEL', key, 'pausedBy') end
-        elseif u.paused == '0' then
-          redis.call('HDEL', key, 'reason', 'pausedBy', 'pausedAt')
-        end
-        if nn(u.last) then redis.call('HSET', key, 'last', u.last) end
-        redis.call('HSET', key, 'updated', u.now)
-        if nn(u.by) then redis.call('HSET', key, 'by', u.by) else redis.call('HDEL', key, 'by') end
-        return 1
-        """;
-
-    /// <summary>ARGV: name, expected last occurrence (empty: none), occurrence. Returns 1 when advanced.</summary>
-    public const string Advance = """
-        local key = KEYS[1] .. 'rec:' .. ARGV[1]
-        if redis.call('EXISTS', key) == 0 then return 0 end
-        local last = redis.call('HGET', key, 'last')
-        if (ARGV[2] == '' and not last) or last == ARGV[2] then redis.call('HSET', key, 'last', ARGV[3]); return 1 end
-        return 0
-        """;
-
     /// <summary>ARGV: key, delta, expires. Returns the new value.</summary>
     public const string Increment = """
         local value = redis.call('INCRBY', KEYS[1] .. 'counter:' .. ARGV[1], ARGV[2])

@@ -123,23 +123,24 @@ internal sealed class InstrumentedJobStorage(IJobStorage inner) : IJobStorage
 
     public Task<IReadOnlyList<NodeInfo>> GetNodesAsync(CancellationToken cancellationToken = default) => RunAsync("get_nodes", () => Inner.GetNodesAsync(cancellationToken));
 
-    public Task<RecurringJob> SeedRecurringJobAsync(RecurringJobSeed seed, CancellationToken cancellationToken = default)
-        => RunAsync("seed_recurring_job", () => Inner.SeedRecurringJobAsync(seed, cancellationToken));
-
     public Task<RecurringJob?> GetRecurringJobAsync(string name, CancellationToken cancellationToken = default)
         => RunAsync("get_recurring_job", () => Inner.GetRecurringJobAsync(name, cancellationToken));
 
-    public Task<IReadOnlyList<RecurringJob>> GetRecurringJobsAsync(CancellationToken cancellationToken = default)
-        => RunAsync("get_recurring_jobs", () => Inner.GetRecurringJobsAsync(cancellationToken));
+    public Task<Page<RecurringJob>> QueryRecurringJobsAsync(string? jobName, string? cursor, int limit, CancellationToken cancellationToken = default)
+        => RunAsync("query_recurring_jobs", () => Inner.QueryRecurringJobsAsync(jobName, cursor, limit, cancellationToken));
 
-    public Task<bool> UpdateRecurringJobAsync(RecurringJobUpdate update, CancellationToken cancellationToken = default)
-        => RunAsync("update_recurring_job", () => Inner.UpdateRecurringJobAsync(update, cancellationToken));
+    public Task<IReadOnlyList<RecurringJob>> GetDueRecurringJobsAsync(
+        DateTimeOffset now, DateTimeOffset staleBefore, IReadOnlyCollection<string> jobNames, int limit, CancellationToken cancellationToken = default)
+        => RunAsync("get_due_recurring_jobs", () => Inner.GetDueRecurringJobsAsync(now, staleBefore, jobNames, limit, cancellationToken));
 
-    public Task<bool> TryAdvanceRecurringJobAsync(string name, DateTimeOffset? expectedLastOccurrence, DateTimeOffset occurrence, CancellationToken cancellationToken = default)
-        => RunAsync("advance_recurring_job", () => Inner.TryAdvanceRecurringJobAsync(name, expectedLastOccurrence, occurrence, cancellationToken));
+    public Task<bool> SaveRecurringJobAsync(RecurringJobWrite write, CancellationToken cancellationToken = default)
+        => RunAsync("save_recurring_job", () => Inner.SaveRecurringJobAsync(write, cancellationToken));
 
-    public Task<IReadOnlyList<string>> RemoveRecurringJobsExceptAsync(IReadOnlyCollection<string> keep, CancellationToken cancellationToken = default)
-        => RunAsync("remove_recurring_jobs", () => Inner.RemoveRecurringJobsExceptAsync(keep, cancellationToken));
+    public Task<bool> TryAdvanceRecurringJobAsync(RecurringJobAdvance advance, CancellationToken cancellationToken = default)
+        => RunAsync("advance_recurring_job", () => Inner.TryAdvanceRecurringJobAsync(advance, cancellationToken));
+
+    public Task<bool> RemoveRecurringJobAsync(string name, long? expectedRevision, CancellationToken cancellationToken = default)
+        => RunAsync("remove_recurring_job", () => Inner.RemoveRecurringJobAsync(name, expectedRevision, cancellationToken));
 
     public Task AppendLogsAsync(IReadOnlyList<ExecutionLogEntry> entries, CancellationToken cancellationToken = default) => RunAsync("append_logs", () => Inner.AppendLogsAsync(entries, cancellationToken));
 

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using Cronlyn.Engine;
 using Cronlyn.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -13,7 +14,7 @@ namespace Cronlyn.Tests;
 public class NodeWakeTests
 {
     private static readonly string[] OncePerPoll =
-        [nameof(IJobStorage.GetRecurringJobsAsync), nameof(IJobStorage.PromoteDueJobsAsync), nameof(IJobStorage.ExpireJobsAsync), nameof(IJobStorage.GetValueAsync)];
+        [nameof(IJobStorage.GetDueRecurringJobsAsync), nameof(IJobStorage.PromoteDueJobsAsync), nameof(IJobStorage.ExpireJobsAsync), nameof(IJobStorage.GetValueAsync)];
 
     [Fact]
     public async Task An_enqueue_wakes_the_node_to_a_claim_alone()
@@ -39,7 +40,7 @@ public class NodeWakeTests
         // The poll interval passes: the next cycle runs the time-driven work again.
         host.Clock.Advance(TimeSpan.FromSeconds(1));
         await host.Clock.UntilAsync(() => Task.FromResult(recorder.Calls.Contains(nameof(IJobStorage.PromoteDueJobsAsync))), "the poll runs a full cycle");
-        recorder.Calls.ShouldContain(nameof(IJobStorage.GetRecurringJobsAsync));
+        recorder.Calls.ShouldContain(nameof(IJobStorage.GetDueRecurringJobsAsync));
         recorder.Calls.ShouldContain(nameof(IJobStorage.ExpireJobsAsync));
         recorder.Calls.ShouldContain(nameof(IJobStorage.GetValueAsync));
     }
@@ -68,12 +69,26 @@ public class NodeWakeTests
     {
         var start = new DateTimeOffset(2026, 12, 4, 10, 5, 0, TimeSpan.Zero);
         await using var host = await TestHost.StartAsync(
-            cronlyn => cronlyn.AddHourlyJob(job => job.RunOn("0 * * * *").Misfire(MisfirePolicy.RunAll)), now: start, start: false);
+            cronlyn => cronlyn.AddHourlyJob(job =>
+            {
+                job.Misfire = MisfirePolicy.RunAll;
+                job.RunOn("0 * * * *");
+            }), now: start, start: false);
         var ct = TestContext.Current.CancellationToken;
 
         // Registered at 10:05, node down until 13:05; the fake clock never moves again, so the loop's poll never fires: only the end of each
         // catch-up run can wake the node to the cycle that creates the next one.
-        await host.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "hourly", Cron = "0 * * * *", Now = start }, ct);
+        // Stored as a 0.1 node seeded it (the legacy fingerprint keeps the row and its cursor), with no next due time yet.
+        var schedule = new RecurringSchedule { Cron = "0 * * * *" };
+        await host.Storage.SaveRecurringJobAsync(new RecurringJobWrite
+        {
+            Job = new RecurringJob
+            {
+                Name = "hourly", JobName = "hourly", Schedule = schedule, Source = RecurringJobSource.Code, CreatedAt = start, UpdatedAt = start,
+                SeedFingerprint = ScheduleMath.LegacyFingerprint(schedule.Cron, schedule.TimeZone),
+            },
+            ExpectedRevision = 0,
+        }, ct);
         host.Clock.SetUtcNow(start.AddHours(3));
         await host.StartNodeAsync();
 

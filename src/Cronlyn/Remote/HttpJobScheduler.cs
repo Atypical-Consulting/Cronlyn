@@ -51,6 +51,14 @@ internal sealed class HttpJobScheduler(HttpClient http, Uri api, string? apiKey,
     public Task<JobId> ScheduleAsync(string jobName, JsonElement? payload, DateTimeOffset runAt, EnqueueOptions? options = null, CancellationToken cancellationToken = default)
         => ScheduleAsync(jobName, payload?.GetRawText(), runAt, options, cancellationToken);
 
+    public Task<JobId> ScheduleAsync<TJob>(TimeSpan delay, EnqueueOptions? options = null, CancellationToken cancellationToken = default)
+        where TJob : class, IJob
+        => ScheduleAsync(registry.Get<TJob>().Name, null, clock.GetUtcNow() + delay, options, cancellationToken);
+
+    public Task<JobId> ScheduleAsync<TJob>(DateTimeOffset runAt, EnqueueOptions? options = null, CancellationToken cancellationToken = default)
+        where TJob : class, IJob
+        => ScheduleAsync(registry.Get<TJob>().Name, null, runAt, options, cancellationToken);
+
     private async Task<JobId> ScheduleAsync(string jobName, string? payload, DateTimeOffset? runAt, EnqueueOptions? options, CancellationToken cancellationToken)
     {
         var body = new JsonObject { ["jobName"] = jobName };
@@ -73,28 +81,44 @@ internal sealed class HttpJobScheduler(HttpClient http, Uri api, string? apiKey,
 
     // ---------------------------------------------------------------- recurring jobs
 
-    public Task ScheduleRecurringAsync(string jobName, string cron, string? timeZone = null, JsonElement? payload = null, CancellationToken cancellationToken = default)
-        => throw NotOverHttp(nameof(ScheduleRecurringAsync));
+    public Task<RecurringJobChange> AddOrUpdateRecurringAsync<TJob>(
+        string recurringJobName, RecurringSchedule schedule, object? payload = null, CancellationToken cancellationToken = default)
+        where TJob : class
+        => throw NotOverHttp(nameof(AddOrUpdateRecurringAsync));
 
-    public Task UpdateRecurringAsync(string name, string? cron = null, string? timeZone = null, CancellationToken cancellationToken = default)
-        => throw NotOverHttp(nameof(UpdateRecurringAsync));
+    public Task<RecurringJobChange> AddOrUpdateRecurringAsync(
+        string recurringJobName, string jobName, RecurringSchedule schedule, JsonElement? payload = null, CancellationToken cancellationToken = default)
+        => throw NotOverHttp(nameof(AddOrUpdateRecurringAsync));
 
-    public Task<IReadOnlyList<DateTimeOffset>> GetNextOccurrencesAsync(string name, int count = 5, CancellationToken cancellationToken = default)
+    public Task<bool> RemoveRecurringAsync(string recurringJobName, CancellationToken cancellationToken = default)
+        => throw NotOverHttp(nameof(RemoveRecurringAsync));
+
+    public Task<RecurringJob?> GetRecurringJobAsync(string recurringJobName, CancellationToken cancellationToken = default)
+        => throw NotOverHttp(nameof(GetRecurringJobAsync));
+
+    public Task<Page<RecurringJob>> QueryRecurringJobsAsync(string? jobName = null, string? cursor = null, int limit = 50, CancellationToken cancellationToken = default)
+        => throw NotOverHttp(nameof(QueryRecurringJobsAsync));
+
+    public Task<IReadOnlyList<DateTimeOffset>> GetNextOccurrencesAsync(
+        string recurringJobName, string jobName, RecurringSchedule schedule, int count = 5, CancellationToken cancellationToken = default)
         => throw NotOverHttp(nameof(GetNextOccurrencesAsync));
 
-    public Task PauseRecurringAsync(string name, string? reason = null, CancellationToken cancellationToken = default)
-        => SendAsync(HttpMethod.Post, $"recurring-jobs/{Escape(name)}/pause", Reason(reason), Json.ActionResult, cancellationToken);
+    public Task<IReadOnlyList<DateTimeOffset>> GetNextOccurrencesAsync(string recurringJobName, int count = 5, CancellationToken cancellationToken = default)
+        => throw NotOverHttp(nameof(GetNextOccurrencesAsync));
 
-    public Task ResumeRecurringAsync(string name, CancellationToken cancellationToken = default)
-        => SendAsync(HttpMethod.Post, $"recurring-jobs/{Escape(name)}/resume", [], Json.ActionResult, cancellationToken);
+    public Task PauseRecurringAsync(string recurringJobName, string? reason = null, CancellationToken cancellationToken = default)
+        => SendAsync(HttpMethod.Post, $"recurring-jobs/{Escape(recurringJobName)}/pause", Reason(reason), Json.ActionResult, cancellationToken);
 
-    public async Task<JobId> TriggerRecurringAsync(string name, CancellationToken cancellationToken = default)
-        => Id((await SendAsync(HttpMethod.Post, $"recurring-jobs/{Escape(name)}/trigger", [], Json.TriggerJobResult, cancellationToken))!.JobId!);
+    public Task ResumeRecurringAsync(string recurringJobName, CancellationToken cancellationToken = default)
+        => SendAsync(HttpMethod.Post, $"recurring-jobs/{Escape(recurringJobName)}/resume", [], Json.ActionResult, cancellationToken);
 
-    public async Task<BackfillResult> BackfillAsync(string name, DateTimeOffset first, DateTimeOffset last, bool dryRun = false, CancellationToken cancellationToken = default)
+    public async Task<JobId> TriggerRecurringAsync(string recurringJobName, CancellationToken cancellationToken = default)
+        => Id((await SendAsync(HttpMethod.Post, $"recurring-jobs/{Escape(recurringJobName)}/trigger", [], Json.TriggerJobResult, cancellationToken))!.JobId!);
+
+    public async Task<BackfillResult> BackfillAsync(string recurringJobName, DateTimeOffset first, DateTimeOffset last, bool dryRun = false, CancellationToken cancellationToken = default)
     {
         var result = await SendAsync(
-            HttpMethod.Post, $"recurring-jobs/{Escape(name)}/backfill", new JsonObject { ["from"] = first, ["to"] = last, ["dryRun"] = dryRun }, Json.BackfillJobResult, cancellationToken);
+            HttpMethod.Post, $"recurring-jobs/{Escape(recurringJobName)}/backfill", new JsonObject { ["from"] = first, ["to"] = last, ["dryRun"] = dryRun }, Json.BackfillJobResult, cancellationToken);
         return new BackfillResult(result!.Occurrences, result.Created);
     }
 

@@ -90,7 +90,11 @@ public sealed partial class HttpApiSteps(CronlynTestContext context, OpsState op
             case CronlynErrorCodes.BackfillRange:
                 context.RegisterJob("hourly-sync", job => job.RunOn("0 * * * *"));
                 await context.EnsureStartedAsync();
-                await context.JobStorage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "hourly-sync", Cron = "0 * * * *", Now = now });
+                if (await context.JobStorage.GetRecurringJobAsync("hourly-sync") is null)
+                {
+                    await context.JobStorage.StoreRecurringJobAsync("hourly-sync", "0 * * * *", now);
+                }
+
                 await SendAsync("POST", api + "/recurring-jobs/hourly-sync/backfill", null, $$"""{"from":"{{Iso(now.AddHours(-1))}}","to":"{{Iso(now.AddHours(1))}}"}""");
                 break;
             case CronlynErrorCodes.Forbidden: // the agent has jobs:write, not jobs:delete

@@ -49,8 +49,14 @@ internal sealed record NewJob
     /// <summary>The recurring job this execution belongs to; null for a one-off job.</summary>
     public string? RecurringJobName { get; init; }
 
-    /// <summary>Inserts the job as <see cref="JobState.Skipped"/> when another execution of <see cref="RecurringJobName"/> is running (overlap policy <c>Skip</c>).</summary>
-    public bool SkipIfRecurringJobRunning { get; init; }
+    /// <summary>
+    /// The overlap policy checked against the other executions of <see cref="RecurringJobName"/> when the job is inserted, and stored with it for
+    /// the claim rule (<c>BufferOne</c>, <c>CancelPrevious</c>: one Running job per recurring job). Null for triggers, backfills and one-off jobs.
+    /// </summary>
+    public OverlapPolicy? Overlap { get; init; }
+
+    /// <summary>The recurring job whose pending marker this insert clears when the marker names this job's occurrence (<see cref="OccurrenceKey"/>).</summary>
+    public string? PendingOccurrenceOf { get; init; }
 
     /// <summary>The key that <see cref="ConcurrencyLimit.MaxPerKey"/> counts running jobs by; null when the job has no per-key limit.</summary>
     public string? ConcurrencyKey { get; init; }
@@ -158,54 +164,48 @@ internal sealed record AttemptCompletion
     public IReadOnlyList<NewJob> FollowUpJobs { get; init; } = [];
 }
 
-/// <summary>A recurring job as written in code, seeded at startup through <see cref="IJobStorage.SeedRecurringJobAsync"/>.</summary>
-internal sealed record RecurringJobSeed
+/// <summary>A recurring job's definition to insert or replace through <see cref="IJobStorage.SaveRecurringJobAsync"/>.</summary>
+internal sealed record RecurringJobWrite
 {
-    /// <summary>The recurring job's name, which is also the job name it enqueues.</summary>
-    public required string Name { get; init; }
+    /// <summary>The whole new row (its revision and pending marker are ignored: the storage sets the one and keeps the other).</summary>
+    public required RecurringJob Job { get; init; }
 
-    /// <summary>The cron expression written in code.</summary>
-    public required string Cron { get; init; }
+    /// <summary>The revision read before the change; 0 to insert.</summary>
+    public required long ExpectedRevision { get; init; }
 
-    /// <summary>The IANA time zone the cron expression is read in; null for UTC.</summary>
-    public string? TimeZone { get; init; }
-
-    /// <summary>The payload as JSON passed to each occurrence; null for a job with no payload.</summary>
-    public string? Payload { get; init; }
-
-    /// <summary>The seed time: a new recurring job's first occurrence is strictly after it.</summary>
-    public required DateTimeOffset Now { get; init; }
+    /// <summary>The <see cref="RecurringJob.LastOccurrence"/> read before the change.</summary>
+    public DateTimeOffset? ExpectedLastOccurrence { get; init; }
 }
 
-/// <summary>A runtime change to a recurring job (schedule, pause, resume); null fields are left unchanged.</summary>
-internal sealed record RecurringJobUpdate
+/// <summary>A move of a recurring job's cursor through <see cref="IJobStorage.TryAdvanceRecurringJobAsync"/>.</summary>
+internal sealed record RecurringJobAdvance
 {
-    /// <summary>The recurring job to change.</summary>
+    /// <summary>The recurring job.</summary>
     public required string Name { get; init; }
 
-    /// <summary>The new cron expression, or null to keep the current one.</summary>
-    public string? Cron { get; init; }
+    /// <summary>The revision read before the move.</summary>
+    public required long ExpectedRevision { get; init; }
 
-    /// <summary>The new time zone, or null to keep the current one.</summary>
-    public string? TimeZone { get; init; }
+    /// <summary>The <see cref="RecurringJob.LastOccurrence"/> read before the move.</summary>
+    public DateTimeOffset? ExpectedLastOccurrence { get; init; }
 
-    /// <summary>
-    /// True to pause, false to resume, null to leave the pause state unchanged. A pause stores <see cref="PauseReason"/>,
-    /// <see cref="UpdatedBy"/> and <see cref="Now"/> as the pause's reason, author and time; a resume clears them.
-    /// </summary>
-    public bool? IsPaused { get; init; }
+    /// <summary>The <see cref="RecurringJob.PendingSince"/> read before the move.</summary>
+    public DateTimeOffset? ExpectedPendingSince { get; init; }
 
-    /// <summary>Why the job is paused, with <see cref="IsPaused"/> true; null for no reason.</summary>
-    public string? PauseReason { get; init; }
-
-    /// <summary>Set on resume to the resume time, so occurrences missed while paused are not caught up.</summary>
+    /// <summary>The new last occurrence.</summary>
     public DateTimeOffset? LastOccurrence { get; init; }
 
-    /// <summary>When the change is made.</summary>
-    public required DateTimeOffset Now { get; init; }
+    /// <summary>The new due time of the next occurrence; null once the recurring job has ended.</summary>
+    public DateTimeOffset? NextDueAt { get; init; }
 
-    /// <summary>Who made the change (the actor's name), shown with the recurring job; null keeps the previous value.</summary>
-    public string? UpdatedBy { get; init; }
+    /// <summary>The occurrence claimed and not stored yet; null for no marker.</summary>
+    public DateTimeOffset? PendingOccurrence { get; init; }
+
+    /// <summary>When the marker was set; null for no marker.</summary>
+    public DateTimeOffset? PendingSince { get; init; }
+
+    /// <summary>Added to <see cref="RecurringJob.OccurrenceCount"/>.</summary>
+    public int OccurrencesAdded { get; init; }
 }
 
 /// <summary>Filters and paging for <see cref="IJobStorage.QueryJobsAsync"/> and <see cref="IJobStorage.CountJobsAsync"/>; every filter set must match.</summary>

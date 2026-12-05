@@ -149,11 +149,11 @@ public sealed class OperationsSteps(CronlynTestContext context, CoreState state)
 
     [When(@"^the application tries to start$")]
     public async Task WhenTheApplicationTriesToStart()
-            => context.LastResult = await Should.ThrowAsync<InvalidOperationException>(() => context.EnsureStartedAsync());
+            => context.LastResult = await Should.ThrowAsync<CronlynException>(() => context.EnsureStartedAsync());
 
     [Then(@"^the start fails with a message naming the calendar ""([^""]+)""$")]
     public void ThenTheStartFails(string calendar)
-            => context.ResultAs<InvalidOperationException>().Message.ShouldContain($"calendar '{calendar}'");
+            => context.ResultAs<CronlynException>().Message.ShouldContain($"calendar '{calendar}'");
 
     [Given(@"^the calendar ""([^""]+)"" holds (\S+) and (\S+)$")]
     public void GivenTheCalendarHolds(string calendar, string first, string second)

@@ -312,7 +312,7 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
     private async Task<DateTimeOffset?> NextWakeUpAsync()
     {
         var next = await NextScheduledJobAsync();
-        foreach (var recurring in await JobStorage.GetRecurringJobsAsync())
+        foreach (var recurring in await JobStorage.GetAllRecurringJobsAsync())
         {
             if (recurring.IsPaused)
             {

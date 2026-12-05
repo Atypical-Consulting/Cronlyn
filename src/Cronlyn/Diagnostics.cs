@@ -127,7 +127,7 @@ internal sealed class CronlynStorageHealthCheck(IJobStorage storage) : IHealthCh
 /// success window (or, with no success yet, when the job was first seeded or enqueued that long ago); <c>Degraded</c> when the last occurrence of a
 /// recurring job did not run (skipped or expired), or an occurrence is more than a minute overdue with no execution (no node up); <c>Healthy</c> otherwise.
 /// </summary>
-internal sealed class CronlynJobHealthCheck(IJobStorage storage, TimeProvider clock, JobDefinition job) : IHealthCheck
+internal sealed class CronlynJobHealthCheck(IJobStorage storage, TimeProvider clock, JobDefinition job, TimeSpan misfireThreshold) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
@@ -172,10 +172,9 @@ internal sealed class CronlynJobHealthCheck(IJobStorage storage, TimeProvider cl
                 return HealthCheckResult.Degraded($"The last occurrence of '{jobName}' did not run: it is {last.State}.", data: data);
             }
 
-            var next = Engine.CronSchedule.Parse(recurring.Cron, recurring.TimeZone).NextOccurrences(recurring.LastOccurrence ?? recurring.CreatedAt, 1);
-            if (next.Count > 0 && now - next[0] > Engine.CronlynHostedService.MisfireThreshold)
+            if (recurring.NextDueAt is { } next && now - next > misfireThreshold)
             {
-                return HealthCheckResult.Degraded($"The occurrence of '{jobName}' due at {next[0]:O} was missed: no node created it.", data: data);
+                return HealthCheckResult.Degraded($"The occurrence of '{jobName}' due at {next:O} was missed: no node created it.", data: data);
             }
         }
 

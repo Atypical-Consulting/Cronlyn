@@ -96,20 +96,26 @@ internal sealed class CronlynMcpTools(RemoteOperations operations)
         => operations.ListApprovalsAsync(state, cursor, cancellationToken);
 
     [McpServerTool(Name = McpToolNames.ScheduleJob, UseStructuredContent = true)]
-    [Description("Enqueues, delays or schedules an exposed job type, with optional tags. Give at most one of cron, runAt and delaySeconds; none enqueues it now. dryRun=true changes nothing and returns the validation result and, for a cron, the next 5 occurrences.")]
+    [Description("Enqueues, delays or schedules an exposed job type, with optional tags, or creates or replaces a recurring job of it. Give at most one of schedule, runAt and delaySeconds; none enqueues it now. A schedule answers created, updated or unchanged. dryRun=true changes nothing and returns the validation result and, for a schedule, its next 5 occurrences with its calendars applied.")]
     public Task<ScheduleJobResult> ScheduleJobAsync(
         [Description("The job type (its registered name).")] string jobName,
         [Description("The payload, as JSON.")] JsonElement? payload = null,
-        [Description("A recurring schedule: cron with 5 fields, or 6 with seconds first.")] string? cron = null,
-        [Description("The IANA time zone of the cron. UTC by default.")] string? timeZone = null,
+        [Description("A recurring schedule, as JSON: cron (5 fields, or 6 with seconds first) or interval (\"hh:mm:ss\", \"d.hh:mm:ss\"), and optionally afterCompletion, timeZone (IANA), startAt, endAt, maxOccurrences, skipOn and postponeOn (calendar names). Unknown members are refused.")] JsonElement? schedule = null,
+        [Description("The recurring job's name, unique across job types; the job type's name by default. Only with a schedule.")] string? recurringJobName = null,
         [Description("Run once at this instant.")] DateTimeOffset? runAt = null,
         [Description("Run once after this many seconds.")] int? delaySeconds = null,
-        [Description("Tags to find the job again, for example {\"order\": \"981\"}: at most 20, visible to every reader, never secrets. Not for a cron.")] Dictionary<string, string>? tags = null,
+        [Description("A one-off run due at a time this calendar blocks is recorded skipped.")] string? skipOn = null,
+        [Description("A one-off run due at a time this calendar blocks is postponed to the next time it allows.")] string? postponeOn = null,
+        [Description("Tags to find the job again, for example {\"order\": \"981\"}: at most 20, visible to every reader, never secrets. Not with a schedule.")] Dictionary<string, string>? tags = null,
         [Description("Validate and simulate only; nothing is scheduled.")] bool dryRun = false,
         [Description(ApprovalId)] long? approvalRequestId = null,
         CancellationToken cancellationToken = default)
         => operations.ScheduleJobAsync(
-            jobName, payload, cron, timeZone, runAt, delaySeconds, dryRun, tags is { Count: > 0 } ? new EnqueueOptions { Tags = tags } : null, cancellationToken);
+            jobName, payload, schedule, recurringJobName, runAt, delaySeconds, dryRun,
+            tags is { Count: > 0 } || skipOn is not null || postponeOn is not null
+                ? new EnqueueOptions { Tags = tags is { Count: > 0 } ? tags : null, SkipOn = skipOn, PostponeOn = postponeOn }
+                : null,
+            cancellationToken);
 
     [McpServerTool(Name = McpToolNames.UpdateJob, Idempotent = true, UseStructuredContent = true)]
     [Description("Moves a job that has not started (runAt; a time in the past makes it due now) and/or replaces its payload. A job that has started is refused with CRN-JOB-STATE. dryRun=true changes nothing and returns the validation result and the due time it would have.")]

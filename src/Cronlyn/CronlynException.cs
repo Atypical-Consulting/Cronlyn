@@ -41,6 +41,15 @@ public static class CronlynErrorCodes
     /// <summary>The rules do not recognize a natural-language schedule and no LLM is configured.</summary>
     public const string ScheduleUnrecognized = "CRN-SCHED-UNRECOGNIZED";
 
+    /// <summary>A schedule, a recurring job name, a calendar or a declaration is invalid (the message names the field); nothing was stored.</summary>
+    public const string ScheduleInvalid = "CRN-SCHED-INVALID";
+
+    /// <summary>A recurring job name already belongs to another job type; nothing changed.</summary>
+    public const string RecurringConflict = "CRN-RECURRING-CONFLICT";
+
+    /// <summary>A recurring job declared in code or configuration cannot be removed at runtime: the next start would bring it back.</summary>
+    public const string RecurringDeclared = "CRN-RECURRING-DECLARED";
+
     /// <summary>A stored payload has no migration path to the current version.</summary>
     public const string PayloadNoMigration = "CRN-PAYLOAD-NO-MIGRATION";
 

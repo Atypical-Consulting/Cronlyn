@@ -167,8 +167,16 @@ internal sealed class DashboardActions(
 
     public async Task ResumeQueueAsync(string queue) => await ActAsync(CronlynAction.Resume, QueueTarget(queue), "resume-queue", () => scheduler.ResumeQueueAsync(queue));
 
+    /// <summary>Gives a recurring job a new cron and time zone, keeping its payload and the rest of its schedule.</summary>
     public async Task ChangeScheduleAsync(string name, string cron, string? timeZone)
-        => await ActAsync(CronlynAction.ChangeSchedule, await TargetAsync(name), "update-schedule", () => scheduler.UpdateRecurringAsync(name, cron, timeZone));
+        => await ActAsync(CronlynAction.ChangeSchedule, await TargetAsync(name), "update-schedule", async () =>
+        {
+            var current = await scheduler.GetRecurringJobAsync(name)
+                ?? throw new CronlynException(CronlynErrorCodes.NotFound, $"No recurring job is named '{name}'.", "Reload the page.");
+            using var payload = current.Payload is null ? null : JsonDocument.Parse(current.Payload);
+            var schedule = current.Schedule with { Cron = cron, Interval = null, AfterCompletion = false, TimeZone = timeZone };
+            await scheduler.AddOrUpdateRecurringAsync(name, current.JobName, schedule, payload?.RootElement);
+        });
 
     /// <summary>The alert channels by name and type (Slack, Teams, Webhook), in registration order, never their URLs; empty without alerts.</summary>
     public IReadOnlyList<(string Name, string Type)> AlertChannels

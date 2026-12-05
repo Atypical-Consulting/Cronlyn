@@ -13,7 +13,7 @@ public class MisfireProperties
         foreach (var (policy, startMinute, downHours, downMinutes, downSeconds) in cases.Array[25].Single())
         {
             var start = new DateTimeOffset(2026, 12, 4, 10, startMinute, 0, TimeSpan.Zero);
-            await using var host = await TestHost.StartAsync(cronlyn => cronlyn.AddHourlyJob(job => job.RunOn("0 * * * *").Misfire(policy)), now: start);
+            await using var host = await TestHost.StartAsync(cronlyn => cronlyn.AddHourlyJob(job => job.RunOn("0 * * * *").Misfire = policy), now: start);
             await host.RunUntilDoneAsync(maxClockMoves: 0);
 
             // The node is down, then finds the clock moved on.

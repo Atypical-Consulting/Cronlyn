@@ -188,7 +188,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
     {
         RegisterBeforeTheHostStarts(jobName);
         context.LastResult = await context.CallMcpToolAsync(
-            McpToolNames.ScheduleJob, new Dictionary<string, object?> { ["jobName"] = jobName, ["cron"] = cron, ["dryRun"] = dryRun });
+            McpToolNames.ScheduleJob, new Dictionary<string, object?> { ["jobName"] = jobName, ["schedule"] = new Dictionary<string, object?> { ["cron"] = cron }, ["dryRun"] = dryRun });
     }
 
     [Then(@"^the tools include (.+)$")]
@@ -279,7 +279,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
         var result = context.ResultAs<CallToolResult>();
         result.IsError.ShouldNotBe(true, Text(result));
         Structured(result)["dryRun"]!.GetValue<bool>().ShouldBeFalse();
-        (await Storage.GetRecurringJobAsync(name)).ShouldNotBeNull().Cron.ShouldBe(cron);
+        (await Storage.GetRecurringJobAsync(name)).ShouldNotBeNull().Schedule.Cron.ShouldBe(cron);
     }
 
     [Then(@"^the job no longer exists$")]
@@ -368,7 +368,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
         }
         else
         {
-            await context.JobStorage.SeedRecurringJobAsync(new RecurringJobSeed { Name = name, Cron = "0 1 * * *", Now = context.Clock.GetUtcNow() });
+            await context.JobStorage.StoreRecurringJobAsync(name, "0 1 * * *", context.Clock.GetUtcNow());
         }
 
         context.AgentPermissions.Add("jobs:write");

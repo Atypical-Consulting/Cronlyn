@@ -76,7 +76,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         ["ws"] = Ticks(job.IdempotencyWindowStart ?? DateTimeOffset.MinValue),
         ["occ"] = job.OccurrenceKey,
         ["rec"] = job.RecurringJobName,
-        ["skip"] = job.SkipIfRecurringJobRunning,
+        ["skip"] = job.Overlap == OverlapPolicy.Skip, // ponytail: phase 2 brings BufferOne and CancelPrevious to this provider
         ["debounce"] = job.Debounce,
         ["ckey"] = job.ConcurrencyKey,
         ["tenant"] = job.Tenant,
@@ -352,57 +352,33 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
 
     // ---------------------------------------------------------------- recurring jobs
 
-    public async Task<RecurringJob> SeedRecurringJobAsync(RecurringJobSeed seed, CancellationToken cancellationToken)
-    {
-        var args = new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = seed.Name, ["cron"] = seed.Cron, ["tz"] = seed.TimeZone, ["payload"] = seed.Payload, ["now"] = Ticks(seed.Now) };
-        return ToRecurring(ToDictionary((RedisResult[])(await EvalAsync(RedisScripts.Seed, [Json(args)]))!));
-    }
-
     public async Task<RecurringJob?> GetRecurringJobAsync(string name, CancellationToken cancellationToken)
     {
         var hash = await Redis.HashGetAllAsync(P + "rec:" + name);
         return hash.Length == 0 ? null : ToRecurring(ToDictionary(hash));
     }
 
-    public async Task<IReadOnlyList<RecurringJob>> GetRecurringJobsAsync(CancellationToken cancellationToken)
+    /// <summary>Reads the 0.1 hashes, so the dashboard and the previews keep working; phase 2 migrates them.</summary>
+    public async Task<Page<RecurringJob>> QueryRecurringJobsAsync(string? jobName, string? cursor, int limit, CancellationToken cancellationToken)
     {
-        var names = (await Redis.SetMembersAsync(P + "recs")).Select(v => (string)v!).Order(StringComparer.Ordinal).ToList();
-        var hashes = await Task.WhenAll(names.Select(n => Redis.HashGetAllAsync(P + "rec:" + n)));
-        return [.. hashes.Where(h => h.Length > 0).Select(h => ToRecurring(ToDictionary(h)))];
+        var names = (await Redis.SetMembersAsync(P + "recs")).Select(v => (string)v!)
+            .Where(n => (jobName is null || n == jobName) && (cursor is null || string.CompareOrdinal(n, cursor) > 0))
+            .Order(StringComparer.Ordinal)
+            .Take(limit + 1)
+            .ToList();
+        var hashes = await Task.WhenAll(names.Take(limit).Select(n => Redis.HashGetAllAsync(P + "rec:" + n)));
+        return new Page<RecurringJob>([.. hashes.Where(h => h.Length > 0).Select(h => ToRecurring(ToDictionary(h)))], names.Count > limit ? names[limit - 1] : null);
     }
 
-    public async Task<bool> UpdateRecurringJobAsync(RecurringJobUpdate update, CancellationToken cancellationToken)
-    {
-        var args = new Dictionary<string, object?>(StringComparer.Ordinal)
-        {
-            ["name"] = update.Name,
-            ["cron"] = update.Cron,
-            ["tz"] = update.TimeZone,
-            ["paused"] = update.IsPaused is { } paused ? (paused ? "1" : "0") : null,
-            ["last"] = Ticks(update.LastOccurrence),
-            ["now"] = Ticks(update.Now),
-            ["by"] = update.UpdatedBy,
-            ["reason"] = update.PauseReason,
-        };
-        return (int)await EvalAsync(RedisScripts.UpdateRecurring, [Json(args)]) == 1;
-    }
+    public Task<IReadOnlyList<RecurringJob>> GetDueRecurringJobsAsync(
+        DateTimeOffset now, DateTimeOffset staleBefore, IReadOnlyCollection<string> jobNames, int limit, CancellationToken cancellationToken)
+        => throw new NotSupportedException("phase 2");
 
-    public async Task<bool> TryAdvanceRecurringJobAsync(string name, DateTimeOffset? expectedLastOccurrence, DateTimeOffset occurrence, CancellationToken cancellationToken)
-        => (int)await EvalAsync(RedisScripts.Advance, [name, Ticks(expectedLastOccurrence) ?? "", Ticks(occurrence)]) == 1;
+    public Task<bool> SaveRecurringJobAsync(RecurringJobWrite write, CancellationToken cancellationToken) => throw new NotSupportedException("phase 2");
 
-    public async Task<IReadOnlyList<string>> RemoveRecurringJobsExceptAsync(IReadOnlyCollection<string> keep, CancellationToken cancellationToken)
-    {
-        var removed = (await Redis.SetMembersAsync(P + "recs")).Select(v => (string)v!).Where(n => !keep.Contains(n, StringComparer.Ordinal)).ToList();
-        foreach (var name in removed)
-        {
-            var transaction = Redis.CreateTransaction();
-            _ = transaction.KeyDeleteAsync(P + "rec:" + name);
-            _ = transaction.SetRemoveAsync(P + "recs", name);
-            await transaction.ExecuteAsync();
-        }
+    public Task<bool> TryAdvanceRecurringJobAsync(RecurringJobAdvance advance, CancellationToken cancellationToken) => throw new NotSupportedException("phase 2");
 
-        return removed;
-    }
+    public Task<bool> RemoveRecurringJobAsync(string name, long? expectedRevision, CancellationToken cancellationToken) => throw new NotSupportedException("phase 2");
 
     // ---------------------------------------------------------------- logs, progress, audit
 
@@ -659,14 +635,13 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         Metadata = h.TryGetValue("meta", out var meta) && meta != "{}" ? JsonSerializer.Deserialize<Dictionary<string, string>>(meta)! : [with(StringComparer.Ordinal)],
     };
 
+    // ponytail: the 0.1 hash read as a 0.2 recurring job until phase 2 migrates it.
     private static RecurringJob ToRecurring(Dictionary<string, string> h) => new()
     {
         Name = h["name"],
-        Cron = h["cron"],
-        TimeZone = h.GetValueOrDefault("tz"),
+        JobName = h["name"],
+        Schedule = new RecurringSchedule { Cron = h["cron"], TimeZone = h.GetValueOrDefault("tz") },
         Payload = h.GetValueOrDefault("payload"),
-        CodeCron = h.GetValueOrDefault("codeCron"),
-        CodeTimeZone = h.GetValueOrDefault("codeTz"),
         IsPaused = h.GetValueOrDefault("paused") == "1",
         PauseReason = h.GetValueOrDefault("reason"),
         PausedBy = h.GetValueOrDefault("pausedBy"),

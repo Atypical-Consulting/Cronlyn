@@ -101,7 +101,7 @@ internal sealed class RemoteOperations(
         return new JobDetails(
             job.Id.ToString(), job.JobName, job.State, job.Queue,
             authorization.ShowPayload(authorization.GetPermissions(User), job.Payload, redactor), job.CreatedAt, job.DueAt, job.StartedAt, job.FinishedAt,
-            job.Attempt, job.ErrorCode, Redact(job.Result), job.RecurringJobName, recurring?.Cron, recurring?.TimeZone, recurring?.IsPaused, job.Tags,
+            job.Attempt, job.ErrorCode, Redact(job.Result), job.RecurringJobName, recurring?.Schedule.Cron, recurring?.Schedule.TimeZone, recurring?.IsPaused, job.Tags,
             [.. attempts.Select(a => new AttemptSummary(a.Number, a.StartedAt, a.FinishedAt, a.Outcome, a.ExceptionType, Redact(a.ExceptionMessage), a.ErrorCode, a.Summary, a.Metrics))],
             job.NodeId);
     }
@@ -152,7 +152,7 @@ internal sealed class RemoteOperations(
                 schedules =
                 [
                     new ScheduleInfo(
-                        recurring.Name, recurring.Cron, recurring.TimeZone, next.Count > 0 ? next[0] : null, recurring.LastOccurrence,
+                        recurring.Name, recurring.Schedule.Cron, recurring.Schedule.TimeZone, next.Count > 0 ? next[0] : null, recurring.LastOccurrence,
                         recurring.IsPaused, recurring.PausedBy, recurring.PausedAt, Redact(recurring.PauseReason)),
                 ];
             }
@@ -220,8 +220,8 @@ internal sealed class RemoteOperations(
     // ---------------------------------------------------------------- changes
 
     public async Task<ScheduleJobResult> ScheduleJobAsync(
-        string jobName, JsonElement? payload, string? cron, string? timeZone, DateTimeOffset? runAt, int? delaySeconds, bool dryRun, EnqueueOptions? options,
-        CancellationToken cancellationToken)
+        string jobName, JsonElement? payload, JsonElement? schedule, string? recurringJobName, DateTimeOffset? runAt, int? delaySeconds, bool dryRun,
+        EnqueueOptions? options, CancellationToken cancellationToken)
     {
         if (!authorization.ExposedJobs.Contains(jobName))
         {
@@ -241,9 +241,19 @@ internal sealed class RemoteOperations(
             errors.Add(payloadError);
         }
 
-        if (new object?[] { cron, runAt, delaySeconds }.Count(v => v is not null) > 1)
+        if (new object?[] { schedule, runAt, delaySeconds }.Count(v => v is not null) > 1)
         {
-            errors.Add("Give at most one of cron, runAt and delaySeconds.");
+            errors.Add("Give at most one of schedule, runAt and delaySeconds.");
+        }
+
+        if (schedule is null && recurringJobName is not null)
+        {
+            errors.Add("recurringJobName names a recurring job: give its schedule too.");
+        }
+
+        if (schedule is not null && (options?.SkipOn is not null || options?.PostponeOn is not null))
+        {
+            errors.Add("skipOn and postponeOn apply to a one-off run; for a recurring job, put them in the schedule.");
         }
 
         if (delaySeconds < 0)
@@ -253,9 +263,9 @@ internal sealed class RemoteOperations(
 
         if (options?.Tags is { Count: > 0 } tags)
         {
-            if (cron is not null)
+            if (schedule is not null)
             {
-                errors.Add("'tags' apply to one execution: give them with runAt, delaySeconds or neither, not with a cron.");
+                errors.Add("'tags' apply to one execution: give them with runAt, delaySeconds or neither, not with a schedule.");
             }
 
             try
@@ -268,16 +278,30 @@ internal sealed class RemoteOperations(
             }
         }
 
-        IReadOnlyList<DateTimeOffset> occurrences = [];
-        if (cron is not null)
+        RecurringSchedule? recurring = null;
+        if (schedule is { } element)
         {
             try
             {
-                occurrences = CronSchedule.Parse(cron, timeZone).NextOccurrences(clock.GetUtcNow(), 5);
+                recurring = ScheduleMath.FromJson(element.GetRawText());
             }
-            catch (Exception e) when (e is FormatException or ArgumentException or TimeZoneNotFoundException or InvalidTimeZoneException or Cronos.CronFormatException)
+            catch (JsonException exception)
             {
-                errors.Add(e.Message);
+                errors.Add($"The schedule is not valid: {exception.Message}");
+            }
+        }
+
+        var name = recurringJobName ?? jobName;
+        IReadOnlyList<DateTimeOffset> occurrences = [];
+        if (recurring is not null && errors.Count == 0)
+        {
+            try
+            {
+                occurrences = await scheduler.GetNextOccurrencesAsync(name, jobName, recurring, 5, cancellationToken);
+            }
+            catch (CronlynException exception) when (exception.Code == CronlynErrorCodes.ScheduleInvalid)
+            {
+                errors.Add(exception.Message);
             }
         }
 
@@ -288,21 +312,16 @@ internal sealed class RemoteOperations(
                 : new ScheduleJobResult(DryRun: true, Valid: errors.Count == 0, errors, JobId: null, occurrences);
         }
 
-        JobId? id = null;
-        if (cron is not null)
+        if (recurring is not null)
         {
-            await scheduler.ScheduleRecurringAsync(jobName, cron, timeZone, payload, cancellationToken);
-        }
-        else if (runAt is not null || delaySeconds is not null)
-        {
-            id = await scheduler.ScheduleAsync(jobName, payload, runAt ?? clock.GetUtcNow().AddSeconds(delaySeconds!.Value), options, cancellationToken);
-        }
-        else
-        {
-            id = await scheduler.EnqueueAsync(jobName, payload, options, cancellationToken);
+            var change = await scheduler.AddOrUpdateRecurringAsync(name, jobName, recurring, payload, cancellationToken);
+            return new ScheduleJobResult(DryRun: false, Valid: true, [], JobId: null, occurrences, Change: change.ToString().ToLowerInvariant());
         }
 
-        return new ScheduleJobResult(DryRun: false, Valid: true, [], id?.ToString(), occurrences);
+        var id = runAt is not null || delaySeconds is not null
+            ? await scheduler.ScheduleAsync(jobName, payload, runAt ?? clock.GetUtcNow().AddSeconds(delaySeconds!.Value), options, cancellationToken)
+            : await scheduler.EnqueueAsync(jobName, payload, options, cancellationToken);
+        return new ScheduleJobResult(DryRun: false, Valid: true, [], id.ToString(), occurrences);
     }
 
     public async Task<UpdateJobResult> UpdateJobAsync(string jobId, DateTimeOffset? runAt, JsonElement? payload, bool dryRun, CancellationToken cancellationToken)

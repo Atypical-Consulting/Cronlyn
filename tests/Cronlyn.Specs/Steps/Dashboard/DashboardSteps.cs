@@ -260,7 +260,7 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
 
         (await context.Scheduler.GetJobAsync(id)).ShouldNotBeNull();
         var recurring = await context.JobStorage.GetRecurringJobAsync(Recurring);
-        (recurring!.Cron, recurring.IsPaused).ShouldBe(("0 1 * * *", false));
+        (recurring!.Schedule.Cron, recurring.IsPaused).ShouldBe(("0 1 * * *", false));
         // Each refusal is audited as a failed action of the viewer, and nothing else came from the dashboard.
         var audit = (await context.JobStorage.QueryAuditAsync(new AuditQuery { Source = DashboardActions.Source })).Items;
         audit.Count.ShouldBe(calls.Length);

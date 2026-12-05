@@ -89,13 +89,7 @@ public class ScheduleParserTests
     [InlineData("every day at 9:60")]
     [InlineData("every month on the 32nd")]
     [InlineData("every month on the 0th")]
-    [InlineData("every 45 minutes")]
-    [InlineData("every 90 minutes")]
-    [InlineData("every 7 seconds")]
-    [InlineData("every 5 hours")]
     [InlineData("every 0 minutes")]
-    [InlineData("every 60 seconds")]
-    [InlineData("every 24 hours")]
     [InlineData("every 1.5 hours")]
     [InlineData("every -5 minutes")]
     [InlineData("every day at")]
@@ -108,6 +102,54 @@ public class ScheduleParserTests
         error.Alternatives.ShouldBeEmpty();
         error.Fix.ShouldContain("cron expression");
     }
+
+    /// <summary>An interval cron cannot express (a step that does not divide the minute, hour or day) is kept as an interval, without a cron.</summary>
+    [Theory]
+    [InlineData("every 45 minutes", "00:45:00")]
+    [InlineData("every 90 minutes", "01:30:00")]
+    [InlineData("every 7 seconds", "00:00:07")]
+    [InlineData("every 5 hours", "05:00:00")]
+    [InlineData("every 60 seconds", "00:01:00")]
+    [InlineData("every 24 hours", "1.00:00:00")]
+    public async Task An_interval_cron_cannot_express_is_an_interval(string phrase, string interval)
+    {
+        var result = await Parser.ParseAsync(phrase);
+        result.Cron.ShouldBeNull();
+        result.Schedule.ShouldBe(new RecurringSchedule { Interval = TimeSpan.Parse(interval, System.Globalization.CultureInfo.InvariantCulture) });
+        result.NextOccurrences[0].ShouldBe(Now + result.Schedule.Interval!.Value);
+        Parser.Describe(result.Schedule).ShouldStartWith("Every ");
+    }
+
+    [Theory]
+    [InlineData("every 3 days at 09:00", "3.00:00:00", "2026-12-05T09:00:00+00:00", null)]
+    [InlineData("every 2 weeks on Monday at 09:00", "14.00:00:00", "2026-12-07T09:00:00+00:00", null)]
+    [InlineData("every 2 weeks on Monday at 09:00 Brussels time", "14.00:00:00", "2026-12-07T09:00:00+01:00", "Europe/Brussels")]
+    public async Task Intervals_of_days_and_weeks_start_at_their_first_time(string phrase, string interval, string start, string? timeZone)
+    {
+        var result = await Parser.ParseAsync(phrase);
+        result.Schedule.ShouldBe(new RecurringSchedule
+        {
+            Interval = TimeSpan.Parse(interval, System.Globalization.CultureInfo.InvariantCulture),
+            StartAt = DateTimeOffset.Parse(start, System.Globalization.CultureInfo.InvariantCulture),
+            TimeZone = timeZone,
+        });
+        result.NextOccurrences[0].ShouldBe(DateTimeOffset.Parse(start, System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData("on the second Monday of every month at 8am", "0 8 * * 1#2", "On the second Monday of every month at 08:00")]
+    [InlineData("on the first Monday of every month at 8am", "0 8 * * 1#1", "On the first Monday of every month at 08:00")]
+    [InlineData("on the last day of every month at 18:00", "0 18 L * *", "On the last day of every month at 18:00")]
+    [InlineData("on the last Friday of every month at 17:00", "0 17 * * 5L", "On the last Friday of every month at 17:00")]
+    public async Task Phrases_cron_needs_extras_for(string phrase, string cron, string description)
+    {
+        (await Parser.ParseAsync(phrase)).Cron.ShouldBe(cron);
+        Parser.Describe(cron).ShouldBe(description);
+    }
+
+    [Fact]
+    public void A_fixed_interval_is_described_in_plain_english()
+        => Parser.Describe(new RecurringSchedule { Interval = TimeSpan.FromMinutes(45) }).ShouldBe("Every 45 minutes");
 
     [Fact]
     public void Blank_text_is_an_argument_error()

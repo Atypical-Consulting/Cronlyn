@@ -14,13 +14,16 @@ public class JobBuilder
     {
     }
 
-    /// <summary>The cron schedule declared in code, if any.</summary>
-    internal RecurringSchedule? Schedule { get; private protected set; }
+    /// <summary>The recurring jobs declared in code with <c>RunOn</c>, in order; a null name is the job's own name.</summary>
+    internal List<DeclaredSchedule> Schedules { get; } = [];
 
-    /// <summary>How many catch-up executions a recurring job gets for occurrences missed while no node was up. <see cref="MisfirePolicy.RunOnce"/> by default.</summary>
-    public MisfirePolicy MisfirePolicy { get; private set; } = MisfirePolicy.RunOnce;
+    /// <summary>
+    /// How many catch-up executions the job's recurring jobs get for occurrences missed while no node was up (later than
+    /// <see cref="CronlynBuilder.MisfireThreshold"/>). <see cref="MisfirePolicy.RunOnce"/> by default.
+    /// </summary>
+    public MisfirePolicy Misfire { get; set; } = MisfirePolicy.RunOnce;
 
-    /// <summary>What happens when an occurrence comes due while the previous run is still running. <see cref="OverlapPolicy.Skip"/> by default.</summary>
+    /// <summary>What happens when an occurrence comes due while the previous run of the same recurring job is still running. <see cref="OverlapPolicy.Skip"/> by default.</summary>
     public OverlapPolicy Overlap { get; set; } = OverlapPolicy.Skip;
 
     /// <summary>How a failing execution is retried. <see cref="RetryPolicy.Default"/> by default.</summary>
@@ -61,24 +64,25 @@ public class JobBuilder
     /// <summary>Options owned by other packages (for example <c>Cronlyn.AI</c>'s token budget), set through their extension members.</summary>
     internal IDictionary<string, object?> Properties { get; } = new Dictionary<string, object?>(StringComparer.Ordinal);
 
-    /// <summary>Runs the job on a cron schedule (5 fields, or 6 with seconds first) in an IANA time zone (UTC by default).</summary>
-    public JobBuilder RunOn(string cron, string? timeZone = null)
-    {
-        Schedule = new RecurringSchedule(cron, timeZone, null);
-        return this;
-    }
+    /// <summary>The dates (in the schedule's time zone) on which the job does not run, from <see cref="JobBuilderExtensions.SkipOn{T}(T, DateOnly[])"/>.</summary>
+    internal Engine.CalendarDefinition SkipDates { get; } = new(null);
 
-    /// <summary>The dates (in the schedule's time zone) on which the recurring job does not run, from <see cref="JobBuilderExtensions.SkipOn{T}(T, DateOnly[])"/>.</summary>
-    internal HashSet<DateOnly> SkipDates { get; } = [];
-
-    /// <summary>The shared calendars (<see cref="CronlynBuilder.AddCalendar"/>) whose dates the recurring job skips.</summary>
+    /// <summary>The calendars (<see cref="CronlynBuilder.AddCalendar(string, Action{CalendarBuilder})"/>) whose blocked times skip the job's executions.</summary>
     internal List<string> SkipCalendars { get; } = [];
 
-    /// <summary>Sets <see cref="MisfirePolicy"/>: how many catch-up executions missed occurrences get.</summary>
-    public JobBuilder Misfire(MisfirePolicy policy)
+    /// <summary>The calendars whose blocked times postpone the job's executions.</summary>
+    internal List<string> PostponeCalendars { get; } = [];
+
+    /// <summary>Adds a recurring job declared in code.</summary>
+    internal void AddSchedule(string? recurringJobName, RecurringSchedule schedule, object? payload)
     {
-        MisfirePolicy = policy;
-        return this;
+        ArgumentNullException.ThrowIfNull(schedule);
+        if (recurringJobName is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(recurringJobName);
+        }
+
+        Schedules.Add(new DeclaredSchedule(recurringJobName, schedule, payload));
     }
 
     /// <summary>The longest the job may go without a success before its <c>cronlyn-job:&lt;name&gt;</c> health check reports <c>Unhealthy</c>. Null: no health check.</summary>
@@ -111,7 +115,7 @@ public class JobBuilder
 public static class JobBuilderExtensions
 {
     /// <summary>
-    /// The recurring job does not run on these dates, in its schedule's time zone: each occurrence that falls on one is recorded as
+    /// The job does not run on these dates, in its schedule's time zone: each execution due on one is recorded as
     /// <see cref="JobState.Skipped"/>, with the reason in its metadata (<c>cronlyn.skip_reason</c>).
     /// </summary>
     public static T SkipOn<T>(this T job, params DateOnly[] dates)
@@ -119,17 +123,52 @@ public static class JobBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(job);
         ArgumentNullException.ThrowIfNull(dates);
-        job.SkipDates.UnionWith(dates);
+        job.SkipDates.Dates.UnionWith(dates);
         return job;
     }
 
-    /// <summary>The recurring job does not run on the dates of a shared calendar, added with <see cref="CronlynBuilder.AddCalendar"/>; an unknown name fails the start.</summary>
+    /// <summary>
+    /// Every execution of the job due at a time the calendar blocks is recorded as <see cref="JobState.Skipped"/>; the calendar is added with
+    /// <see cref="CronlynBuilder.AddCalendar(string, Action{CalendarBuilder})"/>, and an unknown name fails the start.
+    /// </summary>
     public static T SkipOn<T>(this T job, string calendar)
         where T : JobBuilder
     {
         ArgumentNullException.ThrowIfNull(job);
         ArgumentException.ThrowIfNullOrWhiteSpace(calendar);
         job.SkipCalendars.Add(calendar);
+        return job;
+    }
+
+    /// <summary>
+    /// Every execution of the job due at a time the calendar blocks is due at the next instant no calendar of the execution blocks (within 366
+    /// days, else it is skipped); an unknown name fails the start.
+    /// </summary>
+    public static T PostponeOn<T>(this T job, string calendar)
+        where T : JobBuilder
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        ArgumentException.ThrowIfNullOrWhiteSpace(calendar);
+        job.PostponeCalendars.Add(calendar);
+        return job;
+    }
+
+    /// <summary>Declares the recurring job named after the job, on a cron schedule (5 fields, or 6 with seconds first) in an IANA time zone (UTC by default).</summary>
+    public static T RunOn<T>(this T job, string cron, string? timeZone = null)
+        where T : JobBuilder
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cron);
+        job.AddSchedule(null, new RecurringSchedule { Cron = cron, TimeZone = timeZone }, null);
+        return job;
+    }
+
+    /// <summary>Declares a recurring job of the job; <paramref name="recurringJobName"/> null names it after the job. Two declarations with the same name fail the start.</summary>
+    public static T RunOn<T>(this T job, RecurringSchedule schedule, string? recurringJobName = null)
+        where T : JobBuilder
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        job.AddSchedule(recurringJobName, schedule, null);
         return job;
     }
 
@@ -200,10 +239,21 @@ public sealed class JobBuilder<TPayload> : JobBuilder
     {
     }
 
-    /// <summary>Runs the job on a cron schedule, with the payload each occurrence receives.</summary>
+    /// <summary>Declares the recurring job named after the job, on a cron schedule, with the payload each occurrence receives.</summary>
     public JobBuilder<TPayload> RunOn(string cron, string? timeZone = null, TPayload? payload = default)
     {
-        Schedule = new RecurringSchedule(cron, timeZone, payload);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cron);
+        AddSchedule(null, new RecurringSchedule { Cron = cron, TimeZone = timeZone }, payload);
+        return this;
+    }
+
+    /// <summary>
+    /// Declares a recurring job of the job, with the payload each occurrence receives; <paramref name="recurringJobName"/> null names it after
+    /// the job. Two declarations with the same name fail the start.
+    /// </summary>
+    public JobBuilder<TPayload> RunOn(RecurringSchedule schedule, string? recurringJobName = null, TPayload? payload = default)
+    {
+        AddSchedule(recurringJobName, schedule, payload);
         return this;
     }
 
@@ -234,6 +284,7 @@ public sealed class JobBuilder<TPayload> : JobBuilder
     }
 }
 
-internal sealed record RecurringSchedule(string Cron, string? TimeZone, object? Payload);
+/// <summary>A recurring job declared in code: its name (null: the job's), schedule and payload object.</summary>
+internal sealed record DeclaredSchedule(string? Name, RecurringSchedule Schedule, object? Payload);
 
 internal sealed record PayloadMigration(int From, int To, Func<JsonObject, JsonObject> Migrate);

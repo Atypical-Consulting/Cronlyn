@@ -32,8 +32,12 @@ internal interface IJobStorage
     /// key. So with windows that vary between calls, the answer is always the holder, never an older job with the same key. With
     /// <see cref="NewJob.Debounce"/>, a holder that deduplicates and has not started gets the new job's payload and due time instead (its id is
     /// returned with <c>Created = false</c>), and a holder that has started is not a match: the new job is inserted and holds the key.</item>
-    /// <item>When <see cref="NewJob.SkipIfRecurringJobRunning"/> is true and another job with the same <see cref="NewJob.RecurringJobName"/> is
-    /// <see cref="JobState.Running"/>, the job is inserted in state <see cref="JobState.Skipped"/> (overlap policy <c>Skip</c>).</item>
+    /// <item>Then <see cref="NewJob.Overlap"/>, against the other jobs with the same <see cref="NewJob.RecurringJobName"/>: <c>Skip</c> inserts
+    /// the job <see cref="JobState.Skipped"/> when one is <see cref="JobState.Running"/>; <c>BufferOne</c> inserts it Skipped when one is Running
+    /// and another with <c>BufferOne</c> has not started; <c>CancelPrevious</c> cancels the Scheduled and Enqueued ones and requests cancellation
+    /// of the Running ones, then inserts it; <c>Allow</c> or null checks nothing.</item>
+    /// <item>When <see cref="NewJob.PendingOccurrenceOf"/> is set, the pending marker of that recurring job is cleared if it names this job's
+    /// occurrence, in the same operation, also when the occurrence key already exists and nothing is inserted.</item>
     /// </list>
     /// Two concurrent calls with the same key never both insert.
     /// </summary>
@@ -93,6 +97,8 @@ internal interface IJobStorage
     /// <item>is <see cref="JobState.Enqueued"/>, or <see cref="JobState.Scheduled"/> with <c>DueAt &lt;= Now</c>, and not expired;</item>
     /// <item>has a name in <see cref="AcquireRequest.JobNames"/> and all its <see cref="JobExecution.RequiredRoles"/> in <see cref="AcquireRequest.Roles"/>;</item>
     /// <item>would not exceed <see cref="ConcurrencyLimit.MaxConcurrency"/> running jobs of its name, nor <see cref="ConcurrencyLimit.MaxPerKey"/> running jobs of its name and <see cref="JobExecution.ConcurrencyKey"/>.</item>
+    /// <item>was stored with <see cref="NewJob.Overlap"/> <c>BufferOne</c> or <c>CancelPrevious</c>: only while no other job with the same
+    /// <see cref="JobExecution.RecurringJobName"/> is <see cref="JobState.Running"/>, across nodes and within one batch.</item>
     /// </list>
     /// <b>Tenants.</b> Once a queue has held a job with a <see cref="NewJob.Tenant"/>, its claims go round-robin between tenants: the job is the
     /// first claimable one, in the order above, of the tenant of that queue claimed least recently (never claimed first; ties by tenant, ordinal,
@@ -177,32 +183,42 @@ internal interface IJobStorage
 
     // ---------------------------------------------------------------- recurring jobs
 
-    /// <summary>
-    /// Seeds a recurring job from code at startup. <b>Atomic per name</b>: inserts it if absent (with <c>CreatedAt</c> = seed time, so the first
-    /// occurrence is strictly after it); if the schedule written in code differs from the stored <see cref="RecurringJob.CodeCron"/>/<see cref="RecurringJob.CodeTimeZone"/>,
-    /// overwrites the current schedule with it (the code wins again); otherwise keeps the stored schedule, which may have been changed at runtime,
-    /// and the pause state. Returns the stored job.
-    /// </summary>
-    Task<RecurringJob> SeedRecurringJobAsync(RecurringJobSeed seed, CancellationToken cancellationToken = default);
-
     /// <summary>The recurring job with this name, or null when it does not exist.</summary>
     Task<RecurringJob?> GetRecurringJobAsync(string name, CancellationToken cancellationToken = default);
 
-    /// <summary>Every stored recurring job.</summary>
-    Task<IReadOnlyList<RecurringJob>> GetRecurringJobsAsync(CancellationToken cancellationToken = default);
-
-    /// <summary>Applies the non-null fields of the update (runtime schedule change, pause, resume). <b>Atomic per name.</b> Returns false when the job does not exist.</summary>
-    Task<bool> UpdateRecurringJobAsync(RecurringJobUpdate update, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// A page of recurring jobs ordered by <see cref="RecurringJob.Name"/> (ordinal), of the job type <paramref name="jobName"/> when set. The
+    /// cursor is opaque and stable under inserts.
+    /// </summary>
+    Task<Page<RecurringJob>> QueryRecurringJobsAsync(string? jobName, string? cursor, int limit, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Compare-and-set of <see cref="RecurringJob.LastOccurrence"/>: sets it to <paramref name="occurrence"/> only if it still equals
-    /// <paramref name="expectedLastOccurrence"/>. <b>Atomic.</b> Together with <see cref="NewJob.OccurrenceKey"/> it lets every node run the
-    /// scheduler loop while each occurrence creates exactly one execution.
+    /// The recurring jobs a node must look at, at most <paramref name="limit"/>: of a job type in <paramref name="jobNames"/>, and either not
+    /// paused with <see cref="RecurringJob.NextDueAt"/> at or before <paramref name="now"/>, or with a pending marker
+    /// (<see cref="RecurringJob.PendingSince"/>) at or before <paramref name="staleBefore"/>, paused or not (the occurrence was claimed before
+    /// the pause). Ordered by the earlier of the two instants, then by name.
     /// </summary>
-    Task<bool> TryAdvanceRecurringJobAsync(string name, DateTimeOffset? expectedLastOccurrence, DateTimeOffset occurrence, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<RecurringJob>> GetDueRecurringJobsAsync(
+        DateTimeOffset now, DateTimeOffset staleBefore, IReadOnlyCollection<string> jobNames, int limit, CancellationToken cancellationToken = default);
 
-    /// <summary>Removes the recurring jobs whose name is not in <paramref name="keep"/> (job classes removed from the code). Returns the removed names. Never called in client mode.</summary>
-    Task<IReadOnlyList<string>> RemoveRecurringJobsExceptAsync(IReadOnlyCollection<string> keep, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Inserts or replaces a recurring job's definition. <b>Atomic per name.</b> With <see cref="RecurringJobWrite.ExpectedRevision"/> 0, inserts
+    /// it with revision 1 if absent, else returns false. Otherwise replaces every field and sets the revision to
+    /// <see cref="RecurringJobWrite.ExpectedRevision"/> + 1, only if the stored revision and <see cref="RecurringJob.LastOccurrence"/> equal the
+    /// expected ones (else returns false and changes nothing). The stored pending marker is kept: an edit never drops a claimed occurrence.
+    /// </summary>
+    Task<bool> SaveRecurringJobAsync(RecurringJobWrite write, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Moves a recurring job's cursor: sets <see cref="RecurringJob.LastOccurrence"/>, <see cref="RecurringJob.NextDueAt"/>, the pending marker
+    /// and adds <see cref="RecurringJobAdvance.OccurrencesAdded"/> to <see cref="RecurringJob.OccurrenceCount"/>, only if the stored revision,
+    /// last occurrence and <see cref="RecurringJob.PendingSince"/> equal the expected ones. <b>Atomic.</b> Does not change the revision. The
+    /// claim of an occurrence (marker set), the takeover of a stale marker, and the push of a stuck job all go through it.
+    /// </summary>
+    Task<bool> TryAdvanceRecurringJobAsync(RecurringJobAdvance advance, CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes a recurring job, at <paramref name="expectedRevision"/> when set. <b>Atomic.</b> False when nothing was deleted. Its executions are kept.</summary>
+    Task<bool> RemoveRecurringJobAsync(string name, long? expectedRevision, CancellationToken cancellationToken = default);
 
     // ---------------------------------------------------------------- logs, progress, audit
 

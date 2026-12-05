@@ -274,7 +274,7 @@
                                     <span class="sr-only">Next run </span>@Ui.When(NextRun(job), Now)
                                 }
                             </span>
-                            <span class="when"><code>@job.Cron</code> @(job.TimeZone ?? "UTC")</span>
+                            <span class="when"><code>@(job.Schedule.Cron ?? $"every {job.Schedule.Interval}")</code> @(job.Schedule.TimeZone ?? "UTC")</span>
                         </li>
                     }
                 </ul>
@@ -329,7 +329,8 @@
         _deadLetteredOnly = _stateFilter == JobState.DeadLettered;
         _cursor = Query("cursor");
 
-        var recurring = await Storage.GetRecurringJobsAsync();
+        // ponytail: the first 500 recurring jobs; page them here once a deployment has more.
+        IReadOnlyList<RecurringJob> recurring = (await Storage.QueryRecurringJobsAsync(null, null, 500)).Items;
         _recurring = _filter.JobName is { } name ? [.. recurring.Where(r => r.Name == name)] : recurring;
         if (Actions.HasRules)
         {
@@ -497,17 +498,7 @@
     private static string Amounts(IReadOnlyList<(string Currency, decimal Amount)> amounts)
         => string.Join(" + ", amounts.Select(a => $"{Cronlyn.Engine.LlmSpend.Format(a.Amount)} {a.Currency}"));
 
-    private DateTimeOffset? NextRun(RecurringJob job)
-    {
-        try
-        {
-            return Cronlyn.Engine.CronSchedule.Parse(job.Cron, job.TimeZone).Next(Now);
-        }
-        catch (ArgumentException)
-        {
-            return null;
-        }
-    }
+    private static DateTimeOffset? NextRun(RecurringJob job) => job.NextDueAt;
 
     /// <summary>This list filtered on <paramref name="state"/> (null: any), keeping the other criteria, from the first page.</summary>
     private string StateLink(JobState? state)

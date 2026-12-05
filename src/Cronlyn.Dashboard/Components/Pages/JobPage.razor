@@ -25,7 +25,7 @@ else
                     <span class="tag tag-warn">@Ui.Icon("pause")Paused</span>
                 }
             </div>
-            <p class="schedule"><code>@recurring.Cron</code> <span>@(recurring.TimeZone ?? "UTC")</span>@(recurring.IsPaused ? " (paused)" : "")</p>
+            <p class="schedule"><code>@(recurring.Schedule.Cron ?? $"every {recurring.Schedule.Interval}")</code> <span>@(recurring.Schedule.TimeZone ?? "UTC")</span>@(recurring.IsPaused ? " (paused)" : "")</p>
             <p class="hint">
                 @if (recurring.IsPaused)
                 {
@@ -177,7 +177,7 @@ else
         if (_formFor != Name)
         {
             // Fill the schedule form once per job, so a refresh does not overwrite what the operator is typing.
-            (_formFor, _cron, _timeZone) = (Name, _recurring?.Cron, _recurring?.TimeZone);
+            (_formFor, _cron, _timeZone) = (Name, _recurring?.Schedule.Cron, _recurring?.Schedule.TimeZone);
         }
     }
 
@@ -187,7 +187,9 @@ else
         DiagnosisCheck.QueuePaused => "Queue paused",
         DiagnosisCheck.Misfired => "Missed",
         DiagnosisCheck.OverlapSkipped => "Overlap",
-        DiagnosisCheck.Holiday => "Holiday",
+        DiagnosisCheck.Ended => "Ended",
+        DiagnosisCheck.CalendarSkipped => "Calendar",
+        DiagnosisCheck.Postponed => "Postponed",
         DiagnosisCheck.NoLiveNode => "No node",
         DiagnosisCheck.ConcurrencyLimit => "Concurrency",
         DiagnosisCheck.RateLimit => "Rate limit",
@@ -198,22 +200,7 @@ else
         _ => "Not due",
     };
 
-    private DateTimeOffset? NextRun()
-    {
-        if (_recurring is not { IsPaused: false } recurring)
-        {
-            return null;
-        }
-
-        try
-        {
-            return Cronlyn.Engine.CronSchedule.Parse(recurring.Cron, recurring.TimeZone).Next(Now);
-        }
-        catch (ArgumentException)
-        {
-            return null;
-        }
-    }
+    private DateTimeOffset? NextRun() => _recurring is { IsPaused: false } recurring ? recurring.NextDueAt : null;
 
     private Task BackfillAsync(bool dryRun) => RunAsync(async actions =>
     {

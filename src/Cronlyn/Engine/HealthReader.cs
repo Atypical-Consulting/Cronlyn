@@ -39,9 +39,11 @@ internal static class HealthReader
             }
         }
 
-        foreach (var recurring in await storage.GetRecurringJobsAsync(cancellationToken))
+        string? cursor = null;
+        do
         {
-            if (recurring.IsPaused)
+            var page = await storage.QueryRecurringJobsAsync(null, cursor, JobScheduler.MaxPage, cancellationToken);
+            foreach (var recurring in page.Items.Where(r => r.IsPaused))
             {
                 items.Add(new HealthItem(
                     HealthItemKind.Paused,
@@ -50,7 +52,10 @@ internal static class HealthReader
                     1,
                     recurring.PausedAt));
             }
+
+            cursor = page.NextCursor;
         }
+        while (cursor is not null);
 
         foreach (var queue in QueuePauses.Known(options, registry))
         {
