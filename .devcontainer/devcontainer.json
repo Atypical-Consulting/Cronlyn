@@ -4,7 +4,7 @@
   "name": "Cronlyn",
   "image": "mcr.microsoft.com/devcontainers/dotnet:3-11.0",
   "features": {
-    "ghcr.io/devcontainers/features/node:1": { "version": "26" }
+    "ghcr.io/devcontainers/features/node:2": { "version": "26" }
   },
   "containerEnv": {
     // Forwarded requests may not come from loopback: extend the demo's DEV-ONLY sign-in and MCP token to them
