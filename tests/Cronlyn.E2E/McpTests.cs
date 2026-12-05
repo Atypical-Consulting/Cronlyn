@@ -12,8 +12,13 @@ namespace Cronlyn.E2E;
 [Trait("Category", "slow")]
 public sealed class McpTests(WorkerApp app)
 {
+    // In ordinal order, as the assertions sort the names the server lists.
     private static readonly string[] Tools =
-        ["backfill_job", "delete_job", "diagnose_job", "explain_failure", "get_execution_logs", "get_job", "list_approvals", "list_jobs", "pause_job", "pause_queue", "retry_job", "retry_jobs", "schedule_job"];
+    [
+        "backfill_job", "cancel_job", "cancel_jobs", "delete_job", "diagnose_job", "explain_failure", "get_execution_logs", "get_health", "get_job",
+        "list_approvals", "list_job_types", "list_jobs", "list_nodes", "list_queues", "pause_job", "pause_queue", "retry_job", "retry_jobs",
+        "schedule_job", "trigger_job", "update_job",
+    ];
 
     [Fact]
     public async Task Lists_the_tools_with_their_input_and_output_schemas()
@@ -22,7 +27,7 @@ public sealed class McpTests(WorkerApp app)
 
         var tools = await client.ListToolsAsync(cancellationToken: Cancellation);
 
-        tools.Select(t => t.Name).Order().ShouldBe(Tools);
+        tools.Select(t => t.Name).Order(StringComparer.Ordinal).ShouldBe(Tools);
         foreach (var tool in tools)
         {
             tool.Description.ShouldNotBeNullOrWhiteSpace(tool.Name);
@@ -213,7 +218,7 @@ public sealed class McpTests(WorkerApp app)
             throw SkipException.ForSkip($"npx could not run the MCP Inspector: {errors}");
         }
         process.ExitCode.ShouldBe(0, $"{output}\n{errors}");
-        JsonElement.Parse(output).GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).Order().ShouldBe(Tools);
+        JsonElement.Parse(output).GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).Order(StringComparer.Ordinal).ShouldBe(Tools);
     }
 
     private static async Task<int> CountAsync(McpClient client, string jobName)
