@@ -1,6 +1,6 @@
 # Integrations
 
-Cronlyn connects jobs to the systems around them. Another system's signed webhook, from Shopify, GitHub, Stripe or your own services, can [enqueue a job](#trigger-a-job-from-a-webhook), once per delivery. A job can send its result to another system's HTTP endpoint, an ERP, an accounting API, a partner, through a delivery job that is retried, replayed and alerted like any other, with no code of yours.
+Cronlyn connects jobs to the systems around them. Another system's signed webhook, from Shopify, GitHub, Stripe or your own services, can [enqueue a job](#trigger-a-job-from-a-webhook), once per delivery. A system that cannot call you, an ERP, a helpdesk API, a table, a mailbox, can be [polled](#trigger-a-job-by-polling): you write the read, Cronlyn keeps the cursor and enqueues one job per new item. A job can send its result to another system's HTTP endpoint, an ERP, an accounting API, a partner, through a delivery job that is retried, replayed and alerted like any other, with no code of yours.
 
 ## Trigger a job from a webhook
 
@@ -125,6 +125,121 @@ A misconfigured webhook throws a `CronlynException` `CRN-INVALID-REQUEST` from `
 - the secret of `VerifyStandardWebhooks` is not a base64 key: the error names the webhook, never the secret.
 
 `app.MapCronlynWebhooks()` without `cronlyn.AddApi()` throws an `InvalidOperationException` that says which call is missing.
+
+## Trigger a job by polling
+
+Most enterprise systems cannot call a webhook: an ERP, a helpdesk or CRM API, a database table, a mailbox, an SFTP server. Someone has to go and read what is new. With `RunOnPoll`, you write that read and Cronlyn keeps the state:
+
+```csharp
+cronlyn.AddSyncTicketJob(job =>                          // IJob<Ticket>
+    job.RunOnPoll(TimeSpan.FromMinutes(1), async (poll, ct) =>
+    {
+        var tickets = await poll.Services.GetRequiredService<IHelpdesk>().UpdatedSinceAsync(poll.Cursor, ct);
+        poll.Cursor = tickets.LastOrDefault()?.UpdatedAt.ToString("O") ?? poll.Cursor;   // saved once all items are enqueued
+        return tickets.Select(t => new PollItem<Ticket>($"{t.Id}:{t.Version}", t));
+    }));
+```
+
+Every minute, the poll reads the tickets updated since the last one it saw, and Cronlyn enqueues one `sync-ticket` job per ticket, with the ticket as its payload.
+
+`job.RunOnPoll(every, poll)` takes:
+
+- `every`, the time between two polls: at least 1 second, or the [startup](#poll-startup-checks) fails;
+- `poll`, your read. It gets a `PollContext` and returns a `PollItem<TPayload>(Key, Payload)` per item to enqueue.
+
+A `PollContext` has:
+
+| Member | What it is |
+| --- | --- |
+| `Cursor` | The string the previous poll left in it; `null` on the very first poll. Set it to where the next poll should start reading |
+| `Services` | The poll execution's own scope: resolve your API client, `DbContext` or SDK from it. It is disposed after the poll |
+
+### The cursor
+
+The cursor is yours to shape: a timestamp, a `rowversion`, an IMAP UID, a page token. Cronlyn stores it, as a string, in the storage's key/value (`IJobStorage.SetValueAsync`, scope `cronlyn-poll`, key the job's name), so every node and every restart reads the same one. There is no table to add and no migration.
+
+It is saved only once every item of the poll is enqueued. A poll that leaves `Cursor` as it got it, or sets it to `null`, keeps the saved one.
+
+### Once per item
+
+Each item's key becomes the job's [idempotency key](execution.md#idempotency-keys), so an item returned twice within the idempotency window (24 hours) gets one job, also when the same key comes twice in one poll. Put what makes the item new in its key: `T-1:3` and then `T-1:4`, the ticket's id and version, run the job twice, once per version.
+
+The cursor is what stops an item from coming back after the window: a poll that reads from the cursor never sees it again. If your source returns it anyway after 24 hours, with the same key, it runs again.
+
+An empty key fails the poll with `CRN-INVALID-REQUEST`, before anything is enqueued.
+
+### When a poll fails
+
+A poll that throws, or whose items the storage refuses, enqueues nothing and saves no cursor: the next poll reads the same items again from the same cursor, and their keys dedupe them. Nothing is lost and nothing runs twice.
+
+The items of one poll are enqueued together (`IJobStorage.EnqueueBatchAsync`, in batches of 500): a refused batch stores none of its jobs.
+
+### The poll job
+
+The poll runs as the job `<job>:poll`, here `sync-ticket:poll`, from the recurring job of the same name. Like any recurring job:
+
+- it is listed on the dashboard, in `IJobScheduler.QueryRecurringJobsAsync`, the MCP server and the HTTP API, with its interval;
+- each occurrence runs on one node, however many nodes run the application;
+- it can be [paused, resumed and triggered](scheduling.md#pause-resume-trigger). While it is paused nothing is read and the cursor stays: the next poll after the resume reads the whole backlog.
+
+It runs in the job's queue, never retries (the next occurrence is the retry), skips an occurrence while the previous poll still runs, and does not count toward the job's concurrency limit. Its [run report](jobs.md#run-report) counts what it found: `3 items, 2 new jobs` when one of the three was already enqueued.
+
+### Recipes
+
+A table with an `updated_at` column, through EF Core:
+
+```csharp
+job.RunOnPoll(TimeSpan.FromSeconds(30), async (poll, ct) =>
+{
+    var since = poll.Cursor is { } c ? DateTimeOffset.Parse(c, CultureInfo.InvariantCulture) : DateTimeOffset.MinValue;
+    var rows = await poll.Services.GetRequiredService<ShopDbContext>().Orders
+        .Where(o => o.UpdatedAt > since).OrderBy(o => o.UpdatedAt).Take(1000).ToListAsync(ct);
+    poll.Cursor = rows.LastOrDefault()?.UpdatedAt.ToString("O") ?? poll.Cursor;
+    return rows.Select(o => new PollItem<OrderChanged>($"{o.Id}:{o.UpdatedAt:O}", new OrderChanged(o.Id)));
+});
+```
+
+A mailbox, with [MailKit](https://github.com/jstedfast/MailKit) and the message UID as cursor:
+
+```csharp
+job.RunOnPoll(TimeSpan.FromMinutes(2), async (poll, ct) =>
+{
+    using var imap = new ImapClient();
+    await imap.ConnectAsync("imap.example.com", 993, SecureSocketOptions.SslOnConnect, ct);
+    await imap.AuthenticateAsync(user, password, ct);
+    await imap.Inbox.OpenAsync(FolderAccess.ReadOnly, ct);
+    var last = poll.Cursor is { } c ? uint.Parse(c, CultureInfo.InvariantCulture) : 0;
+    var uids = await imap.Inbox.SearchAsync(SearchQuery.Uids(new UniqueIdRange(new UniqueId(last + 1), UniqueId.MaxValue)), ct);
+    poll.Cursor = uids.Count > 0 ? uids[^1].Id.ToString(CultureInfo.InvariantCulture) : poll.Cursor;
+    return uids.Select(u => new PollItem<MailReceived>($"{imap.Inbox.UidValidity}:{u.Id}", new MailReceived(u.Id)));
+});
+```
+
+An SFTP folder, with [SSH.NET](https://github.com/sshnet/SSH.NET), keyed by file name and modification time:
+
+```csharp
+job.RunOnPoll(TimeSpan.FromMinutes(5), async (poll, ct) =>
+{
+    using var sftp = new SftpClient("sftp.example.com", user, password);
+    await sftp.ConnectAsync(ct);
+    var files = new List<PollItem<FileArrived>>();
+    await foreach (var file in sftp.ListDirectoryAsync("/outbox", ct))
+    {
+        if (file.IsRegularFile)
+        {
+            files.Add(new PollItem<FileArrived>($"{file.Name}:{file.LastWriteTimeUtc:O}", new FileArrived(file.FullName)));
+        }
+    }
+
+    return files;
+});
+```
+
+The SFTP poll keeps no cursor: the keys alone dedupe the files it lists again, within the idempotency window. Move or delete a file once its job has run, or it runs again after 24 hours.
+
+### Poll startup checks
+
+`job.RunOnPoll` with an interval under 1 second throws a `CronlynException` `CRN-INVALID-REQUEST` from `AddCronlyn(...)`, when the services are configured. The error names the job and the minimum interval.
 
 ## Send a job's result
 
