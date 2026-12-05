@@ -30,6 +30,12 @@ internal sealed partial class RecurringEngine(
 
     private IReadOnlyList<Declaration>? _declarations;
 
+    /// <summary>
+    /// Test hook: called with each occurrence the due loop builds, after its claim and before its insert. The specs count builds per
+    /// occurrence across nodes (the claim-before-insert guarantee enqueue filters rely on) and simulate a node that dies in between.
+    /// </summary>
+    internal Action<NewJob>? OccurrenceBuilt { get; set; }
+
     // ---------------------------------------------------------------- calendars and occurrences
 
     /// <summary>The calendars of an execution: the job type's, plus those a recurring schedule or one call names. Throws <see cref="UnknownCalendarException"/>.</summary>
@@ -399,8 +405,11 @@ internal sealed partial class RecurringEngine(
         IServiceProvider scope, IJobStorage storage, JobDefinition job, RecurringJob recurring, DateTimeOffset occurrence, OverlapPolicy? overlap,
         CalendarOutcome outcome, Action<string> cancelPrevious, CancellationToken cancellationToken)
     {
-        // ponytail: every node that inserts runs the filters first, and the occurrence key keeps the first insert; filters must be side-effect free.
-        var occurrenceJob = await EnqueueFilters.ApplyToOccurrenceAsync(scope, CreateOccurrence(job, recurring, occurrence, overlap, outcome, pending: true), cancellationToken);
+        var created = CreateOccurrence(job, recurring, occurrence, overlap, outcome, pending: true);
+        OccurrenceBuilt?.Invoke(created);
+
+        // The node that claimed the occurrence runs the filters once; only a takeover after a crash runs them again, so filters stay side-effect free.
+        var occurrenceJob = await EnqueueFilters.ApplyToOccurrenceAsync(scope, created, cancellationToken);
         await storage.EnqueueAsync(occurrenceJob, cancellationToken);
         if (overlap == OverlapPolicy.CancelPrevious && occurrenceJob.State != JobState.Skipped)
         {

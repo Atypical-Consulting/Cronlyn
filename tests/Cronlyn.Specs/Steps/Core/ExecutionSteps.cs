@@ -328,6 +328,7 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     public void GivenTheOverlapPolicy(string name, string policy)
     {
         var overlap = Enum.Parse<OverlapPolicy>(policy);
+        state.OverlapPolicy = overlap;
         context.RegisterJob(name, job => job.Overlap = overlap);
     }
 
@@ -406,8 +407,25 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
         }
     }
 
+    /// <summary>No worker takes a job: the default queue is paused once the nodes start (jobs are still created), until "a worker is free".</summary>
+    [Given(@"^no worker is free$")]
+    public void GivenNoWorkerIsFree()
+    {
+        state.QueueHeld = true;
+        context.AfterStart.Add(() => context.Scheduler.PauseQueueAsync("default"));
+    }
+
     [When(@"^a worker is free$")]
-    public Task WhenAWorkerIsFree() => context.WaitUntilIdleAsync();
+    public async Task WhenAWorkerIsFree()
+    {
+        if (state.QueueHeld)
+        {
+            state.QueueHeld = false;
+            await context.Scheduler.ResumeQueueAsync("default");
+        }
+
+        await context.WaitUntilIdleAsync();
+    }
 
     [Then(@"^it takes the next job from ""([^""]+)"" first$")]
     public void ThenItTakesTheNextJobFrom(string queue)

@@ -140,11 +140,13 @@ public sealed class OperationsSteps(CronlynTestContext context, CoreState state)
     [Then(@"^the occurrence of (\S+) is recorded as Skipped with the reason ""([^""]+)""$")]
     public async Task ThenTheOccurrenceIsSkipped(string date, string reason)
     {
+        // A date names the occurrence's UTC day; an instant names the occurrence itself.
         var name = context.RegisteredJobNames.Single();
         var skipped = (await context.Scheduler.GetExecutionsAsync(name)).Where(j => j.State == JobState.Skipped).ToList();
-        var job = skipped.ShouldHaveSingleItem();
+        var job = date.Contains('T', StringComparison.Ordinal)
+            ? skipped.Where(j => j.DueAt == CronlynTestContext.ParseTime(date)).ShouldHaveSingleItem()
+            : skipped.Where(j => DateOnly.FromDateTime(j.DueAt.UtcDateTime) == DateOnly.Parse(date, CultureInfo.InvariantCulture)).ShouldHaveSingleItem();
         (job.RecurringJobName, job.Metadata["cronlyn.skip_reason"]).ShouldBe((name, reason));
-        job.Metadata["cronlyn.skip_reason"].ShouldContain(date);
     }
 
     [When(@"^the application tries to start$")]

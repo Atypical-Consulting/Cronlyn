@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -84,6 +85,12 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
 
     public IReadOnlyCollection<string> RegisteredJobNames => _jobs.Keys;
 
+    /// <summary>Run once, in order, right after the nodes first start: runtime setup a Given declares before any node exists (a recurring job added at runtime).</summary>
+    public List<Func<Task>> AfterStart { get; } = [];
+
+    /// <summary>Extra instants where <see cref="AdvanceToAsync"/> stops, for work the engine cannot see coming (the planned end of a run that takes time).</summary>
+    public ConcurrentBag<DateTimeOffset> WakeUps { get; } = [];
+
     public TestNode FirstNode => IsStarted ? Nodes[0] : throw new InvalidOperationException("No node is running. Call EnsureStartedAsync first.");
 
     public IJobScheduler Scheduler => FirstNode.Scheduler;
@@ -142,6 +149,13 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
             {
                 Nodes.Add(await StartNodeAsync(i));
             }
+
+            foreach (var setup in AfterStart)
+            {
+                await setup();
+            }
+
+            AfterStart.Clear();
         }
 
         return Nodes[0];
@@ -309,35 +323,45 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// The next instant the engine has work: a scheduled job, a recurring job's stored due time, a pending occurrence a crashed node left
+    /// (taken over after <see cref="Cronlyn.Engine.RecurringEngine.StaleAfter"/>), or a <see cref="WakeUps"/> entry. Read from storage, so a
+    /// preview (which asks holiday providers) never runs behind the scenario's back.
+    /// </summary>
     private async Task<DateTimeOffset?> NextWakeUpAsync()
     {
-        var next = await NextScheduledJobAsync();
+        var now = Clock.GetUtcNow();
+        var candidates = new List<DateTimeOffset>(WakeUps);
+        if (await NextScheduledJobAsync() is { } scheduled)
+        {
+            candidates.Add(scheduled);
+        }
+
         foreach (var recurring in await JobStorage.GetAllRecurringJobsAsync())
         {
-            if (recurring.IsPaused)
+            if (recurring is { IsPaused: false, NextDueAt: { } due })
             {
-                continue;
+                candidates.Add(due);
             }
 
-            var occurrences = await Scheduler.GetNextOccurrencesAsync(recurring.Name, 1);
-            if (occurrences.Count > 0 && (next is null || occurrences[0] < next))
+            if (recurring.PendingSince is { } since)
             {
-                next = occurrences[0];
+                candidates.Add(since + Cronlyn.Engine.RecurringEngine.StaleAfter);
             }
         }
 
         foreach (var node in Nodes)
         {
-            foreach (var due in new[] { node.Engine.Alerts.Sender.NextRetryAt, await node.Engine.Alerts.NextDueAsync(node.Storage, Clock.GetUtcNow(), CancellationToken.None) })
+            foreach (var due in new[] { node.Engine.Alerts.Sender.NextRetryAt, await node.Engine.Alerts.NextDueAsync(node.Storage, now, CancellationToken.None) })
             {
-                if (due is { } d && (next is null || d < next))
+                if (due is { } d)
                 {
-                    next = d;
+                    candidates.Add(d);
                 }
             }
         }
 
-        return next is { } n && n > Clock.GetUtcNow() ? n : null;
+        return candidates.Where(c => c > now).Order().FirstOrDefault() is var next && next > now ? next : null;
     }
 
     private async Task<DateTimeOffset?> NextScheduledJobAsync()

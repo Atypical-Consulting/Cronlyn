@@ -44,7 +44,7 @@ public sealed class SchedulingSteps(CronlynTestContext context, CoreState state)
     public async Task ThenTheNextOccurrencesAre(int count, string name, string list)
     {
         var expected = list.Replace(" and ", ", ", StringComparison.Ordinal).Split(", ").Select(Parse).ToList();
-        var actual = await context.Scheduler.GetNextOccurrencesAsync(name, count);
+        var actual = await (await context.EnsureStartedAsync()).Scheduler.GetNextOccurrencesAsync(name, count);
         actual.ShouldBe(expected);
         actual.Select(a => a.Offset).ShouldBe(expected.Select(e => e.Offset)); // in the schedule's local time
     }
@@ -104,10 +104,22 @@ public sealed class SchedulingSteps(CronlynTestContext context, CoreState state)
         context.RegisterJob(context.RegisteredJobNames.Single(), job => job.Misfire = misfire);
     }
 
-    /// <summary>Runs the node until the downtime starts, stops it, moves the clock to the end of the downtime and starts it again.</summary>
+    /// <summary>
+    /// With a downtime ("the application was down from ... to ..."): runs the node until the downtime starts, stops it, moves the clock to
+    /// the end of the downtime and starts it again. Without one: stops every node and starts them again, at the same time, on the same storage.
+    /// </summary>
     [When(@"^the application restarts$")]
     public async Task WhenTheApplicationRestarts()
     {
+        if (state.DownFrom == default && state.DownTo == default)
+        {
+            await context.EnsureStartedAsync();
+            await context.WaitUntilIdleAsync();
+            await context.RestartAsync();
+            await context.WaitUntilIdleAsync();
+            return;
+        }
+
         var day = DateOnly.FromDateTime(context.Clock.GetUtcNow().UtcDateTime);
         var downFrom = At(day, state.DownFrom);
         context.SetCurrentTime(downFrom.AddMinutes(-5));

@@ -45,6 +45,33 @@ public sealed class ScheduleTextSteps(CronlynTestContext context)
     public void ThenTheErrorProposesAlternatives(int count)
         => context.LastException.ShouldBeOfType<CronlynException>().Alternatives.Count.ShouldBeGreaterThanOrEqualTo(count);
 
+    [Then(@"^the result is the interval ""([^""]+)"" with no cron$")]
+    public void ThenTheResultIsTheIntervalWithNoCron(string interval)
+    {
+        var result = context.ResultAs<ScheduleParseResult>();
+        (result.Cron, result.Schedule.Cron).ShouldBe((null, null));
+        result.Schedule.Interval.ShouldBe(TimeSpan.Parse(interval, System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Then(@"^the result is the interval ""([^""]+)"" starting at (\S+) in time zone ""([^""]+)""$")]
+    public void ThenTheResultIsTheIntervalStartingAt(string interval, string start, string timeZone)
+    {
+        var schedule = context.ResultAs<ScheduleParseResult>().Schedule;
+        schedule.Interval.ShouldBe(TimeSpan.Parse(interval, System.Globalization.CultureInfo.InvariantCulture));
+        var expected = CronlynTestContext.ParseTime(start);
+        schedule.StartAt.ShouldBe(expected);
+        schedule.StartAt!.Value.Offset.ShouldBe(expected.Offset);
+        (schedule.TimeZone ?? "UTC").ShouldBe(timeZone);
+    }
+
+    [When(@"^I describe the schedule with the interval ""([^""]+)""$")]
+    public async Task WhenIDescribeTheInterval(string interval)
+    {
+        var node = await context.EnsureStartedAsync();
+        context.LastResult = node.Services.GetRequiredService<IScheduleParser>().Describe(
+            new RecurringSchedule { Interval = TimeSpan.Parse(interval, System.Globalization.CultureInfo.InvariantCulture) });
+    }
+
     [When(@"^I describe the cron ""([^""]+)""$")]
     public async Task WhenIDescribeTheCron(string cron)
     {

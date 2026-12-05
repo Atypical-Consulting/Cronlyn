@@ -25,6 +25,8 @@ public sealed class CoreState : IDisposable
     public DateTimeOffset OccurrenceDue { get; set; }
     public Task? StopTask { get; set; }
     public DateTimeOffset CancelledAt { get; set; }
+    public OverlapPolicy? OverlapPolicy { get; set; }
+    public bool QueueHeld { get; set; }
     public Dictionary<string, JobId> Jobs { get; } = [];
 
     public ConcurrentQueue<Activity> Activities { get; } = new();
@@ -89,6 +91,13 @@ public sealed class ParentTestJob(TestJobRegistry registry, TestNodeInfo node, T
         await new TestJob(registry, node, time).ExecuteAsync(payload, context, cancellationToken);
         return new JsonObject { ["from"] = context.JobName, ["items"] = 3, ["input"] = payload?.DeepClone() };
     }
+}
+
+/// <summary>A job that takes no payload (<see cref="IJob"/>), recorded like <see cref="TestJob"/> under its registered name.</summary>
+public sealed class NoPayloadTestJob(TestJobRegistry registry, TestNodeInfo node, TimeProvider time) : IJob
+{
+    public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken)
+        => new TestJob(registry, node, time).ExecuteAsync(null, context, cancellationToken);
 }
 
 /// <summary>A chain child: a distinct type, because chains name steps by job type.</summary>
