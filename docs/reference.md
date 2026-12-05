@@ -146,7 +146,7 @@ The analyzers ship inside the `Cronlyn` package.
 | MCP page size | 50 items (every list and bulk tool) |
 | Waiting for a job over MCP and the API (`waitSeconds`, `?wait=`) | At most 60 seconds |
 | Event stream (`GET /v1/events`, operation id `stream_events`) | `jobs:read`; from now, or after `Last-Event-ID` or `?after=`; one storage read a second per node shared by every stream, 1000 changes a read, each read starting 5 seconds before the previous one; a `: ping` comment every 15 seconds; a stream more than 10,000 changes behind is closed; in-memory, EF Core and Redis storage |
-| Dashboard page size | 50 items (executions list, audit log) |
+| Dashboard page size | 50 items (runs, dead letters, audit log, each page of a bulk retry or cancel) |
 | Dashboard counts | As is below 1 000, then in metric form with one decimal (`490.2k`, any server culture), the exact value on hover |
 | Dashboard toast | 6 seconds on screen |
 | Dashboard job page | The last 48 executions (tiles and bars), the 10 newest in Recent runs, the next 12 occurrences, the first 100 recurring jobs of a job type; Run now audited as `run-now` |

@@ -237,68 +237,127 @@ internal sealed class DashboardActions(
     public Task SendTestAlertAsync(string channel)
         => ActAsync(CronlynAction.Trigger, null, "send-test-alert", () => services.GetRequiredService<AlertService>().SendTestAsync(channel));
 
-    /// <summary>"Retry all": replays every dead-lettered job that matches the filter and that the rules let the user retry; returns how many.</summary>
-    public async Task<int> RetryManyAsync(JobFilter filter)
+    /// <summary>How many of the jobs that match <paramref name="filter"/> a bulk <paramref name="kind"/> would change for this user: with rules, only those they allow.</summary>
+    public async Task<long> CountChangeableAsync(BulkKind kind, JobQuery filter)
     {
-        var count = 0;
-        await ActAsync(CronlynAction.Retry, null, "retry", async () =>
+        if (BulkQuery(kind, filter) is not { } query)
         {
-            if (!HasRules)
-            {
-                count = await scheduler.RetryManyAsync(filter);
-                return;
-            }
+            return 0;
+        }
 
-            await foreach (var id in RetryableAsync(filter, await AccessAsync()))
-            {
-                // A job replayed or deleted by someone else since the query is skipped.
-                if (await scheduler.RetryAsync(id))
-                {
-                    count++;
-                }
-            }
-        });
-        return count;
-    }
-
-    /// <summary>How many jobs "Retry all" would replay for this user: a count of the jobs the rules hide would reveal them.</summary>
-    public async Task<long> CountRetryableAsync(JobFilter filter)
-    {
         if (!HasRules)
         {
-            return await storage.CountJobsAsync(Query(filter));
+            return await storage.CountJobsAsync(query);
         }
 
+        // ponytail: with rules, every matching job is read to check them; filter in storage if bulk changes grow large.
+        var access = await AccessAsync();
         long count = 0;
-        await foreach (var _ in RetryableAsync(filter, await AccessAsync()))
+        string? cursor = null;
+        do
         {
-            count++;
+            var page = await storage.QueryJobsAsync(query with { Cursor = cursor, Limit = JobScheduler.MaxPage });
+            count += page.Items.Count(j => Allows(access, Action(kind), JobTargets.Of(j)));
+            cursor = page.NextCursor;
         }
+        while (cursor is not null);
 
         return count;
     }
 
     /// <summary>
-    /// The matching dead-lettered jobs the rules let the user retry, streamed one page of 500 at a time (keyset cursor: replaying a page never
-    /// shifts the next). ponytail: with rules, every matching job is read to check them; filter in storage if dead letters pile up.
+    /// The next page of at most <see cref="BulkPageSize"/> jobs that match <paramref name="filter"/> in a state <paramref name="kind"/> applies to,
+    /// oldest first, created before <paramref name="createdBefore"/> (the run's start: a job created meanwhile is left out). The keyset cursor
+    /// means changing a page never shifts the next. Refused, and audited, without <c>jobs:write</c>.
     /// </summary>
-    private async IAsyncEnumerable<JobId> RetryableAsync(JobFilter filter, (ClaimsPrincipal User, CronlynPermissions Permissions) access)
+    public async Task<BulkPage> PageAsync(BulkKind kind, JobQuery filter, DateTimeOffset createdBefore, string? cursor)
     {
+        var result = new BulkPage([], null);
+        await ActAsync(Action(kind), null, AuditAction(kind), async () =>
+        {
+            if (BulkQuery(kind, filter) is { } query)
+            {
+                var before = query.CreatedBefore is { } end && end < createdBefore ? end : createdBefore;
+                var page = await storage.QueryJobsAsync(query with { CreatedBefore = before, Cursor = cursor, Limit = BulkPageSize });
+                result = new BulkPage([.. page.Items.Select(j => j.Id)], page.NextCursor);
+            }
+        });
+        return result;
+    }
+
+    /// <summary>
+    /// Retries or cancels each of <paramref name="ids"/> that is in a state <paramref name="kind"/> applies to and that the rules let the user
+    /// change; returns the jobs it changed, as they were before. The scheduler audits each one with the operator as actor. A job someone else
+    /// changed meanwhile is skipped. Refused, and audited, without <c>jobs:write</c>.
+    /// </summary>
+    public async Task<IReadOnlyList<JobExecution>> ChangeAsync(BulkKind kind, IReadOnlyList<JobId> ids)
+    {
+        var changed = new List<JobExecution>();
+        var action = Action(kind);
+        await ActAsync(action, null, AuditAction(kind), async () =>
+        {
+            var access = await AccessAsync();
+            var jobs = (await storage.GetJobsAsync(ids)).ToDictionary(j => j.Id);
+            foreach (var id in ids)
+            {
+                if (!jobs.TryGetValue(id, out var job) || !States(kind).Contains(job.State) || !Allows(access, action, JobTargets.Of(job)))
+                {
+                    continue;
+                }
+
+                var done = kind == BulkKind.Retry
+                    ? await scheduler.RetryAsync(id)
+                    : await scheduler.CancelAsync(id) is CancelResult.Cancelled or CancelResult.Requested;
+                if (done)
+                {
+                    changed.Add(job);
+                }
+            }
+        });
+        return changed;
+    }
+
+    /// <summary>The page size of a bulk retry or cancel: each page is changed, and its progress shown, before the next is read.</summary>
+    public const int BulkPageSize = 50;
+
+    /// <summary>The job page's "Retry all": replays, a page of 50 at a time, every dead-lettered job that matches the filter and that the rules let the user retry; returns how many.</summary>
+    public async Task<int> RetryManyAsync(JobFilter filter)
+    {
+        var query = JobScheduler.ToQuery(filter, [JobState.DeadLettered]);
+        var createdBefore = clock.GetUtcNow().AddTicks(1);
+        var count = 0;
         string? cursor = null;
         do
         {
-            var page = await storage.QueryJobsAsync(Query(filter) with { Cursor = cursor, Limit = 500 });
-            foreach (var job in page.Items.Where(j => Allows(access, CronlynAction.Retry, JobTargets.Of(j))))
-            {
-                yield return job.Id;
-            }
-
+            var page = await PageAsync(BulkKind.Retry, query, createdBefore, cursor);
+            count += (await ChangeAsync(BulkKind.Retry, page.Ids)).Count;
             cursor = page.NextCursor;
         }
         while (cursor is not null);
+
+        return count;
     }
 
-    private static JobQuery Query(JobFilter filter) => JobScheduler.ToQuery(filter, [JobState.DeadLettered]) with { OldestFirst = true };
+    /// <summary>How many jobs the job page's "Retry all" would replay for this user: with rules, only those they allow.</summary>
+    public Task<long> CountRetryableAsync(JobFilter filter) => CountChangeableAsync(BulkKind.Retry, JobScheduler.ToQuery(filter, [JobState.DeadLettered]));
+
+    private static CronlynAction Action(BulkKind kind) => kind == BulkKind.Retry ? CronlynAction.Retry : CronlynAction.Cancel;
+
+    private static string AuditAction(BulkKind kind) => kind == BulkKind.Retry ? "retry" : "cancel";
+
+    private static JobState[] States(BulkKind kind) => kind == BulkKind.Retry ? JobScheduler.Replayable : JobScheduler.Cancellable;
+
+    /// <summary>The jobs of <paramref name="filter"/> in the states <paramref name="kind"/> applies to, oldest first; null when none can be.</summary>
+    private static JobQuery? BulkQuery(BulkKind kind, JobQuery filter)
+    {
+        var states = States(kind);
+        if (filter.States is { } wanted)
+        {
+            states = [.. states.Where(wanted.Contains)];
+        }
+
+        return states.Length == 0 ? null : filter with { States = states, OldestFirst = true, Cursor = null };
+    }
 
     /// <summary>Whether the user may decide <paramref name="request"/>: the same rule <see cref="ApprovalService"/> enforces.</summary>
     public async Task<bool> CanDecideAsync(ApprovalRequest request)
@@ -396,3 +455,16 @@ internal sealed class DashboardActions(
         await act();
     }
 }
+
+/// <summary>What a bulk change does to each job: <see cref="IJobScheduler.RetryAsync"/> or <see cref="IJobScheduler.CancelAsync"/>.</summary>
+internal enum BulkKind
+{
+    /// <summary>Puts dead-lettered, cancelled, expired or skipped jobs back in their queue.</summary>
+    Retry,
+
+    /// <summary>Cancels scheduled, waiting or running jobs.</summary>
+    Cancel,
+}
+
+/// <summary>One page of a bulk change: the ids it read, and the cursor of the next page (null on the last).</summary>
+internal sealed record BulkPage(IReadOnlyList<JobId> Ids, string? NextCursor);

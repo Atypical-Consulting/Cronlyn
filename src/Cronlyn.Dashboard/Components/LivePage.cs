@@ -156,12 +156,16 @@ public abstract class LivePage : ComponentBase, IDisposable
     /// <summary>Stops the refresh timer and stops following address changes.</summary>
     public void Dispose()
     {
+        Disposed = true;
         _timer?.Dispose();
         if (_listening)
         {
             Navigator.LocationChanged -= OnLocationChanged;
         }
     }
+
+    /// <summary>True once the page is closed (the operator left it, or the circuit ended): a long action stops at its next step.</summary>
+    private protected bool Disposed { get; private set; }
 
     /// <summary>The time of the last load: relative times and running durations are measured from it.</summary>
     private protected DateTimeOffset Now { get; private set; }

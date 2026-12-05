@@ -51,8 +51,8 @@ Every page has its own address under the dashboard's path, and the sidebar group
 | Group | Page | Address | What it shows |
 | ----- | ---- | ------- | ------------- |
 | Monitor | Overview | `/cronlyn` | The [health, the load and what runs next](#overview), and what the LLM jobs spent |
-| Monitor | Runs | `/cronlyn/runs` | Every execution, newest first, with the [search form](#search-and-filter) |
-| Monitor | Dead letters | `/cronlyn/dead-letters` | Only the dead-lettered executions, with **Retry all** |
+| Monitor | Runs | `/cronlyn/runs` | Every execution, newest first, with [state tabs and a filter bar](#runs-and-dead-letters) |
+| Monitor | Dead letters | `/cronlyn/dead-letters` | Only the dead-lettered executions, [by execution or by error](#by-error), with **Retry all** |
 | Configure | Schedules | `/cronlyn/schedules` | The [recurring jobs](#recurring-jobs), soonest first |
 | Configure | Queues | `/cronlyn/queues` | The [queues](#queues), highest priority first, what waits in each; pause or resume one |
 | Configure | Workers | `/cronlyn/workers` | The live [workers](#workers) and those lost in the last 24 hours, and what each runs |
@@ -116,11 +116,31 @@ When a job starts, succeeds or fails, the dashboard shows the new state without 
 - A queue opens in a side sheet at the right edge: a dialog that takes the focus, closed by its **Close** button or Escape, which gives the focus back to the queue.
 - After an action, a toast at the bottom says what happened for 6 seconds and offers the real inverse action when there is one, never an undo: pausing `emails` says "Paused emails. Running jobs finish; nothing new is claimed." with **Resume**, and resuming it offers **Pause again**. The inverse is an action of its own, recorded in the audit log, with a toast of its own ("Resumed queue: emails.").
 
-## Search and filter
+## Runs and dead letters
 
-On the Runs page, one link per state shows how many executions are in it (left out when [rules for single jobs](security.md#rules-for-single-jobs) are set, since a count would reveal the jobs a rule hides); the dead-lettered ones have their own page, `/cronlyn/dead-letters`. The list has a search form: job name, state, queue, [tags](jobs.md#tags) and a creation time range (`from` inclusive, `to` exclusive). The criteria combine, and the name, queue and tags match exactly. A tag is written `key:value`, for example `order:981`; the filter can hold several, and a job must carry them all. Each row shows its job's tags, and clicking one adds it to the filter. The filter is the page's query string, for example `/cronlyn/runs?name=import-catalog&state=Enqueued&queue=bulk&from=2026-12-04T09:00&to=2026-12-04T10:00` or `/cronlyn/runs?tag=order:981&tag=customer:42`, so a filtered list is a link you can share: a viewer who opens it sees the same executions. Times without an offset are UTC. The list shows 50 executions a page, with an **Older** link to the next page.
+**Runs** (`/cronlyn/runs`) lists every execution in storage, newest first. **Dead letters** (`/cronlyn/dead-letters`) is the same list pinned to the dead-lettered ones, the executions that used every attempt; `/cronlyn/runs?state=DeadLettered` is a valid Runs view of them too.
 
-On the Dead letters page (or with the state `DeadLettered`), a user with `jobs:write` also sees **Retry all** and how many jobs it would replay (only the jobs the [rules](security.md#rules-for-single-jobs) let the user retry are counted): it replays every dead-lettered job that matches the filter, not only the page shown, through `IJobScheduler.RetryManyAsync` (see [Execution](execution.md#change-many-jobs-at-once)). Each replay is recorded in the audit log with the operator's identity.
+Above the list, one tab per state, after **All**, shows how many executions are in it within the rest of the filter, written in metric form from 1 000 up (`2.4k`, the exact `2 400` on hover). The counts are left out when [rules for single jobs](security.md#rules-for-single-jobs) are set, since a count would reveal the jobs a rule hides. **Dead-lettered** opens Dead letters; every other tab opens `runs?state=<State>`; every tab keeps the rest of the filter.
+
+The filter bar holds the job name (**/** focuses it), a queue select ("All queues", then the queues you may read), [tags](jobs.md#tags) and a creation range (`from` inclusive, `to` exclusive). The criteria combine, and the name, queue and tags match exactly. A tag is written `key:value`, for example `order:981`; the filter can hold several, and a job must carry them all. Enter in a text field, or a change of the queue or a date, applies the filter. Each row shows its job's tags, and clicking one adds it to the filter. The filter is the page's query string, for example `/cronlyn/runs?queue=bulk&from=2026-12-05T09:00&to=2026-12-05T10:00` or `/cronlyn/runs?tag=order:981&tag=customer:42`, so a filtered list is a link you can share: a viewer who opens it sees the same executions. Times without an offset are UTC.
+
+Each row shows the job name (a link to its page), the short execution id (`01a2465b…9b8a`, the full id on hover, a link to the execution), the state with its Cronlyn error code, the queue, the attempt, when it was created and how long its last attempt ran. The list shows 50 executions a page: the footer reads "Showing 50 of 120" (without rules, "Showing 50" with them) and has an **Older** link to the next page.
+
+### By error
+
+On Dead letters, **By execution** and **By error** switch between the list and the view by error (`/cronlyn/dead-letters?view=errors`), which keeps the page's filter. It groups the matching dead letters by the error of each job's newest dead letter: its Cronlyn code (`CRN-LLM-INVALID-OUTPUT`) or, without one, the short exception type of its last attempt (`HttpRequestException`, the full name on hover), otherwise `Unknown`. Each group shows how many dead letters it holds, the newest one's message verbatim (secrets redacted), the jobs, since when, and **Retry N**, which replays every matching dead letter of those jobs. The footer reads "2 errors · 6 dead-lettered".
+
+A job whose dead letters carry two different errors sits in the group of its newest one, and its group's retry replays all of its matching dead letters. Only the jobs registered in this app are grouped (a dashboard hosted apart from the workers lists the others under By execution only), and a job a rule hides never shows up. With rules set, the counts are left out and the button reads **Retry**.
+
+### Bulk retry and cancel
+
+A user with `jobs:write` gets a checkbox per row. Once every row of the page is ticked, "Select all 120 that match this filter" turns the selection into "All 120 matching executions selected". **Retry** and **Cancel** in the selection bar then change the ticked rows, or every execution that matches the filter, the ones created after the click left out. Whenever the list is pinned to Dead-lettered, the banner "120 dead-lettered match this filter, not only this page." offers **Retry all 120**, which starts the same run.
+
+A run over every match goes a page of 50 at a time, oldest first. The toast shows "Retrying 120 · 50 done", a progress bar and **Stop**, which is checked between two pages: up to 50 changes land after the click, and every later page stays as it was. Leaving the page stops the run the same way. A job the action does not apply to (retry takes dead-lettered, cancelled, expired or skipped jobs; cancel takes scheduled, waiting or running ones), or that someone else changed meanwhile, is skipped and reported: "Retried 1 execution; 1 could not be retried." Each job changed writes its own `retry` or `cancel` entry in the audit log, with the operator's identity.
+
+When the run ends, its toast ("Retried 120 executions in 3 pages of 50.", "Stopped after 50 of 120. The other 70 are unchanged.") offers the real inverse for exactly the jobs it changed: **Cancel them** after a retry, **Retry them** after a cancel ("Cancelled the 4 retried: sync-invoices, charge-card."). It never offers an undo, and the inverse changes only the jobs still in a state it applies to. The changed jobs are kept on the open page only.
+
+A user without `jobs:write` sees no checkbox, no **Retry all** and no group **Retry**, and the dashboard refuses a bulk call from that user and records the refusal in the audit log. With rules set, a bulk run skips every job a rule refuses.
 
 ## Audit log
 
@@ -163,7 +183,7 @@ A job's page answers, top to bottom: is it fine, what holds it back, how is it s
 
 ## Actions
 
-- **Retry** a dead-lettered, cancelled, expired or skipped job: a new attempt is enqueued. **Run again** a succeeded job: a new execution of the same job is enqueued with the same payload, and the succeeded one stays as it was. **Retry all** replays every dead-lettered job that matches the filter; see [Search and filter](#search-and-filter).
+- **Retry** a dead-lettered, cancelled, expired or skipped job: a new attempt is enqueued. **Run again** a succeeded job: a new execution of the same job is enqueued with the same payload, and the succeeded one stays as it was. **Retry all** replays every dead-lettered job that matches the filter; see [Bulk retry and cancel](#bulk-retry-and-cancel).
 - **Cancel** a running or waiting job.
 - **Delete** a job. Delete asks first, in the page: **Delete for good** or **Keep it** (Escape keeps it too).
 - **Trigger now** a recurring job, **pause** or **resume** it, or **change its schedule**; see [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime). **Pause…** opens a form with an optional reason and **Pause job**; a paused job's page shows "Paused by `alice@example.com` 2 h ago: Waiting for the schema migration". **Change schedule…** opens a form that sets a new cron expression and time zone, and keeps the payload, the calendars, the start, the end and the maximum number of occurrences ([`AddOrUpdateRecurringAsync`](scheduling.md#add-or-update)). It edits a cron schedule only: a recurring job with an interval (with or without `AfterCompletion`) shows its schedule read-only, with "Only a cron schedule can be changed here: change this one in the code or configuration that declares it, with the MCP tool schedule_job, or with AddOrUpdateRecurringAsync.", and the server refuses to change it from the dashboard with `CRN-SCHED-INVALID`, so an interval never silently becomes a cron.

@@ -20,6 +20,12 @@ public class StorageProbe : DispatchProxy
     /// <summary>While true, a counter write (a delta other than 0) throws <see cref="InvalidOperationException"/>; a read (adding 0) still answers.</summary>
     public bool RefuseCounterWrites { get; set; }
 
+    /// <summary>
+    /// Awaited before each <see cref="IJobStorage.QueryJobsAsync"/> call reaches the storage: a step can hold a query (a page boundary of a
+    /// bulk run) until it has acted. Null forwards at once.
+    /// </summary>
+    internal Func<JobQuery, Task>? BeforeQueryJobs { get; set; }
+
     internal static IJobStorage Wrap(IJobStorage inner, Action onCall)
     {
         var proxy = Create<IJobStorage, StorageProbe>();
@@ -39,6 +45,11 @@ public class StorageProbe : DispatchProxy
                 _onCall();
                 return Task.FromException<long>(new InvalidOperationException($"The storage refused the write of the counter '{key}'."));
             }
+        }
+
+        if (targetMethod.Name == nameof(IJobStorage.QueryJobsAsync) && BeforeQueryJobs is { } before)
+        {
+            return QueryAfterAsync(before((JobQuery)args![0]!), targetMethod, args);
         }
 
         object? result;
@@ -62,5 +73,18 @@ public class StorageProbe : DispatchProxy
         }
 
         return result;
+    }
+
+    private async Task<Page<JobExecution>> QueryAfterAsync(Task before, MethodInfo query, object?[] args)
+    {
+        await before;
+        try
+        {
+            return await (Task<Page<JobExecution>>)query.Invoke(_inner, args)!;
+        }
+        finally
+        {
+            _onCall();
+        }
     }
 }
