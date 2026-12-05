@@ -212,6 +212,10 @@ public sealed partial class DashboardSearchSteps(CronlynTestContext context, Das
         rows.ShouldContain(r => r["Actor"] == CronlynTestContext.McpAgentName && r["Action"] == "pause_job");
     }
 
+    [Then(@"^the source filter offers ""([^""]+)"", ""([^""]+)"", ""([^""]+)"", ""([^""]+)"" and ""([^""]+)""$")]
+    public void ThenTheSourceFilterOffers(string first, string second, string third, string fourth, string fifth)
+        => dashboard.Page!.FindAll("select[name=source] option").Select(o => o.GetAttribute("value")).ShouldBe(["", first, second, third, fourth, fifth]);
+
     [Given(@"^the audit log holds (\d+) entries by ""([^""]+)"" from the dashboard and (\d+) by ""([^""]+)"" from MCP$")]
     public async Task GivenTheAuditLogHolds(int count, string actor, int otherCount, string otherActor)
     {

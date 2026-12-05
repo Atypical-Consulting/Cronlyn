@@ -170,7 +170,7 @@ A user without `jobs:write` sees no checkbox, no **Retry all** and no group **Re
 
 ## Audit log
 
-The audit page, at `<dashboard path>/audit`, lists the audit log newest first: every action taken from code, the dashboard, the MCP server or the HTTP API, with its time, the actor's identity, the source (`code`, `dashboard`, `mcp` or `api`), the action, the target, the result and the arguments. It shows 50 entries a page, with an **Older** link to the next page.
+The audit page, at `<dashboard path>/audit`, lists the audit log newest first: every action taken from code, the dashboard, the MCP server, the HTTP API or a [webhook](integrations.md#trigger-a-job-from-a-webhook), with its time, the actor's identity, the source (`code`, `dashboard`, `mcp`, `api` or `webhook`), the action, the target, the result and the arguments. It shows 50 entries a page, with an **Older** link to the next page.
 
 It has the same kind of filter as the executions list, also carried by the query string: actor, source, action, target and a time range, for example `/cronlyn/audit?actor=alice@example.com&source=dashboard`. Actor, source, action and target match exactly.
 
