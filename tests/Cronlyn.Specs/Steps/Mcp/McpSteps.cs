@@ -122,6 +122,14 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
             case McpToolNames.DiagnoseJob:
                 arguments = new() { ["jobName"] = jobName };
                 break;
+            case McpToolNames.ListRecurringJobs:
+                await context.EnsureStartedAsync(); // the Givens that change recurring jobs once the nodes run
+                arguments = new() { ["jobName"] = jobName };
+                break;
+            case McpToolNames.RemoveRecurringJob:
+                await context.EnsureStartedAsync(); // the nodes seed declared recurring jobs
+                arguments = new() { ["name"] = jobName };
+                break;
             case McpToolNames.ScheduleJob:
                 RegisterBeforeTheHostStarts(jobName);
                 arguments = new() { ["jobName"] = jobName };

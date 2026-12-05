@@ -116,7 +116,7 @@
       "sublabel": "/cronlyn/mcp",
       "row": 3,
       "col": 1,
-      "explanation": "MCP server for agents, 21 tools: read-only without cronlyn.AddSecurity; with it, each tool needs its permission (from roles, scopes, claims or an API key). Exposed job types, approvals (by action, bulk tools included) and the change cap come from AddSecurity and hold for the HTTP API too. Dry runs, every call audited, secrets redacted. An approved call is single-use and tied to the agent that asked and to the exact tool and arguments; nobody approves their own request.",
+      "explanation": "MCP server for agents, 23 tools (recurring jobs listed and removed included): read-only without cronlyn.AddSecurity; with it, each tool needs its permission (from roles, scopes, claims or an API key). Exposed job types, approvals (by action, bulk tools included) and the change cap come from AddSecurity and hold for the HTTP API too. Dry runs, every call audited, secrets redacted. An approved call is single-use and tied to the agent that asked and to the exact tool and arguments; nobody approves their own request.",
       "size": [
         180,
         64
@@ -249,7 +249,7 @@
       "sublabel": "/cronlyn/api/v1",
       "row": 4,
       "col": 1,
-      "explanation": "HTTP API: the operations of the dashboard and MCP over REST, with the same permissions, rules, dry runs, approvals, change cap and audit (source api). ProblemDetails errors carry the CRN codes; cursor pages; OpenAPI document; no live event stream in 0.2.0. Hosts the API key scheme (SHA-256, constant-time, audited as api-key:<name>), accepted by the MCP endpoint and the API only. NativeAOT compatible.",
+      "explanation": "HTTP API: the operations of the dashboard and MCP over REST (recurring jobs listed, read, created or replaced with PUT, removed and previewed included), with the same permissions, rules, dry runs, approvals, change cap and audit (source api). ProblemDetails errors carry the CRN codes; cursor pages; OpenAPI document; no live event stream in 0.2.0. Hosts the API key scheme (SHA-256, constant-time, audited as api-key:<name>), accepted by the MCP endpoint and the API only. NativeAOT compatible.",
       "size": [
         180,
         64

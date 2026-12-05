@@ -34,7 +34,8 @@ public sealed partial class CalendarSteps(CronlynTestContext context, RecurringS
         var timeZone = RecurringJobSteps.Quoted(timeZonePart);
         var matches = Rule().Matches(rules);
         Rule().Replace(rules, string.Empty).Replace("and", string.Empty, StringComparison.Ordinal).Trim(' ', ',').ShouldBeEmpty($"Unrecognized calendar rules: {rules}");
-        context.CronlynConfiguration.Add(cronlyn => cronlyn.AddCalendar(name, calendar =>
+        // The nodes and the host of the MCP endpoint and the HTTP API (its previews apply calendars too).
+        void Add(CronlynBuilder cronlyn) => cronlyn.AddCalendar(name, calendar =>
         {
             if (timeZone is not null)
             {
@@ -65,7 +66,9 @@ public sealed partial class CalendarSteps(CronlynTestContext context, RecurringS
             {
                 calendar.Except(DateOnly.Parse(exceptPart.Split(' ')[^1], CultureInfo.InvariantCulture));
             }
-        }));
+        });
+        context.CronlynConfiguration.Add(Add);
+        context.McpCronlynConfiguration.Add(Add);
     }
 
     [Given(@"^a holiday provider returns (\S+) for the year (\d+)$")]

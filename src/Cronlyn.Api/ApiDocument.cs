@@ -94,6 +94,11 @@ internal static class ApiDocument
 
         json.WriteStartObject("responses");
         WriteResponse(json, "200", "The answer.", "application/json", null);
+        if (route.Method == "PUT")
+        {
+            WriteResponse(json, "201", "Created: the answer.", "application/json", null);
+        }
+
         if (route.Method != "GET")
         {
             WriteResponse(json, "202", "Held for approval: nothing changed; send the same request again with approvalRequestId once a person approves it.", "application/json", "ApprovalRequired");

@@ -136,7 +136,7 @@ namespace Cronlyn.Api
                 }
 
                 audited = action == CronlynAction.Read ? null : JsonSerializer.Serialize(result.Value, result.TypeInfo);
-                http.Response.StatusCode = StatusCodes.Status200OK;
+                http.Response.StatusCode = result.Status;
                 http.Response.ContentType = "application/json; charset=utf-8";
                 await JsonSerializer.SerializeAsync(http.Response.Body, result.Value, result.TypeInfo, cancellationToken);
             }
@@ -261,10 +261,11 @@ namespace Cronlyn.Api
         /// <summary>The HTTP status of a Cronlyn error code.</summary>
         internal static int StatusOf(string code) => code switch
         {
-            CronlynErrorCodes.InvalidRequest or CronlynErrorCodes.BackfillRange => StatusCodes.Status400BadRequest,
+            CronlynErrorCodes.InvalidRequest or CronlynErrorCodes.BackfillRange or CronlynErrorCodes.ScheduleInvalid => StatusCodes.Status400BadRequest,
             CronlynErrorCodes.Forbidden or CronlynErrorCodes.JobNotExposed or CronlynErrorCodes.ApprovalForbidden => StatusCodes.Status403Forbidden,
             CronlynErrorCodes.NotFound => StatusCodes.Status404NotFound,
-            CronlynErrorCodes.JobState or CronlynErrorCodes.ApprovalInvalid => StatusCodes.Status409Conflict,
+            CronlynErrorCodes.JobState or CronlynErrorCodes.ApprovalInvalid or CronlynErrorCodes.RecurringConflict or CronlynErrorCodes.RecurringDeclared
+                => StatusCodes.Status409Conflict,
             CronlynErrorCodes.RateLimited => StatusCodes.Status429TooManyRequests,
             _ => StatusCodes.Status422UnprocessableEntity,
         };

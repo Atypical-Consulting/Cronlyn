@@ -47,4 +47,8 @@ public static class McpToolNames
     public const string DeleteJob = OperationIds.DeleteJob;
     /// <summary>Approval requests waiting for a human (<c>jobs:read</c>).</summary>
     public const string ListApprovals = OperationIds.ListApprovals;
+    /// <summary>The recurring jobs, of one job type or all, with their schedule, source, next due time and pause (<c>jobs:read</c>).</summary>
+    public const string ListRecurringJobs = OperationIds.ListRecurringJobs;
+    /// <summary>Removes a recurring job added at runtime, with a dry run (<c>jobs:write</c>, the action <c>Unschedule</c>).</summary>
+    public const string RemoveRecurringJob = OperationIds.RemoveRecurringJob;
 }

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Security.Claims;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Cronlyn.Api;
@@ -23,6 +24,7 @@ public sealed partial class HttpApiSteps(CronlynTestContext context, OpsState op
     private JsonNode? _body;
     private (string Method, string Path, string? Key, string? Body) _request;
     private readonly List<string> _read = [];
+    private readonly List<JsonNode> _recurring = [];
     private ServiceProvider? _client;
 
     // ------------------------------------------------------------ requests
@@ -38,7 +40,7 @@ public sealed partial class HttpApiSteps(CronlynTestContext context, OpsState op
     }
 
     // Optional parts are captured as a whole, because Reqnroll drops unmatched groups.
-    [When(@"^(?:a client|the agent|the same caller) sends (GET|POST|PATCH|DELETE) ""([^""]+)""((?: for ""[^""]+"")?)((?: with the key ""[^""]+"")?)((?:(?: and)? with the body .+| and the body .+| as a form)?)$")]
+    [When(@"^(?:a client|the agent|the same caller) sends (GET|POST|PUT|PATCH|DELETE) ""([^""]+)""((?: for ""[^""]+"")?)((?: with the key ""[^""]+"")?)((?:(?: and)? with the body .+| and the body .+| as a form)?)$")]
     public async Task WhenAClientSends(string method, string path, string forPart, string keyPart, string bodyPart)
     {
         if (forPart.Length > 0)
@@ -46,6 +48,11 @@ public sealed partial class HttpApiSteps(CronlynTestContext context, OpsState op
             var job = (await context.FindLatestJobAsync(forPart.Split('"')[1])).ShouldNotBeNull();
             context.LastJobId = job.Id;
             path = path.Replace("{id}", job.Id.ToString(), StringComparison.Ordinal);
+        }
+
+        if (path.Contains("/recurring-jobs", StringComparison.Ordinal))
+        {
+            await context.EnsureStartedAsync(); // the nodes seed declared recurring jobs and run the Givens that add them at runtime
         }
 
         var key = keyPart.Length == 0 ? null : keyPart.Split('"')[1];
@@ -111,6 +118,21 @@ public sealed partial class HttpApiSteps(CronlynTestContext context, OpsState op
             case CronlynErrorCodes.JobState: // only a finished job runs again
                 var id = await ReplaySteps.StoreHeldAsync(context, "sync-invoices");
                 await SendAsync("POST", $"{api}/jobs/{id}/retry", null, "{}");
+                break;
+            case CronlynErrorCodes.RecurringConflict: // the name runs another job type
+                context.EnsureJobRegistered("send-reminder");
+                context.EnsureJobRegistered("generate-report");
+                await context.SharedInMemoryStorage.StoreRecurringJobAsync("customer-42", "send-reminder", new RecurringSchedule { Cron = "0 6 * * *" }, RecurringJobSource.Runtime, now);
+                await SendAsync("PUT", api + "/recurring-jobs/customer-42", null, """{"jobName":"generate-report","schedule":{"cron":"0 6 * * *"}}""");
+                break;
+            case CronlynErrorCodes.RecurringDeclared: // declared in code: the next start would bring it back
+                context.EnsureJobRegistered("nightly-report");
+                await context.SharedInMemoryStorage.StoreRecurringJobAsync("nightly-report", "0 2 * * *", now);
+                await SendAsync("DELETE", api + "/recurring-jobs/nightly-report", null, null);
+                break;
+            case CronlynErrorCodes.ScheduleInvalid: // a cron and an interval
+                context.EnsureJobRegistered("send-reminder");
+                await SendAsync("PUT", api + "/recurring-jobs/reminder-42", null, """{"jobName":"send-reminder","schedule":{"cron":"0 9 * * *","interval":"00:45:00"}}""");
                 break;
             case CronlynErrorCodes.ApprovalInvalid:
                 await SendAsync("POST", api + "/queues/emails/pause", null, """{"approvalRequestId":999}""");
@@ -315,10 +337,154 @@ public sealed partial class HttpApiSteps(CronlynTestContext context, OpsState op
             .Where(operation => operation.Value?["operationId"] is not null)
             .Select(operation => (operation.Key, "/v1" + path.Key, operation.Value!["operationId"]!.GetValue<string>())))];
 
-    [GeneratedRegex(@"^\| `(GET|POST|PATCH|DELETE) (/v1/\S+)` \| `([a-z_]+)` \|")]
+    [GeneratedRegex(@"^\| `(GET|POST|PUT|PATCH|DELETE) (/v1/\S+)` \| `([a-z_]+)` \|")]
     private static partial Regex RouteRow();
 
+    // ------------------------------------------------------------ recurring jobs
+
+    [Then(@"^the response is HTTP (\d+) with the change ""([^""]+)""$")]
+    public void ThenTheResponseIsWithTheChange(int status, string change)
+    {
+        ThenTheResponseIs(status);
+        _body!["change"]!.GetValue<string>().ShouldBe(change);
+    }
+
+    [Then(@"^the recurring job ""([^""]+)"" is stored for ""([^""]+)"" with the schedule (\{.*\}) and the payload (\{.*\})$")]
+    public async Task ThenTheRecurringJobIsStored(string name, string jobName, string schedule, string payload)
+    {
+        var job = (await ReplaySteps.StorageOf(context).GetRecurringJobAsync(name)).ShouldNotBeNull();
+        (job.JobName, job.Source).ShouldBe((jobName, RecurringJobSource.Runtime));
+        job.Schedule.ShouldBe(Engine.ScheduleMath.FromJson(schedule));
+        JsonNode.DeepEquals(JsonNode.Parse(job.Payload!), JsonNode.Parse(payload)).ShouldBeTrue(job.Payload);
+    }
+
+    [Then(@"^the response lists the recurring jobs ""([^""]+)"" and ""([^""]+)"", and a next cursor$")]
+    public void ThenTheResponseListsTheRecurringJobs(string first, string second)
+    {
+        ThenTheResponseIs(200);
+        _body!["items"]!.AsArray().Select(i => i!["name"]!.GetValue<string>()).ShouldBe([first, second]);
+        _body["nextCursor"]!.GetValue<string>().ShouldNotBeNullOrEmpty();
+    }
+
+    [When(@"^the client follows the cursor to the last page of recurring jobs$")]
+    public async Task WhenTheClientFollowsTheCursorOfRecurringJobs()
+    {
+        var path = _request.Path;
+        _recurring.AddRange(_body!["items"]!.AsArray().Select(i => i!));
+        while (_body!["nextCursor"]?.GetValue<string>() is { } cursor)
+        {
+            await SendAsync("GET", $"{path}&cursor={Uri.EscapeDataString(cursor)}", null, null);
+            ThenTheResponseIs(200);
+            _recurring.AddRange(_body!["items"]!.AsArray().Select(i => i!));
+        }
+    }
+
+    [Then(@"^it has read these recurring jobs once each, in this order:$")]
+    public void ThenItHasReadTheseRecurringJobs(DataTable table)
+    {
+        _recurring.Count.ShouldBe(table.Rows.Count);
+        foreach (var (row, item) in table.Rows.Zip(_recurring))
+        {
+            item["name"]!.GetValue<string>().ShouldBe(row["name"]);
+            item["jobName"]!.GetValue<string>().ShouldBe(row["job"]);
+            Engine.ScheduleMath.FromJson(item["schedule"]!.ToJsonString()).ShouldBe(Engine.ScheduleMath.FromJson(row["schedule"]));
+            item["source"]!.GetValue<string>().ShouldBe(row["source"]);
+            item["nextDueAt"]!.GetValue<DateTimeOffset>().ShouldBe(CronlynTestContext.ParseTime(row["next due"]));
+        }
+    }
+
+    [Then(@"^the response is the recurring job ""([^""]+)"" of ""([^""]+)"" with the cron ""([^""]+)"", the source ""([^""]+)"", next due at (\S+), paused with the reason ""([^""]+)""$")]
+    public void ThenTheResponseIsTheRecurringJob(string name, string jobName, string cron, string source, string next, string reason)
+    {
+        (_body!["name"]!.GetValue<string>(), _body["jobName"]!.GetValue<string>(), _body["schedule"]!["cron"]!.GetValue<string>(), _body["source"]!.GetValue<string>())
+            .ShouldBe((name, jobName, cron, source));
+        _body["nextDueAt"]!.GetValue<DateTimeOffset>().ShouldBe(CronlynTestContext.ParseTime(next));
+        (_body["isPaused"]!.GetValue<bool>(), _body["pauseReason"]!.GetValue<string>()).ShouldBe((true, reason));
+    }
+
+    [Then(@"^the recurring job ""([^""]+)"" is paused with the reason ""([^""]+)"" and ""([^""]+)"" is not paused$")]
+    public async Task ThenOneIsPausedAndTheOtherNot(string paused, string reason, string other)
+    {
+        var storage = ReplaySteps.StorageOf(context);
+        var job = (await storage.GetRecurringJobAsync(paused)).ShouldNotBeNull();
+        (job.IsPaused, job.PauseReason).ShouldBe((true, reason));
+        (await storage.GetRecurringJobAsync(other)).ShouldNotBeNull().IsPaused.ShouldBeFalse();
+    }
+
+    [Then(@"^the recurring jobs ""([^""]+)"" and ""([^""]+)"" are not paused$")]
+    public async Task ThenTheRecurringJobsAreNotPaused(string first, string second)
+    {
+        var storage = ReplaySteps.StorageOf(context);
+        foreach (var name in (string[])[first, second])
+        {
+            var job = (await storage.GetRecurringJobAsync(name)).ShouldNotBeNull();
+            (job.IsPaused, job.PauseReason).ShouldBe((false, null));
+        }
+    }
+
+    [Then(@"^the response lists the next occurrences (.+)$")]
+    public void ThenTheResponseListsTheNextOccurrences(string list)
+        => _body!["nextOccurrences"]!.AsArray().Select(o => o!.GetValue<DateTimeOffset>()).ShouldBe(Core.RecurringJobSteps.ParseList(list));
+
     // ------------------------------------------------------------ remote client (UseApi)
+
+    [When(@"^the client adds the recurring job ""([^""]+)"" for ""([^""]+)"" with cron ""([^""]+)""((?: and the payload \{.*\})?) with IJobScheduler$")]
+    public async Task WhenTheClientAddsTheRecurringJob(string name, string jobName, string cron, string payloadPart)
+    {
+        await context.EnsureStartedAsync(); // the Givens that add recurring jobs at runtime
+        var scheduler = await ClientSchedulerAsync();
+        JsonElement? payload = payloadPart.Length == 0 ? null : JsonElement.Parse(payloadPart[payloadPart.IndexOf('{', StringComparison.Ordinal)..]);
+        try
+        {
+            context.LastResult = await scheduler.AddOrUpdateRecurringAsync(name, jobName, new RecurringSchedule { Cron = cron }, payload);
+        }
+        catch (CronlynException e)
+        {
+            context.LastException = e;
+        }
+    }
+
+    [When(@"^the client removes the recurring job ""([^""]+)"" with IJobScheduler$")]
+    public async Task WhenTheClientRemoves(string name)
+        => context.LastResult = await (await ClientSchedulerAsync()).RemoveRecurringAsync(name);
+
+    [Then(@"^the client is told ""([^""]+)""$")]
+    public void ThenTheClientIsToldTheChange(string change) => context.ResultAs<RecurringJobChange>().ShouldBe(Enum.Parse<RecurringJobChange>(change));
+
+    [Then(@"^the client is told (true|false)$")]
+    public void ThenTheClientIsTold(bool removed) => context.ResultAs<bool>().ShouldBe(removed);
+
+    [Then(@"^the client reads the recurring job ""([^""]+)"" of ""([^""]+)"" with the cron ""([^""]+)"", next due at (\S+) and the payload (\{.*\})$")]
+    public async Task ThenTheClientReadsTheRecurringJob(string name, string jobName, string cron, string next, string payload)
+    {
+        var job = (await (await ClientSchedulerAsync()).GetRecurringJobAsync(name)).ShouldNotBeNull();
+        (job.Name, job.JobName, job.Schedule, job.Source, job.NextDueAt).ShouldBe(
+            (name, jobName, new RecurringSchedule { Cron = cron }, RecurringJobSource.Runtime, CronlynTestContext.ParseTime(next)));
+        JsonNode.DeepEquals(JsonNode.Parse(job.Payload!), JsonNode.Parse(payload)).ShouldBeTrue(job.Payload);
+    }
+
+    [Then(@"^the client reads no recurring job ""([^""]+)""$")]
+    public async Task ThenTheClientReadsNoRecurringJob(string name) => (await (await ClientSchedulerAsync()).GetRecurringJobAsync(name)).ShouldBeNull();
+
+    [Then(@"^the client lists the recurring jobs of ""([^""]+)"" and finds ""([^""]+)"" only$")]
+    public async Task ThenTheClientListsTheRecurringJobs(string jobName, string name)
+    {
+        var page = await (await ClientSchedulerAsync()).QueryRecurringJobsAsync(jobName);
+        (page.Items.ShouldHaveSingleItem().Name, page.NextCursor).ShouldBe((name, null));
+    }
+
+    [Then(@"^the client previews the next (\d+) occurrences of ""([^""]+)"": (.+)$")]
+    public async Task ThenTheClientPreviews(int count, string name, string list)
+        => (await (await ClientSchedulerAsync()).GetNextOccurrencesAsync(name, count)).ShouldBe(Core.RecurringJobSteps.ParseList(list));
+
+    [Then(@"^the client previews the cron ""([^""]+)"" for ""([^""]+)"": (.+)$")]
+    public async Task ThenTheClientPreviewsTheCron(string cron, string name, string list)
+    {
+        var expected = Core.RecurringJobSteps.ParseList(list);
+        var scheduler = await ClientSchedulerAsync();
+        var jobName = (await scheduler.GetRecurringJobAsync(name)).ShouldNotBeNull().JobName;
+        (await scheduler.GetNextOccurrencesAsync(name, jobName, new RecurringSchedule { Cron = cron }, expected.Count)).ShouldBe(expected);
+    }
 
     [Given(@"^a worker application with the HTTP API, exposing ""([^""]+)""$")]
     public void GivenAWorkerExposing(string name)

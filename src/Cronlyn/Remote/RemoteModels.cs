@@ -90,6 +90,21 @@ internal sealed record JobTypeInfo(string Name, string Queue, bool Exposed, Json
 internal sealed record ScheduleInfo(
     string Name, RecurringSchedule Schedule, DateTimeOffset? NextRunAt, DateTimeOffset? LastOccurrence, bool IsPaused, string? PausedBy, DateTimeOffset? PausedAt, string? PauseReason);
 
+/// <summary>A page of <c>list_recurring_jobs</c>, ordered by name: pass <see cref="NextCursor"/> back for the next page; null on the last page.</summary>
+internal sealed record RecurringJobList(IReadOnlyList<RecurringJobInfo> Items, string? NextCursor);
+
+/// <summary>
+/// A recurring job (<c>list_recurring_jobs</c>, <c>get_recurring_job</c>): its job type, schedule, payload (shown to callers with
+/// <c>jobs:write</c>), who declared it, its pause and its next due time (null once it has ended).
+/// </summary>
+internal sealed record RecurringJobInfo(
+    string Name, string JobName, RecurringSchedule Schedule, string? Payload, RecurringJobSource Source, bool IsPaused, string? PauseReason,
+    string? PausedBy, DateTimeOffset? PausedAt, DateTimeOffset CreatedAt, DateTimeOffset? LastOccurrence, DateTimeOffset? NextDueAt, int OccurrenceCount,
+    DateTimeOffset UpdatedAt, string? UpdatedBy);
+
+/// <summary>The answer of <c>preview_recurring_job</c>: the next occurrences, the calendars applied.</summary>
+internal sealed record RecurringPreview(string Name, IReadOnlyList<DateTimeOffset> NextOccurrences);
+
 /// <summary>The answer of <c>list_queues</c>, highest priority first.</summary>
 internal sealed record QueueList(IReadOnlyList<QueueInfo> Items);
 
@@ -135,6 +150,9 @@ internal sealed record CronlynProblem(string Type, string Title, int Status, str
 [JsonSerializable(typeof(ApprovalList))]
 [JsonSerializable(typeof(ApprovalSummary))]
 [JsonSerializable(typeof(JobTypeList))]
+[JsonSerializable(typeof(RecurringJobList))]
+[JsonSerializable(typeof(RecurringJobInfo))]
+[JsonSerializable(typeof(RecurringPreview))]
 [JsonSerializable(typeof(QueueList))]
 [JsonSerializable(typeof(NodeList))]
 [JsonSerializable(typeof(HealthResult))]

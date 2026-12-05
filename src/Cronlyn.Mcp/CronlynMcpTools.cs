@@ -95,6 +95,23 @@ internal sealed class CronlynMcpTools(RemoteOperations operations)
         CancellationToken cancellationToken = default)
         => operations.ListApprovalsAsync(state, cursor, cancellationToken);
 
+    [McpServerTool(Name = McpToolNames.ListRecurringJobs, ReadOnly = true, UseStructuredContent = true)]
+    [Description("Lists the recurring jobs, ordered by name, at most 50 per page: each with its job type, schedule, source (Code, Configuration or Runtime), next due time (null once it has ended), last occurrence and pause with its reason. Pass the returned cursor to get the next page.")]
+    public Task<RecurringJobList> ListRecurringJobsAsync(
+        [Description("Only the recurring jobs of this job type.")] string? jobName = null,
+        [Description("The cursor of the page to read, from a previous call.")] string? cursor = null,
+        CancellationToken cancellationToken = default)
+        => operations.ListRecurringJobsAsync(jobName, cursor, PageSize, PageSize, cancellationToken);
+
+    [McpServerTool(Name = McpToolNames.RemoveRecurringJob, Destructive = true, UseStructuredContent = true)]
+    [Description("Removes a recurring job added at runtime; its executions stay. One declared in code or configuration is refused with CRN-RECURRING-DECLARED (pause it instead). dryRun=true changes nothing and returns the validation result.")]
+    public Task<ActionResult> RemoveRecurringJobAsync(
+        [Description("The recurring job's name.")] string name,
+        [Description(DryRun)] bool dryRun = false,
+        [Description(ApprovalId)] long? approvalRequestId = null,
+        CancellationToken cancellationToken = default)
+        => operations.RemoveRecurringJobAsync(name, dryRun, cancellationToken);
+
     [McpServerTool(Name = McpToolNames.ScheduleJob, UseStructuredContent = true)]
     [Description("Enqueues, delays or schedules an exposed job type, with optional tags, or creates or replaces a recurring job of it. Give at most one of schedule, runAt and delaySeconds; none enqueues it now. A schedule answers created, updated or unchanged. dryRun=true changes nothing and returns the validation result and, for a schedule, its next 5 occurrences with its calendars applied.")]
     public Task<ScheduleJobResult> ScheduleJobAsync(

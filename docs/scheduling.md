@@ -301,6 +301,11 @@ bool removed = await jobs.RemoveRecurringAsync("sync-customer-42");
 
 `RemoveRecurringAsync` returns false when the name does not exist. A recurring job declared in code or configuration cannot be removed at runtime (`CRN-RECURRING-DECLARED`), since the next start would bring it back: pause it, or remove its declaration. Removal is recorded in the audit log (`remove-recurring`).
 
+The same calls on the other surfaces:
+
+- **HTTP API:** `GET`, `PUT` and `DELETE /v1/recurring-jobs/{name}`, `GET /v1/recurring-jobs` and `POST .../preview`; see [Recurring jobs](api.md#recurring-jobs). The [remote client](api.md#remote-client) implements these `IJobScheduler` methods with them.
+- **MCP:** `list_recurring_jobs`, `schedule_job` with a `schedule`, and `remove_recurring_job`; see [Tools](mcp.md#tools).
+
 ### Pause, resume, trigger
 
 | Call | Effect |

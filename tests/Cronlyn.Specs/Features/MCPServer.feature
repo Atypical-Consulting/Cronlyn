@@ -12,7 +12,7 @@ Feature: MCP server
   Scenario: List the available tools
     Given the MCP endpoint is mapped at "/cronlyn/mcp"
     When an MCP client lists the tools
-    Then the tools are "list_jobs", "get_job", "get_execution_logs", "diagnose_job", "explain_failure", "list_job_types", "list_queues", "list_nodes", "get_health", "list_approvals", "schedule_job", "update_job", "trigger_job", "retry_job", "retry_jobs", "cancel_job", "cancel_jobs", "pause_job", "pause_queue", "backfill_job" and "delete_job"
+    Then the tools are "list_jobs", "get_job", "get_execution_logs", "diagnose_job", "explain_failure", "list_job_types", "list_queues", "list_nodes", "get_health", "list_approvals", "schedule_job", "update_job", "trigger_job", "retry_job", "retry_jobs", "cancel_job", "cancel_jobs", "pause_job", "pause_queue", "backfill_job", "delete_job", "list_recurring_jobs" and "remove_recurring_job"
     And each tool has a JSON schema for its input and its output
 
   Scenario: Read-only access by default
@@ -67,6 +67,43 @@ Feature: MCP server
     When the agent calls "schedule_job" for "generate-report" with the recurring job name "customer-42" and the schedule { "cron": "0 6 * * *" }
     Then the call is refused with code "CRN-RECURRING-CONFLICT"
     And the recurring job "customer-42" still runs "send-reminder"
+
+  Scenario: List the recurring jobs of a job type with their schedule and pause
+    Given the current time is 2026-12-04T10:00:00Z
+    And the recurring job "sync-customer-42" runs "sync-customer" with cron "0 6 * * *"
+    And the recurring job "sync-customer-43" runs "sync-customer" with cron "0 7 * * *"
+    And the recurring job "nightly-report-eu" runs "nightly-report" with cron "0 2 * * *"
+    And the recurring job "sync-customer-43" is paused with the reason "Customer offboarding"
+    When the agent calls "list_recurring_jobs" for "sync-customer"
+    Then the response lists these recurring jobs, and no next cursor:
+      | name             | job           | schedule             | source  | next due             | paused | reason               |
+      | sync-customer-42 | sync-customer | {"cron":"0 6 * * *"} | Runtime | 2026-12-05T06:00:00Z | false  |                      |
+      | sync-customer-43 | sync-customer | {"cron":"0 7 * * *"} | Runtime | 2026-12-05T07:00:00Z | true   | Customer offboarding |
+
+  Scenario: An agent removes a recurring job added at runtime, after a dry run
+    Given the recurring job "sync-customer-42" runs "sync-customer" with cron "0 6 * * *"
+    And the agent has the permission "jobs:write"
+    When the agent calls "remove_recurring_job" for "sync-customer-42" with dryRun=true
+    Then the call succeeds
+    And "sync-customer-42" is still stored as a recurring job
+    When the agent calls "remove_recurring_job" for "sync-customer-42"
+    Then the call succeeds
+    And "sync-customer-42" is removed from the recurring jobs
+
+  Scenario: Removing a recurring job can require approval
+    Given the recurring job "sync-customer-42" runs "sync-customer" with cron "0 6 * * *"
+    And the security requires approval for the action "Unschedule"
+    And the agent has the permission "jobs:write"
+    When the agent calls "remove_recurring_job" for "sync-customer-42"
+    Then the tool returns an approval request id
+    And "sync-customer-42" is still stored as a recurring job
+
+  Scenario: An agent cannot remove a recurring job declared in code
+    Given "nightly-report" runs with cron "0 2 * * *"
+    And the agent has the permission "jobs:write"
+    When the agent calls "remove_recurring_job" for "nightly-report"
+    Then the call is refused with code "CRN-RECURRING-DECLARED"
+    And "nightly-report" is still stored as a recurring job
 
   Scenario: A schedule with a member Cronlyn does not know is refused
     Given the agent has the permission "jobs:write"

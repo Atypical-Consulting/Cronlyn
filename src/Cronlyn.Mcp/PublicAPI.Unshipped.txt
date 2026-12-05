@@ -27,3 +27,5 @@ const Cronlyn.Mcp.McpToolNames.ListQueues = "list_queues" -> string!
 const Cronlyn.Mcp.McpToolNames.CancelJobs = "cancel_jobs" -> string!
 const Cronlyn.Mcp.McpToolNames.GetHealth = "get_health" -> string!
 const Cronlyn.Mcp.McpToolNames.UpdateJob = "update_job" -> string!
+const Cronlyn.Mcp.McpToolNames.ListRecurringJobs = "list_recurring_jobs" -> string!
+const Cronlyn.Mcp.McpToolNames.RemoveRecurringJob = "remove_recurring_job" -> string!

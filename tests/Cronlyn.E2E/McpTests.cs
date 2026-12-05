@@ -16,7 +16,8 @@ public sealed class McpTests(WorkerApp app)
     private static readonly string[] Tools =
     [
         "backfill_job", "cancel_job", "cancel_jobs", "delete_job", "diagnose_job", "explain_failure", "get_execution_logs", "get_health", "get_job",
-        "list_approvals", "list_job_types", "list_jobs", "list_nodes", "list_queues", "pause_job", "pause_queue", "retry_job", "retry_jobs",
+        "list_approvals", "list_job_types", "list_jobs", "list_nodes", "list_queues", "list_recurring_jobs", "pause_job", "pause_queue",
+        "remove_recurring_job", "retry_job", "retry_jobs",
         "schedule_job", "trigger_job", "update_job",
     ];
 

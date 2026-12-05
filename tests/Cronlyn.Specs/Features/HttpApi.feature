@@ -36,15 +36,18 @@ Feature: HTTP API
     Then the response is HTTP <status> and the problem has the code "<code>"
 
     Examples:
-      | code                 | status |
-      | CRN-INVALID-REQUEST  | 400    |
-      | CRN-BACKFILL-RANGE   | 400    |
-      | CRN-FORBIDDEN        | 403    |
-      | CRN-JOB-NOT-EXPOSED  | 403    |
-      | CRN-NOT-FOUND        | 404    |
-      | CRN-JOB-STATE        | 409    |
-      | CRN-APPROVAL-INVALID | 409    |
-      | CRN-RATE-LIMITED     | 429    |
+      | code                   | status |
+      | CRN-INVALID-REQUEST    | 400    |
+      | CRN-BACKFILL-RANGE     | 400    |
+      | CRN-FORBIDDEN          | 403    |
+      | CRN-JOB-NOT-EXPOSED    | 403    |
+      | CRN-NOT-FOUND          | 404    |
+      | CRN-JOB-STATE          | 409    |
+      | CRN-APPROVAL-INVALID   | 409    |
+      | CRN-RECURRING-CONFLICT | 409    |
+      | CRN-RECURRING-DECLARED | 409    |
+      | CRN-SCHED-INVALID      | 400    |
+      | CRN-RATE-LIMITED       | 429    |
 
   Scenario: The change cap is shared by MCP and the API
     Given the current time is 2026-12-04T10:00:00Z
@@ -133,6 +136,80 @@ Feature: HTTP API
       | DeadLettered | sync-invoices | 2 dead-lettered jobs       |
       | QueuePaused  | emails        | Mail provider outage       |
 
+  Scenario: Create a recurring job with PUT, then send it unchanged and changed
+    Given the agent has "jobs:read" and "jobs:write"
+    And the job type "send-reminder" is exposed to the HTTP API
+    When a client sends PUT "/cronlyn/api/v1/recurring-jobs/reminder-42" with the body {"jobName":"send-reminder","schedule":{"interval":"00:45:00"},"payload":{"userId":42}}
+    Then the response is HTTP 201 with the change "created"
+    And the recurring job "reminder-42" is stored for "send-reminder" with the schedule {"interval":"00:45:00"} and the payload {"userId":42}
+    When a client sends PUT "/cronlyn/api/v1/recurring-jobs/reminder-42" with the body {"jobName":"send-reminder","schedule":{"interval":"00:45:00"},"payload":{"userId":42}}
+    Then the response is HTTP 200 with the change "unchanged"
+    When a client sends PUT "/cronlyn/api/v1/recurring-jobs/reminder-42" with the body {"jobName":"send-reminder","schedule":{"cron":"0 9 * * *"},"payload":{"userId":42}}
+    Then the response is HTTP 200 with the change "updated"
+    And the recurring job "reminder-42" is stored for "send-reminder" with the schedule {"cron":"0 9 * * *"} and the payload {"userId":42}
+
+  Scenario: List the recurring jobs of a job type, a page at a time
+    Given the current time is 2026-12-04T10:00:00Z
+    And the recurring job "sync-customer-1" runs "sync-customer" with cron "0 6 * * *"
+    And the recurring job "sync-customer-2" runs "sync-customer" with cron "0 7 * * *"
+    And the recurring job "sync-customer-3" runs "sync-customer" with cron "0 8 * * *"
+    And the recurring job "nightly-report-eu" runs "nightly-report" with cron "0 2 * * *"
+    When a client sends GET "/cronlyn/api/v1/recurring-jobs?jobName=sync-customer&limit=2"
+    Then the response lists the recurring jobs "sync-customer-1" and "sync-customer-2", and a next cursor
+    When the client follows the cursor to the last page of recurring jobs
+    Then it has read these recurring jobs once each, in this order:
+      | name            | job           | schedule             | source  | next due             |
+      | sync-customer-1 | sync-customer | {"cron":"0 6 * * *"} | Runtime | 2026-12-05T06:00:00Z |
+      | sync-customer-2 | sync-customer | {"cron":"0 7 * * *"} | Runtime | 2026-12-05T07:00:00Z |
+      | sync-customer-3 | sync-customer | {"cron":"0 8 * * *"} | Runtime | 2026-12-05T08:00:00Z |
+
+  Scenario: Read one recurring job, paused with its reason
+    Given the current time is 2026-12-04T10:00:00Z
+    And the recurring job "sync-customer-42" runs "sync-customer" with cron "0 6 * * *"
+    And the recurring job "sync-customer-42" is paused with the reason "Customer offboarding"
+    When a client sends GET "/cronlyn/api/v1/recurring-jobs/sync-customer-42"
+    Then the response is HTTP 200
+    And the response is the recurring job "sync-customer-42" of "sync-customer" with the cron "0 6 * * *", the source "Runtime", next due at 2026-12-05T06:00:00Z, paused with the reason "Customer offboarding"
+    When a client sends GET "/cronlyn/api/v1/recurring-jobs/sync-customer-99"
+    Then the response is HTTP 404 and the problem has the code "CRN-NOT-FOUND"
+
+  Scenario: Remove a recurring job added at runtime, after a dry run
+    Given the agent has "jobs:read" and "jobs:write"
+    And the recurring job "sync-customer-42" runs "sync-customer" with cron "0 6 * * *"
+    When a client sends DELETE "/cronlyn/api/v1/recurring-jobs/sync-customer-42?dryRun=true"
+    Then the response is HTTP 200
+    And "sync-customer-42" is still stored as a recurring job
+    When a client sends DELETE "/cronlyn/api/v1/recurring-jobs/sync-customer-42"
+    Then the response is HTTP 200
+    And "sync-customer-42" is removed from the recurring jobs
+    When a client sends DELETE "/cronlyn/api/v1/recurring-jobs/sync-customer-42"
+    Then the response is HTTP 404 and the problem has the code "CRN-NOT-FOUND"
+
+  Scenario: A recurring job declared in code cannot be removed over HTTP
+    Given the agent has "jobs:read" and "jobs:write"
+    And "nightly-report" runs with cron "0 2 * * *"
+    When a client sends DELETE "/cronlyn/api/v1/recurring-jobs/nightly-report"
+    Then the response is HTTP 409 and the problem has the code "CRN-RECURRING-DECLARED"
+    And "nightly-report" is still stored as a recurring job
+
+  Scenario: Pause and resume a recurring job by its name
+    Given the agent has "jobs:read" and "jobs:write"
+    And the recurring job "sync-customer-42" runs "sync-customer" with cron "0 6 * * *"
+    And the recurring job "sync-customer-43" runs "sync-customer" with cron "0 6 * * *"
+    When a client sends POST "/cronlyn/api/v1/recurring-jobs/sync-customer-42/pause" with the body {"reason":"Customer offboarding"}
+    Then the response is HTTP 200
+    And the recurring job "sync-customer-42" is paused with the reason "Customer offboarding" and "sync-customer-43" is not paused
+    When a client sends POST "/cronlyn/api/v1/recurring-jobs/sync-customer-42/resume" with the body {}
+    Then the recurring jobs "sync-customer-42" and "sync-customer-43" are not paused
+
+  Scenario: Preview the occurrences a schedule leaves after its calendars
+    Given the current time is 2026-12-23T12:00:00Z
+    And the calendar "be-holidays" blocks 2026-12-25 and 2027-01-01
+    And "send-reminder" is registered
+    When a client sends POST "/cronlyn/api/v1/recurring-jobs/reminder-42/preview" with the body {"jobName":"send-reminder","schedule":{"cron":"0 9 * * *","skipOn":"be-holidays"},"count":5}
+    Then the response is HTTP 200
+    And the response lists the next occurrences 2026-12-24T09:00:00Z, 2026-12-26T09:00:00Z, 2026-12-27T09:00:00Z, 2026-12-28T09:00:00Z and 2026-12-29T09:00:00Z
+
   Scenario: Wait for a job's outcome
     Given "generate-report" is enqueued and takes 10 seconds
     When a client sends GET "/cronlyn/api/v1/jobs/{id}?wait=30" for "generate-report"
@@ -143,7 +220,7 @@ Feature: HTTP API
     When an authenticated client sends GET "/cronlyn/api/v1/openapi.json"
     Then the document lists every route of the API with its operation id
     And every operation id is unique
-    And the operation ids include "list_jobs", "retry_job", "cancel_job", "update_job", "pause_queue", "resume_queue", "list_nodes" and "get_health"
+    And the operation ids include "list_jobs", "retry_job", "cancel_job", "update_job", "pause_queue", "resume_queue", "list_nodes", "get_health", "list_recurring_jobs", "get_recurring_job", "schedule_recurring_job", "remove_recurring_job" and "preview_recurring_job"
 
   Scenario: A client-mode application enqueues through the API without storage access
     Given a worker application with the HTTP API, exposing "generate-pdf"
@@ -177,3 +254,29 @@ Feature: HTTP API
     When the client enqueues "charge-order" tagged "order" = "981" with IJobScheduler
     And the client queries the jobs tagged "order" = "981" with IJobScheduler
     Then the client finds that job only, tagged "order" = "981"
+
+  Scenario: The remote client manages recurring jobs through the API
+    Given the current time is 2026-12-04T10:00:00Z
+    And a worker application with the HTTP API, exposing "sync-customer"
+    And a client application configured with AddCronlynClient and UseApi, holding an API key with "jobs:read, jobs:write"
+    When the client adds the recurring job "sync-customer-42" for "sync-customer" with cron "0 6 * * *" and the payload {"customerId":42} with IJobScheduler
+    Then the client is told "Created"
+    And the client reads the recurring job "sync-customer-42" of "sync-customer" with the cron "0 6 * * *", next due at 2026-12-05T06:00:00Z and the payload {"customerId":42}
+    And the client lists the recurring jobs of "sync-customer" and finds "sync-customer-42" only
+    And the client previews the next 3 occurrences of "sync-customer-42": 2026-12-05T06:00:00Z, 2026-12-06T06:00:00Z and 2026-12-07T06:00:00Z
+    And the client previews the cron "0 9 * * *" for "sync-customer-42": 2026-12-05T09:00:00Z, 2026-12-06T09:00:00Z and 2026-12-07T09:00:00Z
+    When the client adds the recurring job "sync-customer-42" for "sync-customer" with cron "0 6 * * *" and the payload {"customerId":42} with IJobScheduler
+    Then the client is told "Unchanged"
+    When the client removes the recurring job "sync-customer-42" with IJobScheduler
+    Then the client is told true
+    And "sync-customer-42" is removed from the recurring jobs
+    When the client removes the recurring job "sync-customer-42" with IJobScheduler
+    Then the client is told false
+    And the client reads no recurring job "sync-customer-42"
+
+  Scenario: The remote client raises the server's recurring job errors as CronlynException
+    Given a worker application with the HTTP API, exposing "generate-report"
+    And the recurring job "customer-42" runs "send-reminder" with cron "0 6 * * *"
+    And a client application configured with AddCronlynClient and UseApi, holding an API key with "jobs:write"
+    When the client adds the recurring job "customer-42" for "generate-report" with cron "0 6 * * *" with IJobScheduler
+    Then a CronlynException is thrown with code "CRN-RECURRING-CONFLICT"

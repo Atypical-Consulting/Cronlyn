@@ -36,7 +36,7 @@ Each action needs one permission:
 
 | `CronlynAction` | Permission | Dashboard | MCP tool | HTTP API |
 | --- | --- | --- | --- | --- |
-| `Read` | `jobs:read` | lists and pages | `list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `diagnose_job`, `list_job_types`, `list_queues`, `list_nodes`, `get_health`, `list_approvals` | every `GET` but the audit log |
+| `Read` | `jobs:read` | lists and pages | `list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `diagnose_job`, `list_job_types`, `list_queues`, `list_nodes`, `get_health`, `list_approvals`, `list_recurring_jobs` | every `GET` but the audit log, `POST /v1/recurring-jobs/{name}/preview` |
 | `Schedule` | `jobs:write` | | `schedule_job` | `POST /v1/jobs`, `PUT /v1/recurring-jobs/{name}` |
 | `Update` | `jobs:write` | | `update_job` | `PATCH /v1/jobs/{id}` |
 | `Retry` | `jobs:write` | Retry, Run again, Retry all | `retry_job`, `retry_jobs` | `.../retry` |
@@ -44,7 +44,7 @@ Each action needs one permission:
 | `Trigger` | `jobs:write` | Trigger, Backfill | `trigger_job`, `backfill_job` | `.../trigger`, `.../backfill` |
 | `Pause`, `Resume` | `jobs:write` | Pause, Resume (a recurring job or a queue) | `pause_job`, `pause_queue` (`resume: true`) | `.../pause`, `.../resume` |
 | `ChangeSchedule` | `jobs:write` | Change schedule | `schedule_job` on an existing recurring job | `PUT /v1/recurring-jobs/{name}` on an existing one |
-| `Unschedule` | `jobs:write` | Remove a recurring job | | |
+| `Unschedule` | `jobs:write` | Remove a recurring job | `remove_recurring_job` | `DELETE /v1/recurring-jobs/{name}` |
 | `Delete` | `jobs:delete` | Delete | `delete_job` | `DELETE /v1/jobs/{id}`, `POST /v1/jobs/delete` |
 | `Approve`, `Reject` | `approvals:decide` | Approve, Reject | | `.../approve`, `.../reject`; in code, `ApprovalService.ApproveAsync`, `RejectAsync` |
 
