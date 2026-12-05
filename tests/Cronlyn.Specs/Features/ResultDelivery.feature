@@ -145,6 +145,22 @@ Feature: Result delivery
     When the job "import-order" runs
     Then no stored job, attempt, log line or audit entry contains "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
 
+  # The API and MCP calls go to an in-process host over the same storage, as an agent with "jobs:write".
+  Scenario: A remote caller can move a pending delivery but never change its body
+    And the current time is 2026-12-04T10:00:00Z
+    And the job "import-order" returns {"orderId": 981}, retries 3 times and sends its result to "erp" at "api/orders" signed with the secret "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
+    And the "erp" endpoint answers 503 on every request
+    And the job "import-order" has run and "import-order:send" waits for its next attempt
+    And the agent has the permission "jobs:write"
+    When the agent sends PATCH "/cronlyn/api/v1/jobs/{id}" for "import-order:send" with the body {"payload": {"orderId": 1, "total": 0}}
+    Then the response is HTTP 403 and the problem has the code "CRN-JOB-NOT-EXPOSED"
+    When the agent calls "update_job" for "import-order:send" with runAt 2026-12-04T16:45:00Z, the payload {"orderId": 1, "total": 0} and dryRun=true
+    Then the call is refused with code "CRN-JOB-NOT-EXPOSED"
+    When the agent calls "update_job" for "import-order:send" with runAt 2026-12-04T16:45:00Z, the payload {"orderId": 1, "total": 0} and dryRun=false
+    Then the call is refused with code "CRN-JOB-NOT-EXPOSED"
+    When the agent calls "update_job" for "import-order:send" with runAt 2026-12-04T16:45:00Z
+    Then "import-order:send" is due at 2026-12-04T16:45:00Z with the payload {"orderId": 981}
+
   Scenario: Refuse a client without an absolute base address at startup
     And a named HTTP client "billing" with no base address
     And the job "import-order" sends its result to "billing" at "api/orders"

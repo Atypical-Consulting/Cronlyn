@@ -185,7 +185,7 @@ public sealed class ResultDeliverySteps(CronlynTestContext context, ResultDelive
             context.ServiceConfiguration.Add(services => services.AddSingleton<ILoggerProvider>(state.Logs));
         }
 
-        context.CronlynConfiguration.Add(c => c.AddJob<ResultTestJob, JsonObject?, JsonNode?>(job, j =>
+        void Register(CronlynBuilder c) => c.AddJob<ResultTestJob, JsonObject?, JsonNode?>(job, j =>
         {
             if (attempts is { } n)
             {
@@ -194,7 +194,11 @@ public sealed class ResultDeliverySteps(CronlynTestContext context, ResultDelive
             }
 
             j.SendResultTo(client, path, secret);
-        }));
+        });
+
+        // The API and MCP host registers the job too, so it knows the delivery job as a real application does.
+        context.CronlynConfiguration.Add(Register);
+        context.McpCronlynConfiguration.Add(Register);
     }
 
     [Given(@"^the job ""([^""]+)"" throws on every attempt and sends its result to ""([^""]+)"" at ""([^""]+)""$")]
@@ -277,6 +281,13 @@ public sealed class ResultDeliverySteps(CronlynTestContext context, ResultDelive
     {
         await RunAsync(job);
         (await JobAsync(delivery)).State.ShouldBe(JobState.DeadLettered);
+    }
+
+    [Given(@"^the job ""([^""]+)"" has run and ""([^""]+)"" waits for its next attempt$")]
+    public async Task GivenTheJobHasRunAndTheDeliveryWaits(string job, string delivery)
+    {
+        await RunAsync(job);
+        (await JobAsync(delivery)).State.ShouldBe(JobState.Scheduled);
     }
 
     // ---------------------------------------------------------------- running

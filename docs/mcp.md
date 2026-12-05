@@ -47,7 +47,7 @@ The MCP endpoint always requires an authenticated caller, through your applicati
 | `get_health` | `jobs:read` | What needs attention, most serious first, and an overall status; see [Health](#health) |
 | `list_approvals` | `jobs:read` | Approval requests, pending ones by default (`state` picks another), newest first, at most 50 per page, with a cursor for the next page; each has a link to its dashboard page; see [Human approval](#human-approval) |
 | `schedule_job` | `jobs:write` | Enqueues or delays an exposed job type, with optional tags, or adds or updates one of its recurring jobs (no tags with a `schedule`: a recurring schedule takes no per-job options, `CRN-INVALID-REQUEST`); see [Schedule a job](#schedule-a-job) |
-| `update_job` | `jobs:write` | Moves a job that has not started (`runAt`) and/or replaces its payload; a job that has started is refused with `CRN-JOB-STATE`; see [Change a pending job](execution.md#change-a-pending-job) |
+| `update_job` | `jobs:write` | Moves a job that has not started (`runAt`) and/or replaces its payload; a new payload only for an [exposed](#exposed-job-types) job type (`CRN-JOB-NOT-EXPOSED`), a job that has started is refused with `CRN-JOB-STATE`; see [Change a pending job](execution.md#change-a-pending-job) |
 | `trigger_job` | `jobs:write` | Runs a recurring job now and returns the new execution's id; the next scheduled run does not move |
 | `retry_job` | `jobs:write` | Runs a dead-lettered, cancelled, expired or skipped job again, with a fresh retry budget; any other state (a succeeded job included) is refused with `CRN-JOB-STATE` |
 | `retry_jobs` | `jobs:write` | Runs again the jobs that match a filter (the names of `list_jobs`, `tags` included; dead-lettered when `state` is left out), oldest first, at most 50 per call; the response lists the job ids and the cursor of the next call; see [Bulk calls](#bulk-calls) |
@@ -94,7 +94,7 @@ Permissions come from [Security](security.md), the model the dashboard shares:
 
 ## Exposed job types
 
-`schedule_job` only accepts the job types listed with `s.ExposeJobs(...)` in `AddSecurity`, the same list the [HTTP API](api.md) uses. Scheduling any other, for example `charge-order`, is refused with code `CRN-JOB-NOT-EXPOSED`. Agents can still read every job, so they can diagnose any failure.
+`schedule_job` only accepts the job types listed with `s.ExposeJobs(...)` in `AddSecurity`, the same list the [HTTP API](api.md) uses. Scheduling any other, for example `charge-order`, is refused with code `CRN-JOB-NOT-EXPOSED`, and so is giving a new payload to one with `update_job` (a result delivery's `<job>:send` included); `update_job` with `runAt` alone moves a job of any type. Agents can still read every job, so they can diagnose any failure.
 
 ## Schedule a job
 

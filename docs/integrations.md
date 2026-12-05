@@ -376,6 +376,8 @@ When `import-order` succeeds, Cronlyn enqueues the job `import-order:send`, whic
 | `job.Timeout` | The time the target has to answer; 30 seconds when the job sets no timeout |
 | `job.AlertChannels` | The same channels, else `alerts.DefaultChannels` |
 
+Remote callers can move a pending delivery (`runAt` of `update_job` or `PATCH /v1/jobs/{id}`) but never change its payload: `<job>:send` is not an [exposed job type](mcp.md#exposed-job-types), so a new payload is refused with `CRN-JOB-NOT-EXPOSED`, and the target only ever receives the result the job returned, signed with your secret.
+
 To find the delivery of one execution, filter on its tag: `JobFilter.Tags = { ["cronlyn.source-job"] = id }`, or `/cronlyn?tag=cronlyn.source-job:<id>` in the dashboard. Keys starting with `cronlyn.` are reserved, so only Cronlyn sets that tag.
 
 ### What the target answers

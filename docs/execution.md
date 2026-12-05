@@ -59,7 +59,7 @@ A dead-lettered job stays in storage, with every attempt and its exception. An o
 var moved = await jobs.UpdateAsync(reminderId, runAt: meetingStart.AddMinutes(-15), payload: JsonElement.Parse("""{"userId":42}"""));
 ```
 
-`UpdateAsync` changes the due time, the payload (as JSON), or both, of a job that has not started (`Scheduled` or `Enqueued`); a null argument leaves its field as it is, so a payload cannot be cleared. It returns false, and changes nothing, once the job has started or finished, or when it does not exist. The payload is checked against the job's payload type. A due time in the past makes the job due now. Each change is recorded in the audit log (`update`). Agents have the MCP tool [`update_job`](mcp.md#tools), with a dry run. To update the job behind an idempotency key instead of an id, see [Debounce](#debounce).
+`UpdateAsync` changes the due time, the payload (as JSON), or both, of a job that has not started (`Scheduled` or `Enqueued`); a null argument leaves its field as it is, so a payload cannot be cleared. It returns false, and changes nothing, once the job has started or finished, or when it does not exist. The payload is checked against the job's payload type. A due time in the past makes the job due now. Each change is recorded in the audit log (`update`). Agents have the MCP tool [`update_job`](mcp.md#tools), with a dry run; they change the payload of an [exposed](mcp.md#exposed-job-types) job type only. To update the job behind an idempotency key instead of an id, see [Debounce](#debounce).
 
 ## Wait for a job
 
