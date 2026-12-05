@@ -227,6 +227,24 @@ public abstract partial class EntityFrameworkCoreStorageTests : StorageContractT
         (await check.ServiceProvider.GetRequiredService<CronlynTestDbContext>().Orders.Select(o => o.Customer).ToListAsync(ct)).ShouldBe(["committed"]);
     }
 
+    /// <summary>
+    /// The dashboard's sidebar and page load at once, in one scope, so through one DbContext, which runs one command at a time. On an
+    /// asynchronous provider (PostgreSQL, SQL Server, MySQL), every page answered 500 with "A second operation was started on this context".
+    /// </summary>
+    [Fact]
+    public async Task Calls_made_at_once_in_one_scope_take_turns_on_its_DbContext()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = await ServicesAsync();
+        await using var scope = services.CreateAsyncScope();
+        var storage = scope.ServiceProvider.GetRequiredService<IJobStorage>();
+        await storage.EnqueueAsync(Job(), ct);
+
+        var counts = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => storage.CountJobsAsync(new JobQuery { States = [JobState.Enqueued] }, ct)));
+
+        counts.ShouldBe([1, 1, 1, 1, 1, 1, 1, 1]);
+    }
+
     /// <summary>The candidates are read in derived tables joined by UNION ALL: their row locks must hold, or two nodes would claim one job.</summary>
     [Fact]
     public async Task A_claim_skips_the_jobs_another_open_claim_holds_without_waiting()

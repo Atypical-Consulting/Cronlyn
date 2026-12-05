@@ -92,6 +92,8 @@ Pooling is allowed when:
 
 If your DbContext needs scoped services, keep `AddDbContext`. Cronlyn keeps nothing on the DbContext between calls: it never tracks entities, never calls `SaveChanges` and keeps no field on the instance. When a scope ends, EF Core resets the instance before reuse: a transaction you left open is rolled back, so the jobs enqueued in it never exist.
 
+A DbContext runs one command at a time, so the Cronlyn calls made at once in one scope, such as the dashboard's sidebar and page, which load together, take turns on it.
+
 ## Enqueue in the same transaction as your data
 
 With the EF Core provider, `IJobScheduler` resolved from the same DI scope as your `DbContext` writes jobs on that DbContext's connection and joins its current transaction. Enqueueing never calls `SaveChanges`, so it does not save your pending changes:
