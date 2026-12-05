@@ -168,7 +168,7 @@ public sealed class DashboardSchedulesSteps(CronlynTestContext context, Dashboar
 
         // The node would run the triggered execution at once: its queue is paused so the execution waits, and Cancel it has something to cancel.
         await context.Scheduler.PauseQueueAsync("default");
-        await Row(name).QuerySelector($"button[aria-label='Run {name} now']")!.ClickAsync(new MouseEventArgs());
+        await Row(name).QuerySelector($"button[aria-label='Run now: {name}']")!.ClickAsync(new MouseEventArgs());
         dashboard.Page!.FindAll(".alert").ShouldBeEmpty();
     }
 

@@ -210,8 +210,8 @@
                     else
                     {
                         @* Reversed flex column: the browser keeps the box at its newest line, and holds the position once the operator scrolls up. *@
-                        <div class="logs-scroll" tabindex="0" aria-labelledby="@($"logs-{job.Id}")">
-                            <ol class="logs" data-logs role="log" aria-labelledby="@($"logs-{job.Id}")">
+                        <div class="logs-scroll" tabindex="0" role="log" aria-labelledby="@($"logs-{job.Id}")">
+                            <ol class="logs" data-logs>
                                 @foreach (var line in _logs)
                                 {
                                     var (head, rest) = line.Exception is { } exception ? Ui.Split(Redact(exception)!) : ("", null);
