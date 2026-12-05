@@ -44,30 +44,57 @@ An open dashboard revalidates its user: once the sign-in cookie expires, or a ch
 
 Every action a user may not do (retry, cancel, delete, trigger, pause, resume, change schedule, remove a recurring job, approve, reject) is hidden **and** refused by the server, so calling it directly does not work either; the refusal is recorded in the audit log. [Rules for single jobs](security.md#rules-for-single-jobs) apply too: a job a rule hides from a user is not listed, and its page shows "not found".
 
+## Pages and navigation
+
+Every page has its own address under the dashboard's path, and the sidebar groups them:
+
+| Group | Page | Address | What it shows |
+| ----- | ---- | ------- | ------------- |
+| Monitor | Overview | `/cronlyn` | What needs attention now, and what the LLM jobs spent |
+| Monitor | Runs | `/cronlyn/runs` | Every execution, newest first, with the [search form](#search-and-filter) |
+| Monitor | Dead letters | `/cronlyn/dead-letters` | Only the dead-lettered executions, with **Retry all** |
+| Configure | Schedules | `/cronlyn/schedules` | The [recurring jobs](#recurring-jobs), soonest first |
+| Configure | Queues | `/cronlyn/queues` | The queues, highest priority first; [pause or resume](#actions) one |
+| Configure | Alerts | `/cronlyn/alerts` | The [alert channels](#alerts) and **Send test alert** |
+| Govern | Approvals | `/cronlyn/approvals` | The pending [approval requests](#actions) |
+| Govern | Audit log | `/cronlyn/audit` | Every action, newest first; see [Audit log](#audit-log) |
+
+A job keeps its page at `/cronlyn/jobs/<job name>`, an execution at `/cronlyn/executions/<id>` and a request at `/cronlyn/approvals/<id>`.
+
+The executions list used to be the dashboard's root. An old link still works: `/cronlyn?state=DeadLettered` answers a redirect to `/cronlyn/dead-letters` (the other criteria kept, the state dropped), and any other root address with a filter (`name`, `state`, `queue`, `tag`, `from`, `to`, `cursor`) to `/cronlyn/runs` with the same query. The redirect comes after the sign-in, so it never shows a signed-out user where a link leads.
+
+The sidebar counts what each page lists, live: runs and dead letters (left out when [rules for single jobs](security.md#rules-for-single-jobs) are set, since a count would reveal the jobs a rule hides), schedules, queues and alert channels, and a badge with the pending approval requests you may see. From 1 000 up, a count is written in metric form with one decimal (`1.2k`, `490.2k`) and its exact value shows on hover (`1 200`); a dead-letter count above zero is in the Dead-lettered colour. A user without `jobs:write` reads "Read only: you lack jobs:write" at the foot of the sidebar.
+
+The top bar holds **Search jobs, pages**: the command palette, also opened with ⌘K (Ctrl+K off Apple platforms). It lists the pages first, then the jobs (the registered job types, the recurring jobs and the jobs of the newest 50 executions, without the jobs a rule hides from you), matching what you type in any case, 8 results at most. ↑ and ↓ move the selection, Enter opens it and Escape closes the palette, giving the focus back to the search button. On a page with a name filter, `/` puts the cursor in it.
+
+On a phone, a tab bar at the bottom reaches Overview, Runs, Dead letters (with a dot that counts the dead letters, `99+` past 99) and Schedules; **More** opens the full page list. Between a phone and a desktop, the sidebar becomes a strip with a **Menu** button.
+
 ## Needs attention
 
-The home page opens with a **Needs attention** panel: jobs whose alert rules are broken (failing, slow, a missed deadline, no success within their `RequireSuccessWithin` window), waiting jobs no live node can run, dead-lettered jobs per job name, paused recurring jobs and queues (who paused them, when and why), and nodes that died in the last 24 hours, most serious first. Each item links to its page. It is the answer of `IJobScheduler.GetHealthAsync()`, the same as the MCP tool [`get_health`](mcp.md#health) and `GET /cronlyn/api/v1/health`. With nothing to report, the panel says so in one line.
+The Overview opens with a **Needs attention** panel: jobs whose alert rules are broken (failing, slow, a missed deadline, no success within their `RequireSuccessWithin` window), waiting jobs no live node can run, dead-lettered jobs per job name, paused recurring jobs and queues (who paused them, when and why), and nodes that died in the last 24 hours, most serious first. Each item links to its page. It is the answer of `IJobScheduler.GetHealthAsync()`, the same as the MCP tool [`get_health`](mcp.md#health) and `GET /cronlyn/api/v1/health`. With nothing to report, the panel says so in one line.
 
 ## Live activity
 
-When a job starts, succeeds or fails, the dashboard shows the new state without a page reload. An open page reads the storage again every second, so it also shows jobs run by other nodes or by another app. A refresh keeps the scroll position, the focus and what you are typing in a form. The top bar shows **Live** while the page is connected (**Reconnecting** while the connection is retried, **Offline** once it gives up or the session is paused), and the number of pending approval requests you may see next to **Approvals**. When the live connection drops (the app stops or restarts), a dialog says so and tries again on its own; if it gives up, **Retry** tries once more, and after a server restart **Reload the page** opens a fresh session.
+When a job starts, succeeds or fails, the dashboard shows the new state without a page reload. An open page reads the storage again every second, so it also shows jobs run by other nodes or by another app. A refresh keeps the scroll position, the focus and what you are typing in a form. The top bar shows **Live** while the page is connected (**Reconnecting** while the connection is retried, **Offline** once it gives up or the session is paused), and the sidebar the number of pending approval requests you may see next to **Approvals**. When the live connection drops (the app stops or restarts), a banner under the top bar says so and the page tries again on its own, while it stays readable; if it gives up, **Retry** tries once more, and after a server restart **Reload the page** opens a fresh session.
 
 ## Reading the pages
 
 - Each of the 8 states has its colour, its icon and a plain name: Scheduled, Enqueued, Running, Succeeded, Skipped, Expired, Cancelled, Dead-lettered. Running is the only one that moves, and it stops moving when the system asks for reduced motion.
 - Times are relative ("2 min ago", "in 4 h 32 min"); hover one to see the exact UTC time. Log lines keep their UTC clock time. Every execution shows how long it ran, or has been running.
-- Every page below the jobs list has a breadcrumb (**Jobs › job › Execution**, **Approvals › Request #3**), and the browser tab names the page.
+- Every page below a page of the sidebar has a breadcrumb (**Runs › job › Execution**, **Approvals › Request #3**), and the browser tab names the page.
 - An execution's payload is folded under **Payload**, shown only to users with `jobs:write` (others see `[REDACTED]`); see [Payloads](security.md#payloads).
 - An execution's page shows its tags, and each attempt's [run report](jobs.md#run-report): the summary and the named metrics the job recorded, secrets in the summary redacted.
 - A stack trace is folded under **Stack trace**, with redacted secrets and file paths cut to their last folder (`…/Billing/Invoices.cs:line 42`). **Show full file paths** reveals the paths as the exception recorded them.
 - The dashboard follows the system's light or dark setting. The button at the right of the top bar switches theme; the choice is kept in the browser (`localStorage`).
 - The pages work on a phone: tables become one card per row, and buttons and fields are large enough to tap.
+- A queue opens in a side sheet at the right edge: a dialog that takes the focus, closed by its **Close** button or Escape, which gives the focus back to the queue.
+- After an action, a toast at the bottom says what happened for 6 seconds and offers the real inverse action when there is one, never an undo: pausing `emails` says "Paused emails. Running jobs finish; nothing new is claimed." with **Resume**, and resuming it offers **Pause again**. The inverse is an action of its own, recorded in the audit log, with a toast of its own ("Resumed queue: emails.").
 
 ## Search and filter
 
-Above the executions list, one link per state shows how many executions are in it (left out when [rules for single jobs](security.md#rules-for-single-jobs) are set, since a count would reveal the jobs a rule hides); **Dead-lettered** is the link `/cronlyn?state=DeadLettered`. The list has a search form: job name, state, queue, [tags](jobs.md#tags) and a creation time range (`from` inclusive, `to` exclusive). The criteria combine, and the name, queue and tags match exactly. A tag is written `key:value`, for example `order:981`; the filter can hold several, and a job must carry them all. Each row shows its job's tags, and clicking one adds it to the filter. The filter is the page's query string, for example `/cronlyn?name=import-catalog&state=Enqueued&queue=bulk&from=2026-12-04T09:00&to=2026-12-04T10:00` or `/cronlyn?tag=order:981&tag=customer:42`, so a filtered list is a link you can share: a viewer who opens it sees the same executions. Times without an offset are UTC. The list shows 50 executions a page, with an **Older** link to the next page.
+On the Runs page, one link per state shows how many executions are in it (left out when [rules for single jobs](security.md#rules-for-single-jobs) are set, since a count would reveal the jobs a rule hides); the dead-lettered ones have their own page, `/cronlyn/dead-letters`. The list has a search form: job name, state, queue, [tags](jobs.md#tags) and a creation time range (`from` inclusive, `to` exclusive). The criteria combine, and the name, queue and tags match exactly. A tag is written `key:value`, for example `order:981`; the filter can hold several, and a job must carry them all. Each row shows its job's tags, and clicking one adds it to the filter. The filter is the page's query string, for example `/cronlyn/runs?name=import-catalog&state=Enqueued&queue=bulk&from=2026-12-04T09:00&to=2026-12-04T10:00` or `/cronlyn/runs?tag=order:981&tag=customer:42`, so a filtered list is a link you can share: a viewer who opens it sees the same executions. Times without an offset are UTC. The list shows 50 executions a page, with an **Older** link to the next page.
 
-When the filter's state is `DeadLettered`, a user with `jobs:write` also sees **Retry all** and how many jobs it would replay (only the jobs the [rules](security.md#rules-for-single-jobs) let the user retry are counted): it replays every dead-lettered job that matches the filter, not only the page shown, through `IJobScheduler.RetryManyAsync` (see [Execution](execution.md#change-many-jobs-at-once)). Each replay is recorded in the audit log with the operator's identity.
+On the Dead letters page (or with the state `DeadLettered`), a user with `jobs:write` also sees **Retry all** and how many jobs it would replay (only the jobs the [rules](security.md#rules-for-single-jobs) let the user retry are counted): it replays every dead-lettered job that matches the filter, not only the page shown, through `IJobScheduler.RetryManyAsync` (see [Execution](execution.md#change-many-jobs-at-once)). Each replay is recorded in the audit log with the operator's identity.
 
 ## Audit log
 
@@ -85,8 +112,7 @@ Secrets in log lines, logged exceptions and attempt errors (passwords, keys and 
 
 ## Recurring jobs
 
-A job type can have several [recurring jobs](scheduling.md#recurring-jobs-and-their-names), one per customer for example. The jobs page lists every recurring job (the job type follows its name when they differ), with its schedule and time zone and its next run, **Paused** (the reason on hover, when one was given) or **Ended** once its end or its maximum number of occurrences is reached. A filter on a job name also keeps the recurring jobs of that job type.
-
+A job type can have several [recurring jobs](scheduling.md#recurring-jobs-and-their-names), one per customer for example. The Schedules page lists every recurring job, soonest first (the job type follows its name when they differ), with its schedule and time zone and its next run, **Paused** (the reason on hover, when one was given) or **Ended** once its end or its maximum number of occurrences is reached.
 A job's page, `<dashboard path>/jobs/<job name>`, has a panel per recurring job of the job type (the first 100), each with:
 
 - its schedule as written (the cron expression, or the interval) and in words ("Every day at 02:00", "Every 45 minutes"), and its time zone;
@@ -106,7 +132,7 @@ The page of a recurring job whose name is not a job type's, such as `<dashboard 
 - **Remove** a recurring job added at runtime. Remove asks first, in the page: **Remove for good** or **Keep it**. It needs `jobs:write` (the action `Unschedule`); the scheduler records it in the audit log as `remove-recurring`. A recurring job declared in code or configuration has no Remove button: the next start would bring it back; see [Code, configuration and runtime](scheduling.md#code-configuration-and-runtime).
 - **Why it does not run**: a job's page lists what holds it back (paused, queue paused, missed occurrence, skipped or postponed by a calendar, ended, no node with its role, a limit, not due yet), checked every second; see [Why didn't a job run?](execution.md#why-didnt-a-job-run). Read-only.
 - **Backfill** a past range of a recurring job from its page: times in UTC, **Preview** lists how many occurrences the range holds, **Backfill** creates the missing executions; see [Backfill a past range](scheduling.md#backfill-a-past-range).
-- **Pause** or **resume** a whole queue, from the Queues panel of the home page, with an optional reason; see [Pause a queue](execution.md#pause-a-queue). The panel lists the queues this app knows, highest priority first, and shows a paused queue as "Paused by `alice@example.com` 2 h ago: Mail provider outage".
+- **Pause** or **resume** a whole queue from the Queues page: from its row, or from its side sheet, which also takes an optional reason and links to the queue's runs; see [Pause a queue](execution.md#pause-a-queue). The page lists the queues this app knows, highest priority first, and shows a paused queue as "Paused by `alice@example.com` 2 h ago: Mail provider outage".
 - **Approve or reject** an approval request: an agent's destructive call, see [MCP server](mcp.md#human-approval), or a workflow's approval step, see [Workflows](workflows.md#wait-for-human-approval). The approval list shows the pending requests, newest first, and each request has its page at `<dashboard path>/approvals/<id>`. Only a user with `approvals:decide` (without `cronlyn.AddSecurity`: a user in the role `CronlynApprover`) sees the **Approve** and **Reject** buttons, with an optional comment, and the server refuses anyone else with `CRN-APPROVAL-FORBIDDEN`.
 - **Explain** a failure, from a failed or dead-lettered execution's page: its summary, probable cause and suggested fixes, written by the registered `IFailureExplainer` (an LLM with `Cronlyn.AI`, rules otherwise, secrets redacted); see [Failure diagnosis](mcp.md#failure-diagnosis). It changes nothing, so `jobs:read` is enough.
 
@@ -116,13 +142,13 @@ Retry and Trigger are the main actions of their page; an action that does not ap
 
 ## Alerts
 
-The home page has an **Alerts** panel when [alerts](alerts.md) are configured. It lists the channels by name and type (Slack, Teams, Webhook), never their URLs. What is wrong ("sync-invoices is failing") shows in the home page's **Needs attention** panel, with the other [health items](alerts.md#what-alerts), each with when it started and a link to the job's page. A user with `jobs:write` sees **Send test alert** next to each channel: it posts a test message at once and shows the channel's answer; it is recorded in the audit log as `send-test-alert`, with the channel's name as its target.
+The Alerts page lists the [alert](alerts.md) channels by name and type (Slack, Teams, Webhook), never their URLs. What is wrong ("sync-invoices is failing") shows in the Overview's **Needs attention** panel, with the other [health items](alerts.md#what-alerts), each with when it started and a link to the job's page. A user with `jobs:write` sees **Send test alert** next to each channel: it posts a test message at once and shows the channel's answer; it is recorded in the audit log as `send-test-alert`, with the channel's name as its target.
 
 ## LLM cost
 
 For [LLM jobs](llm-jobs.md#cost-per-execution-and-per-day) whose model has a price, the dashboard shows what the calls cost:
 
-- the jobs page, today's estimated spend (UTC day) and the 6 days before, per currency;
+- the Overview, today's estimated spend (UTC day) and the 6 days before, per currency;
 - an execution's page, the model, the input and output tokens and the estimated cost of all its attempts.
 
 The amounts are estimates, from the token counts the provider returns and the prices you configured: check your provider's invoice for the real figure.
@@ -130,3 +156,5 @@ The amounts are estimates, from the token counts the provider returns and the pr
 ## Hosting
 
 The dashboard runs on Blazor Server, which is not compatible with NativeAOT. It serves Blazor's script and its stylesheet below its own path, from the app's static web assets: host it in a project that uses the `Microsoft.NET.Sdk.Web` SDK. If that project has no `.razor` file of its own, add `<RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>` to its `PropertyGroup`, or Blazor's script is not part of the app and the dashboard never becomes interactive. ASP.NET Core serves static web assets from the build output only in the `Development` environment, and from the published output otherwise: a `dotnet run` in `Production` gets a dashboard without its stylesheet that never becomes interactive. To use it with an AOT app, host the dashboard in a separate, non-AOT app that points at the same storage.
+
+The dashboard's stylesheet (its components come from [DaisyBlazor](https://www.nuget.org/packages/DaisyBlazor.Components), on daisyUI with a theme generated from the brand colours) is compiled into the package: a host app needs no Tailwind and no Node. Building `Cronlyn.Dashboard` from source downloads the Tailwind CLI once.

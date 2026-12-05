@@ -24,7 +24,7 @@ builder.Services.AddCronlyn(cronlyn =>
 
 ## What alerts
 
-Alerts follow the scheduler's [health](observability.md#health-checks): four kinds of health item belong to a job, and a job with channels sends one message when such an item appears (`opened`) and one when it goes (`recovered`). While it stays, nothing more is sent for it. `IJobScheduler.GetHealthAsync`, the dashboard home page, the MCP tool `get_health` and the [per-job health check](observability.md#per-job-health) show the same items, whether or not the job alerts anyone.
+Alerts follow the scheduler's [health](observability.md#health-checks): four kinds of health item belong to a job, and a job with channels sends one message when such an item appears (`opened`) and one when it goes (`recovered`). While it stays, nothing more is sent for it. `IJobScheduler.GetHealthAsync`, the dashboard's Overview, the MCP tool `get_health` and the [per-job health check](observability.md#per-job-health) show the same items, whether or not the job alerts anyone.
 
 | Health item | Appears when | Goes when | Set with |
 | --- | --- | --- | --- |

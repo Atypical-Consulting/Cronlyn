@@ -143,6 +143,9 @@ The analyzers ship inside the `Cronlyn` package.
 | MCP page size | 50 items (every list and bulk tool) |
 | Waiting for a job over MCP and the API (`waitSeconds`, `?wait=`) | At most 60 seconds |
 | Dashboard page size | 50 items (executions list, audit log) |
+| Dashboard counts | As is below 1 000, then in metric form with one decimal (`490.2k`, any server culture), the exact value on hover |
+| Dashboard toast | 6 seconds on screen |
+| Dashboard command palette | ⌘K or Ctrl+K; 8 results at most, pages first |
 | Dashboard theme | Follows the system's light or dark setting; the toggle in the top bar overrides it, stored in the browser (`localStorage`) |
 | Approver role without `cronlyn.AddSecurity` | `CronlynApprover` |
 | API key scheme | `CronlynApiKey`; keys in `Authorization: Bearer` or `X-Api-Key`, accepted by the MCP endpoint and the HTTP API; audit actor `api-key:<name>` |
