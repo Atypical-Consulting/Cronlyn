@@ -39,6 +39,9 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | [MCP server](mcp.md) | Tools, permissions, dry runs, approvals, health, failure diagnosis, secret redaction |
 | [HTTP API](api.md) | REST routes, OpenAPI, ProblemDetails errors, the remote client for client-mode apps |
 | [Testing](testing.md) | Fake clock, in-memory storage |
+| [Production checklist](production.md) | The storage, node, job, security and monitoring settings to review before going live |
+| [Troubleshooting](troubleshooting.md) | A job that does not run, runs twice or stays running, build and startup errors, refused calls, missing alerts |
+| [Upgrading](upgrading.md) | What to change from one version to the next, starting with 0.1 to 0.2 |
 | [Reference](reference.md) | Error codes, analyzers, metrics, defaults, docs for coding assistants, project and item templates |
 
 ## Packages
