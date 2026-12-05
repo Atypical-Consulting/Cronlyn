@@ -3,6 +3,12 @@
   "icon": "icon.png",
   "symbolInfo": [
     {
+      "id": "Framework",
+      "name": { "text": "Framework" },
+      "description": { "text": "The target framework: .NET 11 (default) or .NET 10 (LTS)." },
+      "isVisible": true
+    },
+    {
       "id": "Storage",
       "name": { "text": "Storage" },
       "description": { "text": "Where Cronlyn stores its jobs: SQLite (default), PostgreSQL, SQL Server, MySQL, Redis or in memory." },

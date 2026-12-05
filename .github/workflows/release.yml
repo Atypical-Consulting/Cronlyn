@@ -60,6 +60,7 @@ jobs:
       - run: dotnet build Cronlyn.slnx -warnaserror
       - name: Test (v1 and v2, without Docker and slow suites; CI ran the rest on this commit)
         run: dotnet test --no-build -- --filter-not-trait "Category=infra" --filter-not-trait "Category=slow"
+      # Each package holds lib/net10.0 and lib/net11.0 (src/Directory.Build.props); package validation compares the two.
       - name: Pack (with package validation)
         run: dotnet pack Cronlyn.slnx -c Release -o artifacts/packages
       - id: login

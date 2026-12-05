@@ -1,6 +1,6 @@
 # Cronlyn
 
-> Cronlyn is an open-source job scheduler for .NET 11, in the class of TickerQ, Hangfire and Quartz.NET. LLM calls run as first-class jobs, and AI agents can operate the scheduler through a built-in MCP server.
+> Cronlyn is an open-source job scheduler for .NET 10 and .NET 11, in the class of TickerQ, Hangfire and Quartz.NET. LLM calls run as first-class jobs, and AI agents can operate the scheduler through a built-in MCP server.
 
 ## Start
 

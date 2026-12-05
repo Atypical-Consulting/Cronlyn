@@ -37,6 +37,16 @@ Feature: Project scaffolding
     And the project has no connection string
     And after "dotnet run" the dashboard answers local requests at "/cronlyn"
 
+  Scenario Outline: Choose the target framework
+    When I run "<command>"
+    Then the project targets "<framework>" with the EF Core <efcore> packages
+    And the project builds
+
+    Examples:
+      | command                                       | framework | efcore |
+      | dotnet new cronlyn-worker                     | net11.0   | 11     |
+      | dotnet new cronlyn-worker --framework net10.0 | net10.0   | 10     |
+
   Scenario: Create a worker without the dashboard
     When I run "dotnet new cronlyn-worker --no-dashboard"
     Then the project does not reference "Cronlyn.Dashboard"

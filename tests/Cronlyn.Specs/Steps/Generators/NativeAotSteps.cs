@@ -42,7 +42,10 @@ public sealed partial class NativeAotSteps(CronlynTestContext context)
     {
         var root = RepositoryRoot();
         var sample = Path.Combine(root, "tests", "Cronlyn.AotSample");
-        var output = Path.Combine(sample, "bin", "aot");
+        // The sample targets the framework these specs run on (net11.0, or net10.0 with -p:CronlynTargetFramework=net10.0): each
+        // run checks the Cronlyn package's NativeAOT and trimming on that framework.
+        var framework = $"net{Environment.Version.Major}.0";
+        var output = Path.Combine(sample, "bin", "aot", framework);
         var stamp = Path.Combine(output, ".publish-stamp");
         var executable = Path.Combine(output, OperatingSystem.IsWindows() ? "Cronlyn.AotSample.exe" : "Cronlyn.AotSample");
 
@@ -63,13 +66,13 @@ public sealed partial class NativeAotSteps(CronlynTestContext context)
             }
 
             // An up-to-date ILC step prints no warnings, which would hide them: start from clean intermediates.
-            foreach (var dir in new[] { output, Path.Combine(sample, "obj", "Release") }.Where(Directory.Exists))
+            foreach (var dir in new[] { output, Path.Combine(sample, "obj", "Release", framework) }.Where(Directory.Exists))
             {
                 Directory.Delete(dir, recursive: true);
             }
 
             var (exitCode, log) = await RunProcessAsync("dotnet",
-                ["publish", Path.Combine(sample, "Cronlyn.AotSample.csproj"), "-c", "Release", "-o", output, "-nologo", "-tl:off"],
+                ["publish", Path.Combine(sample, "Cronlyn.AotSample.csproj"), "-c", "Release", "-o", output, $"-p:CronlynTargetFramework={framework}", "-nologo", "-tl:off"],
                 TimeSpan.FromMinutes(10));
             exitCode.ShouldBe(0, $"dotnet publish failed:\n{log}");
 

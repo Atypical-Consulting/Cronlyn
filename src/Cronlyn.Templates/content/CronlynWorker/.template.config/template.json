@@ -15,6 +15,17 @@
   "preferNameDirectory": true,
   "defaultName": "CronlynWorker",
   "symbols": {
+    "Framework": {
+      "type": "parameter",
+      "datatype": "choice",
+      "defaultValue": "net11.0",
+      "replaces": "net11.0",
+      "description": "The target framework of the project.",
+      "choices": [
+        { "choice": "net11.0", "description": ".NET 11." },
+        { "choice": "net10.0", "description": ".NET 10 (LTS)." }
+      ]
+    },
     "Storage": {
       "type": "parameter",
       "datatype": "choice",
@@ -59,6 +70,45 @@
       "datatype": "bool",
       "defaultValue": "false",
       "description": "Do not restore the project's packages after creating it."
+    },
+    "EfCoreVersion": {
+      "type": "generated",
+      "generator": "switch",
+      "replaces": "EFCORE_VERSION",
+      "parameters": {
+        "evaluator": "C++",
+        "datatype": "string",
+        "cases": [
+          { "condition": "(Framework == 'net10.0')", "value": "10.0.15" },
+          { "condition": "", "value": "11.0.0" }
+        ]
+      }
+    },
+    "NpgsqlVersion": {
+      "type": "generated",
+      "generator": "switch",
+      "replaces": "NPGSQL_VERSION",
+      "parameters": {
+        "evaluator": "C++",
+        "datatype": "string",
+        "cases": [
+          { "condition": "(Framework == 'net10.0')", "value": "10.0.4" },
+          { "condition": "", "value": "11.0.0" }
+        ]
+      }
+    },
+    "MySqlVersion": {
+      "type": "generated",
+      "generator": "switch",
+      "replaces": "MYSQL_VERSION",
+      "parameters": {
+        "evaluator": "C++",
+        "datatype": "string",
+        "cases": [
+          { "condition": "(Framework == 'net10.0')", "value": "10.0.12" },
+          { "condition": "", "value": "11.0.0-preview" }
+        ]
+      }
     },
     "UseSqlite": { "type": "computed", "value": "(Storage == 'sqlite')" },
     "UsePostgres": { "type": "computed", "value": "(Storage == 'postgres')" },

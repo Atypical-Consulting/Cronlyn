@@ -6,4 +6,8 @@
   <PropertyGroup>
     <RequiresAspNetWebAssets Condition="'$(RequiresAspNetWebAssets)' == ''">true</RequiresAspNetWebAssets>
   </PropertyGroup>
+  <!-- The dashboard's own static web assets (cronlyn.css, the fonts...), described by the static web assets SDK at pack time. This file
+       takes the place of the build/Cronlyn.Dashboard.props the SDK would generate (StaticWebAssetsDisableProjectBuildPropsFileGeneration). -->
+  <Import Project="Microsoft.AspNetCore.StaticWebAssetEndpoints.props" />
+  <Import Project="Microsoft.AspNetCore.StaticWebAssets.props" />
 </Project>

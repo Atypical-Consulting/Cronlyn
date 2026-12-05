@@ -189,7 +189,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
             throw new JobThrottledException(closes, $"Job '{job.Name}' waits for its batch window to close at {closes:O}.") { Reason = BatchReason };
         }
 
-        var closesAt = new DateTimeOffset(long.Parse(batch[(batch.LastIndexOf(':', StringComparison.Ordinal) + 1)..], CultureInfo.InvariantCulture), TimeSpan.Zero);
+        var closesAt = new DateTimeOffset(long.Parse(batch[(batch.AsSpan().LastIndexOf(':') + 1)..], CultureInfo.InvariantCulture), TimeSpan.Zero);
         if (now < closesAt)
         {
             throw new JobThrottledException(closesAt, $"Job '{job.Name}' waits for its batch window to close at {closesAt:O}.") { Reason = BatchReason };
@@ -457,7 +457,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
 
     private static readonly TimeSpan OneMinute = TimeSpan.FromMinutes(1);
 
-    /// <summary>The reasons of throttled LLM attempts, in their metadata (<see cref="RateLimiter.ThrottledKey"/>).</summary>
+    /// <summary>The reasons of throttled LLM attempts, in their metadata (<see cref="Engine.RateLimiter.ThrottledKey"/>).</summary>
     internal const string CostLimitReason = RateLimiter.CostLimitReason, TokensPerMinuteReason = RateLimiter.TokensPerMinuteReason,
         ProviderRateLimitReason = RateLimiter.ProviderRateLimitReason, BatchReason = RateLimiter.BatchReason;
 

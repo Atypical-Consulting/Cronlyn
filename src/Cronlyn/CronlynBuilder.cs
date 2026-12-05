@@ -153,7 +153,7 @@ public sealed class CronlynBuilder
     public CronlynBuilder AddJob<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TJob, TPayload>(
         string name, Action<JobBuilder<TPayload>>? configure = null)
         where TJob : class, IJob<TPayload>
-        => AddJob<TJob, TPayload>(name, JsonSerializerOptions.Web.GetTypeInfo<TPayload>(), configure);
+        => AddJob<TJob, TPayload>(name, WebTypeInfo<TPayload>(), configure);
 
     /// <summary>Registers a job with a payload and a result using reflection-based JSON. For tests and non-AOT apps.</summary>
     [RequiresUnreferencedCode("Uses reflection-based JSON serialization. Use the generated Add<ClassName>Job method or pass a JsonTypeInfo.")]
@@ -163,8 +163,8 @@ public sealed class CronlynBuilder
         where TJob : class, IJob<TPayload, TResult>
         => AddJob<TJob, TPayload, TResult>(
             name,
-            JsonSerializerOptions.Web.GetTypeInfo<TPayload>(),
-            JsonSerializerOptions.Web.GetTypeInfo<TResult>(),
+            WebTypeInfo<TPayload>(),
+            WebTypeInfo<TResult>(),
             configure);
 
     private CronlynBuilder Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TJob>(JobDefinition definition)
@@ -195,6 +195,16 @@ public sealed class CronlynBuilder
 
         return JsonSerializer.Serialize((TPayload)payload!, typeInfo);
     }
+
+    // JsonSerializerOptions.GetTypeInfo<T>() is new in .NET 11; the cast does the same on .NET 10.
+    [RequiresUnreferencedCode("Uses reflection-based JSON serialization.")]
+    [RequiresDynamicCode("Uses reflection-based JSON serialization.")]
+    private static JsonTypeInfo<T> WebTypeInfo<T>() =>
+#if NET11_0_OR_GREATER
+        JsonSerializerOptions.Web.GetTypeInfo<T>();
+#else
+        (JsonTypeInfo<T>)JsonSerializerOptions.Web.GetTypeInfo(typeof(T));
+#endif
 }
 
 /// <summary>How long finished executions are kept before the daily cleanup deletes them.</summary>

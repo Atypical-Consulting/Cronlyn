@@ -315,4 +315,15 @@ public sealed partial class ProjectScaffoldingSteps : IDisposable
 
     [GeneratedRegex(@"Include=""(Cronlyn[^""]*)"" Version=""([^""]*)""")]
     private static partial Regex CronlynPackageReference();
+
+    [Then(@"^the project targets ""([^""]+)"" with the EF Core (\d+) packages$")]
+    public void ThenTheProjectTargetsWithTheEfCorePackages(string framework, int efCore)
+    {
+        var csproj = ProjectFile();
+        csproj.ShouldContain($"<TargetFramework>{framework}</TargetFramework>");
+        EfCorePackageReference().Match(csproj).Groups[1].Value.ShouldBe(efCore.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [GeneratedRegex(@"Include=""Microsoft\.EntityFrameworkCore\.Sqlite"" Version=""(\d+)\.")]
+    private static partial Regex EfCorePackageReference();
 }

@@ -19,6 +19,7 @@ dotnet run
 
 `cronlyn-worker` options:
 
+- `-f|--framework net11.0|net10.0` (default `net11.0`): `dotnet new cronlyn-worker -f net10.0` for a project on .NET 10, the LTS release.
 - `--storage sqlite|postgres|sqlserver|mysql|redis|inmemory` (default `sqlite`), with a `localhost` connection string in `appsettings.json`.
 - `--no-dashboard`, `--no-mcp`: leave out the dashboard or the MCP server.
 - `--ai`: adds `Cronlyn.AI` and an LLM job on any OpenAI-compatible endpoint set in `appsettings.json` (LM Studio at `http://localhost:1234/v1` by default, Ollama at `http://localhost:11434/v1`). No key is committed.

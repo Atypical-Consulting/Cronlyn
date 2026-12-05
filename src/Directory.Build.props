@@ -8,6 +8,16 @@
     <Version>0.1.0</Version> <!-- x-release-please-version -->
   </PropertyGroup>
 
+  <!--
+    Every package ships for .NET 10 (the LTS release most teams run) and .NET 11. Dependencies that follow the platform (EF Core,
+    ASP.NET Core, Microsoft.Extensions) get the matching major in Directory.Packages.props. The generator stays netstandard2.0
+    (Roslyn loads it) and the template pack has no assembly.
+  -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'Cronlyn.Generators' and '$(MSBuildProjectName)' != 'Cronlyn.Templates'">
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <TargetFramework />
+  </PropertyGroup>
+
   <!-- NuGet package metadata, shared by every package. Each project sets its own Description and appends to PackageTags. -->
   <PropertyGroup>
     <Authors>Atypical Consulting</Authors>

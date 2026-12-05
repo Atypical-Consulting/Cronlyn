@@ -563,7 +563,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
 
     private static (double Score, string Id) ParseCursor(string cursor)
     {
-        var sep = cursor.LastIndexOf('_', StringComparison.Ordinal);
+        var sep = cursor.AsSpan().LastIndexOf('_');
         return sep > 0 && double.TryParse(cursor.AsSpan(0, sep), NumberStyles.Float, CultureInfo.InvariantCulture, out var score)
             ? (score, cursor[(sep + 1)..])
             : throw new ArgumentException($"Invalid cursor '{cursor}'.", nameof(cursor));

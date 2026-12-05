@@ -11,7 +11,7 @@
   <a href="https://github.com/Atypical-Consulting/Cronlyn/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Atypical-Consulting/Cronlyn/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://www.nuget.org/packages/Cronlyn"><img alt="NuGet" src="https://img.shields.io/nuget/vpre/Cronlyn?label=nuget"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
-  <a href="https://dotnet.microsoft.com/download/dotnet/11.0"><img alt=".NET 11" src="https://img.shields.io/badge/.NET-11-512BD4"></a>
+  <a href="https://dotnet.microsoft.com/download"><img alt=".NET 10 and 11" src="https://img.shields.io/badge/.NET-10%20%7C%2011-512BD4"></a>
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@
   <a href="https://atypical-consulting.github.io/Cronlyn/benchmarks/">Benchmarks</a>
 </p>
 
-Cronlyn is an open-source job scheduler for .NET 11.
+Cronlyn is an open-source job scheduler for .NET 10 and .NET 11.
 
 - **LLM calls are first-class jobs**: typed structured output, token budgets, tokens-per-minute limits, HTTP 429 handling, daily cost limits, model fallback, and no double billing after a crash.
 - **AI agents can operate it** through a built-in MCP server, with permissions, dry runs and an audit log.
@@ -31,7 +31,7 @@ Cronlyn is an open-source job scheduler for .NET 11.
 
 ## Quick start
 
-From [Getting started](https://atypical-consulting.github.io/Cronlyn/docs/getting-started.html): an ASP.NET Core app on .NET 11 with PostgreSQL storage.
+From [Getting started](https://atypical-consulting.github.io/Cronlyn/docs/getting-started.html): an ASP.NET Core app on .NET 10 or .NET 11 with PostgreSQL storage.
 
 **1. Install.**
 

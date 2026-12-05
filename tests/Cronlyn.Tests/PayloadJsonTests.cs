@@ -58,8 +58,8 @@ public class PayloadJsonTests
     [Fact]
     public void Attributes_rename_skip_and_conditionally_skip_properties()
     {
-        var info = CronlynJsonMetadata.Get<Envelope>().Options.GetTypeInfo<Settings>();
-        var json = JsonSerializer.Serialize(new Settings { Name = "n", Secret = "s", Note = null, Retries = 0, Always = null }, info);
+        var options = CronlynJsonMetadata.Get<Envelope>().Options;
+        var json = JsonSerializer.Serialize(new Settings { Name = "n", Secret = "s", Note = null, Retries = 0, Always = null }, options);
         json.ShouldContain("\"display_name\":\"n\"");
         json.ShouldNotContain("Secret", Case.Insensitive);
         json.ShouldNotContain("note");
@@ -69,7 +69,7 @@ public class PayloadJsonTests
         json.ShouldNotContain("shared");
         json.ShouldNotContain("hidden");
 
-        var read = (Settings)JsonSerializer.Deserialize("{\"display_name\":\"x\",\"secret\":\"leak\",\"retries\":2,\"levels\":[2]}", info)!;
+        var read = JsonSerializer.Deserialize<Settings>("{\"display_name\":\"x\",\"secret\":\"leak\",\"retries\":2,\"levels\":[2]}", options)!;
         (read.Name, read.Secret, read.Retries).ShouldBe(("x", "", 2));
         read.Levels.ShouldBe([Priority.Urgent]);
     }

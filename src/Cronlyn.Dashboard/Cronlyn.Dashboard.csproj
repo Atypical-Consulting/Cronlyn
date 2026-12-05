@@ -6,6 +6,7 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <!-- Razor generates the components public, with a nullable-oblivious BuildRenderTree: they stay in the API baseline, without RS0041. -->
     <NoWarn>$(NoWarn);RS0041</NoWarn>
+    <StaticWebAssetsDisableProjectBuildPropsFileGeneration>true</StaticWebAssetsDisableProjectBuildPropsFileGeneration>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,7 +26,9 @@
   </Target>
 
   <ItemGroup>
-    <None Include="build/Cronlyn.Dashboard.props" Pack="true" PackagePath="build;buildTransitive" />
+    <!-- build/Cronlyn.Dashboard.props replaces the one the static web assets SDK generates (which only imports its two props files, as ours
+         does): the SDK's buildMultiTargeting and buildTransitive props import it. -->
+    <None Include="build/Cronlyn.Dashboard.props" Pack="true" PackagePath="build" />
     <InternalsVisibleTo Include="Cronlyn.Specs" />
   </ItemGroup>
 
