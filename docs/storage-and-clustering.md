@@ -9,7 +9,7 @@ Cronlyn stores jobs in the database your application already uses. Several insta
 | PostgreSQL | `Cronlyn.EntityFrameworkCore` | `cronlyn.UseEntityFrameworkCore<AppDbContext>()` with a DbContext on Npgsql |
 | SQL Server | `Cronlyn.EntityFrameworkCore` | same, with a DbContext on SQL Server |
 | SQLite | `Cronlyn.EntityFrameworkCore` | same, with a DbContext on SQLite |
-| MySQL | `Cronlyn.EntityFrameworkCore` | same, with a DbContext on MySQL through Oracle's `MySql.EntityFrameworkCore` (Pomelo has no EF Core 11 release yet) |
+| MySQL | `Cronlyn.EntityFrameworkCore` | same, with a DbContext on MySQL through Oracle's `MySql.EntityFrameworkCore` (Pomelo has no EF Core 11 release yet). Its license is `GPL-2.0-only WITH Universal-FOSS-exception-1.0`, which NuGet asks you to accept, and on .NET 11 it is a prerelease (`11.0.0-preview`) |
 | Redis | `Cronlyn.Redis` | `cronlyn.UseRedis("localhost:6379")`; a cluster, Sentinel and TLS too, see [below](#redis-cluster-sentinel-and-tls) |
 | In memory | `Cronlyn` | `cronlyn.UseInMemory()` |
 

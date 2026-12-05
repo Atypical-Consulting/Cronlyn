@@ -100,6 +100,7 @@ Feature: LLM jobs
   Scenario: Trace LLM calls with OpenTelemetry GenAI conventions
     When an LLM job runs
     Then the span includes the model name, input tokens and output tokens
+    And the span is named "chat default", with "gen_ai.operation.name" "chat" and the job id in "cronlyn.job.id"
     And prompt and response content are not recorded unless RecordContent is enabled
 
   Scenario: Expose a job type as a tool for an LLM

@@ -8,6 +8,7 @@ Feature: Observability
     Given a job is enqueued while the current trace id is "4bf92f3577b34da6a3ce929d0e0e4736"
     When the job runs later on another node
     Then the job span has a link to trace "4bf92f3577b34da6a3ce929d0e0e4736"
+    And the job span is named "traced-job", with "cronlyn.job.attempt" 1 and "cronlyn.job.outcome" "Succeeded"
 
   Scenario: Publish standard metrics
     When jobs run

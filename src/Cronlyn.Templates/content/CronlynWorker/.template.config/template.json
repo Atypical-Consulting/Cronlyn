@@ -35,7 +35,7 @@
         { "choice": "sqlite", "description": "SQLite through EF Core, in a local cronlyn.db file. Single node." },
         { "choice": "postgres", "description": "PostgreSQL through EF Core (Npgsql)." },
         { "choice": "sqlserver", "description": "SQL Server through EF Core." },
-        { "choice": "mysql", "description": "MySQL through EF Core (Oracle's MySql.EntityFrameworkCore)." },
+        { "choice": "mysql", "description": "MySQL through EF Core (Oracle's MySql.EntityFrameworkCore: GPL-2.0-only WITH Universal-FOSS-exception-1.0, a prerelease on net11.0)." },
         { "choice": "redis", "description": "Redis (Cronlyn.Redis)." },
         { "choice": "inmemory", "description": "In memory: jobs are lost on restart. For tests and single-process tools." }
       ]

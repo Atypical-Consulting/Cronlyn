@@ -63,11 +63,13 @@ The analyzers ship inside the `Cronlyn` package.
 | `Meter` | `Cronlyn` |
 | Metrics | `cronlyn.jobs.executed`, `cronlyn.jobs.failed`, `cronlyn.jobs.duration`, `cronlyn.jobs.start_delay`, `cronlyn.jobs.running`, `cronlyn.jobs.misfired`, `cronlyn.queue.depth`, `cronlyn.queue.oldest_due_age`, `cronlyn.storage.duration`, `cronlyn.alerts.sent`, `cronlyn.alerts.failed` |
 | Metric tags | `cronlyn.job.name`, `cronlyn.queue.name`, `cronlyn.storage.operation`, `cronlyn.alert.channel`, `error.type` |
+| Execution span | Named after the job, kind `Consumer`, one per attempt; tags `cronlyn.job.name`, `cronlyn.queue.name`, `cronlyn.job.id`, `cronlyn.job.attempt` and `cronlyn.job.outcome` (`Succeeded`, `Failed`, `TimedOut`, `Cancelled`, `Skipped`, `Released` or `Throttled`) |
 | Storage spans | `cronlyn.storage.<operation>`, only under a current span |
 | Log scope properties | `JobId`, `JobName`, `Attempt` |
 | Script span attribute | `cronlyn.script.exit_code` ([Python jobs](python-jobs.md), [Node.js jobs](node-jobs.md)) |
 | Health checks | `cronlyn-storage`; `cronlyn-job:<name>` for each job with `RequireSuccessWithin` or `RequireSuccessBy` |
 | Health check tag | `cronlyn` |
+| LLM span | `chat {model}`, kind `Client`, one per model call; tags `gen_ai.operation.name` (`chat`) and, when a job makes the call, `cronlyn.job.id` |
 | LLM span attributes | `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`; with `RecordContent`, `gen_ai.input.messages` and `gen_ai.output.messages` |
 | LLM attempt metadata | `llm.alias`, `llm.model`, `llm.input_tokens`, `llm.output_tokens`, `llm.cost`, `llm.currency` (models with a price), `llm.fallback` |
 | Calendar metadata | `cronlyn.skip_reason` (a `Skipped` execution: holiday, calendar rule, overlap), `cronlyn.postponed_from` (UTC, ISO 8601) and `cronlyn.postpone_reason` (a postponed execution) |
@@ -77,7 +79,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Failed attempt metadata | `cronlyn.event`: `DeadLettered` or `RetryScheduled`, and `cronlyn.next_attempt_at` (UTC, ISO 8601) for a retry: the [event](api.md#event-stream) the attempt's end made, kept when the job is retried by hand |
 | Job event kinds | `Started`, `Succeeded`, `RetryScheduled`, `DeadLettered`, `Cancelled`, `Skipped`, `Expired` |
 | Health item kinds that alert | `Failing`, `Slow`, `MissedDeadline`, `NoRecentSuccess`; also the first items of `IJobScheduler.GetHealthAsync`, `get_health` and `GET /v1/health`, one per job (one per execution for `Slow`) |
-| Log events | `CostLimitReached` (warning), `LlmUsageNotRecorded` (warning), `JobEventHandlerFailed` (warning), `JobEventsDropped` (warning, at most once a minute), `AlertNotSent` (warning), `AlertDropped` (error), `AlertCheckFailed` (warning), `ThroughputCountsDropped` (warning, at most once a minute), `FileNotMoved` (warning), `JobChangeReadFailed` (warning, the API's event stream; retried a second later) |
+| Log events | `CostLimitReached` (warning), `LlmUsageNotRecorded` (warning), `JobEventHandlerFailed` (warning), `JobEventsDropped` (warning, at most once a minute), `AlertNotSent` (warning), `AlertDropped` (error), `AlertCheckFailed` (warning), `ThroughputCountsDropped` (warning, at most once a minute), `FileNotMoved` (warning), `JobChangeReadFailed` (warning, the API's event stream; retried a second later); [Python](python-jobs.md) and [Node.js](node-jobs.md) jobs: `ScriptStarting` (information), `ScriptOutput` (information, one per standard output line), `ScriptError` (warning, one per standard error line), `ScriptReportInvalid` (warning), `ScriptMetricRefused` (warning) |
 | Throughput counters | `cronlyn:throughput:m:{yyyyMMddHHmm}:{State}`, `cronlyn:throughput:h:{yyyyMMddHH}:{State}`, `cronlyn:throughput:d:{yyyyMMdd}:{State}`; UTC, `{State}` a final state or `Running` (minute only); read with `IJobScheduler.GetThroughputAsync` |
 
 ## Defaults
@@ -160,7 +162,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Dashboard theme | Follows the system's light or dark setting; the toggle in the top bar overrides it, stored in the browser (`localStorage`) |
 | Approver role without `cronlyn.AddSecurity` | `CronlynApprover` |
 | API key scheme | `CronlynApiKey`; keys in `Authorization: Bearer` or `X-Api-Key`, accepted by the MCP endpoint and the HTTP API; audit actor `api-key:<name>` |
-| Audit sources | `code`, `dashboard`, `mcp`, `api` |
+| Audit sources | `code`, `dashboard`, `mcp`, `api`, `webhook` |
 | OIDC preset cookie | `cronlyn.<scheme>`, HTTP-only, `SameSite=Lax`, 8 hours, sliding |
 | Open dashboard revalidation (`s.DashboardRevalidationInterval`) | The sign-in cookie's expiry on every action; `RevalidateDashboardUser` checks every 1 minute |
 | Approving your own approval request | Refused (four-eyes), whatever your permissions |
