@@ -984,7 +984,59 @@ public abstract class StorageContractTests
         (await h.Storage.MarkDeadNodesAsync(T0.AddHours(1), T0.AddHours(1), Ct)).ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task A_node_keeps_the_queues_it_claims()
+    {
+        await using var h = await CreateAsync();
+        await h.Storage.HeartbeatAsync(new NodeInfo { NodeId = "api-1", StartedAt = T0 }, T0, Ct);
+        await h.Storage.HeartbeatAsync(new NodeInfo { NodeId = "worker-1", Queues = ["bulk", "default"], StartedAt = T0 }, T0, Ct);
+
+        var nodes = (await h.Storage.GetNodesAsync(Ct)).OrderBy(n => n.NodeId, StringComparer.Ordinal).ToList();
+        nodes.Select(n => n.Queues).ShouldBe([null, ["bulk", "default"]]);
+    }
+
+    [Fact]
+    public async Task Only_a_job_that_has_not_started_is_updated()
+    {
+        await using var h = await CreateAsync();
+        var scheduled = Job(state: JobState.Scheduled, due: T0.AddHours(1)) with { Payload = """{"v":1}""" };
+        await h.Storage.EnqueueAsync(scheduled, Ct);
+        var running = await JobInStateAsync(h.Storage, JobState.Running, T0);
+
+        (await h.Storage.UpdatePendingJobAsync(scheduled.Id, T0.AddHours(2), """{"v":2}""", 3, T0, Ct)).ShouldBeTrue();
+        var moved = await h.Storage.GetJobAsync(scheduled.Id, Ct);
+        (moved!.State, moved.DueAt, moved.Payload, moved.PayloadVersion).ShouldBe((JobState.Scheduled, T0.AddHours(2), """{"v":2}""", 3));
+
+        // A due time in the past makes it due now; no payload leaves the payload as it is.
+        (await h.Storage.UpdatePendingJobAsync(scheduled.Id, T0.AddHours(-1), null, 1, T0, Ct)).ShouldBeTrue();
+        var due = await h.Storage.GetJobAsync(scheduled.Id, Ct);
+        (due!.State, due.DueAt, due.Payload, due.PayloadVersion).ShouldBe((JobState.Enqueued, T0, """{"v":2}""", 3));
+        (await h.Storage.TryAcquireAsync(Acquire(now: T0), Ct))!.Job.Id.ShouldBe(scheduled.Id);
+
+        (await h.Storage.UpdatePendingJobAsync(running, T0.AddHours(2), null, 1, T0, Ct)).ShouldBeFalse();
+        (await h.Storage.UpdatePendingJobAsync(new JobId(Guid.CreateVersion7()), T0.AddHours(2), null, 1, T0, Ct)).ShouldBeFalse();
+    }
+
     // ---------------------------------------------------------------- recurring jobs
+
+    [Fact]
+    public async Task A_pause_keeps_its_reason_author_and_time_until_the_resume()
+    {
+        await using var h = await CreateAsync();
+        await h.Storage.SeedRecurringJobAsync(new RecurringJobSeed { Name = "nightly", Cron = "0 1 * * *", Now = T0 }, Ct);
+
+        await h.Storage.UpdateRecurringJobAsync(new RecurringJobUpdate { Name = "nightly", IsPaused = true, PauseReason = "Migration", Now = T0.AddHours(1), UpdatedBy = "alice" }, Ct);
+        var paused = await h.Storage.GetRecurringJobAsync("nightly", Ct);
+        (paused!.IsPaused, paused.PauseReason, paused.PausedBy, paused.PausedAt).ShouldBe((true, "Migration", "alice", (DateTimeOffset?)T0.AddHours(1)));
+
+        // A change that is not a pause or a resume keeps the pause as it is.
+        await h.Storage.UpdateRecurringJobAsync(new RecurringJobUpdate { Name = "nightly", Cron = "0 2 * * *", Now = T0.AddHours(2), UpdatedBy = "bob" }, Ct);
+        (await h.Storage.GetRecurringJobAsync("nightly", Ct))!.PauseReason.ShouldBe("Migration");
+
+        await h.Storage.UpdateRecurringJobAsync(new RecurringJobUpdate { Name = "nightly", IsPaused = false, Now = T0.AddHours(3), UpdatedBy = "bob" }, Ct);
+        var resumed = await h.Storage.GetRecurringJobAsync("nightly", Ct);
+        (resumed!.IsPaused, resumed.PauseReason, resumed.PausedBy, resumed.PausedAt).ShouldBe((false, (string?)null, (string?)null, (DateTimeOffset?)null));
+    }
 
     [Fact]
     public async Task Recurring_jobs_are_seeded_from_code_and_keep_runtime_changes_until_the_code_changes()

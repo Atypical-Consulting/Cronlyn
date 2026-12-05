@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
 using Cronlyn.Storage;
 
 namespace Cronlyn.Engine;
@@ -18,10 +19,43 @@ internal static class QueuePauses
         .Distinct(StringComparer.Ordinal)];
 
     public static async Task<bool> IsPausedAsync(IJobStorage storage, string queue, CancellationToken cancellationToken = default)
-        => await storage.GetValueAsync(Scope, queue, cancellationToken) is { } value && bool.Parse(value);
+        => (await GetAsync(storage, queue, cancellationToken)).IsPaused;
 
-    public static Task SetAsync(IJobStorage storage, string queue, bool paused, CancellationToken cancellationToken = default)
-        => storage.SetValueAsync(Scope, queue, paused.ToString(CultureInfo.InvariantCulture), null, cancellationToken);
+    /// <summary>The queue's pause state, with the reason, author and time of the pause while paused.</summary>
+    public static async Task<QueueStatus> GetAsync(IJobStorage storage, string queue, CancellationToken cancellationToken = default)
+    {
+        // The value is "False" once resumed, or the pause as a JSON object (a bare "True" from earlier versions is a pause without details).
+        var value = await storage.GetValueAsync(Scope, queue, cancellationToken);
+        if (value is null || value == bool.FalseString)
+        {
+            return new QueueStatus(queue, IsPaused: false);
+        }
+
+        if (value.Length == 0 || value[0] != '{' || JsonNode.Parse(value) is not JsonObject pause)
+        {
+            return new QueueStatus(queue, IsPaused: true);
+        }
+
+        return new QueueStatus(
+            queue,
+            IsPaused: true,
+            (string?)pause["reason"],
+            (string?)pause["by"],
+            pause["at"] is { } at ? DateTimeOffset.Parse((string)at!, CultureInfo.InvariantCulture) : null);
+    }
+
+    /// <summary>Pauses the queue, storing who paused it, when and why.</summary>
+    public static Task PauseAsync(IJobStorage storage, string queue, string? reason, string by, DateTimeOffset at, CancellationToken cancellationToken = default)
+        => storage.SetValueAsync(
+            Scope,
+            queue,
+            new JsonObject { ["reason"] = reason, ["by"] = by, ["at"] = at.ToString("O", CultureInfo.InvariantCulture) }.ToJsonString(),
+            null,
+            cancellationToken);
+
+    /// <summary>Resumes the queue: the pause and its reason are gone.</summary>
+    public static Task ResumeAsync(IJobStorage storage, string queue, CancellationToken cancellationToken = default)
+        => storage.SetValueAsync(Scope, queue, bool.FalseString, null, cancellationToken);
 
     /// <summary>The queues of <paramref name="queues"/> that are not paused, in the same order.</summary>
     public static async Task<IReadOnlyList<string>> ActiveAsync(IJobStorage storage, IReadOnlyList<string> queues, CancellationToken cancellationToken = default)

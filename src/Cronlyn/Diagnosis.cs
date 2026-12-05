@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+
 namespace Cronlyn;
 
 /// <summary>The answer to "why didn't this job run?" (<see cref="IJobScheduler.DiagnoseAsync(string, CancellationToken)"/>).</summary>
@@ -24,7 +26,7 @@ public enum DiagnosisCheck
     OverlapSkipped,
     /// <summary>The last occurrence fell on a date the job skips (<see cref="JobBuilderExtensions.SkipOn{T}(T, DateOnly[])"/>).</summary>
     Holiday,
-    /// <summary>No live node can run the job: none is alive, or none has the roles it requires.</summary>
+    /// <summary>No live node can run the job: none is alive, or none has the roles it requires or claims its queue.</summary>
     NoLiveNode,
     /// <summary>The job's <see cref="JobBuilder.MaxConcurrency"/> is reached.</summary>
     ConcurrencyLimit,
@@ -40,4 +42,43 @@ public enum DiagnosisCheck
     Expired,
     /// <summary>The execution, or the next occurrence, is not due yet.</summary>
     NotDueYet,
+}
+
+/// <summary>What needs attention in the scheduler (<see cref="IJobScheduler.GetHealthAsync"/>).</summary>
+/// <param name="Status">
+/// <see cref="HealthStatus.Unhealthy"/> when an item of kind <see cref="HealthItemKind.NoLiveNode"/> or a more serious one is found,
+/// <see cref="HealthStatus.Degraded"/> for any other item, else <see cref="HealthStatus.Healthy"/>.
+/// </param>
+/// <param name="Items">Every item found, most serious first.</param>
+public sealed record SchedulerHealth(HealthStatus Status, IReadOnlyList<HealthItem> Items);
+
+/// <summary>One thing that needs attention.</summary>
+/// <param name="Kind">What was found.</param>
+/// <param name="Target">The job name, recurring job, queue or node it is about.</param>
+/// <param name="Message">What was found, in a sentence.</param>
+/// <param name="Count">How many: dead-lettered jobs, or waiting jobs no node can run; 1 otherwise.</param>
+/// <param name="At">When it happened: the latest dead letter, the pause, the last heartbeat, the last success; null when unknown.</param>
+public sealed record HealthItem(HealthItemKind Kind, string Target, string Message, int Count, DateTimeOffset? At);
+
+/// <summary>The kinds of <see cref="HealthItem"/>, most serious first.</summary>
+public enum HealthItemKind
+{
+    /// <summary>A job keeps failing (its alert rule is broken).</summary>
+    Failing,
+    /// <summary>A job runs longer than its alert rule allows.</summary>
+    Slow,
+    /// <summary>A job missed its deadline.</summary>
+    MissedDeadline,
+    /// <summary>A job has not succeeded within its <see cref="JobBuilderExtensions.RequireSuccessWithin{T}"/> window.</summary>
+    NoRecentSuccess,
+    /// <summary>Jobs wait that no live node can run: none is alive, or none has the roles or claims the queue they need.</summary>
+    NoLiveNode,
+    /// <summary>A job name has dead-lettered jobs.</summary>
+    DeadLettered,
+    /// <summary>A recurring job is paused.</summary>
+    Paused,
+    /// <summary>A queue is paused.</summary>
+    QueuePaused,
+    /// <summary>A node was marked dead in the last 24 hours.</summary>
+    NodeDead,
 }

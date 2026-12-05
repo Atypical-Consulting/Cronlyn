@@ -311,6 +311,28 @@ internal sealed class InMemoryJobStorage : IJobStorage
         }
     }
 
+    /// <inheritdoc />
+    public Task<bool> UpdatePendingJobAsync(
+        JobId jobId, DateTimeOffset? dueAt, string? payload, int payloadVersion, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            if (!_jobs.TryGetValue(jobId, out var stored) || stored.Job.State is not (JobState.Scheduled or JobState.Enqueued))
+            {
+                return Task.FromResult(false);
+            }
+
+            var job = stored.Job;
+            if (dueAt is { } due)
+            {
+                job = job with { DueAt = due > now ? due : now, State = due > now ? JobState.Scheduled : JobState.Enqueued };
+            }
+
+            stored.Job = payload is null ? job : job with { Payload = payload, PayloadVersion = payloadVersion };
+            return Task.FromResult(true);
+        }
+    }
+
     // ---------------------------------------------------------------- nodes
 
     /// <inheritdoc />
@@ -461,6 +483,9 @@ internal sealed class InMemoryJobStorage : IJobStorage
                 Cron = update.Cron ?? job.Cron,
                 TimeZone = update.TimeZone ?? job.TimeZone,
                 IsPaused = update.IsPaused ?? job.IsPaused,
+                PauseReason = update.IsPaused switch { true => update.PauseReason, false => null, null => job.PauseReason },
+                PausedBy = update.IsPaused switch { true => update.UpdatedBy, false => null, null => job.PausedBy },
+                PausedAt = update.IsPaused switch { true => update.Now, false => null, null => job.PausedAt },
                 LastOccurrence = update.LastOccurrence ?? job.LastOccurrence,
                 UpdatedAt = update.Now,
                 UpdatedBy = update.UpdatedBy ?? job.UpdatedBy,

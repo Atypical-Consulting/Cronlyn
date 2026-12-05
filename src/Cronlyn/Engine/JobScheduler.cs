@@ -69,10 +69,26 @@ internal sealed class JobScheduler(
         await AuditAsync("schedule-recurring", jobName, new JsonObject { ["cron"] = cron, ["timeZone"] = timeZone }, cancellationToken);
     }
 
-    public async Task PauseRecurringAsync(string name, CancellationToken cancellationToken = default)
+    public async Task PauseRecurringAsync(string name, string? reason = null, CancellationToken cancellationToken = default)
     {
-        await UpdateRecurringAsync(new RecurringJobUpdate { Name = name, IsPaused = true, Now = timeProvider.GetUtcNow(), UpdatedBy = actor.Name }, cancellationToken);
-        await AuditAsync("pause", name, null, cancellationToken);
+        CheckPauseReason(reason);
+        await UpdateRecurringAsync(
+            new RecurringJobUpdate { Name = name, IsPaused = true, PauseReason = reason, Now = timeProvider.GetUtcNow(), UpdatedBy = actor.Name },
+            cancellationToken);
+        await AuditAsync("pause", name, reason is null ? null : new JsonObject { ["reason"] = reason }, cancellationToken);
+    }
+
+    /// <summary>The longest pause reason, in characters.</summary>
+    internal const int MaxPauseReason = 500;
+
+    private static void CheckPauseReason(string? reason)
+    {
+        if (reason?.Length > MaxPauseReason)
+        {
+            throw InvalidRequest(
+                $"The pause reason has {reason.Length} characters; at most {MaxPauseReason} are kept.",
+                $"Shorten the reason to {MaxPauseReason} characters, or link to a ticket that tells the rest.");
+        }
     }
 
     public async Task ResumeRecurringAsync(string name, CancellationToken cancellationToken = default)
@@ -176,18 +192,19 @@ internal sealed class JobScheduler(
     /// <summary>The most occurrences one backfill creates.</summary>
     internal const int MaxBackfill = 1000;
 
-    public async Task PauseQueueAsync(string queue, CancellationToken cancellationToken = default)
+    public async Task PauseQueueAsync(string queue, string? reason = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(queue);
-        await QueuePauses.SetAsync(storage, queue, paused: true, cancellationToken);
+        CheckPauseReason(reason);
+        await QueuePauses.PauseAsync(storage, queue, reason, actor.Name, timeProvider.GetUtcNow(), cancellationToken);
         engine.ForgetQueuePauses();
-        await AuditAsync("pause-queue", queue, null, cancellationToken);
+        await AuditAsync("pause-queue", queue, reason is null ? null : new JsonObject { ["reason"] = reason }, cancellationToken);
     }
 
     public async Task ResumeQueueAsync(string queue, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(queue);
-        await QueuePauses.SetAsync(storage, queue, paused: false, cancellationToken);
+        await QueuePauses.ResumeAsync(storage, queue, cancellationToken);
         engine.ForgetQueuePauses();
         await AuditAsync("resume-queue", queue, null, cancellationToken);
         engine.Wake();
@@ -198,11 +215,68 @@ internal sealed class JobScheduler(
         var queues = new List<QueueStatus>();
         foreach (var queue in QueuePauses.Known(options, Registry))
         {
-            queues.Add(new QueueStatus(queue, await QueuePauses.IsPausedAsync(storage, queue, cancellationToken)));
+            queues.Add(await QueuePauses.GetAsync(storage, queue, cancellationToken));
         }
 
         return queues;
     }
+
+    public Task<IReadOnlyList<NodeInfo>> GetNodesAsync(CancellationToken cancellationToken = default) => storage.GetNodesAsync(cancellationToken);
+
+    public Task<SchedulerHealth> GetHealthAsync(CancellationToken cancellationToken = default)
+        => HealthReader.ReadAsync(storage, Registry, options, timeProvider.GetUtcNow(), cancellationToken);
+
+    public async Task<bool> UpdateAsync(JobId jobId, DateTimeOffset? runAt = null, JsonElement? payload = null, CancellationToken cancellationToken = default)
+    {
+        var job = await storage.GetJobAsync(jobId, cancellationToken);
+        var json = job is null || payload is null ? null : Raw(job.JobName, payload);
+        var updated = job is { State: JobState.Scheduled or JobState.Enqueued }
+            && (runAt is null && json is null
+                || await storage.UpdatePendingJobAsync(
+                    jobId, runAt, json, Registry.Find(job.JobName)?.Options.PayloadVersion ?? 1, timeProvider.GetUtcNow(), cancellationToken));
+        var arguments = new JsonObject { ["runAt"] = runAt?.ToString("O", System.Globalization.CultureInfo.InvariantCulture) };
+        if (json is not null)
+        {
+            arguments["payload"] = JsonNode.Parse(json);
+        }
+
+        await AuditAsync("update", jobId.ToString(), arguments, cancellationToken, updated ? "updated" : job is null ? "not found" : $"not pending ({job.State})", updated);
+        if (updated)
+        {
+            engine.Wake();
+        }
+
+        return updated;
+    }
+
+    public async Task<JobExecution?> WaitForCompletionAsync(JobId jobId, TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        var deadline = timeProvider.GetUtcNow() + timeout;
+        while (true)
+        {
+            // Read before the storage, so an attempt that ends meanwhile still wakes the wait.
+            var attemptEnded = engine.AttemptEnded;
+            var job = await storage.GetJobAsync(jobId, cancellationToken);
+            var left = deadline - timeProvider.GetUtcNow();
+            if (job is null || IsFinished(job.State) || left <= TimeSpan.Zero)
+            {
+                return job;
+            }
+
+            // A job run by this node wakes the wait as soon as its attempt ends; one run by another node is seen at the next read.
+            using var delay = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var poll = Task.Delay(left < PollInterval ? left : PollInterval, timeProvider, delay.Token);
+            await Task.WhenAny(attemptEnded, poll);
+            await delay.CancelAsync();
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+    }
+
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
+
+    /// <summary>True for the states a job never leaves on its own.</summary>
+    internal static bool IsFinished(JobState state)
+        => state is JobState.Succeeded or JobState.Skipped or JobState.Expired or JobState.Cancelled or JobState.DeadLettered;
 
     public async Task<CancelResult> CancelAsync(JobId jobId, CancellationToken cancellationToken = default)
     {

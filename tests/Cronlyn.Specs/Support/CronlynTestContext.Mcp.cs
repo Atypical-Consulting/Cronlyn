@@ -52,6 +52,9 @@ public sealed partial class CronlynTestContext
     /// <summary>Applied to the MCP host's <c>AddSecurity</c> after the defaults (exposed jobs, permission claims): approvals, change cap.</summary>
     public List<Action<CronlynSecurityBuilder>> McpConfiguration { get; } = [];
 
+    /// <summary>Applied to the MCP host's <c>AddCronlynClient</c>, after its own settings.</summary>
+    public List<Action<CronlynBuilder>> McpCronlynConfiguration { get; } = [];
+
     /// <summary>
     /// The web app that hosts the MCP endpoint (in-process <see cref="TestServer"/>), started on first use. It runs Cronlyn in client mode
     /// (it stores jobs, the nodes run them) over the scenario's storage and clock, with a test authentication scheme: a request with the bearer
@@ -111,6 +114,7 @@ public sealed partial class CronlynTestContext
             });
 
             ApplyAIToMcpHost(cronlyn);
+            McpCronlynConfiguration.ForEach(c => c(cronlyn));
         });
 
         if (Storage is null)

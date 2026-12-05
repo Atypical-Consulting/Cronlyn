@@ -29,13 +29,13 @@ internal static class JobDiagnoser
 
         if (recurring is { IsPaused: true })
         {
-            Add(DiagnosisCheck.Paused, $"The recurring job '{jobName}' is paused: its occurrences create no execution until it is resumed.");
+            Add(DiagnosisCheck.Paused, $"The recurring job '{jobName}' is paused{PausedBy(recurring.PausedBy, recurring.PausedAt, recurring.PauseReason)}: its occurrences create no execution until it is resumed.");
         }
 
         var queue = execution?.Queue ?? definition?.Options.Queue ?? "default";
-        if (waiting && await QueuePauses.IsPausedAsync(storage, queue, cancellationToken))
+        if (waiting && await QueuePauses.GetAsync(storage, queue, cancellationToken) is { IsPaused: true } pause)
         {
-            Add(DiagnosisCheck.QueuePaused, $"The queue '{queue}' is paused: none of its jobs starts until it is resumed.");
+            Add(DiagnosisCheck.QueuePaused, $"The queue '{queue}' is paused{PausedBy(pause.PausedBy, pause.PausedAt, pause.PauseReason)}: none of its jobs starts until it is resumed.");
         }
 
         if (recurring is { LastOccurrence: { } last })
@@ -43,7 +43,7 @@ internal static class JobDiagnoser
             await CheckLastOccurrenceAsync(storage, jobName, last, definition, Add, cancellationToken);
         }
 
-        await CheckNodesAsync(storage, jobName, definition, Add, cancellationToken);
+        await CheckNodesAsync(storage, jobName, definition, queue, Add, cancellationToken);
 
         if (execution is { } job)
         {
@@ -56,6 +56,10 @@ internal static class JobDiagnoser
 
         return new JobDiagnosis(jobName, execution?.Id, [.. findings.OrderBy(f => f.Check)]);
     }
+
+    /// <summary>" by alice at ... (reason)" for a pause, from what is known of it.</summary>
+    internal static string PausedBy(string? by, DateTimeOffset? at, string? reason)
+        => (by is null ? "" : $" by {by}") + (at is { } since ? $" since {since:O}" : "") + (string.IsNullOrEmpty(reason) ? "" : $" ({reason})");
 
     /// <summary>The execution a name-only diagnosis is about: the latest waiting one, else the latest one.</summary>
     private static async Task<JobExecution?> SubjectAsync(IJobStorage storage, string jobName, CancellationToken cancellationToken)
@@ -87,18 +91,33 @@ internal static class JobDiagnoser
         }
     }
 
-    private static async Task CheckNodesAsync(IJobStorage storage, string jobName, JobDefinition? definition, Action<DiagnosisCheck, string> add, CancellationToken cancellationToken)
+    private static async Task CheckNodesAsync(
+        IJobStorage storage, string jobName, JobDefinition? definition, string queue, Action<DiagnosisCheck, string> add, CancellationToken cancellationToken)
     {
         var live = (await storage.GetNodesAsync(cancellationToken)).Where(n => n.Status == NodeStatus.Active).ToList();
-        var roles = definition?.Options.RequiredRoles ?? [];
+        if (NoLiveNode(live, jobName, definition?.Options.RequiredRoles ?? [], queue) is { } message)
+        {
+            add(DiagnosisCheck.NoLiveNode, message);
+        }
+    }
+
+    /// <summary>Why no live node can run a job of <paramref name="jobName"/> on <paramref name="queue"/>, or null when one can.</summary>
+    internal static string? NoLiveNode(IReadOnlyList<NodeInfo> live, string jobName, IReadOnlyList<string> roles, string queue)
+    {
         if (live.Count == 0)
         {
-            add(DiagnosisCheck.NoLiveNode, "No node is alive: no job runs until a worker starts.");
+            return "No node is alive: no job runs until a worker starts.";
         }
-        else if (roles.Count > 0 && !live.Any(n => roles.All(n.Roles.Contains)))
+
+        var withRoles = live.Where(n => roles.All(n.Roles.Contains)).ToList();
+        if (withRoles.Count == 0)
         {
-            add(DiagnosisCheck.NoLiveNode, $"'{jobName}' requires the role {string.Join(", ", roles)}, which no live node has.");
+            return $"'{jobName}' requires the role {string.Join(", ", roles)}, which no live node has.";
         }
+
+        return withRoles.Any(n => n.Queues is null || n.Queues.Contains(queue, StringComparer.Ordinal))
+            ? null
+            : $"'{jobName}' runs on the queue {queue}, which no live node claims.";
     }
 
     private static async Task CheckExecutionAsync(

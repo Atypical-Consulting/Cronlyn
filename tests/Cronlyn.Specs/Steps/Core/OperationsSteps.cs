@@ -122,7 +122,7 @@ public sealed class OperationsSteps(CronlynTestContext context, CoreState state)
     [Then(@"^the queue ""([^""]+)"" is paused$")]
     public async Task ThenTheQueueIsPaused(string queue)
     {
-        (await (await context.EnsureStartedAsync()).Scheduler.GetQueuesAsync()).ShouldContain(new QueueStatus(queue, IsPaused: true));
+        (await (await context.EnsureStartedAsync()).Scheduler.GetQueuesAsync()).ShouldContain(q => q.Name == queue && q.IsPaused);
     }
 
     private async Task<JobId> ScheduleWithDebounceAsync(string name, int seconds, string payload, string key)

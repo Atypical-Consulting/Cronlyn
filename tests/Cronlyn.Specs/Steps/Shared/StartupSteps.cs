@@ -7,7 +7,7 @@ namespace Cronlyn.Specs.Steps.Shared;
 
 /// <summary>Startup errors of the <c>Map*</c> entry points: a missing registration names the call that is missing.</summary>
 [Binding]
-public sealed class StartupSteps
+public sealed class StartupSteps(CronlynTestContext context)
 {
     private bool _addCronlyn;
     private readonly HashSet<string> _features = [];
@@ -52,5 +52,5 @@ public sealed class StartupSteps
     }
 
     [Then(@"^startup fails with ""(.*)""$")]
-    public void ThenStartupFailsWith(string message) => _error.ShouldNotBeNull().Message.ShouldBe(message);
+    public void ThenStartupFailsWith(string message) => (_error ?? context.LastException).ShouldNotBeNull().Message.ShouldBe(message);
 }

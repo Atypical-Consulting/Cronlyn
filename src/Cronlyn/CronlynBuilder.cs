@@ -160,6 +160,27 @@ public sealed class CronlynBuilder
             serializePayload: null));
     }
 
+    /// <summary>
+    /// Registers a job without a payload and without a class: <paramref name="handler"/> runs each execution, and takes its services from
+    /// <see cref="JobContext.Services"/>, the execution's own scope. Enqueue it by name.
+    /// </summary>
+    public CronlynBuilder AddJob(string name, Func<JobContext, CancellationToken, Task> handler, Action<JobBuilder>? configure = null)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        var options = new JobBuilder();
+        configure?.Invoke(options);
+        return Add(new JobDefinition(name, typeof(DelegateJob), null, null, null, null, options,
+            invoker: async (_, context, _, cancellationToken) =>
+            {
+                await handler(context, cancellationToken);
+                return null;
+            },
+            serializePayload: null));
+    }
+
+    /// <summary>The job type of a job registered as a delegate: it has no class of its own.</summary>
+    private sealed class DelegateJob;
+
     /// <summary>Registers a job with a payload, serialized with source-generated JSON metadata (NativeAOT-safe). Generated methods call this.</summary>
     public CronlynBuilder AddJob<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TJob, TPayload>(
         string name, JsonTypeInfo<TPayload> payloadTypeInfo, Action<JobBuilder<TPayload>>? configure = null)
@@ -217,6 +238,13 @@ public sealed class CronlynBuilder
     private CronlynBuilder Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TJob>(JobDefinition definition)
         where TJob : class
     {
+        Add(definition);
+        Services.TryAddScoped<TJob>();
+        return this;
+    }
+
+    private CronlynBuilder Add(JobDefinition definition)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(definition.Name, nameof(definition));
         if (_jobs.Any(j => j.Name == definition.Name))
         {
@@ -224,7 +252,6 @@ public sealed class CronlynBuilder
         }
 
         _jobs.Add(definition);
-        Services.TryAddScoped<TJob>();
         return this;
     }
 
@@ -262,6 +289,12 @@ public sealed class NodeOptions
 
     /// <summary>A job that requires a role only runs on nodes with that role.</summary>
     public IReadOnlyList<string> Roles { get; set; } = [];
+
+    /// <summary>
+    /// The only queues this node claims jobs from, still in the priority order of <see cref="CronlynBuilder.Queues"/>; null (the default) for
+    /// every queue. An empty list stops the app at startup.
+    /// </summary>
+    public IReadOnlyList<string>? Queues { get; set; }
 
     /// <summary>How many jobs this node runs at the same time. 5 per processor, at most 20, by default.</summary>
     public int Workers { get; set; } = Math.Min(Environment.ProcessorCount * 5, 20);

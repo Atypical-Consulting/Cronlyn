@@ -189,8 +189,14 @@ internal sealed record RecurringJobUpdate
     /// <summary>The new time zone, or null to keep the current one.</summary>
     public string? TimeZone { get; init; }
 
-    /// <summary>True to pause, false to resume, null to leave the pause state unchanged.</summary>
+    /// <summary>
+    /// True to pause, false to resume, null to leave the pause state unchanged. A pause stores <see cref="PauseReason"/>,
+    /// <see cref="UpdatedBy"/> and <see cref="Now"/> as the pause's reason, author and time; a resume clears them.
+    /// </summary>
     public bool? IsPaused { get; init; }
+
+    /// <summary>Why the job is paused, with <see cref="IsPaused"/> true; null for no reason.</summary>
+    public string? PauseReason { get; init; }
 
     /// <summary>Set on resume to the resume time, so occurrences missed while paused are not caught up.</summary>
     public DateTimeOffset? LastOccurrence { get; init; }

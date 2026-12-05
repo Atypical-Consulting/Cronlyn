@@ -45,6 +45,7 @@ internal sealed partial class CronlynHostedService(
     private readonly SemaphoreSlim _cycleLock = new(1, 1);
     private readonly CancellationTokenSource _stopLoop = new();
     private TaskCompletionSource _wake = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private TaskCompletionSource _attemptEnded = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task? _loop;
     private Task? _stop;
     private volatile bool _started;
@@ -72,7 +73,7 @@ internal sealed partial class CronlynHostedService(
     private volatile IReadOnlyList<string>? _activeQueues;
     private IReadOnlyDictionary<(string Job, string Queue), long> _queueDepth = new Dictionary<(string, string), long>();
 
-    private readonly string[] _queues = QueuePauses.Known(options, registry);
+    private readonly string[] _queues = [.. QueuePauses.Known(options, registry).Where(q => options.Node.Queues?.Contains(q, StringComparer.Ordinal) ?? true)];
 
     private readonly string[] _jobNames = [.. registry.All.Select(j => j.Name)];
 
@@ -105,6 +106,11 @@ internal sealed partial class CronlynHostedService(
         }
 
         Holidays.Validate(options, registry);
+        if (options.Node.Queues is { Count: 0 })
+        {
+            throw new InvalidOperationException(
+                "cronlyn.Node.Queues is empty: this node would claim no job. Leave it null to claim every queue, or use AddCronlynClient for an application that runs no job.");
+        }
 
         _startedAt = timeProvider.GetUtcNow();
         try
@@ -116,7 +122,7 @@ internal sealed partial class CronlynHostedService(
             // Registers the node before StartAsync returns, so a started node is listed (and not diagnosed as "no live node") before its loop's
             // first cycle. The loop's own heartbeat keeps its schedule; this one writes the same values.
             await storage.HeartbeatAsync(
-                new NodeInfo { NodeId = NodeId, Roles = options.Node.Roles, StartedAt = _startedAt, LastHeartbeatAt = _startedAt }, _startedAt, cancellationToken);
+                new NodeInfo { NodeId = NodeId, Roles = options.Node.Roles, Queues = options.Node.Queues, StartedAt = _startedAt, LastHeartbeatAt = _startedAt }, _startedAt, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -144,6 +150,9 @@ internal sealed partial class CronlynHostedService(
 
     /// <summary>Makes the next cycle read which queues are paused: a queue was paused or resumed in this process.</summary>
     internal void ForgetQueuePauses() => _activeQueues = null;
+
+    /// <summary>Completes once the next attempt run by this node ends, its outcome stored: lets a wait on a job read it again at once.</summary>
+    internal Task AttemptEnded => Volatile.Read(ref _attemptEnded).Task;
 
     /// <summary>Signals the token of a job running on this node, if it is.</summary>
     internal void CancelLocal(JobId jobId)
@@ -354,7 +363,7 @@ internal sealed partial class CronlynHostedService(
         }
 
         var cancelled = await storage.HeartbeatAsync(
-            new NodeInfo { NodeId = NodeId, Roles = options.Node.Roles, StartedAt = _startedAt, LastHeartbeatAt = now }, now, cancellationToken);
+            new NodeInfo { NodeId = NodeId, Roles = options.Node.Roles, Queues = options.Node.Queues, StartedAt = _startedAt, LastHeartbeatAt = now }, now, cancellationToken);
         foreach (var jobId in cancelled)
         {
             CancelLocal(jobId);
@@ -519,6 +528,7 @@ internal sealed partial class CronlynHostedService(
                     }
 
                     Wake();
+                    Interlocked.Exchange(ref _attemptEnded, new(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
                 }
             });
         }

@@ -259,7 +259,7 @@ internal sealed class CronlynMcpTools(
         string[] errors = string.IsNullOrWhiteSpace(queue) ? ["The queue name is empty."] : [];
         return ActAsync(queue, errors, dryRun, () => resume
             ? scheduler.ResumeQueueAsync(queue, cancellationToken)
-            : scheduler.PauseQueueAsync(queue, cancellationToken));
+            : scheduler.PauseQueueAsync(queue, reason: null, cancellationToken));
     }
 
     [McpServerTool(Name = McpToolNames.PauseJob, Idempotent = true, UseStructuredContent = true)]
@@ -275,7 +275,7 @@ internal sealed class CronlynMcpTools(
         string[] errors = await storage.GetRecurringJobAsync(name, cancellationToken) is null ? [$"No recurring job named '{name}'."] : [];
         return await ActAsync(name, errors, dryRun, () => resume
             ? scheduler.ResumeRecurringAsync(name, cancellationToken)
-            : scheduler.PauseRecurringAsync(name, cancellationToken), CronlynErrorCodes.NotFound);
+            : scheduler.PauseRecurringAsync(name, reason: null, cancellationToken), CronlynErrorCodes.NotFound);
     }
 
     [McpServerTool(Name = McpToolNames.DeleteJob, Destructive = true, UseStructuredContent = true)]

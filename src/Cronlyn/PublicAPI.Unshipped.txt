@@ -64,17 +64,14 @@ Cronlyn.EnqueueOptions.Debounce.get -> bool
 Cronlyn.EnqueueOptions.Debounce.init -> void
 Cronlyn.JobBuilder<TPayload>.RateLimitKey(System.Func<TPayload, string!>! key) -> Cronlyn.JobBuilder<TPayload>!
 Cronlyn.IJobScheduler.GetQueuesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.QueueStatus!>!>!
-Cronlyn.IJobScheduler.PauseQueueAsync(string! queue, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Cronlyn.IJobScheduler.ResumeQueueAsync(string! queue, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Cronlyn.QueueStatus
 Cronlyn.QueueStatus.<Clone>$() -> Cronlyn.QueueStatus!
-Cronlyn.QueueStatus.Deconstruct(out string! Name, out bool IsPaused) -> void
 Cronlyn.QueueStatus.Equals(Cronlyn.QueueStatus? other) -> bool
 Cronlyn.QueueStatus.IsPaused.get -> bool
 Cronlyn.QueueStatus.IsPaused.init -> void
 Cronlyn.QueueStatus.Name.get -> string!
 Cronlyn.QueueStatus.Name.init -> void
-Cronlyn.QueueStatus.QueueStatus(string! Name, bool IsPaused) -> void
 override Cronlyn.QueueStatus.Equals(object? obj) -> bool
 override Cronlyn.QueueStatus.GetHashCode() -> int
 override Cronlyn.QueueStatus.ToString() -> string!
@@ -684,3 +681,73 @@ override Cronlyn.JobEvent.ToString() -> string!
 static Cronlyn.JobBuilderExtensions.RequireSuccessBy<T>(this T! job, string! deadlineCron, string? timeZone = null, System.TimeSpan grace = default(System.TimeSpan)) -> T!
 static Cronlyn.JobEvent.operator !=(Cronlyn.JobEvent? left, Cronlyn.JobEvent? right) -> bool
 static Cronlyn.JobEvent.operator ==(Cronlyn.JobEvent? left, Cronlyn.JobEvent? right) -> bool
+*REMOVED*Cronlyn.IJobScheduler.PauseRecurringAsync(string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Cronlyn.HealthItem
+Cronlyn.SchedulerHealth.Items.init -> void
+Cronlyn.RecurringJob.PausedBy.init -> void
+Cronlyn.QueueStatus.PauseReason.get -> string?
+Cronlyn.HealthItemKind.Paused = 6 -> Cronlyn.HealthItemKind
+Cronlyn.HealthItemKind
+Cronlyn.RecurringJob.PausedAt.get -> System.DateTimeOffset?
+Cronlyn.SchedulerHealth.Equals(Cronlyn.SchedulerHealth? other) -> bool
+Cronlyn.HealthItem.At.get -> System.DateTimeOffset?
+Cronlyn.HealthItemKind.MissedDeadline = 2 -> Cronlyn.HealthItemKind
+static Cronlyn.HealthItem.operator !=(Cronlyn.HealthItem? left, Cronlyn.HealthItem? right) -> bool
+Cronlyn.CronlynBuilder.AddJob(string! name, System.Func<Cronlyn.JobContext!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! handler, System.Action<Cronlyn.JobBuilder!>? configure = null) -> Cronlyn.CronlynBuilder!
+Cronlyn.HealthItem.Message.init -> void
+override Cronlyn.SchedulerHealth.ToString() -> string!
+Cronlyn.IJobScheduler.GetNodesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Cronlyn.NodeInfo!>!>!
+Cronlyn.NodeInfo.Queues.get -> System.Collections.Generic.IReadOnlyList<string!>?
+static Cronlyn.SchedulerHealth.operator !=(Cronlyn.SchedulerHealth? left, Cronlyn.SchedulerHealth? right) -> bool
+Cronlyn.HealthItem.HealthItem(Cronlyn.HealthItemKind Kind, string! Target, string! Message, int Count, System.DateTimeOffset? At) -> void
+Cronlyn.HealthItem.<Clone>$() -> Cronlyn.HealthItem!
+Cronlyn.RecurringJob.PauseReason.get -> string?
+override Cronlyn.HealthItem.ToString() -> string!
+Cronlyn.HealthItem.Equals(Cronlyn.HealthItem? other) -> bool
+Cronlyn.HealthItem.Deconstruct(out Cronlyn.HealthItemKind Kind, out string! Target, out string! Message, out int Count, out System.DateTimeOffset? At) -> void
+Cronlyn.RecurringJob.PausedAt.init -> void
+Cronlyn.QueueStatus.PauseReason.init -> void
+Cronlyn.SchedulerHealth
+Cronlyn.HealthItem.Message.get -> string!
+Cronlyn.IJobScheduler.WaitForCompletionAsync(Cronlyn.JobId jobId, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.JobExecution?>!
+Cronlyn.IJobScheduler.PauseRecurringAsync(string! name, string? reason = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Cronlyn.HealthItemKind.Slow = 1 -> Cronlyn.HealthItemKind
+Cronlyn.QueueStatus.PausedAt.init -> void
+override Cronlyn.HealthItem.Equals(object? obj) -> bool
+Cronlyn.HealthItem.At.init -> void
+Cronlyn.HealthItem.Kind.get -> Cronlyn.HealthItemKind
+Cronlyn.HealthItemKind.DeadLettered = 5 -> Cronlyn.HealthItemKind
+Cronlyn.NodeOptions.Queues.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Cronlyn.QueueStatus.QueueStatus(string! Name, bool IsPaused, string? PauseReason = null, string? PausedBy = null, System.DateTimeOffset? PausedAt = null) -> void
+Cronlyn.SchedulerHealth.Status.init -> void
+static Cronlyn.HealthItem.operator ==(Cronlyn.HealthItem? left, Cronlyn.HealthItem? right) -> bool
+Cronlyn.IJobScheduler.GetHealthAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.SchedulerHealth!>!
+Cronlyn.HealthItemKind.NoLiveNode = 4 -> Cronlyn.HealthItemKind
+Cronlyn.QueueStatus.Deconstruct(out string! Name, out bool IsPaused, out string? PauseReason, out string? PausedBy, out System.DateTimeOffset? PausedAt) -> void
+Cronlyn.IJobScheduler.PauseQueueAsync(string! queue, string? reason = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Cronlyn.HealthItemKind.NoRecentSuccess = 3 -> Cronlyn.HealthItemKind
+Cronlyn.SchedulerHealth.Items.get -> System.Collections.Generic.IReadOnlyList<Cronlyn.HealthItem!>!
+Cronlyn.HealthItemKind.Failing = 0 -> Cronlyn.HealthItemKind
+Cronlyn.QueueStatus.PausedBy.get -> string?
+static Cronlyn.SchedulerHealth.operator ==(Cronlyn.SchedulerHealth? left, Cronlyn.SchedulerHealth? right) -> bool
+Cronlyn.QueueStatus.PausedAt.get -> System.DateTimeOffset?
+Cronlyn.QueueStatus.PausedBy.init -> void
+Cronlyn.SchedulerHealth.SchedulerHealth(Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus Status, System.Collections.Generic.IReadOnlyList<Cronlyn.HealthItem!>! Items) -> void
+Cronlyn.HealthItemKind.QueuePaused = 7 -> Cronlyn.HealthItemKind
+override Cronlyn.SchedulerHealth.GetHashCode() -> int
+Cronlyn.HealthItem.Target.init -> void
+Cronlyn.HealthItemKind.NodeDead = 8 -> Cronlyn.HealthItemKind
+Cronlyn.RecurringJob.PausedBy.get -> string?
+Cronlyn.SchedulerHealth.Deconstruct(out Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus Status, out System.Collections.Generic.IReadOnlyList<Cronlyn.HealthItem!>! Items) -> void
+override Cronlyn.HealthItem.GetHashCode() -> int
+Cronlyn.IJobScheduler.UpdateAsync(Cronlyn.JobId jobId, System.DateTimeOffset? runAt = null, System.Text.Json.JsonElement? payload = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Cronlyn.NodeOptions.Queues.set -> void
+Cronlyn.SchedulerHealth.Status.get -> Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus
+Cronlyn.NodeInfo.Queues.init -> void
+Cronlyn.HealthItem.Count.get -> int
+Cronlyn.HealthItem.Kind.init -> void
+Cronlyn.HealthItem.Target.get -> string!
+Cronlyn.SchedulerHealth.<Clone>$() -> Cronlyn.SchedulerHealth!
+Cronlyn.HealthItem.Count.init -> void
+override Cronlyn.SchedulerHealth.Equals(object? obj) -> bool
+Cronlyn.RecurringJob.PauseReason.init -> void
