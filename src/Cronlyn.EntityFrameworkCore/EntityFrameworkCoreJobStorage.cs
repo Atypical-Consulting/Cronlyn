@@ -662,19 +662,36 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         }
         else
         {
-            // By primary key only: the rows are locked by this transaction and were claimable when locked.
-            var ids = chosen.Select(j => j.Id).ToList();
-            var updated = Dialect == SqlDialect.SqlServer
-                ? await ClaimOnSqlServerAsync(ids, nodeId, now, cancellationToken)
-                : await Db.Set<JobRow>().Where(j => ids.Contains(j.Id)).ExecuteUpdateAsync(s => Running(s, nodeId, now), cancellationToken);
-            if (updated != ids.Count)
+            // By primary key only: the rows are locked by this transaction and were claimable when locked. The UPDATE and the INSERT of the
+            // attempts go in one command (one round trip), 100 jobs at a time (SQL Server takes at most 2100 parameters); its count is the
+            // sum of both statements'.
+            foreach (var chunk in chosen.Chunk(100))
             {
-                throw new InvalidOperationException($"Claimed {updated} of {ids.Count} locked jobs: the rows were not locked.");
+                var (table, column) = Table<JobRow>();
+                var attempt = column(nameof(JobRow.Attempt));
+                var keys = string.Join(", ", chunk.Select((_, i) => "{" + (i + 3).ToString(CultureInfo.InvariantCulture) + "}"));
+
+                // READPAST on SQL Server: if it scans instead of seeking the keys, it skips the rows other nodes hold instead of waiting for
+                // them while they wait for this transaction's rows (a deadlock). Its own locked rows are never skipped.
+                var update = $"UPDATE {table}{(Dialect == SqlDialect.SqlServer ? " WITH (ROWLOCK, READPAST)" : "")} SET {column(nameof(JobRow.State))} = {{0}}, "
+                             + $"{column(nameof(JobRow.NodeId))} = {{1}}, {column(nameof(JobRow.StartedAt))} = {{2}}, {column(nameof(JobRow.FinishedAt))} = NULL, "
+                             + $"{attempt} = {attempt} + 1 WHERE {column(nameof(JobRow.Id))} IN ({keys})";
+                var (insert, values) = InsertCommand([.. chunk.Select(j => new AttemptRow { JobId = j.Id, Number = j.Attempt + 1, NodeId = nodeId, StartedAt = now })], "a");
+                var sql = update + ";\n" + insert; // identifiers from the model, values as parameters
+                var count = await Db.Database.ExecuteSqlRawAsync(sql, [(int)JobState.Running, nodeId, now, .. chunk.Select(j => j.Id), .. values], cancellationToken);
+                if (count != 2 * chunk.Length)
+                {
+                    throw new InvalidOperationException($"Claimed {count - chunk.Length} of {chunk.Length} locked jobs: the rows were not locked.");
+                }
             }
+
+            return [.. chosen.Select(Leased)];
         }
 
         await InsertManyAsync(chosen.Select(j => new AttemptRow { JobId = j.Id, Number = j.Attempt + 1, NodeId = nodeId, StartedAt = now }).ToList(), cancellationToken);
-        return [.. chosen.Select(j =>
+        return [.. chosen.Select(Leased)];
+
+        JobLease Leased(JobRow j)
         {
             j.State = JobState.Running;
             j.NodeId = nodeId;
@@ -682,22 +699,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             j.FinishedAt = null;
             j.Attempt++;
             return new JobLease(ToModel(j), nodeId, j.Attempt);
-        })];
-    }
-
-    /// <summary>
-    /// The claim UPDATE with READPAST: if SQL Server scans instead of seeking the keys, it skips the rows other nodes hold instead of waiting
-    /// for them while they wait for this transaction's rows (a deadlock). Its own locked rows are never skipped.
-    /// </summary>
-    private Task<int> ClaimOnSqlServerAsync(List<string> ids, string nodeId, long now, CancellationToken cancellationToken)
-    {
-        var (table, column) = Table<JobRow>();
-        var attempt = column(nameof(JobRow.Attempt));
-        var keys = string.Join(", ", ids.Select((_, i) => "{" + (i + 4).ToString(CultureInfo.InvariantCulture) + "}"));
-        var sql = $"UPDATE {table} WITH (ROWLOCK, READPAST) SET {column(nameof(JobRow.State))} = {{0}}, {column(nameof(JobRow.NodeId))} = {{1}}, "
-                  + $"{column(nameof(JobRow.StartedAt))} = {{2}}, {column(nameof(JobRow.FinishedAt))} = NULL, {attempt} = {attempt} + {{3}} "
-                  + $"WHERE {column(nameof(JobRow.Id))} IN ({keys})";
-        return Db.Database.ExecuteSqlRawAsync(sql, [(int)JobState.Running, nodeId, now, 1, .. ids], cancellationToken);
+        }
     }
 
     private static void Running(UpdateSettersBuilder<JobRow> s, string nodeId, long now) => s
@@ -1257,32 +1259,38 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
     /// <summary>One multi-row INSERT per 100 rows (SQL Server takes at most 2100 parameters).</summary>
     private async Task InsertManyAsync<T>(IReadOnlyList<T> rows, CancellationToken cancellationToken) where T : class
     {
+        foreach (var chunk in rows.Chunk(100))
+        {
+            var (text, parameters) = InsertCommand(chunk, "p");
+            await Db.Database.ExecuteSqlRawAsync(text, parameters, cancellationToken);
+        }
+    }
+
+    /// <summary>The INSERT of <paramref name="rows"/>, its values as parameters typed from the model and named <paramref name="prefix"/> and a number.</summary>
+    private (string Sql, List<DbParameter> Parameters) InsertCommand<T>(IReadOnlyList<T> rows, string prefix) where T : class
+    {
         var entity = Entity<T>();
         var (table, column) = Table<T>();
         var properties = entity.GetProperties().Where(p => p.ValueGenerated == ValueGenerated.Never).ToList();
         var columns = string.Join(", ", properties.Select(p => column(p.Name)));
         var sql = Db.GetService<ISqlGenerationHelper>();
-        foreach (var chunk in rows.Chunk(100))
+        using var command = Db.Database.GetDbConnection().CreateCommand();
+        var parameters = new List<DbParameter>();
+        var values = new List<string>();
+        foreach (var row in rows)
         {
-            await using var command = Db.Database.GetDbConnection().CreateCommand();
-            var parameters = new List<DbParameter>();
-            var values = new List<string>();
-            foreach (var row in chunk)
+            var placeholders = new List<string>();
+            foreach (var p in properties)
             {
-                var placeholders = new List<string>();
-                foreach (var p in properties)
-                {
-                    var parameter = p.GetRelationalTypeMapping().CreateParameter(command, "p" + parameters.Count.ToString(CultureInfo.InvariantCulture), p.PropertyInfo!.GetValue(row), p.IsNullable);
-                    parameters.Add(parameter);
-                    placeholders.Add(sql.GenerateParameterNamePlaceholder(parameter.ParameterName));
-                }
-
-                values.Add($"({string.Join(", ", placeholders)})");
+                var parameter = p.GetRelationalTypeMapping().CreateParameter(command, prefix + parameters.Count.ToString(CultureInfo.InvariantCulture), p.PropertyInfo!.GetValue(row), p.IsNullable);
+                parameters.Add(parameter);
+                placeholders.Add(sql.GenerateParameterNamePlaceholder(parameter.ParameterName));
             }
 
-            var text = $"INSERT INTO {table} ({columns}) VALUES {string.Join(", ", values)}"; // identifiers from the model, values as parameters
-            await Db.Database.ExecuteSqlRawAsync(text, parameters, cancellationToken);
+            values.Add($"({string.Join(", ", placeholders)})");
         }
+
+        return ($"INSERT INTO {table} ({columns}) VALUES {string.Join(", ", values)}", parameters); // identifiers from the model, values as parameters
     }
 
     private IEntityType Entity<T>() => Db.Model.FindEntityType(typeof(T)) ?? throw new InvalidOperationException(

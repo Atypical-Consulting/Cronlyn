@@ -77,8 +77,8 @@ public abstract partial class EntityFrameworkCoreStorageTests
         }
     }
 
-    /// <summary>SQLite has no row locks: it claims each job with its own conditional UPDATE. The others claim the locked rows with one.</summary>
-    private string[] ClaimStatements(int jobs) => [.. Enumerable.Repeat("UPDATE", Provider == "SQLite" ? jobs : 1), "INSERT"];
+    /// <summary>SQLite has no row locks: it claims each job with its own conditional UPDATE, then INSERTs the attempts. The others claim the locked rows and insert their attempts in one command.</summary>
+    private string[] ClaimStatements(int jobs) => Provider == "SQLite" ? [.. Enumerable.Repeat("UPDATE", jobs), "INSERT"] : ["UPDATE"];
 
     private async Task<(ServiceProvider Services, ConcurrentQueue<string> Statements)> RecordingAsync()
     {
