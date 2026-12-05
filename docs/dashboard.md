@@ -28,7 +28,7 @@ The dashboard uses your application's authentication, and the permissions of [Se
 | Who | Access |
 | --- | --- |
 | A user with `jobs:read` | The dashboard: jobs, executions, logs, failure explanations, approval requests |
-| ... and `jobs:write` | Retry (one or all), cancel, trigger, pause, resume, change schedules |
+| ... and `jobs:write` | Retry (one or all), cancel, trigger, pause, resume, change schedules, send test alerts |
 | ... and `jobs:delete` | Delete |
 | ... and `approvals:decide` | Approve and reject |
 | ... and `audit:read` | The audit page |
@@ -54,13 +54,14 @@ When a job starts, succeeds or fails, the dashboard shows the new state without 
 - Times are relative ("2 min ago", "in 4 h 32 min"); hover one to see the exact UTC time. Log lines keep their UTC clock time. Every execution shows how long it ran, or has been running.
 - Every page below the jobs list has a breadcrumb (**Jobs › job › Execution**, **Approvals › Request #3**), and the browser tab names the page.
 - An execution's payload is folded under **Payload**, shown only to users with `jobs:write` (others see `[REDACTED]`); see [Payloads](security.md#payloads).
+- An execution's page shows its tags, and each attempt's [run report](jobs.md#run-report): the summary and the named metrics the job recorded, secrets in the summary redacted.
 - A stack trace is folded under **Stack trace**, with redacted secrets and file paths cut to their last folder (`…/Billing/Invoices.cs:line 42`). **Show full file paths** reveals the paths as the exception recorded them.
 - The dashboard follows the system's light or dark setting. The button at the right of the top bar switches theme; the choice is kept in the browser (`localStorage`).
 - The pages work on a phone: tables become one card per row, and buttons and fields are large enough to tap.
 
 ## Search and filter
 
-Above the executions list, one link per state shows how many executions are in it (left out when [rules for single jobs](security.md#rules-for-single-jobs) are set, since a count would reveal the jobs a rule hides); **Dead-lettered** is the link `/cronlyn?state=DeadLettered`. The list has a search form: job name, state, queue and a creation time range (`from` inclusive, `to` exclusive). The criteria combine, and the name and queue match exactly. The filter is the page's query string, for example `/cronlyn?name=import-catalog&state=Enqueued&queue=bulk&from=2026-12-04T09:00&to=2026-12-04T10:00`, so a filtered list is a link you can share: a viewer who opens it sees the same executions. Times without an offset are UTC. The list shows 50 executions a page, with an **Older** link to the next page.
+Above the executions list, one link per state shows how many executions are in it (left out when [rules for single jobs](security.md#rules-for-single-jobs) are set, since a count would reveal the jobs a rule hides); **Dead-lettered** is the link `/cronlyn?state=DeadLettered`. The list has a search form: job name, state, queue, [tags](jobs.md#tags) and a creation time range (`from` inclusive, `to` exclusive). The criteria combine, and the name, queue and tags match exactly. A tag is written `key:value`, for example `order:981`; the filter can hold several, and a job must carry them all. Each row shows its job's tags, and clicking one adds it to the filter. The filter is the page's query string, for example `/cronlyn?name=import-catalog&state=Enqueued&queue=bulk&from=2026-12-04T09:00&to=2026-12-04T10:00` or `/cronlyn?tag=order:981&tag=customer:42`, so a filtered list is a link you can share: a viewer who opens it sees the same executions. Times without an offset are UTC. The list shows 50 executions a page, with an **Older** link to the next page.
 
 When the filter's state is `DeadLettered`, a user with `jobs:write` also sees **Retry all** and how many jobs it would replay (only the jobs the [rules](security.md#rules-for-single-jobs) let the user retry are counted): it replays every dead-lettered job that matches the filter, not only the page shown, through `IJobScheduler.RetryManyAsync` (see [Execution](execution.md#change-many-jobs-at-once)). Each replay is recorded in the audit log with the operator's identity.
 
@@ -93,6 +94,10 @@ Secrets in log lines, logged exceptions and attempt errors (passwords, keys and 
 Every action that changes a job is recorded in the audit log with the operator's identity; see [Audit log](#audit-log).
 
 Retry and Trigger are the main actions of their page; an action that does not apply to an execution's state (Retry on a running job, Cancel on a finished one) stays visible, disabled, with the reason on hover. On a job's history, each execution's actions are behind its **…** button, so a list that moves every second never puts a button under the pointer by accident.
+
+## Alerts
+
+The home page has an **Alerts** panel when [alerts](alerts.md) are configured. It lists the channels by name and type (Slack, Teams, Webhook), never their URLs, and the open incidents: the job, what is wrong ("sync-invoices is failing"), and when it started, each linked to the job's page. A user with `jobs:write` sees **Send test alert** next to each channel: it posts a test message at once and shows the channel's answer; it is recorded in the audit log as `send-test-alert`, with the channel's name as its target.
 
 ## LLM cost
 

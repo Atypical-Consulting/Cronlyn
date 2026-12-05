@@ -29,6 +29,7 @@ When Cronlyn refuses an input or fails an operation, it throws a `CronlynExcepti
 | `CRN-JOB-STATE` | An MCP call asks for something the job's state does not allow (retry a running or succeeded job); nothing changes. In code, the method returns `false` | [MCP server](mcp.md#errors) |
 | `CRN-INVALID-REQUEST` | Input outside the documented limits, from code, MCP or the dashboard: an argument that fails validation (an invalid cron, a payload that does not match the job type), an unknown field in a request, an empty bulk filter, a limit out of range, a reason over 500 characters, a tag that breaks the tag rules, `Debounce` without an idempotency key; the error lists each problem; nothing changes | [Execution](execution.md#change-many-jobs-at-once) |
 | `CRN-WORKFLOW-VERSION-MISSING` | A durable workflow run resumes but the version it started with is no longer registered; its job is dead-lettered without retries and the run is `Failed` | [Chaining and workflows](workflows.md#change-a-workflows-code-versions) |
+| `CRN-ALERT-FAILED` | A test alert (`AlertService.SendTestAsync`, the dashboard's **Send test alert**) was refused by its channel or got no answer within 10 seconds; the error names the channel and the HTTP status, never the webhook URL | [Alerts](alerts.md#send-a-test-alert) |
 | `CRN-APPROVAL-FORBIDDEN` | A user without `approvals:decide`, refused by an `Authorize` rule, or who created the request (four-eyes) tried to approve it, or one of the first two tried to reject it; the request stays pending; audited | [Security](security.md#four-eyes-approvals) |
 
 ## Analyzers
@@ -49,15 +50,20 @@ The analyzers ship inside the `Cronlyn` package.
 | --- | --- |
 | `ActivitySource` | `Cronlyn` |
 | `Meter` | `Cronlyn` |
-| Metrics | `cronlyn.jobs.executed`, `cronlyn.jobs.failed`, `cronlyn.jobs.duration`, `cronlyn.queue.depth` |
-| Metric tags | `cronlyn.job.name`, `cronlyn.queue.name` |
+| Metrics | `cronlyn.jobs.executed`, `cronlyn.jobs.failed`, `cronlyn.jobs.duration`, `cronlyn.jobs.start_delay`, `cronlyn.jobs.running`, `cronlyn.jobs.misfired`, `cronlyn.queue.depth`, `cronlyn.queue.oldest_due_age`, `cronlyn.storage.duration`, `cronlyn.alerts.sent`, `cronlyn.alerts.failed` |
+| Metric tags | `cronlyn.job.name`, `cronlyn.queue.name`, `cronlyn.storage.operation`, `cronlyn.alert.channel`, `error.type` |
+| Storage spans | `cronlyn.storage.<operation>`, only under a current span |
 | Log scope properties | `JobId`, `JobName`, `Attempt` |
-| Health checks | `cronlyn-storage`; `cronlyn-job:<name>` for each job with `RequireSuccessWithin` |
+| Health checks | `cronlyn-storage`; `cronlyn-job:<name>` for each job with `RequireSuccessWithin` or `RequireSuccessBy` |
 | Health check tag | `cronlyn` |
 | LLM span attributes | `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`; with `RecordContent`, `gen_ai.input.messages` and `gen_ai.output.messages` |
 | LLM attempt metadata | `llm.alias`, `llm.model`, `llm.input_tokens`, `llm.output_tokens`, `llm.cost`, `llm.currency` (models with a price), `llm.fallback` |
 | Throttled attempt metadata | `cronlyn.throttled`: `rate-limit` ([rate limit](execution.md#rate-limits)), `cost-limit`, `tokens-per-minute`, `provider-rate-limit` or `batch` (LLM jobs) |
-| Log events | `CostLimitReached` (warning) |
+| Skipped execution metadata | `cronlyn.skip_reason`: a holiday, or `vetoed: <message>` for an occurrence an [enqueue filter](execution.md#enqueue-filters) refused |
+| Run report (attempt metadata) | `cronlyn.summary`, `cronlyn.metric.<name>`; read them as `JobAttempt.Summary` and `JobAttempt.Metrics` |
+| Job event kinds | `Created`, `Started`, `Succeeded`, `RetryScheduled`, `DeadLettered`, `Cancelled`, `Skipped`, `Expired`, `Misfired` |
+| Alert incident kinds | `Failing`, `Slow`, `MissedDeadline`, `NoRecentSuccess` |
+| Log events | `CostLimitReached` (warning), `JobEventHandlerFailed` (warning), `JobEventsDropped` (warning, at most once a minute), `AlertNotSent` (warning) |
 
 ## Defaults
 
@@ -80,6 +86,14 @@ The analyzers ship inside the `Cronlyn` package.
 | `QueryJobsAsync` page | 50 jobs, at most 500, newest first |
 | Tenant claims | Round-robin between the tenants of a queue once it held a job with a tenant; jobs without a tenant share one turn |
 | Cron time zone | UTC |
+| Tags | None; at most 20 a job, keys of 1 to 64 letters, digits, `.`, `_`, `-` (`cronlyn.` reserved), values of 1 to 200 characters, secrets stored as `[REDACTED]`; inherited by continuations and compensations |
+| Run report | None; summary cut to 1000 characters, at most 20 metrics an attempt |
+| Job events | In process, after the storage recorded the change, at most once; up to 10,000 waiting events, then dropped |
+| Alerts | None until a channel is registered; `job.FailingAfter` 1 (the first dead letter), no `SlowAfter`, `AlertChannels` = `alerts.DefaultChannels` (none) |
+| Alert checks | Every 15 seconds on every node; one message per incident and channel across nodes |
+| Alert posts | 10-second timeout; a refused post retried every 2 minutes for 1 hour; HTTPS only (`http://` for loopback only) |
+| Success deadline (`RequireSuccessBy`) | UTC, no grace |
+| Queue gauges | Read from the storage every 15 seconds, per job name and actual queue |
 | Idempotency window | 24 hours |
 | Redis keys | Prefixed `{cronlyn}:`, one hash slot of a Redis Cluster; every Lua script declares the prefix as its key |
 | Finished execution retention | 30 days, every final state except `DeadLettered` |

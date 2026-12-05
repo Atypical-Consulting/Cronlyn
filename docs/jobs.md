@@ -41,7 +41,7 @@ builder.Services.AddCronlyn(cronlyn =>
 });
 ```
 
-The optional delegate sets the job's options: its schedule and misfire policy ([Scheduling](scheduling.md)), retries, timeout, queue, concurrency and time-to-live ([Execution and reliability](execution.md)), and node role ([Storage and clustering](storage-and-clustering.md#node-roles)).
+The optional delegate sets the job's options: its schedule and misfire policy ([Scheduling](scheduling.md)), retries, timeout, queue, concurrency and time-to-live ([Execution and reliability](execution.md)), node role ([Storage and clustering](storage-and-clustering.md#node-roles)), and its health rules and alerts ([Alerts](alerts.md)).
 
 ## Dependency injection
 
@@ -57,8 +57,54 @@ A job's constructor dependencies come from the DI container. Cronlyn creates a n
 | `JobName` | The name from `[CronlynJob]` |
 | `Attempt` | 1 for the first attempt, 2 for the first retry, and so on |
 | `ReportProgressAsync(int percent)` | Shows progress live in the [dashboard](dashboard.md#logs-and-progress) |
+| `Tags`, `SetTag(key, value)` | The job's [tags](#tags), and adds or replaces one |
+| `Summary`, `Metrics`, `SetMetric(name, value)` | The attempt's [run report](#run-report) |
 
 Logs written through `ILogger` during an execution carry the job id, job name and attempt number; see [Observability](observability.md#logs).
+
+## Tags
+
+Tags are key/value pairs you attach to a job to find it again: the order it charges, the customer it syncs, the request that created it.
+
+```csharp
+await jobs.EnqueueAsync<ChargeOrder>(payload, new EnqueueOptions
+{
+    Tags = new Dictionary<string, string> { ["order"] = "981", ["customer"] = "42" },
+});
+
+var page = await jobs.QueryJobsAsync(new JobQuery { Tags = new Dictionary<string, string> { ["order"] = "981" } });
+```
+
+A query with tags returns the jobs that carry every pair it lists, exactly. The same filter replays jobs in bulk (`RetryFilter.Tags`, see [Execution](execution.md#replay-dead-lettered-jobs-in-bulk)), searches the [dashboard](dashboard.md#search-and-filter) (`/cronlyn?tag=order:981`) and the MCP tool [`list_jobs`](mcp.md#tools): "find the job for order 981".
+
+A running job can tag itself, for example with a key it only learns while running:
+
+```csharp
+context.SetTag("batch", batch.Id);
+```
+
+The tags it sets are saved with the attempt's outcome, whatever it is.
+
+- **Keys** have 1 to 64 characters among letters, digits, `.`, `_` and `-`, and are case-sensitive; keys starting with `cronlyn.` are reserved. **Values** have 1 to 200 characters. A job has at most 20 tags. A tag that breaks these rules throws an `ArgumentException` that names it, and nothing is stored.
+- **Kept** across retries and replays. Continuations and compensations inherit the tags of the job they follow. A [debounce](execution.md#debounce) replaces the waiting job's tags with the call's.
+- **Visible to every reader.** Tags are shown to every user with `jobs:read` and to every agent, unlike the [payload](security.md#payloads). Use them for identifiers, not for personal data.
+- **No secrets.** Before a tag is stored, the [secret redactor](mcp.md#secret-redaction) checks `key=value`: a tag `api_key` = `sk-live-...` is stored as `[REDACTED]`.
+
+To tag every job with a value from its context, such as the request's correlation id or culture, use an [enqueue filter](execution.md#enqueue-filters).
+
+## Run report
+
+A job can say what its run did, in a sentence and a few numbers:
+
+```csharp
+context.Summary = $"Imported {result.Rows} rows, skipped {result.Skipped}";
+context.SetMetric("rows", result.Rows);
+context.SetMetric("skipped", result.Skipped);
+```
+
+The report is saved with the attempt's outcome, whatever it is, so a failed attempt can say how far it got ("Stopped at row 800"). It is shown per attempt on the dashboard's execution page, returned per attempt by the MCP tool `get_job`, and read in code from `JobAttempt.Summary` and `JobAttempt.Metrics`. A summary longer than 1000 characters is cut to its first 1000; it is [redacted](mcp.md#secret-redaction) when shown, like log lines. Metric names follow the rules of tag keys, values are finite numbers, at most 20 per attempt. Run metrics are not exported to OpenTelemetry; use your own `Meter` for that.
+
+A run either succeeds or throws: there is no "completed but failed". A job that failed throws, so retries, dead letter, chains and [alerts](alerts.md) all see the failure; a partial success says so in its summary.
 
 ## Payloads
 

@@ -259,3 +259,27 @@ Feature: MCP server
     And the agent has the permission "jobs:write"
     When the agent calls "retry_job" for "import-catalog"
     Then the call is refused with code "CRN-JOB-STATE"
+
+  Scenario: Find the job for an order by tag
+    Given the MCP server is configured with default permissions
+    And these jobs:
+      | job          | tags      |
+      | charge-order | order=981 |
+      | charge-order | order=982 |
+    When the agent calls "list_jobs" with the tags { "order": "981" }
+    Then exactly 1 item is returned, the "charge-order" job tagged "order" = "981"
+
+  Scenario: Read a job's tags and run report
+    Given the MCP server is configured with default permissions
+    And an execution of "import-catalog" tagged "batch" = "2026-12-04" whose attempt 1 reported the summary "Imported 1200 rows, skipped 3" and the metrics "rows" = 1200 and "skipped" = 3
+    When the agent calls "get_job" for that execution
+    Then the result has the tags { "batch": "2026-12-04" }
+    And its attempt 1 has the summary "Imported 1200 rows, skipped 3" and the metrics { "rows": 1200, "skipped": 3 }
+
+  Scenario: Schedule a tagged job and replay jobs by tag
+    Given the agent has "jobs:read" and "jobs:write"
+    And the job type "charge-order" is exposed to MCP
+    When the agent calls "schedule_job" for "charge-order" with the tags { "order": "981" }
+    Then the stored job carries the tag "order" = "981"
+    When that job is dead-lettered and the agent calls "retry_jobs" with the tags { "order": "981" }
+    Then 1 job is replayed

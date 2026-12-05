@@ -16,6 +16,8 @@ A failed attempt sets the span's status to `Error` with the exception's message,
 
 LLM calls get spans, under the same `Cronlyn` source, that follow the OpenTelemetry GenAI conventions; see [LLM jobs](llm-jobs.md#tracing).
 
+Each storage call made while a span is current gets a child span `cronlyn.storage.<operation>` (kind `Client`, attribute `cronlyn.storage.operation`): an enqueue inside an HTTP request appears under that request, the recording of an outcome under the execution's span. The nodes' polling loop runs outside any trace, so an idle node produces no spans; its storage calls are measured by `cronlyn.storage.duration`. The operation names are `enqueue`, `enqueue_batch`, `acquire_batch`, `complete_attempt`, `heartbeat` and the other storage calls, in snake case.
+
 ## Metrics
 
 | Instrument | Type | Meaning |
@@ -23,9 +25,18 @@ LLM calls get spans, under the same `Cronlyn` source, that follow the OpenTeleme
 | `cronlyn.jobs.executed` | Counter | Attempts finished, whatever the outcome |
 | `cronlyn.jobs.failed` | Counter | Attempts that failed |
 | `cronlyn.jobs.duration` | Histogram, seconds | Duration of an attempt |
+| `cronlyn.jobs.start_delay` | Histogram, seconds | How late an attempt started: the time it was claimed minus the time it was due (0 when on time) |
+| `cronlyn.jobs.running` | UpDownCounter | Attempts running on this node |
+| `cronlyn.jobs.misfired` | Counter | Recurring occurrences the [misfire policy](scheduling.md#misfires) dropped |
 | `cronlyn.queue.depth` | Gauge | Jobs in the `Enqueued` state |
+| `cronlyn.queue.oldest_due_age` | Gauge, seconds | How long the oldest `Enqueued` job has been due; not reported when none waits |
+| `cronlyn.storage.duration` | Histogram, seconds | Duration of a storage call, tagged `cronlyn.storage.operation`, and `error.type` when it failed |
+| `cronlyn.alerts.sent` | Counter | [Alert](alerts.md) messages a channel accepted, tagged `cronlyn.alert.channel` |
+| `cronlyn.alerts.failed` | Counter | Alert posts a channel refused or that got no answer, tagged `cronlyn.alert.channel` |
 
-Every metric carries the job name and the queue as the tags `cronlyn.job.name` and `cronlyn.queue.name`.
+The job metrics carry the job name and the queue as the tags `cronlyn.job.name` and `cronlyn.queue.name` (`cronlyn.jobs.misfired` only the job name). The queue gauges count the jobs per job name and actual queue, including a queue chosen with `EnqueueOptions.Queue`; each node reads them from the storage every 15 seconds, and `cronlyn.queue.oldest_due_age` keeps growing between reads.
+
+`cronlyn.jobs.start_delay` and `cronlyn.queue.oldest_due_age` answer "are jobs waiting?": the first for the jobs that started, the second for those still waiting, such as a paused queue or one without free workers.
 
 ## Logs
 
@@ -55,8 +66,16 @@ builder.Services.AddHealthChecks().AddCronlyn();
 
 | Status | When |
 | --- | --- |
-| `Unhealthy` | The job's last success is older than the window, or it never succeeded and the window has passed since it was registered (or since its first execution, for a job without a schedule) |
+| `Unhealthy` | The job's last success is older than the window, or it never succeeded and the window has passed since it was registered (or since its first execution, for a job without a schedule); or its `RequireSuccessBy` deadline plus grace passed today with no success since the previous deadline |
 | `Degraded` | Within the window, but the recurring job's last occurrence was skipped or expired, or an occurrence is more than the misfire threshold (1 minute) overdue: the job is missing runs |
 | `Healthy` | Otherwise. A paused recurring job is only judged on its window |
+
+A job that must succeed every day by a time of day says so with `RequireSuccessBy`, which registers the same check:
+
+```csharp
+cronlyn.AddImportRatesJob(job => job.RequireSuccessBy(new TimeOnly(7, 0), "Europe/Brussels", grace: TimeSpan.FromMinutes(15)));
+```
+
+The check is `Unhealthy` from 07:15 (Brussels time) until the job succeeds, on a day it has not succeeded since the previous day's 07:00. To be told in Slack or Teams when a job's check turns, and when the job keeps failing or runs too long, see [Alerts](alerts.md).
 
 Every Cronlyn check carries the `cronlyn` tag, so `app.MapHealthChecks("/health/cronlyn", new() { Predicate = c => c.Tags.Contains("cronlyn") })` exposes them on their own.

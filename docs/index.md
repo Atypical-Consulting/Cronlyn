@@ -25,12 +25,13 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 | Page | Covers |
 | --- | --- |
 | [Getting started](getting-started.md) | Install, first job, first recurring job, dashboard |
-| [Jobs](jobs.md) | Defining jobs, payloads, results, DI, payload versioning, NativeAOT |
+| [Jobs](jobs.md) | Defining jobs, payloads, results, DI, tags, run reports, payload versioning, NativeAOT |
 | [Scheduling](scheduling.md) | Enqueue, delay, cron, time zones and DST, misfires, holidays, backfill, runtime changes, natural language |
-| [Execution and reliability](execution.md) | Job states, retries, dead letter, idempotency and debounce, timeouts, cancellation, concurrency and rate limits, queues, why a job did not run, middleware |
+| [Execution and reliability](execution.md) | Job states, retries, dead letter, idempotency and debounce, timeouts, cancellation, concurrency and rate limits, queues, why a job did not run, middleware, enqueue filters, job events |
 | [Chaining and workflows](workflows.md) | Continuations, compensation, fan-out/fan-in, durable workflows |
 | [Storage and clustering](storage-and-clustering.md) | Providers, migrations, transactions, retention, multi-node, roles, client mode |
-| [Observability](observability.md) | Traces, metrics, logs, health checks |
+| [Observability](observability.md) | Traces, metrics, scheduling lag, storage spans, logs, health checks |
+| [Alerts](alerts.md) | Slack, Teams and webhook messages when a job fails, misses its deadline or runs too long, and when it recovers |
 | [Aspire](aspire.md) | Dashboard link in the AppHost, Cronlyn telemetry in the Aspire dashboard |
 | [Dashboard](dashboard.md) | Mapping, authorization, live activity, logs and progress |
 | [Security](security.md) | One permission model for the dashboard and the MCP server: roles, scopes, claims, API keys, OIDC sign-in, rules per job, exposed job types, approvals |
@@ -43,7 +44,7 @@ Cronlyn is MIT-licensed. Every feature, the dashboard included, is free.
 
 | Package | Contains |
 | --- | --- |
-| `Cronlyn` | Core scheduler, source generator, Roslyn analyzers, rule-based natural-language schedules, OpenTelemetry instrumentation, health checks |
+| `Cronlyn` | Core scheduler, source generator, Roslyn analyzers, rule-based natural-language schedules, OpenTelemetry instrumentation, health checks, alerts to Slack, Teams and webhooks |
 | `Cronlyn.EntityFrameworkCore` | Storage in your DbContext: PostgreSQL, SQL Server, SQLite, MySQL |
 | `Cronlyn.Redis` | Storage in Redis: one server, Sentinel or Cluster, TLS |
 | `Cronlyn.Dashboard` | Real-time Blazor dashboard |
