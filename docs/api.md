@@ -43,6 +43,7 @@ Routes live under the API's path and a version, `/cronlyn/api/v1`. Each route ha
 | --- | --- | --- | --- |
 | `GET /v1/jobs` | `list_jobs` | `jobs:read` | Lists jobs, newest first; see [Filters](#filters) |
 | `POST /v1/jobs` | `schedule_job` | `jobs:write` | Enqueues an [exposed](#exposed-job-types) job type now, at `runAt` or after `delaySeconds`, with its payload and `idempotencyKey`, `queue`, `tenant`, `timeToLive`, `debounce` and [`tags`](jobs.md#tags) (`"tags": { "order": "981" }`) |
+| `POST /v1/jobs/batch` | `schedule_jobs` | `jobs:write` | Enqueues 1 to 1000 jobs in one transaction, all or none; see [Batch enqueue](#batch-enqueue) |
 | `GET /v1/jobs/{id}` | `get_job` | `jobs:read` | One job in full: state, tags, attempts (each with its [run report](jobs.md#run-report): summary and metrics), schedule, result; `?wait=` (seconds, at most 60) answers once it is finished or when the wait is over |
 | `PATCH /v1/jobs/{id}` | `update_job` | `jobs:write` | Moves a job that has not started (`runAt`) and/or replaces its payload |
 | `DELETE /v1/jobs/{id}` | `delete_job` | `jobs:delete` | Deletes a job |
@@ -110,7 +111,26 @@ A route that changes something takes its arguments as a JSON body, with the name
 - **Unknown members are refused** with `CRN-INVALID-REQUEST` (HTTP 400): a typo such as `jobNmae` must not widen a filter to every job.
 - **`dryRun: true`** changes nothing and answers 200 with `valid`, `errors` and what the call would do: the next occurrences of a schedule, the new due time of `update_job`, the jobs a bulk route would change. An invalid dry run is still a 200, with `valid: false`.
 - **Approvals.** When the security [requires approval](mcp.md#human-approval) for the action, the call changes nothing and answers HTTP 202 with `approvalRequestId`. Once a person approves the request, send the same request again with `approvalRequestId`. The request must come from the same caller, with the same route and arguments, and an approval is good for one call. An approval asked through MCP is not good for the API, and the other way round.
-- **Change cap.** `s.MaxChangesPerMinute` counts each caller's changes across the API and MCP together, one per job a bulk route changes; a call over the cap answers HTTP 429 with `Retry-After`.
+- **Change cap.** `s.MaxChangesPerMinute` counts each caller's changes across the API and MCP together, one per job a bulk route changes and one per [batch](#batch-enqueue); a call over the cap answers HTTP 429 with `Retry-After`.
+
+## Batch enqueue
+
+`POST /v1/jobs/batch` enqueues up to 1000 jobs in one request and one transaction: every job is stored, or none is.
+
+```bash
+curl -X POST https://jobs.example.com/cronlyn/api/v1/jobs/batch \
+  -H "X-Api-Key: $CRONLYN_KEY" -H "Content-Type: application/json" \
+  -d '{"jobs": [{"jobName": "import-order", "payload": {"orderId": 981}, "idempotencyKey": "order-981"},
+               {"jobName": "import-order", "payload": {"orderId": 982}, "idempotencyKey": "order-982"}]}'
+# 201 {"dryRun": false, "jobs": [{"id": "…", "created": true}, {"id": "…", "created": true}]}
+```
+
+- **Each item takes the members of `POST /v1/jobs`**: `jobName`, `payload`, `runAt` or `delaySeconds`, `idempotencyKey`, `queue`, `tenant`, `timeToLive`, `debounce` and `tags`. Any other member is refused.
+- **All or nothing.** Every job is checked before any is stored: exposed job type, `Authorize` rules, payload against its type, tags, due time. One invalid job refuses the whole batch, and the problem's `detail` starts with its index: `jobs[3]: ...` with `CRN-INVALID-REQUEST` (HTTP 400), or `CRN-JOB-NOT-EXPOSED` (HTTP 403) for a job type that is not [exposed](#exposed-job-types).
+- **The answer** is HTTP 201 with one entry per job, in request order. A job whose `idempotencyKey` is already stored answers that job's id with `"created": false`, so retrying a whole batch is safe.
+- **1 to 1000 jobs**, the bound of a backfill; an empty list or a longer one is refused with `CRN-INVALID-REQUEST`.
+- **One call.** A batch counts as one change toward `MaxChangesPerMinute`, writes one audit entry with the action `schedule_jobs` (its result lists the job ids), and needs one approval when the security holds `Schedule` for approval.
+- **`dryRun: true`** checks every job and answers HTTP 200 with `"created": true` and no `id` for each, storing nothing.
 
 ## Recurring jobs
 
@@ -140,7 +160,7 @@ curl -X PUT https://jobs.example.com/cronlyn/api/v1/recurring-jobs/sync-customer
 
 ## Exposed job types
 
-`POST /v1/jobs` only accepts the job types listed with `s.ExposeJobs(...)`, the list MCP uses. Any other is refused with `CRN-JOB-NOT-EXPOSED`. Every job can still be read. The list is the same for every caller; to keep a job type away from agents while a backend service may enqueue it, add a rule on the caller: `s.Authorize((user, action, job) => action != CronlynAction.Schedule || job.Name != "charge-order" || user.Identity?.Name == "api-key:billing-service")`.
+`POST /v1/jobs` and `POST /v1/jobs/batch` only accept the job types listed with `s.ExposeJobs(...)`, the list MCP uses. Any other is refused with `CRN-JOB-NOT-EXPOSED`. Every job can still be read. The list is the same for every caller; to keep a job type away from agents while a backend service may enqueue it, add a rule on the caller: `s.Authorize((user, action, job) => action != CronlynAction.Schedule || job.Name != "charge-order" || user.Identity?.Name == "api-key:billing-service")`.
 
 ## Errors
 
@@ -191,7 +211,7 @@ builder.Services.AddCronlynClient(cronlyn =>
 });
 ```
 
-`IJobScheduler` then works over HTTP: `EnqueueAsync<GeneratePdf>(payload)` serializes the payload with the job's generated JSON metadata and calls `POST /v1/jobs`. The server's errors come back as the same `CronlynException`, with their code and fix. For a bearer token, service discovery or your own handlers, give Cronlyn the `HttpClient` to use:
+`IJobScheduler` then works over HTTP: `EnqueueAsync<GeneratePdf>(payload)` serializes the payload with the job's generated JSON metadata and calls `POST /v1/jobs`, and [`EnqueueManyAsync`](scheduling.md#run-many-at-once) sends its whole batch in one `POST /v1/jobs/batch`. The server's errors come back as the same `CronlynException`, with their code and fix. For a bearer token, service discovery or your own handlers, give Cronlyn the `HttpClient` to use:
 
 ```csharp
 cronlyn.UseApi(new Uri("https+http://jobs/cronlyn/api"), api =>
