@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <RootNamespace>Cronlyn</RootNamespace>
+    <Description>Cronlyn: an AI-first job scheduler for .NET. Core scheduler, source generator, analyzers, in-memory storage, observability and health checks.</Description>
+    <PackageTags>$(PackageTags);source-generator;analyzers;opentelemetry;health-checks;aot</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Cronos" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <!-- IHttpClientFactory: job.SendResultTo posts through the application's named HttpClient. -->
+    <PackageReference Include="Microsoft.Extensions.Http" />
+  </ItemGroup>
+
+  <!-- The source generator and analyzers ship inside this package, not as a separate one. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Cronlyn.Generators\Cronlyn.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="..\Cronlyn.Generators\bin\$(Configuration)\netstandard2.0\Cronlyn.Generators.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="AGENTS.md" Pack="true" PackagePath="/" />
+    <!-- The documentation of this version, offline and searchable by coding assistants: docs/llms.txt is the index. -->
+    <None Include="..\..\docs\*.md;..\..\docs\llms.txt" Pack="true" PackagePath="docs" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cronlyn.Specs" />
+    <InternalsVisibleTo Include="Cronlyn.AI" />
+    <InternalsVisibleTo Include="Cronlyn.Scripts" />
+    <InternalsVisibleTo Include="Cronlyn.Tests" />
+    <InternalsVisibleTo Include="Cronlyn.Properties" />
+    <InternalsVisibleTo Include="Cronlyn.Mcp" />
+    <InternalsVisibleTo Include="Cronlyn.Api" />
+    <InternalsVisibleTo Include="Cronlyn.Dashboard" />
+    <InternalsVisibleTo Include="Cronlyn.Benchmarks" />
+    <!-- The storage layer is internal: the providers, the feature packages and the test projects implement or read it. -->
+    <InternalsVisibleTo Include="Cronlyn.EntityFrameworkCore" />
+    <InternalsVisibleTo Include="Cronlyn.Redis" />
+    <InternalsVisibleTo Include="Cronlyn.Workflows" />
+    <InternalsVisibleTo Include="Cronlyn.Storage.Tests" />
+    <InternalsVisibleTo Include="Cronlyn.Chaos.Worker" />
+    <InternalsVisibleTo Include="Cronlyn.Chaos.Http" />
+    <InternalsVisibleTo Include="Cronlyn.E2E" />
+    <!-- The demo's status page and its "stored by version 1" payload read and write the storage directly. -->
+    <InternalsVisibleTo Include="Cronlyn.Demo" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>
