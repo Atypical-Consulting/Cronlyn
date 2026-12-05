@@ -1,5 +1,7 @@
 # Reference
 
+For every public type and member of every package, with its signature and summary, see the [API reference](https://atypical-consulting.github.io/Cronlyn/api/), generated from `PublicAPI.Shipped.txt` and the XML documentation of the latest release.
+
 ## Errors
 
 When Cronlyn refuses an input or fails an operation, it throws a `CronlynException` with a code from `CronlynErrorCodes` (the MCP server and the HTTP API return the same code, message and fix). An operation with nothing to do is not an error: it returns `false`, `null` or a result such as `CancelResult.AlreadyFinished`. Only a null or empty argument in code throws the usual `ArgumentException`. A `CronlynException` has:
