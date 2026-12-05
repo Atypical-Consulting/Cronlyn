@@ -1,6 +1,9 @@
+using System.Collections.Concurrent;
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using Cronlyn.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -37,8 +40,14 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
 
     // ---------------------------------------------------------------- jobs
 
+    /// <remarks>
+    /// A job without occurrence key, idempotency key, tenant or overlap check is one INSERT, atomic by itself: it runs without a transaction of
+    /// its own (one round trip instead of the INSERT and its COMMIT, plus a BEGIN on most providers). The others read before they write.
+    /// </remarks>
     public Task<EnqueueResult> EnqueueAsync(NewJob job, CancellationToken cancellationToken)
-        => InTransactionAsync(() => EnqueueCoreAsync(job, cancellationToken), cancellationToken);
+        => job is { OccurrenceKey: null, IdempotencyKey: null, Tenant: null } && !(job.SkipIfRecurringJobRunning && job.RecurringJobName is not null)
+            ? EnqueueCoreAsync(job, cancellationToken)
+            : InTransactionAsync(() => EnqueueCoreAsync(job, cancellationToken), cancellationToken);
 
     public Task<IReadOnlyList<EnqueueResult>> EnqueueBatchAsync(IReadOnlyList<NewJob> jobs, CancellationToken cancellationToken)
     {
@@ -405,23 +414,25 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             return true;
         }
 
-        // Claims up to `most` jobs of the queue (of one tenant when `tenant` is set, "" for the jobs without one); returns how many.
-        async Task<int> ClaimFromAsync(string queue, string? tenant, int most)
+        // Claims up to `most` jobs of a queue without tenants, in (DueAt, Id) order, a page of candidates at a time. False when its first read
+        // found nothing: the queue is empty, or it has tenants (that read finds nothing once the queue has held a job with a tenant).
+        async Task<bool> ClaimFromAsync(string queue, int most)
         {
             var claimed = 0;
             (long Due, string Id)? after = null;
             while (claimed < most && names.Count > 0)
             {
-                // Enqueued jobs, and Scheduled ones already due (not promoted yet): two index ranges in (DueAt, Id) order, merged.
                 var take = most - claimed;
-                var enqueued = await LockCandidatesAsync(queue, names, request.Roles, JobState.Enqueued, now, after, take, tenant, cancellationToken);
-                var due = await LockCandidatesAsync(queue, names, request.Roles, JobState.Scheduled, now, after, take, tenant, cancellationToken);
-                var merged = enqueued.Concat(due).OrderBy(j => j.DueAt).ThenBy(j => j.Id, StringComparer.Ordinal).ToList();
-                var page = merged.Take(take).ToList();
+                var (page, exhausted) = Page(await LockCandidatesAsync(queue, names, request.Roles, now, [new CandidatePart(null, after)], take, cancellationToken, unlessTenants: after is null), take);
+                if (after is null && page.Count == 0)
+                {
+                    return false;
+                }
+
                 var chosen = new List<JobRow>();
                 foreach (var job in page)
                 {
-                    if (names.Contains(job.JobName) && RolesAllow(job) && await LimitsAllowAsync(job))
+                    if (chosen.Count < take && names.Contains(job.JobName) && RolesAllow(job) && await LimitsAllowAsync(job))
                     {
                         chosen.Add(job);
                     }
@@ -430,7 +441,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
                 var leased = await ClaimAsync(chosen, request.NodeId, now, cancellationToken);
                 leases.AddRange(leased);
                 claimed += leased.Count;
-                if (page.Count == 0 || (enqueued.Count < take && due.Count < take && merged.Count <= take))
+                if (exhausted)
                 {
                     break;
                 }
@@ -438,55 +449,125 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
                 after = (page[^1].DueAt, page[^1].Id);
             }
 
-            return claimed;
+            return true;
         }
 
-        // One read for every queue: a queue without rows (no tenant job ever) is claimed as before.
-        var queues = request.Queues.ToList();
-        var tenantRows = await Db.Set<TenantRow>().AsNoTracking().Where(t => queues.Contains(t.Queue)).ToListAsync(cancellationToken);
+        // A queue that never held a job with a tenant (no tenant rows) is claimed in due order, read straight away; the tenants of a queue
+        // are read only when that first read finds nothing, so a busy queue without tenants costs no read of them.
         foreach (var queue in request.Queues)
         {
-            var turns = tenantRows.Where(t => t.Queue == queue).ToDictionary(t => t.Tenant, t => t.Turn, StringComparer.Ordinal);
-            if (turns.Count == 0)
+            if (leases.Count >= maxJobs || names.Count == 0)
             {
-                await ClaimFromAsync(queue, null, maxJobs - leases.Count);
+                break;
+            }
+
+            if (await ClaimFromAsync(queue, maxJobs - leases.Count))
+            {
                 continue;
             }
 
-            // Round-robin: one job at a time from the tenant served least recently; a tenant with nothing claimable leaves the round.
-            // ponytail: two or more queries per job claimed in such a queue; a per-tenant read of several jobs at once if claims get hot.
+            var turns = await Db.Set<TenantRow>().AsNoTracking().Where(t => t.Queue == queue).ToDictionaryAsync(t => t.Tenant, t => t.Turn, StringComparer.Ordinal, cancellationToken);
+            if (turns.Count == 0)
+            {
+                continue;
+            }
+
+            // Round-robin: one job at a time from the tenant served least recently; a tenant with nothing claimable leaves the round. The
+            // candidates come in pages, one statement for every tenant that has run out of them, each page about an equal share of what is
+            // left to claim; the rows locked and not claimed are released when the transaction ends.
             var turn = turns.Values.Max();
             var served = new SortedDictionary<string, long>(StringComparer.Ordinal);
             var round = turns.Keys.ToList();
-            while (leases.Count < maxJobs && names.Count > 0 && round.Count > 0)
+            var buffers = round.ToDictionary(t => t, _ => new Queue<JobRow>(), StringComparer.Ordinal);
+            var after = new Dictionary<string, (long Due, string Id)>(StringComparer.Ordinal);
+            var exhausted = new HashSet<string>(StringComparer.Ordinal);
+            var chosen = new List<JobRow>();
+            while (leases.Count + chosen.Count < maxJobs && names.Count > 0 && round.Count > 0)
             {
                 var tenant = round.OrderBy(t => turns[t]).ThenBy(t => t, StringComparer.Ordinal).First();
-                if (await ClaimFromAsync(queue, tenant, 1) == 0)
+                if (buffers[tenant].Count == 0 && !exhausted.Contains(tenant))
+                {
+                    var dry = round.Where(t => buffers[t].Count == 0 && !exhausted.Contains(t)).ToList();
+                    var take = (maxJobs - leases.Count - chosen.Count + round.Count - 1) / round.Count;
+                    var parts = dry.Select(t => new CandidatePart(t, after.TryGetValue(t, out var a) ? a : null)).ToList();
+                    var rows = (await LockCandidatesAsync(queue, names, request.Roles, now, parts, take, cancellationToken)).ToLookup(r => r.Tenant ?? "", StringComparer.Ordinal);
+                    foreach (var t in dry)
+                    {
+                        var (page, done) = Page(rows[t], take);
+                        page.ForEach(buffers[t].Enqueue);
+                        if (done)
+                        {
+                            exhausted.Add(t);
+                        }
+                        else
+                        {
+                            after[t] = (page[^1].DueAt, page[^1].Id);
+                        }
+                    }
+                }
+
+                if (!buffers[tenant].TryDequeue(out var job))
                 {
                     round.Remove(tenant);
                     continue;
                 }
 
-                turns[tenant] = served[tenant] = ++turn;
+                if (names.Contains(job.JobName) && RolesAllow(job) && await LimitsAllowAsync(job))
+                {
+                    chosen.Add(job);
+                    turns[tenant] = served[tenant] = ++turn;
+                }
             }
 
-            // In tenant order, so that two nodes never wait for each other's rows in opposite orders.
-            foreach (var (tenant, last) in served)
+            leases.AddRange(await ClaimAsync(chosen, request.NodeId, now, cancellationToken));
+            if (served.Count > 0)
             {
-                await Db.Set<TenantRow>().Where(t => t.Queue == queue && t.Tenant == tenant)
-                    .ExecuteUpdateAsync(s => s.SetProperty(t => t.Turn, last), cancellationToken);
+                await SetTurnsAsync(queue, served, cancellationToken);
             }
         }
 
         return leases;
     }, cancellationToken);
 
+    /// <summary>The candidates of one tenant (<c>""</c>: the jobs without one; null: every job of the queue), after a cursor.</summary>
+    private readonly record struct CandidatePart(string? Tenant, (long Due, string Id)? After);
+
     /// <summary>
-    /// Up to <paramref name="take"/> claimable jobs in one state, in (DueAt, Id) order, locked for this transaction; rows other nodes hold are
-    /// skipped. Jobs that need a role the node lacks are left out in SQL, so that it never locks, and hides from the nodes that could run them,
-    /// rows it cannot claim.
+    /// Of the rows one part returned, the first <paramref name="take"/> in (DueAt, Id) order, and whether they are all it has: each state
+    /// returned fewer rows than asked, so every claimable row after the cursor is among them (then they are all kept).
     /// </summary>
-    private Task<List<JobRow>> LockCandidatesAsync(string queue, IReadOnlyCollection<string> names, IReadOnlyCollection<string> roles, JobState state, long now, (long Due, string Id)? after, int take, string? tenant, CancellationToken cancellationToken)
+    private static (List<JobRow> Page, bool Exhausted) Page(IEnumerable<JobRow> rows, int take)
+    {
+        var merged = rows.OrderBy(j => j.DueAt).ThenBy(j => j.Id, StringComparer.Ordinal).ToList();
+        var enqueued = merged.Count(j => j.State == JobState.Enqueued);
+        var exhausted = enqueued < take && merged.Count - enqueued < take;
+        return (exhausted ? merged : merged.GetRange(0, take), exhausted);
+    }
+
+    /// <summary>Saves the turns of the tenants served in one command, tenant by tenant in name order, so that two nodes never wait for each other's rows in opposite orders.</summary>
+    private Task<int> SetTurnsAsync(string queue, SortedDictionary<string, long> served, CancellationToken cancellationToken)
+    {
+        var (table, column) = Table<TenantRow>();
+        var args = new List<object> { queue };
+        var sql = new StringBuilder();
+        foreach (var (tenant, last) in served)
+        {
+            args.Add(last);
+            args.Add(tenant);
+            sql.Append(CultureInfo.InvariantCulture,
+                $"UPDATE {table} SET {column(nameof(TenantRow.Turn))} = {{{args.Count - 2}}} WHERE {column(nameof(TenantRow.Queue))} = {{0}} AND {column(nameof(TenantRow.Tenant))} = {{{args.Count - 1}}};\n");
+        }
+
+        return Db.Database.ExecuteSqlRawAsync(sql.ToString(), args, cancellationToken);
+    }
+
+    /// <summary>
+    /// Up to <paramref name="take"/> claimable jobs of each part and each state (Enqueued, and Scheduled already due but not promoted yet: two
+    /// index ranges in (DueAt, Id) order), locked for this transaction, in one statement; rows other nodes hold are skipped. Jobs that need a
+    /// role the node lacks are left out in SQL, so that it never locks, and hides from the nodes that could run them, rows it cannot claim.
+    /// With <c>unlessTenants</c>, it reads nothing if the queue has tenant rows (it has held a job with a tenant).
+    /// </summary>
+    private Task<List<JobRow>> LockCandidatesAsync(string queue, IReadOnlyCollection<string> names, IReadOnlyCollection<string> roles, long now, IReadOnlyList<CandidatePart> parts, int take, CancellationToken cancellationToken, bool unlessTenants = false)
     {
         var (table, column) = Table<JobRow>();
         var args = new List<object>();
@@ -496,7 +577,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             return "{" + (args.Count - 1).ToString(CultureInfo.InvariantCulture) + "}";
         }
 
-        var where = $"{column(nameof(JobRow.State))} = {P((int)state)} AND {column(nameof(JobRow.Queue))} = {P(queue)}"
+        var where = $"{column(nameof(JobRow.Queue))} = {P(queue)}"
                     + $" AND {column(nameof(JobRow.JobName))} IN ({string.Join(", ", names.Select(P))})"
                     + $" AND ({column(nameof(JobRow.ExpiresAt))} IS NULL OR {column(nameof(JobRow.ExpiresAt))} > {P(now)})";
 
@@ -509,30 +590,47 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         }
 
         where += $" AND REPLACE({requiredRoles}, {P(",")}, {P("")}) = {P("[]")}";
-        if (tenant is not null)
+        if (unlessTenants)
         {
-            where += tenant.Length == 0 ? $" AND {column(nameof(JobRow.Tenant))} IS NULL" : $" AND {column(nameof(JobRow.Tenant))} = {P(tenant)}";
+            var (tenants, tenantColumn) = Table<TenantRow>();
+            where += $" AND NOT EXISTS (SELECT 1 FROM {tenants} WHERE {tenantColumn(nameof(TenantRow.Queue))} = {P(queue)})";
         }
 
+        var state = column(nameof(JobRow.State));
         var dueAt = column(nameof(JobRow.DueAt));
         var id = column(nameof(JobRow.Id));
-        if (state == JobState.Scheduled)
+        var limit = P(take);
+        (string State, string Extra)[] ranges = [(P((int)JobState.Enqueued), ""), (P((int)JobState.Scheduled), $" AND {dueAt} <= {P(now)}")];
+        var selects = new List<string>();
+        foreach (var part in parts)
         {
-            where += $" AND {dueAt} <= {P(now)}";
+            var partWhere = where;
+            if (part.Tenant is { } tenant)
+            {
+                partWhere += tenant.Length == 0 ? $" AND {column(nameof(JobRow.Tenant))} IS NULL" : $" AND {column(nameof(JobRow.Tenant))} = {P(tenant)}";
+            }
+
+            if (part.After is { } a)
+            {
+                var afterDue = P(a.Due);
+                partWhere += $" AND ({dueAt} > {afterDue} OR ({dueAt} = {afterDue} AND {id} > {P(a.Id)}))";
+            }
+
+            foreach (var range in ranges)
+            {
+                var filter = $"{state} = {range.State} AND {partWhere}{range.Extra}";
+                selects.Add(Dialect switch
+                {
+                    // FORCESEEK keeps the plan on the (State, Queue, DueAt, Id) index, in order: a scan and a sort would lock every waiting job.
+                    SqlDialect.SqlServer => $"SELECT TOP ({limit}) * FROM {table} WITH (UPDLOCK, ROWLOCK, READPAST, FORCESEEK) WHERE {filter} ORDER BY {dueAt}, {id}",
+                    SqlDialect.PostgreSql or SqlDialect.MySql => $"SELECT * FROM {table} WHERE {filter} ORDER BY {dueAt}, {id} LIMIT {limit} FOR UPDATE SKIP LOCKED",
+                    _ => $"SELECT * FROM {table} WHERE {filter} ORDER BY {dueAt}, {id} LIMIT {limit}",
+                });
+            }
         }
 
-        if (after is { } a)
-        {
-            where += $" AND ({dueAt} > {P(a.Due)} OR ({dueAt} = {P(a.Due)} AND {id} > {P(a.Id)}))";
-        }
-
-        var sql = Dialect switch
-        {
-            // FORCESEEK keeps the plan on the (State, Queue, DueAt, Id) index, in order: a scan and a sort would lock every waiting job.
-            SqlDialect.SqlServer => $"SELECT TOP ({P(take)}) * FROM {table} WITH (UPDLOCK, ROWLOCK, READPAST, FORCESEEK) WHERE {where} ORDER BY {dueAt}, {id}",
-            SqlDialect.PostgreSql or SqlDialect.MySql => $"SELECT * FROM {table} WHERE {where} ORDER BY {dueAt}, {id} LIMIT {P(take)} FOR UPDATE SKIP LOCKED",
-            _ => $"SELECT * FROM {table} WHERE {where} ORDER BY {dueAt}, {id} LIMIT {P(take)}",
-        };
+        // Each range keeps its own ORDER BY, LIMIT and lock inside a derived table; UNION ALL sends them all in one round trip.
+        var sql = string.Join(" UNION ALL ", selects.Select((select, i) => string.Create(CultureInfo.InvariantCulture, $"SELECT * FROM ({select}) AS c{i}")));
         return Db.Set<JobRow>().FromSqlRaw(sql, [.. args]).AsNoTracking().ToListAsync(cancellationToken);
     }
 
@@ -587,19 +685,36 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         }
         else
         {
-            // By primary key only: the rows are locked by this transaction and were claimable when locked.
-            var ids = chosen.Select(j => j.Id).ToList();
-            var updated = Dialect == SqlDialect.SqlServer
-                ? await ClaimOnSqlServerAsync(ids, nodeId, now, cancellationToken)
-                : await Db.Set<JobRow>().Where(j => ids.Contains(j.Id)).ExecuteUpdateAsync(s => Running(s, nodeId, now), cancellationToken);
-            if (updated != ids.Count)
+            // By primary key only: the rows are locked by this transaction and were claimable when locked. The UPDATE and the INSERT of the
+            // attempts go in one command (one round trip), 100 jobs at a time (SQL Server takes at most 2100 parameters); its count is the
+            // sum of both statements'.
+            foreach (var chunk in chosen.Chunk(100))
             {
-                throw new InvalidOperationException($"Claimed {updated} of {ids.Count} locked jobs: the rows were not locked.");
+                var (table, column) = Table<JobRow>();
+                var attempt = column(nameof(JobRow.Attempt));
+                var keys = string.Join(", ", chunk.Select((_, i) => "{" + (i + 3).ToString(CultureInfo.InvariantCulture) + "}"));
+
+                // READPAST on SQL Server: if it scans instead of seeking the keys, it skips the rows other nodes hold instead of waiting for
+                // them while they wait for this transaction's rows (a deadlock). Its own locked rows are never skipped.
+                var update = $"UPDATE {table}{(Dialect == SqlDialect.SqlServer ? " WITH (ROWLOCK, READPAST)" : "")} SET {column(nameof(JobRow.State))} = {{0}}, "
+                             + $"{column(nameof(JobRow.NodeId))} = {{1}}, {column(nameof(JobRow.StartedAt))} = {{2}}, {column(nameof(JobRow.FinishedAt))} = NULL, "
+                             + $"{attempt} = {attempt} + 1 WHERE {column(nameof(JobRow.Id))} IN ({keys})";
+                var (insert, values) = InsertCommand([.. chunk.Select(j => new AttemptRow { JobId = j.Id, Number = j.Attempt + 1, NodeId = nodeId, StartedAt = now })], "a");
+                var sql = update + ";\n" + insert; // identifiers from the model, values as parameters
+                var count = await Db.Database.ExecuteSqlRawAsync(sql, [(int)JobState.Running, nodeId, now, .. chunk.Select(j => j.Id), .. values], cancellationToken);
+                if (count != 2 * chunk.Length)
+                {
+                    throw new InvalidOperationException($"Claimed {count - chunk.Length} of {chunk.Length} locked jobs: the rows were not locked.");
+                }
             }
+
+            return [.. chosen.Select(Leased)];
         }
 
         await InsertManyAsync(chosen.Select(j => new AttemptRow { JobId = j.Id, Number = j.Attempt + 1, NodeId = nodeId, StartedAt = now }).ToList(), cancellationToken);
-        return [.. chosen.Select(j =>
+        return [.. chosen.Select(Leased)];
+
+        JobLease Leased(JobRow j)
         {
             j.State = JobState.Running;
             j.NodeId = nodeId;
@@ -607,22 +722,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             j.FinishedAt = null;
             j.Attempt++;
             return new JobLease(ToModel(j), nodeId, j.Attempt);
-        })];
-    }
-
-    /// <summary>
-    /// The claim UPDATE with READPAST: if SQL Server scans instead of seeking the keys, it skips the rows other nodes hold instead of waiting
-    /// for them while they wait for this transaction's rows (a deadlock). Its own locked rows are never skipped.
-    /// </summary>
-    private Task<int> ClaimOnSqlServerAsync(List<string> ids, string nodeId, long now, CancellationToken cancellationToken)
-    {
-        var (table, column) = Table<JobRow>();
-        var attempt = column(nameof(JobRow.Attempt));
-        var keys = string.Join(", ", ids.Select((_, i) => "{" + (i + 4).ToString(CultureInfo.InvariantCulture) + "}"));
-        var sql = $"UPDATE {table} WITH (ROWLOCK, READPAST) SET {column(nameof(JobRow.State))} = {{0}}, {column(nameof(JobRow.NodeId))} = {{1}}, "
-                  + $"{column(nameof(JobRow.StartedAt))} = {{2}}, {column(nameof(JobRow.FinishedAt))} = NULL, {attempt} = {attempt} + {{3}} "
-                  + $"WHERE {column(nameof(JobRow.Id))} IN ({keys})";
-        return Db.Database.ExecuteSqlRawAsync(sql, [(int)JobState.Running, nodeId, now, 1, .. ids], cancellationToken);
+        }
     }
 
     private static void Running(UpdateSettersBuilder<JobRow> s, string nodeId, long now) => s
@@ -1182,44 +1282,72 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
     /// <summary>One multi-row INSERT per 100 rows (SQL Server takes at most 2100 parameters).</summary>
     private async Task InsertManyAsync<T>(IReadOnlyList<T> rows, CancellationToken cancellationToken) where T : class
     {
-        var entity = Entity<T>();
-        var (table, column) = Table<T>();
-        var properties = entity.GetProperties().Where(p => p.ValueGenerated == ValueGenerated.Never).ToList();
-        var columns = string.Join(", ", properties.Select(p => column(p.Name)));
-        var sql = Db.GetService<ISqlGenerationHelper>();
         foreach (var chunk in rows.Chunk(100))
         {
-            await using var command = Db.Database.GetDbConnection().CreateCommand();
-            var parameters = new List<DbParameter>();
-            var values = new List<string>();
-            foreach (var row in chunk)
-            {
-                var placeholders = new List<string>();
-                foreach (var p in properties)
-                {
-                    var parameter = p.GetRelationalTypeMapping().CreateParameter(command, "p" + parameters.Count.ToString(CultureInfo.InvariantCulture), p.PropertyInfo!.GetValue(row), p.IsNullable);
-                    parameters.Add(parameter);
-                    placeholders.Add(sql.GenerateParameterNamePlaceholder(parameter.ParameterName));
-                }
-
-                values.Add($"({string.Join(", ", placeholders)})");
-            }
-
-            var text = $"INSERT INTO {table} ({columns}) VALUES {string.Join(", ", values)}"; // identifiers from the model, values as parameters
+            var (text, parameters) = InsertCommand(chunk, "p");
             await Db.Database.ExecuteSqlRawAsync(text, parameters, cancellationToken);
         }
     }
 
-    private IEntityType Entity<T>() => Db.Model.FindEntityType(typeof(T)) ?? throw new InvalidOperationException(
-        $"The Cronlyn tables are not in {typeof(TContext).Name}'s model: call modelBuilder.ApplyCronlynConfiguration() in OnModelCreating.");
+    /// <summary>The INSERT of <paramref name="rows"/>, its values as parameters typed from the model and named <paramref name="prefix"/> and a number.</summary>
+    private (string Sql, List<DbParameter> Parameters) InsertCommand<T>(T[] rows, string prefix) where T : class
+    {
+        var mapping = Mapping<T>();
+        var sql = Db.GetService<ISqlGenerationHelper>();
+        using var command = Db.Database.GetDbConnection().CreateCommand();
+        var parameters = new List<DbParameter>(rows.Length * mapping.Inserted.Length);
+        var text = new StringBuilder(mapping.InsertInto);
+        foreach (var row in rows)
+        {
+            text.Append(parameters.Count == 0 ? "(" : ", (");
+            foreach (var p in mapping.Inserted)
+            {
+                var parameter = p.GetRelationalTypeMapping().CreateParameter(command, prefix + parameters.Count.ToString(CultureInfo.InvariantCulture), p.PropertyInfo!.GetValue(row), p.IsNullable);
+                text.Append(parameters.Count % mapping.Inserted.Length == 0 ? "" : ", ").Append(sql.GenerateParameterNamePlaceholder(parameter.ParameterName));
+                parameters.Add(parameter);
+            }
+
+            text.Append(')');
+        }
+
+        return (text.ToString(), parameters); // identifiers from the model, values as parameters
+    }
 
     /// <summary>The delimited table name of <typeparamref name="T"/>, and the delimited column name of each of its properties.</summary>
     private (string Table, Func<string, string> Column) Table<T>() where T : class
     {
-        var entity = Entity<T>();
-        var table = StoreObjectIdentifier.Table(entity.GetTableName()!, entity.GetSchema());
-        var sql = Db.GetService<ISqlGenerationHelper>();
-        return (sql.DelimitIdentifier(table.Name, table.Schema), property => sql.DelimitIdentifier(entity.FindProperty(property)!.GetColumnName(table)!));
+        var mapping = Mapping<T>();
+        return (mapping.Table, mapping.Column);
+    }
+
+    /// <summary>
+    /// The mapping of <typeparamref name="T"/> in this DbContext's model, read once per model: names from the model cost more per call than the
+    /// statement they go into once the statement is a single round trip. A model belongs to one provider (one SQL generation helper).
+    /// </summary>
+    private RowMapping Mapping<T>() where T : class => Mappings.GetOrCreateValue(Db.Model).GetOrAdd(typeof(T), static (_, db) =>
+    {
+        var entity = db.Model.FindEntityType(typeof(T)) ?? throw new InvalidOperationException(
+            $"The Cronlyn tables are not in {typeof(TContext).Name}'s model: call modelBuilder.ApplyCronlynConfiguration() in OnModelCreating.");
+        var store = StoreObjectIdentifier.Table(entity.GetTableName()!, entity.GetSchema());
+        var sql = db.GetService<ISqlGenerationHelper>();
+        var table = sql.DelimitIdentifier(store.Name, store.Schema);
+        var columns = entity.GetProperties().ToDictionary(p => p.Name, p => sql.DelimitIdentifier(p.GetColumnName(store)!), StringComparer.Ordinal);
+        var inserted = entity.GetProperties().Where(p => p.ValueGenerated == ValueGenerated.Never).ToArray();
+        return new RowMapping(table, columns, inserted, $"INSERT INTO {table} ({string.Join(", ", inserted.Select(p => columns[p.Name]))}) VALUES ");
+    }, Db);
+
+    private static readonly ConditionalWeakTable<IModel, ConcurrentDictionary<Type, RowMapping>> Mappings = [];
+
+    /// <summary>A row type's delimited table and column names, the properties an INSERT writes and the start of that INSERT.</summary>
+    private sealed class RowMapping(string table, Dictionary<string, string> columns, IProperty[] inserted, string insertInto)
+    {
+        public string Table { get; } = table;
+
+        public Func<string, string> Column { get; } = property => columns[property];
+
+        public IProperty[] Inserted { get; } = inserted;
+
+        public string InsertInto { get; } = insertInto;
     }
 
     private enum SqlDialect

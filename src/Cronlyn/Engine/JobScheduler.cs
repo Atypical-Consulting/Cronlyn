@@ -178,6 +178,7 @@ internal sealed class JobScheduler(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(queue);
         await QueuePauses.SetAsync(storage, queue, paused: true, cancellationToken);
+        engine.ForgetQueuePauses();
         await AuditAsync("pause-queue", queue, null, cancellationToken);
     }
 
@@ -185,6 +186,7 @@ internal sealed class JobScheduler(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(queue);
         await QueuePauses.SetAsync(storage, queue, paused: false, cancellationToken);
+        engine.ForgetQueuePauses();
         await AuditAsync("resume-queue", queue, null, cancellationToken);
         engine.Wake();
     }
