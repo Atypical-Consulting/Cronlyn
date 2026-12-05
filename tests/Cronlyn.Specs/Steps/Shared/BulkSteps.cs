@@ -19,9 +19,16 @@ public sealed class BulkSteps(CronlynTestContext context)
         }
     }
 
+    /// <summary>Columns <c>job | created at | state</c>: held jobs stored as they are; columns <c>job | tags</c>: see <see cref="Core.TagsSteps.StoreTaggedJobsAsync"/>.</summary>
     [Given(@"^these jobs:$")]
     public async Task GivenTheseJobs(DataTable table)
     {
+        if (!table.ContainsColumn("created at"))
+        {
+            await Core.TagsSteps.StoreTaggedJobsAsync(context, table);
+            return;
+        }
+
         foreach (var row in table.Rows)
         {
             var (name, created) = (row["job"], CronlynTestContext.ParseTime(row["created at"]));

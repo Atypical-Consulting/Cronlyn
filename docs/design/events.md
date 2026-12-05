@@ -304,8 +304,9 @@ A node that stops between recording an outcome and checking it loses that check:
 | `NoRecentSuccess` | `<job>:window:<last success time, or never>` | `<job>:window` |
 
 - Dead-lettered jobs are never purged by retention, so the `Failing` id survives a streak longer than 30 days (scenario).
-- **Open:** read the open-state value (`GetValueAsync("alerts", key)`); if present, stop. Otherwise `IncrementCounterAsync("alert:<id>:opened", 1, now + 7 days)`; only the caller that gets 1 stores the open state and sends.
-- **Recover:** read the open state; if absent, stop. Otherwise `IncrementCounterAsync("alert:<id>:recovered", 1, now + 7 days)`; only the caller that gets 1 sends and clears the state.
+- **Claims are on the open-state key, not the incident id.** Nodes that record dead letters at the same moment can see different executions and compute different `Failing` ids; the incident id only pairs the opened and recovered messages. Each key has a generation counter, `alert:<key>:generation`, the number of times it was closed.
+- **Open:** read the open-state value (`GetValueAsync("alerts", key)`); if present, stop. Otherwise read the generation `g` (`IncrementCounterAsync(..., 0, ...)`) and `IncrementCounterAsync("alert:<key>:opened:<g>", 1, now + 7 days)`; only the caller that gets 1 stores the open state and sends.
+- **Recover:** read the open state; if absent, stop. Otherwise read `g` and `IncrementCounterAsync("alert:<key>:recovered:<g>", 1, now + 7 days)`; only the caller that gets 1 sends, adds 1 to the generation, then clears the state (a node opening in between still sees it open).
 - **Retries (review 6):** the sending node retries a refused post every 2 minutes for 1 hour, then logs `AlertDropped` (error). Each failure logs `AlertNotSent` and counts `cronlyn.alerts.failed`. A post is lost if its node stops first.
 - No new storage member: counters and values exist.
 

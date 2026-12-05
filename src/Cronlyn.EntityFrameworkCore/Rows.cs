@@ -37,6 +37,17 @@ internal sealed class JobRow
 
     /// <summary>JSON object.</summary>
     public string Metadata { get; set; } = "{}";
+
+    /// <summary>JSON object, read with the job; searches by tag go through <see cref="TagRow"/>.</summary>
+    public string Tags { get; set; } = "{}";
+}
+
+/// <summary>One row per tag of a job: what tag searches read, through the (Key, Value, JobId) index.</summary>
+internal sealed class TagRow
+{
+    public string JobId { get; set; } = "";
+    public string Key { get; set; } = "";
+    public string Value { get; set; } = "";
 }
 
 internal sealed class AttemptRow

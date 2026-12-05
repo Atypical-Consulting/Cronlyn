@@ -27,7 +27,9 @@ internal sealed partial class CronlynHostedService(
     TimeProvider timeProvider,
     ILogger<CronlynHostedService> logger,
     IServiceProvider services,
-    SecretRedactor redactor) : IHostedService
+    SecretRedactor redactor,
+    JobEvents events,
+    AlertMonitor alerts) : IHostedService
 {
     internal static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
 
@@ -84,6 +86,16 @@ internal sealed partial class CronlynHostedService(
     internal bool IsStopping => _stopping;
 
     internal IEnumerable<KeyValuePair<(string Job, string Queue), long>> QueueDepth => _queueDepth;
+
+    /// <summary>The Enqueued jobs per job name and queue, with their oldest due time, as read at the last queue-depth refresh.</summary>
+    internal IReadOnlyList<QueueBacklog> Backlog { get; private set; } = [];
+
+    /// <summary>The node's current time, for the gauges computed when observed.</summary>
+    internal DateTimeOffset Now => timeProvider.GetUtcNow();
+
+    internal JobEvents Events => events;
+
+    internal AlertMonitor Alerts => alerts;
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -242,9 +254,18 @@ internal sealed partial class CronlynHostedService(
             if (full)
             {
                 _nextFullCycle = now + PollInterval;
-                await ScheduleOccurrencesAsync(storage, now, cancellationToken);
+                await ScheduleOccurrencesAsync(scope.ServiceProvider, storage, now, cancellationToken);
                 await storage.PromoteDueJobsAsync(now, cancellationToken);
-                await storage.ExpireJobsAsync(now, cancellationToken);
+                var expired = await storage.ExpireJobsAsync(now, cancellationToken);
+                if (expired.Count > 0 && events.HasHandlers)
+                {
+                    foreach (var job in await storage.GetJobsAsync(expired, cancellationToken))
+                    {
+                        events.Raise(JobEvents.From(job, JobEventKind.Expired, now, job.Attempt));
+                    }
+                }
+
+                await alerts.CheckAsync(storage, now, cancellationToken);
                 if (now >= _nextPurge)
                 {
                     await storage.PurgeFinishedJobsAsync(now - options.Retention, PurgedStates, cancellationToken);
@@ -276,13 +297,15 @@ internal sealed partial class CronlynHostedService(
 
             if (now >= _nextQueueDepth)
             {
-                var depth = new Dictionary<(string, string), long>();
-                foreach (var job in registry.All)
+                // One read per refresh: the Enqueued jobs per job name and actual queue (EnqueueOptions.Queue included), with their oldest due time.
+                var backlog = await storage.GetBacklogAsync(cancellationToken);
+                var depth = registry.All.ToDictionary(j => (j.Name, j.Options.Queue ?? "default"), _ => 0L);
+                foreach (var group in backlog)
                 {
-                    depth[(job.Name, job.Options.Queue ?? "default")] =
-                        await storage.CountJobsAsync(new JobQuery { JobName = job.Name, States = [JobState.Enqueued] }, cancellationToken);
+                    depth[(group.JobName, group.Queue)] = group.Count;
                 }
 
+                Backlog = backlog;
                 _queueDepth = depth;
                 _nextQueueDepth = now + QueueDepthInterval;
             }
@@ -313,6 +336,7 @@ internal sealed partial class CronlynHostedService(
             }
         }
 
+        await alerts.RegisterAsync(storage, cancellationToken);
         var removed = await storage.RemoveRecurringJobsExceptAsync(_jobNames, cancellationToken);
         if (removed.Count > 0)
         {
@@ -386,7 +410,7 @@ internal sealed partial class CronlynHostedService(
         while (cursor is not null);
     }
 
-    private async Task ScheduleOccurrencesAsync(IJobStorage storage, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task ScheduleOccurrencesAsync(IServiceProvider services, IJobStorage storage, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var catchUpWaiting = false;
         foreach (var recurring in await storage.GetRecurringJobsAsync(cancellationToken))
@@ -447,9 +471,18 @@ internal sealed partial class CronlynHostedService(
                     break;
             }
 
+            if (job.Options.MisfirePolicy != MisfirePolicy.RunAll && missed.Count > 0)
+            {
+                CronlynTelemetry.Misfired.Add(
+                    job.Options.MisfirePolicy == MisfirePolicy.Skip ? missed.Count : missed.Count - 1,
+                    new KeyValuePair<string, object?>(CronlynTelemetry.JobNameTag, job.Name));
+            }
+
             foreach (var occurrence in toRun)
             {
-                await storage.EnqueueAsync(JobScheduler.CreateOccurrence(job, recurring, occurrence, options, timeProvider) with
+                // ponytail: every node runs the filters before its insert, and the occurrence key keeps the first insert; filters must be side-effect free.
+                var occurrenceJob = await EnqueueFilters.ApplyToOccurrenceAsync(services, JobScheduler.CreateOccurrence(job, recurring, occurrence, options, timeProvider), cancellationToken);
+                await storage.EnqueueAsync(occurrenceJob with
                 {
                     SkipIfRecurringJobRunning = occurrence >= lateBefore && job.Options.Overlap == OverlapPolicy.Skip,
                 }, cancellationToken);
@@ -476,6 +509,7 @@ internal sealed partial class CronlynHostedService(
                 }
                 finally
                 {
+                    CronlynTelemetry.Running.Add(-1, new TagList { { CronlynTelemetry.JobNameTag, lease.Job.JobName }, { CronlynTelemetry.QueueNameTag, lease.Job.Queue } });
                     Interlocked.Increment(ref _finishedJobs);
                     _running.TryRemove(lease.Job.Id, out _);
                     running.Dispose();
@@ -490,6 +524,11 @@ internal sealed partial class CronlynHostedService(
         }
 
         _running[lease.Job.Id] = running;
+        var tags = new TagList { { CronlynTelemetry.JobNameTag, lease.Job.JobName }, { CronlynTelemetry.QueueNameTag, lease.Job.Queue } };
+        var claimedAt = lease.Job.StartedAt ?? timeProvider.GetUtcNow();
+        CronlynTelemetry.StartDelay.Record(Math.Max(0, (claimedAt - lease.Job.DueAt).TotalSeconds), tags);
+        CronlynTelemetry.Running.Add(1, tags);
+        events.Raise(JobEvents.From(lease.Job, JobEventKind.Started, claimedAt, lease.Attempt));
         gate.SetResult();
     }
 
@@ -523,6 +562,7 @@ internal sealed partial class CronlynHostedService(
         ExecutionLogSink.Current = running.Sink;
 
         var started = timeProvider.GetTimestamp();
+        using var slow = alerts.StartSlowTimer(job, job.StartedAt ?? timeProvider.GetUtcNow());
         using var timeout = definition.Options.Timeout is { } limit ? new CancellationTokenSource(limit, timeProvider) : null;
         using var token = CancellationTokenSource.CreateLinkedTokenSource(running.Cancel.Token, running.Shutdown.Token, timeout?.Token ?? CancellationToken.None);
         var payload = job.Payload;
@@ -540,7 +580,7 @@ internal sealed partial class CronlynHostedService(
             var invoked = false;
             await using (var scope = scopes.CreateAsyncScope())
             {
-                context = new JobContext(job.Id, job.JobName, lease.Attempt, job.Queue, scope.ServiceProvider, percent => SetProgressAsync(job.Id, percent));
+                context = new JobContext(job.Id, job.JobName, lease.Attempt, job.Queue, scope.ServiceProvider, percent => SetProgressAsync(job.Id, percent)) { Tags = job.Tags };
                 JobDelegate pipeline = async ctx =>
                 {
                     invoked = true;
@@ -577,13 +617,16 @@ internal sealed partial class CronlynHostedService(
             }
         }
 
-        // Values the job or a middleware added for this attempt (Cronlyn.AI: model, token usage, fallback).
-        if (context is not null && AttemptMetadata.Get(context) is { } metadata)
+        // Values the job or a middleware added for this attempt (Cronlyn.AI: model, token usage, fallback), then the run report.
+        foreach (var metadata in new[] { context is null ? null : AttemptMetadata.Get(context), context is null ? null : RunReport.ToMetadata(context, redactor) })
         {
-            completion = completion with
+            if (metadata is not null)
             {
-                AttemptMetadata = completion.AttemptMetadata is null ? metadata : new Dictionary<string, string>(metadata.Concat(completion.AttemptMetadata), StringComparer.Ordinal),
-            };
+                completion = completion with
+                {
+                    AttemptMetadata = completion.AttemptMetadata is null ? metadata : new Dictionary<string, string>(metadata.Concat(completion.AttemptMetadata), StringComparer.Ordinal),
+                };
+            }
         }
 
         // A lost outcome would leave the job Running on a live node forever: retry until the storage answers. Once it does, the fencing
@@ -598,6 +641,11 @@ internal sealed partial class CronlynHostedService(
                 if (!await storage.CompleteAttemptAsync(lease, completion, CancellationToken.None))
                 {
                     Log.OutcomeDiscarded(logger, job.Id, NodeId, completion.Outcome);
+                }
+                else
+                {
+                    events.RaiseOutcome(job, lease.Attempt, completion);
+                    await CheckAlertsAsync(storage, job, completion);
                 }
 
                 break;
@@ -697,7 +745,7 @@ internal sealed partial class CronlynHostedService(
         }
 
         var payload = step["payload"] is { } explicitPayload ? (string?)explicitPayload : definition.PayloadType is null ? null : result;
-        var child = JobScheduler.CreateJob(definition, payload, null, options, timeProvider);
+        var child = JobScheduler.CreateJob(definition, payload, null, options, timeProvider) with { Tags = job.Tags, Tenant = job.Tenant };
         var metadata = new Dictionary<string, string>(child.Metadata, StringComparer.Ordinal);
         if (steps.Count > 1)
         {
@@ -720,10 +768,23 @@ internal sealed partial class CronlynHostedService(
             return [];
         }
 
-        return [JobScheduler.CreateJob(definition, definition.PayloadType is null ? null : payload, null, options, timeProvider)];
+        return [JobScheduler.CreateJob(definition, definition.PayloadType is null ? null : payload, null, options, timeProvider) with { Tags = job.Tags, Tenant = job.Tenant }];
     }
 
     /// <summary>Applies the payload migrations from the stored version to the current one.</summary>
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Alerts are best effort: a failed check is logged and never changes the recorded outcome.")]
+    private async Task CheckAlertsAsync(IJobStorage storage, JobExecution job, AttemptCompletion completion)
+    {
+        try
+        {
+            await alerts.OnOutcomeAsync(storage, job, completion, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            Log.AlertCheckFailed(logger, redactor.ForLogs(exception), job.JobName);
+        }
+    }
+
     private static string? MigratePayload(JobDefinition definition, JobExecution job)
     {
         var target = definition.Options.PayloadVersion;
@@ -911,6 +972,9 @@ internal sealed partial class CronlynHostedService(
 
         [LoggerMessage(Level = LogLevel.Error, Message = "Chain step {Job} after {Parent} is not registered on this node.")]
         public static partial void ChainStepNotRegistered(ILogger logger, string? job, string parent);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Cronlyn could not check the alerts of {JobName} after its outcome.")]
+        public static partial void AlertCheckFailed(ILogger logger, Exception exception, string jobName);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "Could not mark node {NodeId} as stopped.")]
         public static partial void NodeStopNotRecorded(ILogger logger, Exception exception, string nodeId);

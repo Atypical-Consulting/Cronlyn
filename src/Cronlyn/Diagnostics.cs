@@ -44,6 +44,33 @@ public static class CronlynTelemetry
     /// <summary>The tag every Cronlyn health check carries, to filter them in <c>MapHealthChecks</c>.</summary>
     public const string HealthCheckTag = "cronlyn";
 
+    /// <summary>Histogram of the delay between a job's due time and its claim, in seconds (0 when on time).</summary>
+    public const string JobsStartDelay = "cronlyn.jobs.start_delay";
+
+    /// <summary>Up-down counter of the attempts running on this node.</summary>
+    public const string JobsRunning = "cronlyn.jobs.running";
+
+    /// <summary>Counter of the recurring occurrences a misfire policy dropped.</summary>
+    public const string JobsMisfired = "cronlyn.jobs.misfired";
+
+    /// <summary>Gauge of how long the oldest Enqueued job of each job name and queue has been due, in seconds.</summary>
+    public const string QueueOldestDueAge = "cronlyn.queue.oldest_due_age";
+
+    /// <summary>Histogram of the duration of each storage call, in seconds.</summary>
+    public const string StorageDuration = "cronlyn.storage.duration";
+
+    /// <summary>Counter of the alert messages a channel accepted.</summary>
+    public const string AlertsSent = "cronlyn.alerts.sent";
+
+    /// <summary>Counter of the alert posts a channel refused or did not answer.</summary>
+    public const string AlertsFailed = "cronlyn.alerts.failed";
+
+    /// <summary>Tag naming the storage operation of <see cref="StorageDuration"/> and of the storage spans.</summary>
+    public const string StorageOperationTag = "cronlyn.storage.operation";
+
+    /// <summary>Tag naming the alert channel of <see cref="AlertsSent"/> and <see cref="AlertsFailed"/>.</summary>
+    public const string AlertChannelTag = "cronlyn.alert.channel";
+
     internal static readonly ActivitySource ActivitySource = new(ActivitySourceName);
     internal static readonly Meter Meter = new(MeterName);
 
@@ -59,6 +86,22 @@ public static class CronlynTelemetry
         () => Nodes.Keys.SelectMany(node => node.QueueDepth).Select(d => new Measurement<long>(
             d.Value, new KeyValuePair<string, object?>(JobNameTag, d.Key.Job), new KeyValuePair<string, object?>(QueueNameTag, d.Key.Queue))),
         description: "Jobs in the Enqueued state");
+
+    internal static readonly Histogram<double> StartDelay = Meter.CreateHistogram<double>(JobsStartDelay, unit: "s", description: "Delay between a job's due time and its claim");
+    internal static readonly UpDownCounter<long> Running = Meter.CreateUpDownCounter<long>(JobsRunning, description: "Attempts running on this node");
+    internal static readonly Counter<long> Misfired = Meter.CreateCounter<long>(JobsMisfired, description: "Recurring occurrences a misfire policy dropped");
+    internal static readonly Histogram<double> StorageDurationHistogram = Meter.CreateHistogram<double>(StorageDuration, unit: "s", description: "Duration of a storage call");
+    internal static readonly Counter<long> AlertsSentCounter = Meter.CreateCounter<long>(AlertsSent, description: "Alert messages a channel accepted");
+    internal static readonly Counter<long> AlertsFailedCounter = Meter.CreateCounter<long>(AlertsFailed, description: "Alert posts refused or unanswered");
+
+    // Computed when observed from the oldest due time each node reads every 15 seconds, so it keeps growing between reads.
+    internal static readonly ObservableGauge<double> OldestDueAgeGauge = Meter.CreateObservableGauge(
+        QueueOldestDueAge,
+        () => Nodes.Keys.SelectMany(node => node.Backlog.Select(b => new Measurement<double>(
+            Math.Max(0, (node.Now - b.OldestDueAt).TotalSeconds),
+            new KeyValuePair<string, object?>(JobNameTag, b.JobName), new KeyValuePair<string, object?>(QueueNameTag, b.Queue)))),
+        unit: "s",
+        description: "How long the oldest Enqueued job has been due");
 }
 
 /// <summary>The <c>cronlyn-storage</c> health check: <c>Unhealthy</c> when the storage provider is unreachable.</summary>
@@ -84,11 +127,22 @@ internal sealed class CronlynStorageHealthCheck(IJobStorage storage) : IHealthCh
 /// success window (or, with no success yet, when the job was first seeded or enqueued that long ago); <c>Degraded</c> when the last occurrence of a
 /// recurring job did not run (skipped or expired), or an occurrence is more than a minute overdue with no execution (no node up); <c>Healthy</c> otherwise.
 /// </summary>
-internal sealed class CronlynJobHealthCheck(IJobStorage storage, TimeProvider clock, string jobName, TimeSpan window) : IHealthCheck
+internal sealed class CronlynJobHealthCheck(IJobStorage storage, TimeProvider clock, JobDefinition job) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
         var now = clock.GetUtcNow();
+        var jobName = job.Name;
+        if (await Engine.AlertRules.MissedDeadlineAsync(storage, job, now, cancellationToken) is { } missed)
+        {
+            return new HealthCheckResult(context.Registration.FailureStatus, missed.Message);
+        }
+
+        if (job.Options.SuccessWindow is not { } window)
+        {
+            return HealthCheckResult.Healthy();
+        }
+
         var lastSuccess = await FirstAsync(new JobQuery { JobName = jobName, States = [JobState.Succeeded], Limit = 1 }, cancellationToken);
         var recurring = await storage.GetRecurringJobAsync(jobName, cancellationToken);
         var since = lastSuccess?.FinishedAt
@@ -263,9 +317,9 @@ internal sealed partial class SecretRedactor(IEnumerable<Regex> extraPatterns)
     [GeneratedRegex(@"(?<key>\b[a-z][a-z0-9+.\-]*://[^/\s:@]*:)[^@\s/]+(?=@)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UrlPassword { get; }
 
-    // Provider key formats (OpenAI/Anthropic-style sk-, AWS, GitHub, Slack, Google), Cronlyn API keys and JWTs, wherever they appear.
+    // Provider key formats (OpenAI/Anthropic-style sk-, AWS, GitHub, Slack, Google), Cronlyn API keys, JWTs, and Slack, Teams and Power Automate webhook URLs, wherever they appear.
     [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "Linear patterns (no nested quantifiers); a match timeout would throw inside the redactor and lose or leak the text.")]
-    [GeneratedRegex(@"\b(?:sk|pk|rk)-[A-Za-z0-9_\-]{16,}\b|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{36,}\b|\bgithub_pat_[A-Za-z0-9_]{22,}|\bxox[abprs]-[A-Za-z0-9\-]{10,}|\bAIza[0-9A-Za-z_\-]{35}|\bcrn_[A-Za-z0-9_\-]{32,}|\beyJ[A-Za-z0-9_\-]{5,}\.eyJ[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]*", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:sk|pk|rk)-[A-Za-z0-9_\-]{16,}\b|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{36,}\b|\bgithub_pat_[A-Za-z0-9_]{22,}|\bxox[abprs]-[A-Za-z0-9\-]{10,}|\bAIza[0-9A-Za-z_\-]{35}|\bcrn_[A-Za-z0-9_\-]{32,}|\beyJ[A-Za-z0-9_\-]{5,}\.eyJ[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]*|hooks\.slack\.com/(?:services|workflows|triggers)/[A-Za-z0-9_/\-]+|[A-Za-z0-9\-]+\.webhook\.office\.com/[^\s""']+|[A-Za-z0-9\-.]+\.logic\.azure\.com[^\s""']*/workflows/[^\s""']+", RegexOptions.CultureInvariant)]
     private static partial Regex ProviderKey { get; }
 
     internal IReadOnlyList<Regex> ExtraPatterns { get; } = [.. extraPatterns];

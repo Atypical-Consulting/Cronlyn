@@ -19,9 +19,17 @@ public static class CronlynModelBuilderExtensions
 
         // ponytail: the provider is recognized by the annotations its conventions put on the model before OnModelCreating
         // (SQL Server and Npgsql support schemas; SQLite and MySQL do not, and MySQL would read a schema as another database).
-        var schemas = modelBuilder.Model.GetAnnotations().Any(a => a.Name.StartsWith("SqlServer:", StringComparison.Ordinal) || a.Name.StartsWith("Npgsql:", StringComparison.Ordinal));
+        var annotations = modelBuilder.Model.GetAnnotations().ToList();
+        var sqlServer = annotations.Any(a => a.Name.StartsWith("SqlServer:", StringComparison.Ordinal));
+        var schemas = sqlServer || annotations.Any(a => a.Name.StartsWith("Npgsql:", StringComparison.Ordinal));
         var schema = schemas ? Schema : null;
         var prefix = schemas ? "" : Prefix;
+
+        // Tags compare exactly. SQL Server and MySQL compare text case-insensitively by default, so the tag columns get a binary collation
+        // (PostgreSQL and SQLite already compare ordinally). MySQL leaves no annotation of its own: it is the provider with 64-character names.
+        var mySql = !schemas && (annotations.Any(a => a.Name.StartsWith("MySql:", StringComparison.OrdinalIgnoreCase))
+            || modelBuilder.Model.FindAnnotation("Relational:MaxIdentifierLength")?.Value is 64);
+        var binaryCollation = sqlServer ? "Latin1_General_100_BIN2" : mySql ? "utf8mb4_bin" : null;
 
         EntityTypeBuilder<T> Table<T>(string name) where T : class
         {
@@ -50,6 +58,24 @@ public static class CronlynModelBuilderExtensions
         jobs.HasIndex(j => new { j.JobName, j.CreatedAt });
         jobs.HasIndex(j => new { j.RecurringJobName, j.State });
         jobs.HasIndex(j => j.CreatedAt);
+
+        var tags = Table<TagRow>("job_tags");
+        tags.HasKey(t => new { t.JobId, t.Key });
+        tags.Property(t => t.JobId).HasMaxLength(32);
+        tags.Property(t => t.Key).HasMaxLength(64);
+        tags.Property(t => t.Value).HasMaxLength(200);
+        if (binaryCollation is not null)
+        {
+            foreach (var column in new[] { tags.Property(t => t.Key), tags.Property(t => t.Value) })
+            {
+                column.UseCollation(binaryCollation);
+                if (mySql)
+                {
+                    column.HasAnnotation("MySQL:Collation", binaryCollation); // Oracle's MySQL provider reads its own annotation, not the relational one
+                }
+            }
+        }
+        tags.HasIndex(t => new { t.Key, t.Value, t.JobId }); // tag searches: one index range per pair
 
         var attempts = Table<AttemptRow>("attempts");
         attempts.HasKey(a => new { a.JobId, a.Number });

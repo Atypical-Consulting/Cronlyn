@@ -12,7 +12,8 @@ internal sealed class JobScheduler(
     IJobStorage storage,
     TimeProvider timeProvider,
     CronlynActor actor,
-    CronlynHostedService engine) : IJobScheduler
+    CronlynHostedService engine,
+    IServiceProvider services) : IJobScheduler
 {
     /// <summary>Metadata keys the engine reads.</summary>
     internal const string TraceParentKey = "traceparent";
@@ -85,7 +86,7 @@ internal sealed class JobScheduler(
     {
         var recurring = await storage.GetRecurringJobAsync(name, cancellationToken)
             ?? throw new InvalidOperationException($"No recurring job is named '{name}'.");
-        var job = CreateJob(Find(name), recurring.Payload, null, options, timeProvider) with { RecurringJobName = name };
+        var job = await EnqueueFilters.ApplyAsync(services, CreateJob(Find(name), recurring.Payload, null, options, timeProvider) with { RecurringJobName = name }, cancellationToken);
         var id = (await storage.EnqueueAsync(job, cancellationToken)).Id;
         engine.Wake();
         await AuditAsync("trigger", name, new JsonObject { ["jobId"] = id.ToString() }, cancellationToken);
@@ -158,7 +159,8 @@ internal sealed class JobScheduler(
         var created = 0;
         foreach (var occurrence in occurrences)
         {
-            if ((await storage.EnqueueAsync(CreateOccurrence(definition, recurring, occurrence, options, timeProvider), cancellationToken)).Created)
+            var job = await EnqueueFilters.ApplyToOccurrenceAsync(services, CreateOccurrence(definition, recurring, occurrence, options, timeProvider), cancellationToken);
+            if ((await storage.EnqueueAsync(job, cancellationToken)).Created)
             {
                 created++;
             }
@@ -209,6 +211,10 @@ internal sealed class JobScheduler(
         {
             engine.CancelLocal(jobId);
         }
+        else if (result == CancelResult.Cancelled)
+        {
+            await RaiseCancelledAsync(jobId, cancellationToken);
+        }
 
         await AuditAsync("cancel", jobId.ToString(), null, cancellationToken, result.ToString(), result is CancelResult.Cancelled or CancelResult.Requested);
         return result;
@@ -247,7 +253,11 @@ internal sealed class JobScheduler(
         return storage.QueryJobsAsync(ToQuery(filter, null) with { Cursor = cursor, Limit = limit }, cancellationToken);
     }
 
-    public Task WaitUntilIdleAsync(CancellationToken cancellationToken = default) => engine.WaitUntilIdleAsync(null, cancellationToken);
+    public async Task WaitUntilIdleAsync(CancellationToken cancellationToken = default)
+    {
+        await engine.WaitUntilIdleAsync(null, cancellationToken);
+        await engine.Events.WaitUntilIdleAsync(cancellationToken);
+    }
 
     public JobChain Chain() => new(EnqueueChainAsync);
 
@@ -291,7 +301,7 @@ internal sealed class JobScheduler(
             metadata[CompensationKey] = (Registry.Find(firstCompensation) ?? throw new InvalidOperationException($"{firstCompensation.Name} is not registered.")).Name;
         }
 
-        var id = (await storage.EnqueueAsync(job with { Metadata = metadata }, cancellationToken)).Id;
+        var id = (await storage.EnqueueAsync(await EnqueueFilters.ApplyAsync(services, job with { Metadata = metadata }, cancellationToken), cancellationToken)).Id;
         engine.Wake();
         return id;
     }
@@ -339,6 +349,7 @@ internal sealed class JobScheduler(
                 ? selector(payload is null || definition.PayloadTypeInfo is null ? null : JsonSerializer.Deserialize(payload, definition.PayloadTypeInfo))
                 : null,
             RequiredRoles = [.. definition.Options.RequiredRoles],
+            Tags = JobTags.Validate(definition.Name, enqueue?.Tags) ?? NewJob.Empty,
             Metadata = metadata,
         };
     }
@@ -347,16 +358,32 @@ internal sealed class JobScheduler(
     internal async Task<IReadOnlyList<JobId>> EnqueueBatchAsync(
         IReadOnlyList<(JobDefinition Definition, string? Payload, EnqueueOptions? Options)> jobs, CancellationToken cancellationToken)
     {
-        var results = await storage.EnqueueBatchAsync([.. jobs.Select(j => CreateJob(j.Definition, j.Payload, j.Options, options, timeProvider))], cancellationToken);
+        var created = new List<NewJob>(jobs.Count);
+        foreach (var (definition, payload, enqueue) in jobs)
+        {
+            created.Add(await EnqueueFilters.ApplyAsync(services, CreateJob(definition, payload, enqueue, options, timeProvider), cancellationToken));
+        }
+
+        var results = await storage.EnqueueBatchAsync(created, cancellationToken);
         engine.Wake();
         return [.. results.Select(r => r.Id)];
     }
 
     private async Task<JobId> StoreAsync(JobDefinition definition, string? payload, EnqueueOptions? enqueue, DateTimeOffset? runAt, CancellationToken cancellationToken)
     {
-        var result = await storage.EnqueueAsync(CreateJob(definition, payload, enqueue, options, timeProvider, runAt), cancellationToken);
+        var job = await EnqueueFilters.ApplyAsync(services, CreateJob(definition, payload, enqueue, options, timeProvider, runAt), cancellationToken);
+        var result = await storage.EnqueueAsync(job, cancellationToken);
         engine.Wake();
         return result.Id;
+    }
+
+    // A job cancelled before it started: the caller raises the event (a running job's is raised by the node that ran it).
+    private async Task RaiseCancelledAsync(JobId jobId, CancellationToken cancellationToken)
+    {
+        if (engine.Events.HasHandlers && await storage.GetJobAsync(jobId, cancellationToken) is { } job)
+        {
+            engine.Events.Raise(JobEvents.From(job, JobEventKind.Cancelled, job.FinishedAt ?? timeProvider.GetUtcNow(), 0));
+        }
     }
 
     private async Task UpdateRecurringAsync(RecurringJobUpdate update, CancellationToken cancellationToken)
@@ -424,6 +451,10 @@ internal sealed class JobScheduler(
             if (result == CancelResult.Requested)
             {
                 engine.CancelLocal(job.Id);
+            }
+            else if (result == CancelResult.Cancelled)
+            {
+                await RaiseCancelledAsync(job.Id, cancellationToken);
             }
 
             return result is CancelResult.Cancelled or CancelResult.Requested ? result.ToString() : null;
@@ -498,6 +529,7 @@ internal sealed class JobScheduler(
         RecurringJobName = filter.RecurringJobName,
         CreatedAtOrAfter = filter.CreatedAtOrAfter,
         CreatedBefore = filter.CreatedBefore,
+        Tags = filter.Tags is { Count: > 0 } tags ? tags : null,
     };
 
     private static CronlynException InvalidRequest(string message, string fix) => new(CronlynErrorCodes.InvalidRequest, message, fix);

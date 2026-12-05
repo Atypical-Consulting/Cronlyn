@@ -270,6 +270,8 @@ Code that must run with the job, and may fail it, is a middleware. A reaction to
 ### Enqueue filters
 
 ```csharp
+using System.Globalization;
+
 public sealed class CaptureCulture : IEnqueueFilter
 {
     public Task OnEnqueueAsync(EnqueueContext context, CancellationToken cancellationToken)

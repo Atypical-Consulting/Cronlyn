@@ -34,6 +34,14 @@ public static class CronlynServiceCollectionExtensions
         services.TryAddScoped<IFailureExplainer, RuleBasedFailureExplainer>(); // Scoped: it reads IJobStorage, which is scoped with EF Core.
         services.TryAddSingleton(new SecretRedactor(builder.Redaction));
         services.TryAddSingleton<IJobStorage, InMemoryJobStorage>();
+        InstrumentedJobStorage.Decorate(services);
+        AlertMonitor.Validate(builder);
+        services.TryAddSingleton<JobEvents>();
+        services.TryAddSingleton<AlertTransport>();
+        services.TryAddSingleton<AlertSender>();
+        services.TryAddSingleton<AlertMonitor>();
+        services.TryAddScoped(sp => new AlertService(
+            builder, sp.GetRequiredService<AlertSender>(), sp.GetRequiredService<IJobStorage>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<CronlynActor>()));
         services.TryAddSingleton<CronlynHostedService>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, ExecutionLoggerProvider>());
 
@@ -56,12 +64,12 @@ public static class CronlynServiceCollectionExtensions
         {
             foreach (var job in services.GetService<JobRegistry>()?.All ?? [])
             {
-                if (job.Options.SuccessWindow is { } window)
+                if (job.Options.SuccessWindow is not null || job.Options.Deadline is not null)
                 {
-                    var name = job.Name;
+                    var definition = job;
                     options.Registrations.Add(new HealthCheckRegistration(
-                        CronlynTelemetry.JobHealthCheckPrefix + name,
-                        sp => new CronlynJobHealthCheck(sp.GetRequiredService<IJobStorage>(), sp.GetRequiredService<TimeProvider>(), name, window),
+                        CronlynTelemetry.JobHealthCheckPrefix + job.Name,
+                        sp => new CronlynJobHealthCheck(sp.GetRequiredService<IJobStorage>(), sp.GetRequiredService<TimeProvider>(), definition),
                         HealthStatus.Unhealthy,
                         [CronlynTelemetry.HealthCheckTag]));
                 }

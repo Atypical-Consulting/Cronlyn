@@ -15,31 +15,56 @@ public sealed class BulkRetryState
     public IReadOnlyList<JobId> Others => [.. Jobs.Where(j => !Matches(j)).Select(j => j.Id)];
 
     private bool Matches((JobId Id, string Name, DateTimeOffset At) job)
-        => Filter is not { } f || (job.Name == f.Name && job.At >= f.From && job.At < f.To);
+        => (Filter is not { } f || (job.Name == f.Name && job.At >= f.From && job.At < f.To))
+            && (TagFilter is null || TagFilter.All(t => TagsOf.GetValueOrDefault(job.Id)?.GetValueOrDefault(t.Key) == t.Value));
 
     /// <summary><c>HH:mm</c> on the scenario's current day (UTC).</summary>
     public static DateTimeOffset Today(CronlynTestContext context, string time)
         => new DateTimeOffset(context.Clock.GetUtcNow().UtcDateTime.Date, TimeSpan.Zero) + TimeSpan.Parse(time, System.Globalization.CultureInfo.InvariantCulture);
+
+    public Dictionary<JobId, IReadOnlyDictionary<string, string>> TagsOf { get; } = [];
+
+    public IReadOnlyDictionary<string, string>? TagFilter { get; set; }
 }
 
 /// <summary>Shared by ExecutionAndReliability, Dashboard and MCPServer: dead-lettered jobs to replay in bulk, and what a bulk replay did.</summary>
 [Binding]
 public sealed class BulkRetrySteps(CronlynTestContext context, BulkRetryState state)
 {
-    /// <summary>Each row: a job (registered with one attempt and made to throw) enqueued and dead-lettered at its time, in time order.</summary>
+    /// <summary>
+    /// Each row: a job (registered with one attempt and made to throw) enqueued and dead-lettered at its time (<c>dead-lettered at</c>, or now),
+    /// in time order, with its tags if the table has a <c>tags</c> column (written <c>k=v, k2=v2</c>).
+    /// </summary>
     [Given(@"^these dead-lettered jobs:$")]
     public async Task GivenTheseDeadLetteredJobs(DataTable table)
     {
-        var rows = table.Rows.Select(r => (Name: r["job"], At: CronlynTestContext.ParseTime(r["dead-lettered at"]))).OrderBy(r => r.At).ToList();
+        var timed = table.ContainsColumn("dead-lettered at");
+        var rows = table.Rows
+            .Select(r => (
+                Name: r["job"],
+                At: timed ? CronlynTestContext.ParseTime(r["dead-lettered at"]) : context.Clock.GetUtcNow(),
+                Tags: table.ContainsColumn("tags") ? Core.TagsSteps.ParseTagList(r["tags"]) : null))
+            .OrderBy(r => r.At)
+            .ToList();
         foreach (var name in rows.Select(r => r.Name).Distinct())
         {
             Register(name);
         }
 
-        foreach (var (name, at) in rows)
+        foreach (var (name, at, tags) in rows)
         {
-            context.SetCurrentTime(at);
-            state.Jobs.Add((await context.EnqueueAsync(name), name, at));
+            if (timed)
+            {
+                context.SetCurrentTime(at);
+            }
+
+            var id = await context.EnqueueAsync(name, options: tags is null ? null : new EnqueueOptions { Tags = tags });
+            state.Jobs.Add((id, name, at));
+            if (tags is not null)
+            {
+                state.TagsOf[id] = tags;
+            }
+
             await context.WaitUntilIdleAsync();
         }
 

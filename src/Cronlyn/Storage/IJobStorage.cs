@@ -69,6 +69,12 @@ internal interface IJobStorage
     /// <summary>Counts the jobs matching the query's filters (cursor and limit ignored).</summary>
     Task<long> CountJobsAsync(JobQuery query, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The <see cref="JobState.Enqueued"/> jobs grouped by job name and queue, each group with its count and earliest due time; groups with no
+    /// job are left out. Read-only; nodes call it every 15 seconds for the queue gauges, so it must not scan the jobs.
+    /// </summary>
+    Task<IReadOnlyList<QueueBacklog>> GetBacklogAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Deletes a job with its attempts, logs and stored values (scope <c>job:{id}</c>). <b>Atomic.</b> A running job is deleted too; its node's completion then fails the fencing check.</summary>
     Task<bool> DeleteJobAsync(JobId jobId, CancellationToken cancellationToken = default);
 

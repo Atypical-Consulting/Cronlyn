@@ -92,9 +92,9 @@ A job with no channel sends nothing: its health items still show, and alerts cos
 ## Delivery
 
 - **When.** `Failing` is checked by the node that records a dead letter or a success, right after the storage confirmed it. `Slow` is a timer on the node that runs the execution, so a message goes out the moment the limit passes, and the node that ends the execution sends the recovery. The two deadline rules are checked every 15 seconds by every node, for the jobs in its code: a message goes out at most 15 seconds after the deadline or the window passes. Client-mode applications check nothing.
-- **One message per problem and channel**, however many nodes run. The nodes agree through the storage on the incident id; the first to claim it sends, the others do not.
+- **One message per problem and channel**, however many nodes run. The nodes claim each problem through the storage (a job's failing streak, its deadline, its window, one slow execution); the first to claim it sends, the others do not, even when they see different executions at that moment.
 - **Retried when the channel refuses it.** A post that fails (an HTTP error, a redirect, no answer within 10 seconds) is logged as `AlertNotSent` (warning, with the channel's name and the HTTP status) and posted again by the same node every 2 minutes for 1 hour, then logged as `AlertDropped` (error). A post is lost if its node stops before it succeeds.
-- **At most once.** A node that stops between recording an outcome and checking it misses that `Failing` check; the health item still appears, and a deadline rule catches a job that stays broken.
+- **At most once.** A node that stops between recording an outcome and checking it misses that `Failing` check; the health item still appears, and a deadline rule catches a job that stays broken. A check that fails (the storage is unreachable) is logged as `AlertCheckFailed` (warning) and never changes the job's outcome.
 - `cronlyn.alerts.sent` and `cronlyn.alerts.failed` count the posts per channel; see [Observability](observability.md#metrics).
 
 ## Send a test alert

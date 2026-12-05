@@ -91,4 +91,10 @@ public static class CronlynErrorCodes
     /// <see cref="JobState.DeadLettered"/> without retrying; register that version again and replay it.
     /// </summary>
     public const string WorkflowVersionMissing = "CRN-WORKFLOW-VERSION-MISSING";
+
+    /// <summary>
+    /// A test alert was refused by its channel, or got no answer within 10 seconds; the message names the channel and the HTTP status, never the
+    /// webhook URL.
+    /// </summary>
+    public const string AlertFailed = "CRN-ALERT-FAILED";
 }
