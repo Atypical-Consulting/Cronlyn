@@ -37,8 +37,14 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
 
     // ---------------------------------------------------------------- jobs
 
+    /// <remarks>
+    /// A job without occurrence key, idempotency key, tenant or overlap check is one INSERT, atomic by itself: it runs without a transaction of
+    /// its own (one round trip instead of the INSERT and its COMMIT, plus a BEGIN on most providers). The others read before they write.
+    /// </remarks>
     public Task<EnqueueResult> EnqueueAsync(NewJob job, CancellationToken cancellationToken)
-        => InTransactionAsync(() => EnqueueCoreAsync(job, cancellationToken), cancellationToken);
+        => job is { OccurrenceKey: null, IdempotencyKey: null, Tenant: null } && !(job.SkipIfRecurringJobRunning && job.RecurringJobName is not null)
+            ? EnqueueCoreAsync(job, cancellationToken)
+            : InTransactionAsync(() => EnqueueCoreAsync(job, cancellationToken), cancellationToken);
 
     public Task<IReadOnlyList<EnqueueResult>> EnqueueBatchAsync(IReadOnlyList<NewJob> jobs, CancellationToken cancellationToken)
     {

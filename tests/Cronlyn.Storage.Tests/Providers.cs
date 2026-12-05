@@ -67,7 +67,7 @@ public sealed class RedisTlsStorageTests : StorageContractTests
 }
 
 /// <summary>The contract, plus what only the EF Core provider promises: it joins the DbContext's transaction and never saves its pending changes.</summary>
-public abstract class EntityFrameworkCoreStorageTests : StorageContractTests
+public abstract partial class EntityFrameworkCoreStorageTests : StorageContractTests
 {
     protected abstract string Provider { get; }
 
