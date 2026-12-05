@@ -65,7 +65,7 @@
     {
       "scenario": "Enqueue 10,000 jobs",
       "library": "TickerQ",
-      "version": "10.4.0 (last MIT release)",
+      "version": "10.4.0 (last MIT or Apache 2.0 release)",
       "storage": "PostgreSQL",
       "metric": "Throughput",
       "value": 9959,
@@ -140,7 +140,7 @@
     {
       "scenario": "Enqueue to start, no-op job",
       "library": "TickerQ",
-      "version": "10.4.0 (last MIT release)",
+      "version": "10.4.0 (last MIT or Apache 2.0 release)",
       "storage": "PostgreSQL",
       "metric": "Median latency",
       "value": 9.41,
