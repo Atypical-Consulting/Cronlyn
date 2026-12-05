@@ -71,6 +71,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - `benchmarks/Cronlyn.Benchmarks` (BenchmarkDotNet micro-benchmarks and a multi-node load harness) is built by `dotnet test` but never run; see `benchmarks/README.md`.
 - Gherkin tags become xUnit `Category` traits (`v1`, `v2`, `ai`, `infra`, and `slow` for the chaos suite). A scenario tag overrides its feature's tag.
 - A scenario with no step definitions fails, by design: red until implemented.
+- Every package targets `net10.0` and `net11.0`; test projects run on `net11.0`. Add `-p:CronlynTargetFramework=net10.0` to run `tests/Cronlyn.Tests` or `tests/Cronlyn.Specs` on .NET 10 (needs the .NET 10 runtime), as the CI job `net10` does.
 - `dotnet test --project tests/Cronlyn.Tests`: fast unit tests, no Docker, a few seconds. They back the mutation score; add one here when a mutant survives or a property finds a counterexample, not a scenario step.
 - `dotnet run --project tests/Cronlyn.Properties`: the property-based tests (CsCheck), on demand only; `dotnet test` and CI skip them. Add `-class Cronlyn.Properties.StorageModelProperties` for one class, `CsCheck_Seed=<seed>` to replay a failure.
 - Mutation testing (Stryker.NET) is local only, never in CI: from `src/Cronlyn`, `dotnet stryker -f ../../tests/stryker/cronlyn-fast.json --mutate "Engine/**/*.cs" -c 3`. Always scope a core run to a folder or file; configs, costs and safe mode are in `tests/stryker/README.md`.
