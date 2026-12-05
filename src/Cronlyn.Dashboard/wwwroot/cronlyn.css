@@ -1001,8 +1001,12 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
 .llm a.kpi:hover { border-color: var(--cr-color-border-strong); }
 .llm .kpi .l { display: flex; align-items: center; gap: var(--cr-space-2); }
 .llm .kpi .l .i { color: var(--c, var(--cr-color-text-muted)); }
-.llm-bars { height: 10rem; }
-.llm-bars .fig, .llm-bars .fig > div { height: 100%; }
+.llm-bars { display: flex; flex-direction: column; height: 11.5rem; }
+.llm-bars .fig { flex: 1; min-height: 0; }
+.llm-bars .fig > div { height: 100%; }
+.llm-vals { display: flex; padding-right: 6px; color: var(--cr-color-text-subtle); font-size: 0.6875rem; }
+.llm-vals span { flex: 1; text-align: center; }
+.llm-vals span:last-child { color: var(--cr-color-text); font-weight: var(--cr-weight-medium); }
 .llm-empty { display: flex; align-items: center; gap: var(--cr-space-3); }
 .llm-empty > .i { flex: none; color: var(--cr-color-text-subtle); }
 .mbars { display: grid; gap: var(--cr-space-3); }

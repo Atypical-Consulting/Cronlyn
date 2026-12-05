@@ -69,7 +69,14 @@ else
                 <span class="hint">estimated@(_spend.Currencies.Count > 0 ? ", " + string.Join(", ", _spend.Currencies) : "")</span>
             </div>
             <div class="llm-bars" role="img" aria-label="Estimated LLM spend for the last 7 days">
-                <BarChart Class="fig" Labels="@_dayLabels" Series="@DaySeries" ShowLegend="false" Height="100%" Title="Estimated LLM spend per UTC day" ShowTitle="false" />
+                @* Each day's amount over its bar, as the chart draws no value axis. *@
+                <div class="llm-vals" aria-hidden="true">
+                    @for (var i = _spend.Days.Count - 1; i >= 0; i--)
+                    {
+                        <span class="num">@(_spend.Currencies.Count == 0 ? "0" : Ui.Money(LlmSpendWeek.AmountOf(_spend.Days[i].Amounts, _spend.Currencies[0])))</span>
+                    }
+                </div>
+                <BarChart Class="fig" Labels="@_dayLabels" Series="@DaySeries" ShowLegend="false" ShowGrid="false" Height="100%" Title="Estimated LLM spend per UTC day" ShowTitle="false" />
             </div>
             <table class="sr-only" data-llm-days>
                 <caption>Estimated LLM spend per UTC day</caption>
@@ -97,7 +104,7 @@ else
                     {
                         <div class="mbar" data-llm-model="@model.Name">
                             <span class="mono">@model.Name</span>
-                            @if (_currencies.Count == 1 && total > 0)
+                            @if (_currencies.Count == 1 && total > 0 && model.Cost.Count > 0)
                             {
                                 <span class="share" aria-hidden="true"><i style="width: @Percent(First(model.Cost), total)"></i></span>
                             }
@@ -144,7 +151,7 @@ else
                                     <td class="n num hide-p" title="@Ui.Exact(job.Tokens)">@Ui.Metric(job.Tokens)</td>
                                     <td data-label="Est. cost" class="n num" title="@Exact(job.Cost)">@Cost(job.Cost)</td>
                                     <td class="hide-p">
-                                        @if (_currencies.Count == 1 && top > 0)
+                                        @if (_currencies.Count == 1 && top > 0 && job.Cost.Count > 0)
                                         {
                                             <span class="share" aria-hidden="true"><i style="width: @Percent(First(job.Cost), top)"></i></span>
                                         }
