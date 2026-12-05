@@ -101,7 +101,7 @@
     ([10.0.0, 11.0.0)): the project targets net10.0, so the ".NET 10 platform" group above gives it that family.
   -->
   <ItemGroup Label="Benchmarks: TickerQ" Condition="'$(MSBuildProjectName)' == 'Cronlyn.Benchmarks.TickerQ'">
-    <PackageVersion Include="TickerQ" Version="10.4.0" />
+    <PackageVersion Include="TickerQ" Version="10.6.0" />
     <PackageVersion Include="TickerQ.EntityFrameworkCore" Version="10.4.0" />
   </ItemGroup>
 </Project>
