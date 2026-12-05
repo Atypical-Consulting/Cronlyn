@@ -67,7 +67,7 @@
 
         foreach (var job in (await Storage.QueryJobsAsync(new JobQuery { Limit = 50 })).Items)
         {
-            targets.Add((job.JobName, new JobTarget(job.JobName, job.Queue, job.Id)));
+            targets.Add((job.JobName, JobTargets.Of(job)));
         }
 
         _jobs = [.. targets.GroupBy(t => t.Name, StringComparer.Ordinal)

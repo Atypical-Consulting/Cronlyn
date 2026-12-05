@@ -177,3 +177,15 @@ Feature: Dashboard runs and dead letters
     And the 3 executions of "charge-card" are still "DeadLettered"
     When the user opens "/cronlyn/runs"
     Then no state tab shows a count
+
+  Scenario: A tenant rule hides another tenant's execution on Runs, behind ?run= and in the command palette
+    And the security maps the role "acme" to all permissions
+    And an Authorize rule lets the role "acme" see only the tenant "acme"
+    And a dashboard user in the role "acme"
+    And a succeeded execution of "import-order" for the tenant "acme" and one of "send-report" for the tenant "globex"
+    When the user opens "/cronlyn/runs"
+    Then only the "import-order" execution is listed
+    When the user opens "/cronlyn/runs?run=" followed by the id of the "send-report" execution
+    Then the execution sheet says "Execution not found: it was deleted, purged by retention, or you may not see it."
+    When a user in the role "acme" opens the command palette and types "send-report"
+    Then it says "No match"
