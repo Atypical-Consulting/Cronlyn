@@ -400,19 +400,30 @@ internal sealed class JobScheduler(
             // Read before the storage, so an attempt that ends meanwhile still wakes the wait.
             var attemptEnded = engine.AttemptEnded;
             var job = await storage.GetJobAsync(jobId, cancellationToken);
-            var left = deadline - timeProvider.GetUtcNow();
-            if (job is null || IsFinished(job.State) || left <= TimeSpan.Zero)
+            var now = timeProvider.GetUtcNow();
+            if (job is null || IsFinished(job.State) || now >= deadline)
             {
                 return job;
             }
 
             // A job run by this node wakes the wait as soon as its attempt ends; one run by another node is seen at the next read.
             using var delay = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            var poll = Task.Delay(left < PollInterval ? left : PollInterval, timeProvider, delay.Token);
+            var poll = PollAsync(deadline - now, delay.Token);
+
+            // A clock that moves while the timer is armed leaves it due after the deadline, where a test clock stopped at the deadline never
+            // fires it: arm it again from a fresh read. Once only, as a real clock always moves a little and would otherwise re-arm forever.
+            var moved = timeProvider.GetUtcNow();
+            if (moved != now)
+            {
+                poll = moved >= deadline ? Task.CompletedTask : PollAsync(deadline - moved, delay.Token);
+            }
+
             await Task.WhenAny(attemptEnded, poll);
             await delay.CancelAsync();
             cancellationToken.ThrowIfCancellationRequested();
         }
+
+        Task PollAsync(TimeSpan left, CancellationToken token) => Task.Delay(left < PollInterval ? left : PollInterval, timeProvider, token);
     }
 
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
