@@ -180,7 +180,7 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 dotnet run --project samples/C
 
 ## Screenshots
 
-[`screenshots/`](screenshots/) holds captures of the running demo, taken with headless Chrome: the home page (light, dark, mobile), the dashboard's jobs (with the LLM spend of the day), an approval request signed in as the demo approver, and a failure explained by the model.
+[`screenshots/`](screenshots/) holds captures of the running demo, taken with headless Chrome: the home page (light, dark, mobile), the dashboard's Overview (its factory floor, the LLM spend of the day and what needs attention), an approval request signed in as the demo approver, and a failure explained by the model.
 
 ## Smoke test
 
