@@ -29,6 +29,7 @@ internal sealed partial class CronlynHostedService(
     IServiceProvider services,
     SecretRedactor redactor,
     JobEvents events,
+    Throughput throughput,
     AlertMonitor alerts,
     RecurringEngine recurring) : IHostedService
 {
@@ -89,6 +90,8 @@ internal sealed partial class CronlynHostedService(
     internal DateTimeOffset Now => timeProvider.GetUtcNow();
 
     internal JobEvents Events => events;
+
+    internal Throughput Throughput => throughput;
 
     internal AlertMonitor Alerts => alerts;
 
@@ -271,6 +274,11 @@ internal sealed partial class CronlynHostedService(
 
                 await storage.PromoteDueJobsAsync(now, cancellationToken);
                 var expired = await storage.ExpireJobsAsync(now, cancellationToken);
+                if (expired.Count > 0)
+                {
+                    throughput.Count(JobState.Expired, now, expired.Count);
+                }
+
                 if (expired.Count > 0 && events.HasHandlers)
                 {
                     foreach (var job in await storage.GetJobsAsync(expired, cancellationToken))
@@ -279,6 +287,8 @@ internal sealed partial class CronlynHostedService(
                     }
                 }
 
+                throughput.SampleRunning(now, _running.Count);
+                await throughput.FlushAsync(storage, now, cancellationToken);
                 await alerts.CheckAsync(storage, now, cancellationToken);
                 if (now >= _nextPurge)
                 {
@@ -569,6 +579,11 @@ internal sealed partial class CronlynHostedService(
                 else
                 {
                     events.RaiseOutcome(job, lease.Attempt, completion);
+                    if (JobScheduler.IsFinished(completion.NewState))
+                    {
+                        throughput.Count(completion.NewState, completion.FinishedAt);
+                    }
+
                     await CheckAlertsAsync(storage, job, completion);
                 }
 
@@ -799,6 +814,12 @@ internal sealed partial class CronlynHostedService(
         }
         catch (OperationCanceledException)
         {
+        }
+
+        // The outcomes of the jobs that ended during shutdown are counted: write them once more.
+        await using (var flushScope = scopes.CreateAsyncScope())
+        {
+            await throughput.FlushAsync(flushScope.ServiceProvider.GetRequiredService<IJobStorage>(), timeProvider.GetUtcNow(), CancellationToken.None);
         }
 
         try

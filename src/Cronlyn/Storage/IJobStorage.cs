@@ -261,7 +261,8 @@ internal interface IJobStorage
 
     /// <summary>
     /// Adds <paramref name="delta"/> to a counter shared by all nodes and returns the new value. <b>Atomic.</b> The counter starts at 0 and is
-    /// forgotten after <paramref name="expiresAt"/>. Used for tokens per minute (per model and rate-limit key) and cost per UTC day (per queue).
+    /// forgotten after <paramref name="expiresAt"/>. Used for tokens per minute (per model and rate-limit key), cost per UTC day (per queue) and the throughput series (finished executions per
+    /// UTC minute, hour and day, see <see cref="IJobScheduler.GetThroughputAsync"/>).
     /// </summary>
     Task<long> IncrementCounterAsync(string key, long delta, DateTimeOffset expiresAt, CancellationToken cancellationToken = default);
 

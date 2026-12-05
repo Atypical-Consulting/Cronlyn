@@ -131,6 +131,13 @@ public interface IJobScheduler
     Task<SchedulerHealth> GetHealthAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// How many executions reached each final state per UTC minute, hour or day across every node, oldest bucket first, the last one being the
+    /// current, partial bucket; 0 in a bucket nobody wrote. Not available over HTTP (<see cref="CronlynBuilder.UseApi"/>).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="range"/> is not a defined <see cref="ThroughputRange"/>.</exception>
+    Task<IReadOnlyList<ThroughputBucket>> GetThroughputAsync(ThroughputRange range, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Changes the due time, the payload (as JSON), or both, of a job that has not started (<see cref="JobState.Scheduled"/> or
     /// <see cref="JobState.Enqueued"/>); a null argument leaves its field as it is, so a payload cannot be cleared. A due time in the past makes
     /// the job due now. Returns false, and changes nothing, once the job has started or finished, or when it does not exist. Recorded in the
@@ -294,6 +301,29 @@ public sealed record BackfillResult(IReadOnlyList<DateTimeOffset> Occurrences, i
 /// <param name="PausedBy">Who paused it (an authenticated identity, or <c>code</c>), while paused.</param>
 /// <param name="PausedAt">When it was paused, while paused.</param>
 public sealed record QueueStatus(string Name, bool IsPaused, string? PauseReason = null, string? PausedBy = null, DateTimeOffset? PausedAt = null);
+
+/// <summary>The window and bucket size <see cref="IJobScheduler.GetThroughputAsync"/> reads.</summary>
+public enum ThroughputRange
+{
+    /// <summary>60 buckets of 1 minute, the last one the current UTC minute.</summary>
+    LastHour,
+
+    /// <summary>24 buckets of 1 hour, the last one the current UTC hour.</summary>
+    LastDay,
+
+    /// <summary>7 buckets of 1 UTC day, the last one the current UTC day.</summary>
+    LastWeek,
+}
+
+/// <summary>The executions that reached each final state in one UTC minute, hour or day, across every node (<see cref="IJobScheduler.GetThroughputAsync"/>).</summary>
+/// <param name="Start">The bucket's start, UTC.</param>
+/// <param name="Succeeded">Executions that reached <see cref="JobState.Succeeded"/> in the bucket.</param>
+/// <param name="Skipped">Executions that reached <see cref="JobState.Skipped"/>, recurring occurrences stored as skipped included.</param>
+/// <param name="Expired">Executions that reached <see cref="JobState.Expired"/>.</param>
+/// <param name="Cancelled">Executions that reached <see cref="JobState.Cancelled"/>.</param>
+/// <param name="DeadLettered">Executions that reached <see cref="JobState.DeadLettered"/>.</param>
+/// <param name="Running">For a minute bucket, the attempts every node was running at its first cycle in that minute; null for hour and day buckets.</param>
+public sealed record ThroughputBucket(DateTimeOffset Start, long Succeeded, long Skipped, long Expired, long Cancelled, long DeadLettered, long? Running);
 
 /// <summary>Who performs the actions of the current DI scope, for the audit log. The dashboard and the MCP server set it from the authenticated user.</summary>
 internal sealed class CronlynActor

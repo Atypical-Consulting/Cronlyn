@@ -376,6 +376,9 @@ internal sealed class HttpJobScheduler(HttpClient http, Uri api, string? apiKey,
 
     public JobChain Chain() => throw NotOverHttp(nameof(Chain));
 
+    public Task<IReadOnlyList<ThroughputBucket>> GetThroughputAsync(ThroughputRange range, CancellationToken cancellationToken = default)
+        => throw NotOverHttp(nameof(GetThroughputAsync));
+
     private static NotSupportedException NotOverHttp(string member)
         => new($"{member} is not available over HTTP (cronlyn.UseApi): call it on a node, or in an application that uses the storage.");
 
