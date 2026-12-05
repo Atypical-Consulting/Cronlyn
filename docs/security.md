@@ -148,7 +148,7 @@ Write rules that fail closed: treat a null `Queue` as the most protected queue, 
 
 The rules run on the server, wherever an action happens: every dashboard action, every MCP tool, every API route, and `ApprovalService.ApproveAsync` and `RejectAsync` called from your code. For an approval, the job is the one the request is about: the execution or recurring job an agent's call names, or the workflow.
 
-A job the rules refuse for `CronlynAction.Read` is left out of lists: the dashboard's executions, recurring jobs, history, approval list and audit page (the entries about that job), and the MCP and API lists; its pages show "not found". The lists are filtered after paging, so a page can hold fewer items than its size. Bulk calls (**Retry all**, the selection bar's **Retry** and **Cancel**, `retry_jobs`, `cancel_jobs`, the API's bulk routes) only change, and only count, the jobs the rules let the user act on. An MCP refusal names the job id or name the caller gave, never the name of a job it resolves to.
+A job the rules refuse for `CronlynAction.Read` is left out of lists: the dashboard's executions (Runs, Dead letters, a job's page, the running jobs of a worker), recurring jobs, history, approval list, audit page (the entries about that job) and command palette, and the MCP and API lists; its pages and its `?run=` sheet show "not found". The dashboard passes the same `JobTarget` as the MCP server and the API, `Tenant` included, so a tenant rule hides the same executions everywhere. The lists are filtered after paging, so a page can hold fewer items than its size. Bulk calls (**Retry all**, the selection bar's **Retry** and **Cancel**, `retry_jobs`, `cancel_jobs`, the API's bulk routes) only change, and only count, the jobs the rules let the user act on. An MCP refusal names the job id or name the caller gave, never the name of a job it resolves to.
 
 A refusal keeps the usual answer: `CRN-FORBIDDEN` for an MCP tool or an API route (HTTP 403), `CRN-APPROVAL-FORBIDDEN` for an approval, an error on the dashboard page. Every refusal is recorded in the audit log as a failed action, with the user's identity.
 
@@ -218,6 +218,8 @@ The endpoint of [`app.MapCronlynWebhooks()`](integrations.md#trigger-a-job-from-
 - the signature is checked before the body is parsed, and compared in constant time (`CryptographicOperations.FixedTimeEquals`), so its timing tells nothing about the expected value;
 - a Standard Webhooks timestamp more than 5 minutes away from now is refused, so a captured request cannot be replayed later; a replay within the window has the same `webhook-id`, so it returns the same job and runs nothing again;
 - under `RequireApiKey`, the key needs `jobs:write`, and the `Authorize` rules apply to the job.
+
+A webhook never goes through `RequireApproval`: a verified request enqueues its job at once, even when `CronlynAction.Schedule` needs an approval on the MCP server and the API. Limit what a webhook may start by the job it maps to, and by `Authorize` rules under `RequireApiKey`.
 
 Webhook secrets stay in memory: they are never stored, logged, written to the audit log or put in a job, an exception or a ProblemDetails. A refusal says what was wrong (a missing header, a signature that does not match, a timestamp outside the window), never the expected signature. Read secrets from configuration or a secret store, and add `RequireRateLimiting` to the route group to limit what a flood of unsigned requests costs.
 

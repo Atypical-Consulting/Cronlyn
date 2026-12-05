@@ -45,8 +45,8 @@ public abstract class LivePage : ComponentBase, IDisposable
     /// <summary>Whether the user may do <paramref name="action"/> on <paramref name="job"/> (permission and <c>Authorize</c> rules): shows or hides a control.</summary>
     private protected bool Can(CronlynAction action, JobTarget job) => Actions.Allows(_access, action, job);
 
-    /// <summary>Whether the user may see <paramref name="job"/>; the pages leave the others out.</summary>
-    private protected bool CanSee(JobExecution job) => Can(CronlynAction.Read, new JobTarget(job.JobName, job.Queue, job.Id));
+    /// <summary>Whether the user may see <paramref name="job"/> (its tenant included, as the API and MCP check it); the pages leave the others out.</summary>
+    private protected bool CanSee(JobExecution job) => Can(CronlynAction.Read, JobTargets.Of(job));
 
     /// <summary>The message of the last action that failed.</summary>
     protected string? Error { get; private set; }

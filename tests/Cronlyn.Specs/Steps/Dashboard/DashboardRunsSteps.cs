@@ -4,6 +4,7 @@ using AngleSharp.Html.Parser;
 using Bunit;
 using Bunit.Rendering;
 using Cronlyn.Dashboard;
+using Cronlyn.Dashboard.Internal;
 using Cronlyn.Dashboard.Internal.Pages;
 using Cronlyn.Specs.Steps.Shared;
 using Cronlyn.Storage;
@@ -104,7 +105,36 @@ public sealed partial class DashboardRunsSteps(CronlynTestContext context, Dashb
         }
     }
 
+    [Given(@"^a succeeded execution of ""([^""]+)"" for the tenant ""([^""]+)"" and one of ""([^""]+)"" for the tenant ""([^""]+)""$")]
+    public async Task GivenExecutionsForTwoTenants(string name, string tenant, string other, string otherTenant)
+    {
+        foreach (var (job, owner) in new[] { (name, tenant), (other, otherTenant) })
+        {
+            _seeded[job] = [await ExecutionSeed.AddAsync(Storage, job, JobState.Succeeded, Next(), new ExecutionSeed.Run { Tenant = owner, Attempts = 1 })];
+        }
+    }
+
+    /// <summary>A rule that lets a job without a tenant through, as a tenant rule often does: only the tenant check can hide a job.</summary>
+    [Given(@"^an Authorize rule lets the role ""([^""]+)"" see only the tenant ""([^""]+)""$")]
+    public void GivenAnAuthorizeRuleLetsTheRoleSeeOnlyTheTenant(string role, string tenant)
+        => context.ConfigureSecurity(s => s.Authorize((user, _, job) => !user.IsInRole(role) || job.Tenant is not { } t || t == tenant));
+
     // ---------------------------------------------------------------- opening and acting
+
+    /// <summary>The side sheet the router shows over the page for <c>?run=</c> (bUnit renders the page alone, so the sheet is rendered on its own).</summary>
+    [When(@"^the user opens ""/cronlyn/runs\?run="" followed by the id of the ""([^""]+)"" execution$")]
+    public async Task WhenTheUserOpensTheSheetOf(string name)
+    {
+        var id = _seeded[name].Single();
+        var bunit = await dashboard.BunitAsync();
+        dashboard.Authorization!.SetAuthorized(DashboardDriver.Operator).SetRoles(_role);
+        Navigation(bunit).NavigateTo($"runs?run={id}");
+        await dashboard.RenderAsync<ExecutionSheet>((nameof(ExecutionSheet.Id), id.ToString()));
+    }
+
+    [Then(@"^the execution sheet says ""([^""]+)""$")]
+    public void ThenTheExecutionSheetSays(string text)
+        => Page.WaitForAssertion(() => Normalized(Page.Find("[data-execution-sheet] [role=status]").TextContent).ShouldBe(text));
 
     [When(@"^the user opens ""([^""]+)""$")]
     public Task WhenTheUserOpens(string address) => OpenAsync(address);
@@ -661,6 +691,8 @@ internal static class ExecutionSeed
     {
         public string Queue { get; init; } = "default";
 
+        public string? Tenant { get; init; }
+
         public IReadOnlyDictionary<string, string> Tags { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
         public int Attempts { get; init; }
@@ -695,6 +727,7 @@ internal static class ExecutionSeed
             JobName = name,
             State = run.Attempts == 0 ? state : JobState.Enqueued,
             Queue = run.Queue,
+            Tenant = run.Tenant,
             CreatedAt = createdAt,
             DueAt = run.Attempts == 0 ? createdAt.AddYears(1) : started,
             Tags = run.Tags,
