@@ -19,6 +19,8 @@
     <ProjectReference Include="..\Cronlyn.Generators\Cronlyn.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <None Include="..\Cronlyn.Generators\bin\$(Configuration)\netstandard2.0\Cronlyn.Generators.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     <None Include="AGENTS.md" Pack="true" PackagePath="/" />
+    <!-- The documentation of this version, offline and searchable by coding assistants: docs/llms.txt is the index. -->
+    <None Include="..\..\docs\*.md;..\..\docs\llms.txt" Pack="true" PackagePath="docs" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>

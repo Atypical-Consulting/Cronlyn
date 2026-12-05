@@ -326,4 +326,11 @@ public sealed partial class ProjectScaffoldingSteps : IDisposable
 
     [GeneratedRegex(@"Include=""Microsoft\.EntityFrameworkCore\.Sqlite"" Version=""(\d+)\.")]
     private static partial Regex EfCorePackageReference();
+
+    [Then(@"^the project's ""CLAUDE.md"" points coding assistants to the ""llms.txt"" inside the ""Cronlyn"" package at that version$")]
+    public void ThenClaudeMdPointsToThePackagedDocs()
+    {
+        var claudeMd = File.ReadAllText(Path.Combine(_project, "CLAUDE.md"));
+        claudeMd.ShouldContain($".nuget/packages/cronlyn/{_installation.TemplatesVersion}/docs/llms.txt");
+    }
 }

@@ -166,6 +166,7 @@ Cronlyn gives coding assistants what they need to use it correctly the first tim
 
 - **[`llms.txt`](llms.txt)**: an index of every documentation page with a one-line description, in the [llmstxt.org](https://llmstxt.org) format. It lives in the `docs` folder next to the pages, and the specs check that it lists every page.
 - **`AGENTS.md` at the root of the `Cronlyn` NuGet package**: the main patterns and anti-patterns, available offline wherever the package is installed.
+- **These pages inside the `Cronlyn` NuGet package**: every page and `llms.txt` under `docs/`, at the version you reference, for example `~/.nuget/packages/cronlyn/<version>/docs/llms.txt`. An assistant reads the index, then opens or searches only the page it needs, offline.
 - **Compiled samples**: the specs compile every C# code block in this documentation, the repository README and the package READMEs shown on nuget.org against the current source.
 
 ## Project and item templates
@@ -179,7 +180,7 @@ dotnet new cronlyn-worker -n Acme.Jobs
 
 ### `cronlyn-worker`
 
-Creates an ASP.NET Core worker with a sample recurring job (`heartbeat`, every minute), SQLite storage, the dashboard and the MCP server, then restores its packages. After `dotnet run`, the dashboard answers local requests at `/cronlyn`, and the MCP endpoint at `/cronlyn/mcp` answers 401 until your app issues tokens to its callers ([MCP server](mcp.md#authentication)). The launch profile runs the app in the `Development` environment, where ASP.NET Core serves the static web assets the dashboard needs (its stylesheet and Blazor's script) from the build output; in other environments they are served from the published output (`dotnet publish`).
+Creates an ASP.NET Core worker with a sample recurring job (`heartbeat`, every minute), SQLite storage, the dashboard and the MCP server, then restores its packages. Its `CLAUDE.md` points coding assistants to the documentation inside the `Cronlyn` package at the referenced version. After `dotnet run`, the dashboard answers local requests at `/cronlyn`, and the MCP endpoint at `/cronlyn/mcp` answers 401 until your app issues tokens to its callers ([MCP server](mcp.md#authentication)). The launch profile runs the app in the `Development` environment, where ASP.NET Core serves the static web assets the dashboard needs (its stylesheet and Blazor's script) from the build output; in other environments they are served from the published output (`dotnet publish`).
 
 | Option | Default | Effect |
 | --- | --- | --- |
