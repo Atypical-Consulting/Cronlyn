@@ -1,6 +1,8 @@
+using System.Reflection;
 using System.Text.Json;
 using Cronlyn.AI;
 using Cronlyn.Engine;
+using Cronlyn.Storage;
 using Cronlyn.Tests.Payloads;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,10 +13,28 @@ public class LlmCostTests
 {
     private static readonly string ValidReceipt = JsonSerializer.Serialize(new Receipt("R-1", new Money(1, "EUR")), JsonSerializerOptions.Web);
 
-    private static Task<TestHost> StartAsync(FakeChatClient chat, Action<CronlynAIBuilder> ai, Action<JobBuilder<Ticket>>? job = null)
+    private static Task<TestHost> StartAsync(
+        FakeChatClient chat, Action<CronlynAIBuilder> ai, Action<JobBuilder<Ticket>>? job = null, Func<MethodInfo, object?[], object?>? storage = null)
         => TestHost.StartAsync(
             cronlyn => cronlyn.AddSummarizeJob(j => job?.Invoke(j)).AddAI(ai),
-            services => services.AddChatClient(chat));
+            services =>
+            {
+                services.AddChatClient(chat);
+                if (storage is not null)
+                {
+                    services.AddSingleton(StorageProxy.Create(new InMemoryJobStorage(), storage));
+                }
+            });
+
+    /// <summary>Fails every write of the dashboard's LLM usage (its counters and lists), and lets everything else through.</summary>
+    private static object? FailUsageWrites(MethodInfo method, object?[] args) => (method.Name, args[0], args.ElementAtOrDefault(1)) switch
+    {
+        (nameof(IJobStorage.IncrementCounterAsync), string key, long delta) when delta != 0 && key.Contains(":usage:", StringComparison.Ordinal)
+            => Task.FromException<long>(new InvalidOperationException("The usage counters are down.")),
+        (nameof(IJobStorage.SetValueAsync), _, string key) when key.StartsWith("usage:", StringComparison.Ordinal)
+            => Task.FromException(new InvalidOperationException("The usage lists are down.")),
+        _ => null,
+    };
 
     private static async Task<long> SpentAsync(TestHost host, string queue)
     {
@@ -184,6 +204,80 @@ public class LlmCostTests
     }
 
     [Fact]
+    public async Task A_usage_write_that_fails_after_a_paid_call_does_not_fail_the_attempt_nor_call_again()
+    {
+        var chat = new FakeChatClient(_ => FakeChatClient.Answer(ValidReceipt, 1000, 200));
+        await using var host = await StartAsync(chat, ai => ai.AddModel("default", configure: m => m.Price = new ModelPrice(2.5m, 10m, "EUR")).CostLimit("default", 0.004m, "EUR"), storage: FailUsageWrites);
+        var id = await host.Jobs.EnqueueAsync<Summarize>(new Ticket("T"));
+        await host.RunUntilDoneAsync();
+
+        (await host.Storage.GetJobAsync(id))!.State.ShouldBe(JobState.Succeeded);
+        (await host.Storage.GetAttemptsAsync(id)).ShouldHaveSingleItem().Outcome.ShouldBe(AttemptOutcome.Succeeded);
+        chat.Calls.ShouldHaveSingleItem();
+        (await SpentAsync(host, "default")).ShouldBe(4500);
+    }
+
+    [Fact]
+    public async Task A_budget_hit_whose_usage_write_fails_still_stops_with_the_budget_error()
+    {
+        var chat = new FakeChatClient(_ => FakeChatClient.Answer("not json", 500, 201));
+        await using var host = await StartAsync(chat, ai => ai.AddModel("default"), job => job.TokenBudget = 600, FailUsageWrites);
+        var id = await host.Jobs.EnqueueAsync<Summarize>(new Ticket("T"));
+        await host.RunUntilDoneAsync();
+
+        (await host.Storage.GetAttemptsAsync(id)).ShouldHaveSingleItem().ErrorCode.ShouldBe(CronlynErrorCodes.LlmBudgetExceeded);
+        chat.Calls.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task Two_queues_that_reach_their_cost_limit_at_the_same_instant_are_both_recorded()
+    {
+        // Both writers read the day's list of limits before either writes it, the race two nodes can run into.
+        var storage = new InMemoryJobStorage();
+        var readers = 0;
+        var bothRead = new TaskCompletionSource();
+        async Task<string?> HoldAsync(Task<string?> read)
+        {
+            var value = await read;
+            if (Interlocked.Increment(ref readers) == 2)
+            {
+                bothRead.SetResult();
+            }
+
+            await bothRead.Task.WaitAsync(TimeSpan.FromSeconds(1)).ContinueWith(_ => { }, TaskScheduler.Default);
+            return value;
+        }
+
+        var gated = StorageProxy.Create(storage, (method, args) => method.Name == nameof(IJobStorage.GetValueAsync) && readers < 2
+            ? HoldAsync((Task<string?>)method.Invoke(storage, args)!)
+            : null);
+        var now = TestHost.Start;
+        await Task.WhenAll(
+            Task.Run(() => LlmSpend.CostLimitReachedAsync(gated, "emails", now, 1m, "EUR")),
+            Task.Run(() => LlmSpend.CostLimitReachedAsync(gated, "reports", now, 2m, "EUR")));
+
+        (await LlmSpend.ReadUsageAsync(storage, now)).LimitsReached
+            .ShouldBe(new Dictionary<string, (decimal, string)> { ["emails"] = (1m, "EUR"), ["reports"] = (2m, "EUR") }, ignoreOrder: true);
+    }
+
+    [Theory]
+    [InlineData("a:b", "c", "a", "b:c")]
+    [InlineData("summarize", "llama3:8b", "summarize:llama3", "8b")]
+    [InlineData("tab\tjob", "line\nbreak", "tab", "job")]
+    public async Task Names_with_a_colon_tab_or_newline_keep_rows_of_their_own(string job, string model, string otherJob, string otherModel)
+    {
+        var storage = new InMemoryJobStorage();
+        var now = TestHost.Start;
+        await LlmSpend.AddCallAsync(storage, job, model, now, 100, 20, "EUR", 0.5m);
+        await LlmSpend.AddCallAsync(storage, otherJob, otherModel, now, 300, 40, "EUR", 0.25m);
+        await LlmSpend.BudgetExceededAsync(storage, job, now, 700, 600);
+
+        var usage = await LlmSpend.ReadUsageAsync(storage, now);
+        usage.Rows.ShouldBe([new LlmUsageRow(job, model, "EUR", 1, 100, 20, 0.5m), new LlmUsageRow(otherJob, otherModel, "EUR", 1, 300, 40, 0.25m)], ignoreOrder: true);
+        usage.BudgetHits.ShouldBe(new Dictionary<string, (long, long)> { [job] = (700, 600) });
+    }
+
+    [Fact]
     public void HTTP_429_is_recognized_anywhere_in_the_exception_chain()
     {
         var now = TestHost.Start;
@@ -204,5 +298,33 @@ public class LlmCostTests
         error.Message.ShouldContain("USD");
         Should.NotThrow(() => new ServiceCollection().AddCronlyn(cronlyn =>
             cronlyn.AddAI(ai => ai.AddModel("default", configure: m => m.Price = new ModelPrice(1, 2, "USD")).AddModel("free").CostLimit("default", 5, "USD"))));
+    }
+}
+
+/// <summary>An <see cref="IJobStorage"/> that asks a function first: a result replaces the call, null lets it through to the inner storage.</summary>
+public class StorageProxy : DispatchProxy
+{
+    private IJobStorage _inner = null!;
+    private Func<MethodInfo, object?[], object?> _around = null!;
+
+    internal static IJobStorage Create(IJobStorage inner, Func<MethodInfo, object?[], object?> around)
+    {
+        var proxy = Create<IJobStorage, StorageProxy>();
+        ((StorageProxy)(object)proxy)._inner = inner;
+        ((StorageProxy)(object)proxy)._around = around;
+        return proxy;
+    }
+
+    protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+    {
+        try
+        {
+            return _around(targetMethod!, args ?? []) ?? targetMethod!.Invoke(_inner, args);
+        }
+        catch (TargetInvocationException exception) when (exception.InnerException is { } inner)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(inner);
+            return null;
+        }
     }
 }

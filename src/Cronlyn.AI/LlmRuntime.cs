@@ -74,7 +74,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
             await WaitForLimitsAsync(storage, model, rateLimitKey, cancellationToken);
             if (budget is { } limit && used >= limit)
             {
-                await LlmSpend.BudgetExceededAsync(storage, job.Name, time.GetUtcNow(), used, limit, cancellationToken);
+                await RecordUsageAsync(logger, () => LlmSpend.BudgetExceededAsync(storage, job.Name, time.GetUtcNow(), used, limit, cancellationToken));
                 throw new CronlynException(
                     CronlynErrorCodes.LlmBudgetExceeded,
                     $"Job '{job.Name}' used {used} of its {limit} tokens; no further call is made for this execution.",
@@ -130,7 +130,8 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
             used += input + output;
             await storage.SetValueAsync(scope, TokensKey, used.ToString(CultureInfo.InvariantCulture), null, cancellationToken);
             await AccountAsync(storage, model, rateLimitKey, context.Queue, now, input, output, reserved, cancellationToken);
-            await LlmSpend.AddCallAsync(storage, job.Name, alias, now, input, output, model.Price?.Currency, model.Price is { } callPrice ? Cost(callPrice, input, output) : 0, cancellationToken);
+            await RecordUsageAsync(logger, () => LlmSpend.AddCallAsync(
+                storage, job.Name, alias, now, input, output, model.Price?.Currency, model.Price is { } callPrice ? Cost(callPrice, input, output) : 0, cancellationToken));
 
             AttemptMetadata.Set(context, "llm.alias", alias);
             AttemptMetadata.Set(context, "llm.model", response.ModelId ?? alias);
@@ -450,7 +451,24 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
         if (await storage.IncrementCounterAsync(CostKey(limit.Queue, day) + ":reached", 1, day.AddDays(2), CancellationToken.None) == 1)
         {
             LogCostLimitReached(logger, limit.Queue, limit.PerUtcDay, limit.Currency, day.AddDays(1));
-            await LlmSpend.CostLimitReachedAsync(storage, limit.Queue, day, limit.PerUtcDay, limit.Currency, CancellationToken.None);
+            await RecordUsageAsync(logger, () => LlmSpend.CostLimitReachedAsync(storage, limit.Queue, day, limit.PerUtcDay, limit.Currency, CancellationToken.None));
+        }
+    }
+
+    /// <summary>
+    /// Writes what only the dashboard's LLM usage page reads. A failure is logged and the attempt goes on: failing it after a paid call would
+    /// bill the call again on the retry.
+    /// </summary>
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Whatever the storage throws, the usage is only shown; the attempt must not fail for it.")]
+    internal static async Task RecordUsageAsync(ILogger logger, Func<Task> write)
+    {
+        try
+        {
+            await write();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogUsageNotRecorded(logger, exception);
         }
     }
 
@@ -475,6 +493,10 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
     [LoggerMessage(EventId = 1, EventName = "CostLimitReached", Level = LogLevel.Warning,
         Message = "Queue '{Queue}' reached its daily cost limit of {Limit} {Currency}; its jobs that have not started wait until {Until:O}.")]
     internal static partial void LogCostLimitReached(ILogger logger, string queue, decimal limit, string currency, DateTimeOffset until);
+
+    [LoggerMessage(EventId = 2, EventName = "LlmUsageNotRecorded", Level = LogLevel.Warning,
+        Message = "The LLM usage of a call could not be recorded for the dashboard; the job goes on.")]
+    internal static partial void LogUsageNotRecorded(ILogger logger, Exception exception);
 }
 
 /// <summary>Every provider call goes through here, so it produces a span that follows the OpenTelemetry GenAI conventions.</summary>
