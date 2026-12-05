@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    TickerQ 10.4.0, the last MIT release, for the scheduler comparison (benchmarks/README.md). It needs EF Core 10, which cannot share a
+    process with the EF Core 11 of Cronlyn's storage, so `compare lib=TickerQ` in Cronlyn.Benchmarks runs this program as a child process.
+    net10.0: TickerQ 10.4.0 targets net10.0 and pins its Microsoft.Extensions and EF Core dependencies to [10.0.0, 11.0.0), the .NET 10 family.
+    The EF Core 10 versions are set for this project only in Directory.Packages.props. Not a test project: `dotnet test` builds it and never runs it.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="TickerQ" />
+    <PackageReference Include="TickerQ.EntityFrameworkCore" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The scenarios, the probe and the contender base, shared with Cronlyn.Benchmarks: every library is measured by the same code. -->
+    <Compile Include="..\Cronlyn.Benchmarks\CompareScenarios.cs" Link="CompareScenarios.cs" />
+  </ItemGroup>
+
+</Project>

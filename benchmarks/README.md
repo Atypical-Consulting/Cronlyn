@@ -1,10 +1,10 @@
 # Cronlyn benchmarks
 
-Three tools in one project, `benchmarks/Cronlyn.Benchmarks`, which `dotnet test` builds but never runs:
+Three tools in one project, `benchmarks/Cronlyn.Benchmarks`, which `dotnet test` builds but never runs (with `benchmarks/Cronlyn.Benchmarks.TickerQ`, the child process that measures TickerQ for **compare**):
 
 - **micro**: BenchmarkDotNet micro-benchmarks of the hot paths, per storage provider.
 - **load**: end-to-end throughput and latency with N real node processes on one storage, on the real clock.
-- **compare**: Cronlyn against Hangfire and Quartz.NET on the same PostgreSQL, the numbers on the site's benchmarks page.
+- **compare**: Cronlyn against Hangfire, Quartz.NET and TickerQ on the same PostgreSQL, the numbers on the site's benchmarks page.
 
 Both write under `benchmarks/results/`. Always run them in Release.
 
@@ -103,9 +103,9 @@ dotnet build -c Release benchmarks/Cronlyn.Benchmarks
 benchmarks/Cronlyn.Benchmarks/bin/Release/net11.0/Cronlyn.Benchmarks compare lib=Hangfire scenario=latency
 ```
 
-`lib` is `Cronlyn`, `Hangfire` or `Quartz.NET`; `scenario` is `enqueue` or `latency`. One run per process: Testcontainers starts a `postgres:17` container (the chaos suite's, `max_connections=500`), the run creates a fresh database on it, and the container goes away with the process. Before it starts, a run waits until the 1-minute load average is under 8; it samples the load average every second and records the lowest and highest value with its result, in `benchmarks/results/compare.jsonl` and `compare.md`.
+`lib` is `Cronlyn`, `Hangfire`, `Quartz.NET` or `TickerQ`; `scenario` is `enqueue` or `latency`. One run per process: Testcontainers starts a `postgres:17` container (the chaos suite's, `max_connections=500`), the run creates a fresh database on it, and the container goes away with the process. Before it starts, a run waits until the 1-minute load average is under 8; it samples the load average every second and records the lowest and highest value with its result, in `benchmarks/results/compare.jsonl` and `compare.md`.
 
-- **enqueue**: 10,000 no-op jobs stored by 8 concurrent callers, one job per call, no worker running (Cronlyn's client, Hangfire's `BackgroundJobClient`, a Quartz.NET scheduler that is not started). 500 jobs are enqueued first, untimed, to warm the connections. Result: jobs per second.
+- **enqueue**: 10,000 no-op jobs stored by 8 concurrent callers, one job per call, no worker running (Cronlyn's client, Hangfire's `BackgroundJobClient`, a Quartz.NET scheduler that is not started, TickerQ's queue-only mode). 500 jobs are enqueued first, untimed, to warm the connections. Result: jobs per second.
 - **latency**: the client and one node with 20 workers in the same process. One job at a time: the time from the enqueue call to the first line of the job, then 50 ms for the node to go idle, 200 times after 20 untimed ones. Result: the median (and the 95th percentile) of the 200.
 
 The job is the same everywhere: it records that it started and returns. Every library runs as its documentation shows, with its default polling and these settings only:
@@ -116,12 +116,15 @@ The job is the same everywhere: it records that it started and returns. Every li
 | Hangfire | `BackgroundJobServerOptions.WorkerCount = 20` | 5 per processor, at most 20 (20 here) | the same worker count for all, set explicitly |
 | Quartz.NET | `UseDefaultThreadPool(20)` | 10 | the same worker count for all |
 | Quartz.NET | `ProvisionSchema()` | off: the tables must exist | creates its tables, as Hangfire (`PrepareSchemaIfNecessary`, on by default) and Cronlyn (`EnsureCreated` in the harness) do |
+| TickerQ | `ConfigureScheduler(s => s.MaxConcurrency = 20)` | `Environment.ProcessorCount` (10 here) | the same worker count for all |
+| TickerQ | `TickerQDbContext.Database.EnsureCreatedAsync()` before the host starts | none: its documentation creates the tables with an EF Core migration (`dotnet ef migrations add --context TickerQDbContext`) | the same tables from the same EF Core model without a migrations assembly in the harness, as Cronlyn (`EnsureCreated`) does |
+| TickerQ | `DisableBackgroundServices()`, enqueue scenario only | background services on | its documented queue-only mode, which stores jobs without processing them: the client the others have |
 
-Everything else is the default: Hangfire's `QueuePollInterval` (15 s) and native transactions, Quartz.NET's non-clustered ADO.NET store and `IdleWaitTime` (30 s), Cronlyn's 1-second poll. Each of the three wakes its workers in-process when a job is enqueued in the same process, so the latency scenario measures that path, not the polling interval; a client in another process would wait for the poll.
+Everything else is the default: Hangfire's `QueuePollInterval` (15 s) and native transactions, Quartz.NET's non-clustered ADO.NET store and `IdleWaitTime` (30 s), Cronlyn's 1-second poll, TickerQ's EF Core operational store (`UseTickerQDbContext<TickerQDbContext>`, schema `ticker`, DbContext pool of 1,024) with its `MinPollingInterval` (1 s) and `FallbackIntervalChecker` (30 s). Each of the four wakes its workers in-process when a job is enqueued in the same process (TickerQ's `ITimeTickerManager.AddAsync` acquires a job that is due now and hands it to its workers), so the latency scenario measures that path, not the polling interval; a client in another process would wait for the poll. TickerQ's job is a `[TickerFunction]` that receives the job number as its request (`TickerHelper.CreateTickerRequest`, `TickerFunctionContext<int>`), as the others receive it as an argument.
 
-Versions (the latest stable on nuget.org on 2026-12-05, in `Directory.Packages.props`, referenced by this project only): Hangfire.Core 1.8.25 with Hangfire.PostgreSql 1.21.1, Quartz 4.9.2. Hangfire.Core asks for Newtonsoft.Json 11.0.1, which has a known vulnerability (NU1903, an error here), so the project pins Newtonsoft.Json 13.0.4.
+Versions (in `Directory.Packages.props`, referenced by the benchmark projects only): Hangfire.Core 1.8.25 with Hangfire.PostgreSql 1.21.1 and Quartz 4.9.2, the latest stable on nuget.org on 2026-12-05; TickerQ 10.4.0 with TickerQ.EntityFrameworkCore 10.4.0, Npgsql.EntityFrameworkCore.PostgreSQL 10.0.4 (EF Core 10.0.15) and Microsoft.Extensions.Hosting 10.0.15. Hangfire.Core asks for Newtonsoft.Json 11.0.1, which has a known vulnerability (NU1903, an error here), so the project pins Newtonsoft.Json 13.0.4.
 
-**TickerQ is not measured.** Since 10.5.0 its releases are under the TickerQ Software License Agreement, source-available and commercial: building with or using 11.6.0, the latest stable, needs a license certificate (Community, Evaluation or a paid subscription), obtained by accepting that agreement. That is the project owner's decision, not the benchmark's. The last MIT release, 10.4.0, requires EF Core 10 (`[10.0.0, 11.0.0)`), which cannot share a process with the EF Core 11 that Cronlyn's storage uses. With a certificate, a `TickerQContender` in `CompareHarness.cs` (11.6.0 targets .NET 11 and EF Core 11) would complete the table.
+**TickerQ is measured at 10.4.0, its last MIT release** (source commit `c6ed1e7`). Since 10.5.0 its releases are under the TickerQ Software License Agreement, source-available and commercial: building with or using 11.6.0, the latest stable, needs a license certificate (Community, Evaluation or a paid subscription), obtained by accepting that agreement. Not accepting it is the project owner's decision, not the benchmark's. 10.4.0 targets .NET 10 and requires EF Core 10 (`[10.0.0, 11.0.0)`), which cannot share a process with the EF Core 11 that Cronlyn's storage uses, so it runs in its own project, `benchmarks/Cronlyn.Benchmarks.TickerQ` (net10.0, the EF Core 10 versions set for it alone in `Directory.Packages.props`). `compare lib=TickerQ` does everything it does for the others (the load wait, the fresh database, the load sampling, the recording) and runs that program as a child process for the measurement only: it passes the connection string (`CRONLYN_COMPARE_CONNECTION`) and the scenario, and reads back the result, one JSON line. Both projects compile the same scenario code (`CompareScenarios.cs`: the loops, the probe, the constants), so TickerQ is measured exactly as the others are. Its results record .NET 10 as the runtime, the others .NET 11.
 
 ### Results
 

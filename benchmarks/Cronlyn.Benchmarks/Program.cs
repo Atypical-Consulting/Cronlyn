@@ -1,7 +1,7 @@
 // Cronlyn benchmarks. See benchmarks/README.md.
 //   micro [BenchmarkDotNet args]   e.g. micro --filter *StorageBenchmarks*   (CRONLYN_BENCH_PROVIDERS=PostgreSQL,Redis to restrict)
 //   load key=value...              e.g. load provider=PostgreSQL nodes=4 jobs=3000 ms=10
-//   compare key=value...           e.g. compare lib=Hangfire scenario=latency   (lib: Cronlyn, Hangfire, Quartz.NET; scenario: enqueue, latency)
+//   compare key=value...           e.g. compare lib=Hangfire scenario=latency   (lib: Cronlyn, Hangfire, Quartz.NET, TickerQ; scenario: enqueue, latency)
 using BenchmarkDotNet.Columns;
 using BenchmarkDotNet.Configs;
 using BenchmarkDotNet.Exporters;

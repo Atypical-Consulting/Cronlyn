@@ -16,6 +16,7 @@
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/Cronlyn.Benchmarks/Cronlyn.Benchmarks.csproj" />
+    <Project Path="benchmarks/Cronlyn.Benchmarks.TickerQ/Cronlyn.Benchmarks.TickerQ.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Cronlyn.Specs/Cronlyn.Specs.csproj" />
