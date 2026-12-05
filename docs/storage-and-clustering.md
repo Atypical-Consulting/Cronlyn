@@ -62,6 +62,13 @@ Your next EF Core migration creates the Cronlyn tables in the `cronlyn` schema. 
 
 The migration also creates the indexes the nodes' queries need. The one that matters most is on `jobs (State, Queue, DueAt, Id)`: a node reads the jobs it can claim straight from it, already in claim order, so claiming stays fast however many jobs wait. The [queue gauges](observability.md#metrics) read the same index range, the waiting jobs only. The others serve the dashboard's lists (`CreatedAt`, `JobName`), retention (`State, FinishedAt`), dead-node release (`NodeId, State`), overlap checks (`RecurringJobName, State`) and tag searches (`job_tags (Key, Value, JobId)`, one lookup per tag). Concurrency limits use one row per limited job name in the `locks` table, created by the first claim of that job.
 
+The 0.2 migration changes two tables for [several recurring jobs per job](scheduling.md#recurring-jobs-and-their-names) and [overlap policies](scheduling.md#overlapping-runs):
+
+- `recurring_jobs` gets the job type (`JobName`), the schedule as one JSON column (`Schedule`), its origin (`Source`, `SeedFingerprint`), the pause details (`PauseReason`, `PausedBy`, `PausedAt`), the next due time (`NextDueAt`), the occurrence a node has claimed and not stored yet (`PendingOccurrence`, `PendingSince`), the occurrence count (`OccurrenceCount`) and a `Revision` for compare-and-set updates, with an index on `(IsPaused, NextDueAt)` for the due recurring jobs and one on `PendingSince` for the claims to take over.
+- `jobs` gets an `Overlap` column, the policy each occurrence was enqueued with. A job enqueued with `BufferOne` or `CancelPrevious` is claimed under its recurring job's row in the `locks` table (named `recurring/` and the recurring job's name, created by its first claim), only while no job of that recurring job is `Running`, so two nodes never run two of them at once. `locks.Name` grows to 250 characters to hold those names.
+
+The 0.1 columns `Cron`, `TimeZone`, `CodeCron` and `CodeTimeZone` stay, nullable, until 0.3, and nothing is converted by the migration itself: a recurring job 0.1 wrote is read from them (job type and name alike, `Source` `Code` when it had a cron in code, else `Runtime`), its next due time is computed at the next start, and its first write stores the schedule as JSON and empties them. A schedule an operator changed at runtime under 0.1 is kept while the code still declares the cron it was seeded with.
+
 ## Register the DbContext
 
 Register the DbContext that holds the Cronlyn tables with `AddDbContextPool`:

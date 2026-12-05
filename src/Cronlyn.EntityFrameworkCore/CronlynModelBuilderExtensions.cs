@@ -97,13 +97,17 @@ public static class CronlynModelBuilderExtensions
         var recurring = Table<RecurringJobRow>("recurring_jobs");
         recurring.HasKey(r => r.Name);
         recurring.Property(r => r.Name).HasMaxLength(200);
+        recurring.Property(r => r.JobName).HasMaxLength(200);
+        recurring.Property(r => r.SeedFingerprint).HasMaxLength(400);
+        recurring.Property(r => r.PausedBy).HasMaxLength(200);
         recurring.Property(r => r.Cron).HasMaxLength(200);
         recurring.Property(r => r.CodeCron).HasMaxLength(200);
         recurring.Property(r => r.TimeZone).HasMaxLength(100);
         recurring.Property(r => r.CodeTimeZone).HasMaxLength(100);
         recurring.Property(r => r.UpdatedBy).HasMaxLength(200);
         recurring.Property(r => r.PauseReason).HasMaxLength(500);
-        recurring.Property(r => r.PausedBy).HasMaxLength(200);
+        recurring.HasIndex(r => new { r.IsPaused, r.NextDueAt }); // the due recurring jobs
+        recurring.HasIndex(r => r.PendingSince); // the occurrences claimed and not stored yet
 
         var logs = Table<LogRow>("logs");
         logs.HasKey(l => l.Id);
@@ -142,7 +146,7 @@ public static class CronlynModelBuilderExtensions
 
         var locks = Table<LockRow>("locks");
         locks.HasKey(l => l.Name);
-        locks.Property(l => l.Name).HasMaxLength(200); // a job name with a concurrency limit
+        locks.Property(l => l.Name).HasMaxLength(250); // a job name with a concurrency limit, or "recurring/" and a recurring job's name
 
         return modelBuilder;
     }

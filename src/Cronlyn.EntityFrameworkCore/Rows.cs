@@ -29,6 +29,9 @@ internal sealed class JobRow
     public string? ConcurrencyKey { get; set; }
     public string? Tenant { get; set; }
 
+    /// <summary>The overlap policy the job was enqueued with; <c>BufferOne</c> and <c>CancelPrevious</c> make it wait for its recurring job's running one.</summary>
+    public OverlapPolicy? Overlap { get; set; }
+
     /// <summary>JSON array.</summary>
     public string RequiredRoles { get; set; } = "[]";
     public string? Result { get; set; }
@@ -85,22 +88,41 @@ internal sealed class NodeRow
     public long LastHeartbeatAt { get; set; }
 }
 
+/// <summary>
+/// A recurring job. A row written by 0.1 has no <see cref="Schedule"/> (nor <see cref="JobName"/>): it is read from the legacy columns
+/// <see cref="Cron"/>, <see cref="TimeZone"/>, <see cref="CodeCron"/> and <see cref="CodeTimeZone"/>, and converted by its next write.
+/// </summary>
 internal sealed class RecurringJobRow
 {
     public string Name { get; set; } = "";
-    public string Cron { get; set; } = "";
-    public string? TimeZone { get; set; }
+    public string? JobName { get; set; }
+
+    /// <summary>The <see cref="RecurringSchedule"/> as JSON (the core's source-generated serializer).</summary>
+    public string? Schedule { get; set; }
     public string? Payload { get; set; }
-    public string? CodeCron { get; set; }
-    public string? CodeTimeZone { get; set; }
+    public RecurringJobSource Source { get; set; }
+    public string? SeedFingerprint { get; set; }
     public bool IsPaused { get; set; }
     public string? PauseReason { get; set; }
     public string? PausedBy { get; set; }
     public long? PausedAt { get; set; }
     public long CreatedAt { get; set; }
     public long? LastOccurrence { get; set; }
+    public long? NextDueAt { get; set; }
+    public long? PendingOccurrence { get; set; }
+    public long? PendingSince { get; set; }
+    public int OccurrenceCount { get; set; }
+
+    /// <summary>0 on a 0.1 row, read as 1.</summary>
+    public long Revision { get; set; }
     public long UpdatedAt { get; set; }
     public string? UpdatedBy { get; set; }
+
+    // ponytail: the 0.1 columns, read when Schedule is null and nulled by every write; drop them in 0.3.
+    public string? Cron { get; set; }
+    public string? TimeZone { get; set; }
+    public string? CodeCron { get; set; }
+    public string? CodeTimeZone { get; set; }
 }
 
 internal sealed class LogRow
@@ -152,7 +174,6 @@ internal sealed class CounterRow
     public long ExpiresAt { get; set; }
 }
 
-/// <summary>One row per job name with a concurrency limit (created by its first claim), locked by the node claiming jobs of that name.</summary>
 /// <summary>
 /// One row per (queue, tenant) once the queue held a job with a tenant, plus the row of tenant "" (the jobs without one): the claim turn that
 /// served the tenant last. Claims in a queue with rows go round-robin, the lowest turn first.
@@ -164,6 +185,10 @@ internal sealed class TenantRow
     public long Turn { get; set; }
 }
 
+/// <summary>
+/// One row per job name with a concurrency limit, and per recurring job with jobs enqueued with <c>BufferOne</c> or <c>CancelPrevious</c>
+/// (created by its first claim), locked by the node claiming jobs of that name or recurring job.
+/// </summary>
 internal sealed class LockRow
 {
     public string Name { get; set; } = "";
