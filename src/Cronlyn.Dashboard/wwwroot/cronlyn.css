@@ -170,15 +170,15 @@ a.hint:hover { color: var(--cr-color-primary); }
 .palette .none, .palette .hint { padding: 0 10px; color: var(--cr-color-text-muted); }
 .modal:has(> .sheet) { place-items: stretch end; }
 .modal-box.sheet {
-  position: relative; display: grid; align-content: start; gap: 18px;
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 18px;
   width: min(600px, 100vw); max-width: none; height: 100vh; max-height: 100vh; margin: 0; padding: 20px 24px;
   border: 0; border-left: 1px solid var(--cr-color-border); border-radius: 0;
 }
 .sheet > h3 { margin: 0; padding-right: 44px; font: var(--cr-weight-semibold) 18px / 1.3 var(--cr-font-mono); letter-spacing: 0; overflow-wrap: anywhere; }
 .sheet > div { padding: 0; }
 .sheet-close { position: absolute; top: 14px; right: 16px; }
-.sheet-body { display: grid; gap: 18px; }
-.sheet-body dl { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; margin: 0; font-size: 0.8125rem; }
+.sheet-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.sheet-body dl { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px 12px; margin: 0; font-size: 0.8125rem; }
 .sheet-body dt { color: var(--cr-color-text-muted); }
 .sheet-body dd { margin: 0; }
 .sheet-body .actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -213,6 +213,7 @@ a.hint:hover { color: var(--cr-color-primary); }
 .llm-table th, .llm-table td { padding: 4px 8px 4px 0; text-align: left; font-weight: var(--cr-weight-regular); }
 .llm-table th { color: var(--cr-color-text-muted); white-space: nowrap; }
 .llm-table .num { text-align: right; white-space: nowrap; }
+.sheet-llm .llm-table .num { white-space: normal; } /* a phone's sheet: "0.0011 EUR estimated" wraps rather than widen the sheet */
 .llm-table tr.total > * { border-top: 1px solid var(--cr-color-border); font-weight: var(--cr-weight-semibold); }
 .sheet-report .kv > div { display: contents; }
 .sheet-body .fold { padding: 10px 12px; border: 1px solid var(--cr-color-border); border-radius: 8px; }
@@ -281,6 +282,9 @@ a.hint:hover { color: var(--cr-color-primary); }
   vertical-align: middle;
 }
 .chip .i { width: 0.875rem; height: 0.875rem; }
+/* The LLM page's budget chip is a sentence: it wraps rather than widen its table. */
+.table td[data-llm-budget] .chip { display: inline-block; height: auto; padding-block: 1px; border-radius: var(--cr-radius-md); white-space: normal; }
+.table td[data-llm-budget] .chip .i { margin-right: 4px; vertical-align: -0.125em; }
 .chip.s-skipped { box-shadow: inset 0 0 0 1px var(--cr-color-border-strong); }
 .tag {
   display: inline-flex; align-items: center; gap: var(--cr-space-1);
@@ -390,17 +394,17 @@ select.input {
 .table td a { text-decoration: none; }
 .table td a:hover { text-decoration: underline; }
 /* Execution ids are time-ordered: their first characters are the same within a minute, so they are never cut short. */
-.id { font-family: var(--cr-font-mono); font-size: var(--cr-text-xs); overflow-wrap: break-word; }
+.id { font-family: var(--cr-font-mono); font-size: var(--cr-text-xs); overflow-wrap: anywhere; }
 .id-full { font-family: var(--cr-font-mono); font-size: var(--cr-text-xs); overflow-wrap: anywhere; }
-.wrap-cell, td.wrap { overflow-wrap: break-word; }
+.wrap-cell, td.wrap { overflow-wrap: anywhere; }
+.table td.mono.wrap, .table td.wrap > code { white-space: normal; }
 .table time, .table td > code:not(.args), .table .chip { white-space: nowrap; }
 .table tr:has(.error-cell) td { vertical-align: top; }
 .table tr:has(.error-cell) td .outcome, .table tr:has(.error-cell) td time { line-height: 1.6; }
 .ok { color: var(--cr-color-success); }
 .failed { color: var(--cr-color-error); }
-td.ok, td.failed { white-space: nowrap; }
 td.ok .i, td.failed .i { width: 0.875rem; height: 0.875rem; margin-right: var(--cr-space-1); vertical-align: -0.125em; }
-code.args { display: block; min-width: 24ch; max-width: 44ch; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--cr-text-xs); }
+code.args { display: block; min-width: 16ch; max-width: 44ch; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--cr-text-xs); }
 code.args:empty { display: none; }
 .row-actions { width: 1%; text-align: right; position: relative; }
 .row-menu > summary {
@@ -410,6 +414,7 @@ code.args:empty { display: none; }
 }
 .row-menu > summary::-webkit-details-marker { display: none; }
 .row-menu > summary:hover, .row-menu[open] > summary { border-color: var(--cr-color-border); background: var(--cr-color-surface-sunken); color: var(--cr-color-text); }
+.row-menu:not([open]) > .actions { display: none; }
 .row-menu[open] > .actions {
   position: absolute; right: calc(100% + var(--cr-space-1)); top: 50%; transform: translateY(-50%); z-index: 5;
   flex-wrap: nowrap; padding: var(--cr-space-2);
@@ -420,7 +425,7 @@ code.args:empty { display: none; }
 /* ---------------------------------------------------------------- runs and dead letters */
 .runs-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--cr-space-3); }
 /* State tabs: underlined, each in its state's colour; the count in metric form. */
-.states { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: thin; border-bottom: 1px solid var(--cr-color-border); }
+.states { display: flex; flex-wrap: wrap; gap: 0 2px; border-bottom: 1px solid var(--cr-color-border); }
 .states a {
   --st: var(--cr-color-primary);
   display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 10px 9px; margin-bottom: -1px;
@@ -678,7 +683,6 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .filter-actions { grid-column: 1 / -1; }
   .filter-actions .btn { flex: 1; }
-  .states { margin-inline: -16px; padding-inline: 16px; scrollbar-width: none; }
   .toolbar .actions + .btn { margin-left: 0; }
   .toolbar > .btn, .actions:not(.actions-sm) > .btn { flex: 1 1 auto; }
   /* Tables become one card per row: the first cell is the title, the others label/value pairs from data-label. */
@@ -720,7 +724,7 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
 .page-head .headline.bad { color: var(--cr-state-dead-lettered); }
 .page-head .headline.ok { color: var(--cr-state-succeeded); }
 .page-head .headline small { font: var(--cr-weight-regular) var(--cr-text-sm) var(--cr-font-body); color: var(--cr-color-text-muted); }
-.overview { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--cr-space-4); align-items: stretch; }
+.overview { container: overview / inline-size; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--cr-space-4); align-items: stretch; }
 .overview > * { grid-column: span 8; }
 .overview > .kpi { grid-column: span 3; }
 .overview > .att, .overview > [data-panel="next-runs"] { grid-column: span 4; }
@@ -737,6 +741,8 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
 .overview .kpi .l { display: flex; align-items: center; gap: var(--cr-space-2); font-size: 0.8125rem; }
 .overview .kpi .l .i { color: var(--c, var(--cr-color-text-muted)); }
 .overview .kpi .c { font-size: 0.8125rem; }
+/* A tile never grows past its column (.kpi, below): the sparkline leaves a tile too narrow for it. */
+@container kpi (max-width: 13.5rem) { .kpi > [class*="kpi-spark-"], .kpi > .spl { display: none; } }
 .kpi > [class*="kpi-spark-"] { position: absolute; right: 16px; top: 18px; }
 .kpi > .spl { position: absolute; right: 16px; top: 48px; color: var(--cr-color-text-subtle); font-size: 0.6875rem; }
 
@@ -786,8 +792,10 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
 .overview .queues td a { text-decoration: none; }
 .overview .queues td a:hover { text-decoration: underline; }
 
-@media (max-width: 56.25rem) {
-  .overview > *, .overview > .att, .overview > [data-panel="next-runs"], .overview > .kpi { grid-column: span 6; }
+@container overview (max-width: 60rem) {
+  /* Too narrow for four tiles and a side column: tiles in pairs, every panel full width. */
+  .overview > *, .overview > .att, .overview > [data-panel="next-runs"] { grid-column: 1 / -1; }
+  .overview > .kpi { grid-column: span 6; }
 }
 @media (max-width: 37.5rem) {
   /* A phone: tiles in pairs without sparklines, every panel full width, Needs attention first. */
@@ -815,17 +823,19 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
 .page-actions { grid-column: 2; grid-row: 1 / span 3; align-self: end; display: flex; flex-wrap: wrap; gap: var(--cr-space-2); }
 .page-actions:empty { display: none; }
 .err .code { justify-self: start; font: var(--cr-weight-medium) var(--cr-text-xs) / 1.6 var(--cr-font-mono); color: var(--cr-color-error); }
-.job-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--cr-space-4); align-items: start; }
+.job-grid { container: job / inline-size; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--cr-space-4); align-items: start; }
 .job-grid > * { grid-column: 1 / -1; margin: 0; }
 .job-grid > .kpi { grid-column: span 3; }
 .job-grid > .span-5 { grid-column: span 5; }
 .job-grid > .span-7 { grid-column: span 7; }
+/* A tile never grows past its column: a long value ends in an ellipsis, its exact value in the title. */
 .kpi {
+  container: kpi / inline-size; min-width: 0;
   display: grid; gap: 2px; align-content: start; height: 100%; padding: 16px 20px;
   border: 1px solid var(--cr-color-border); border-radius: var(--cr-radius-lg); background: var(--cr-color-surface);
 }
 .kpi .l, .kpi .c { color: var(--cr-color-text-muted); font-size: var(--cr-text-sm); }
-.kpi .v { font: var(--cr-weight-semibold) 1.875rem / 1.2 var(--cr-font-display); letter-spacing: var(--cr-tracking-tight); font-variant-numeric: tabular-nums; }
+.kpi .v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--cr-weight-semibold) 1.875rem / 1.2 var(--cr-font-display); letter-spacing: var(--cr-tracking-tight); font-variant-numeric: tabular-nums; }
 .kpi .v:has(> .chip) { font-size: var(--cr-text-base); line-height: 2.25rem; }
 .kpi .v small { color: var(--cr-color-text-muted); font: var(--cr-weight-medium) 0.9375rem var(--cr-font-body); letter-spacing: 0; }
 .kpi.bad .v { color: var(--cr-state-dead-lettered); }
@@ -864,7 +874,7 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
 .legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--cr-color-text-muted); font-size: var(--cr-text-xs); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 10px; height: 10px; border-radius: 2px; background: var(--st); }
-@media (max-width: 56.25rem) {
+@container job (max-width: 60rem) {
   .job-grid > .kpi { grid-column: span 6; }
   .job-grid > .span-5, .job-grid > .span-7 { grid-column: 1 / -1; }
 }

@@ -99,7 +99,7 @@ Every count from 1 000 up is written in metric form with one decimal (`490.2k`),
 
 While [rules for single jobs](security.md#rules-for-single-jobs) are set, the Running, Succeeded and Dead-lettered tiles show "–", the headline carries no count of them, Throughput is hidden (a count would reveal the jobs a rule hides), and Needs attention, Queues and Next runs list only what you may see.
 
-On a phone, Needs attention comes first, the tiles go in pairs without their sparklines, and every panel takes the full width.
+When the page is too narrow for four tiles beside a side column, the tiles go in pairs and every panel takes the full width; a tile too narrow for its sparkline drops it, and a value too long for its tile ends in an ellipsis, the exact value on hover. On a phone, Needs attention comes first, the tiles go in pairs without their sparklines, and every panel takes the full width. No page scrolls sideways, from a phone to a wide screen: state tabs wrap onto a second line and long ids wrap in their cell.
 
 ## Factory floor
 

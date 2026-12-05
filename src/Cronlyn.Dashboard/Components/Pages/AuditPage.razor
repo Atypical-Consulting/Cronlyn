@@ -53,7 +53,7 @@ else
                                 <td data-label="Time">@Ui.When(entry.Timestamp, Now)</td>
                                 <td data-label="Actor">@entry.Actor</td>
                                 <td data-label="Source"><span class="tag">@entry.Source</span></td>
-                                <td data-label="Action"><code>@entry.Action</code></td>
+                                <td data-label="Action" class="wrap"><code>@entry.Action</code></td>
                                 <td data-label="Target" class="mono wrap">@if (TargetLink(entry.Target) is { } link) { <a href="@link">@entry.Target</a> } else { @entry.Target }</td>
                                 <td data-label="Result" class="@(entry.Succeeded ? "ok" : "failed")">@Ui.Icon(entry.Succeeded ? "check" : "x")@(Redact(entry.Result) ?? (entry.Succeeded ? "succeeded" : "failed"))</td>
                                 <td data-label="Arguments"><code class="args">@Redact(entry.Arguments)</code></td>

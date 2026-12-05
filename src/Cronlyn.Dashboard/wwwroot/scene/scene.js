@@ -127,7 +127,7 @@ function place(s, P, lay) {
     e.dataset.w = w.join(',');
     e.style.left = `${x}px`;
     e.style.top = `${y}px`;
-    e.style.visibility = '';
+    e.style.display = '';
   }
   const all = [...s.ov.children];
   for (const e of s.ov.querySelectorAll('.node-l,.tray-l,.ship-l,.more-l')) {
@@ -146,9 +146,9 @@ function relabel(s, P) {
     const [x, y] = P(...e.dataset.w.split(',').map(Number));
     e.style.left = `${x}px`;
     e.style.top = `${y}px`;
-    e.style.visibility = '';
+    e.style.display = '';
     const r = e.getBoundingClientRect();
-    if (r.left < hr.left || r.right > hr.right || r.top < hr.top || r.bottom > hr.bottom || placed.some(q => overlap(r, q))) e.style.visibility = 'hidden';
+    if (r.left < hr.left || r.right > hr.right || r.top < hr.top || r.bottom > hr.bottom || placed.some(q => overlap(r, q))) e.style.display = 'none'; // out of layout: a label waiting off the scene never widens the page
     else placed.push(r);
   }
 }

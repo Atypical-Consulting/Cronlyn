@@ -246,7 +246,7 @@ public sealed partial class FactoryFloorTests(WorkerApp app, FloorChromes chrome
     private static Func<Task<bool>> LabelsInsideAsync(IPage page) => () => page.EvaluateAsync<bool>("""
         (() => {
           const scene = document.querySelector('.scene').getBoundingClientRect();
-          const shown = [...document.querySelectorAll('.scene [data-scene-label][data-w]')].filter(e => !e.hidden && e.style.visibility !== 'hidden');
+          const shown = [...document.querySelectorAll('.scene [data-scene-label][data-w]')].filter(e => !e.hidden && e.style.display !== 'none');
           return shown.length > 0 && shown.every(e => {
             const r = e.getBoundingClientRect();
             return r.left >= scene.left && r.right <= scene.right && r.top >= scene.top && r.bottom <= scene.bottom;
