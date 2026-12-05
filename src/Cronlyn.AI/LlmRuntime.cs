@@ -74,6 +74,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
             await WaitForLimitsAsync(storage, model, rateLimitKey, cancellationToken);
             if (budget is { } limit && used >= limit)
             {
+                await LlmSpend.BudgetExceededAsync(storage, job.Name, time.GetUtcNow(), used, limit, cancellationToken);
                 throw new CronlynException(
                     CronlynErrorCodes.LlmBudgetExceeded,
                     $"Job '{job.Name}' used {used} of its {limit} tokens; no further call is made for this execution.",
@@ -129,6 +130,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
             used += input + output;
             await storage.SetValueAsync(scope, TokensKey, used.ToString(CultureInfo.InvariantCulture), null, cancellationToken);
             await AccountAsync(storage, model, rateLimitKey, context.Queue, now, input, output, reserved, cancellationToken);
+            await LlmSpend.AddCallAsync(storage, job.Name, alias, now, input, output, model.Price?.Currency, model.Price is { } callPrice ? Cost(callPrice, input, output) : 0, cancellationToken);
 
             AttemptMetadata.Set(context, "llm.alias", alias);
             AttemptMetadata.Set(context, "llm.model", response.ModelId ?? alias);
@@ -442,12 +444,13 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
         return (input, options.MaxOutputTokens ?? input);
     }
 
-    /// <summary>Logs <c>CostLimitReached</c> once per queue and UTC day, across nodes.</summary>
+    /// <summary>Logs <c>CostLimitReached</c> and records it for the dashboard, once per queue and UTC day, across nodes.</summary>
     internal static async Task CostLimitReachedAsync(IJobStorage storage, ILogger logger, QueueCostLimit limit, DateTimeOffset day)
     {
         if (await storage.IncrementCounterAsync(CostKey(limit.Queue, day) + ":reached", 1, day.AddDays(2), CancellationToken.None) == 1)
         {
             LogCostLimitReached(logger, limit.Queue, limit.PerUtcDay, limit.Currency, day.AddDays(1));
+            await LlmSpend.CostLimitReachedAsync(storage, limit.Queue, day, limit.PerUtcDay, limit.Currency, CancellationToken.None);
         }
     }
 

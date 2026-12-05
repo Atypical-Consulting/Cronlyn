@@ -59,4 +59,103 @@ internal static class LlmSpend
     }
 
     private static string Key(string currency, DateTimeOffset day) => $"{Scope}:spend:{currency}:{day:yyyyMMdd}";
+
+    // ---------------------------------------------------------------- usage per UTC day, job and model alias (the dashboard's LLM usage page)
+
+    /// <summary>How long a day's usage per job and model, budget hits and cost limits reached are kept.</summary>
+    public static readonly TimeSpan UsageRetention = TimeSpan.FromDays(2);
+
+    /// <summary>
+    /// Adds one provider call to the counters of (UTC day, <paramref name="job"/>, <paramref name="model"/>): the call, its tokens and, for a
+    /// priced model (<paramref name="currency"/> set), its estimated cost.
+    /// </summary>
+    public static async Task AddCallAsync(
+        IJobStorage storage, string job, string model, DateTimeOffset now, long input, long output, string? currency, decimal cost, CancellationToken cancellationToken = default)
+    {
+        var day = UtcDay(now);
+        var expires = day + UsageRetention;
+        var row = UsageKey(day, job, model, currency);
+        await storage.IncrementCounterAsync($"{row}:calls", 1, expires, cancellationToken);
+        await storage.IncrementCounterAsync($"{row}:in", input, expires, cancellationToken);
+        await storage.IncrementCounterAsync($"{row}:out", output, expires, cancellationToken);
+        if (currency is not null)
+        {
+            await storage.IncrementCounterAsync($"{row}:cost", ToMicros(cost), expires, cancellationToken);
+        }
+
+        // ponytail: the day's (job, model, currency) list is one value, read on every call; two nodes adding a new row at the same instant can
+        // drop one until its next call, like the currency list above. A set in storage if that ever matters.
+        await AddLineAsync(storage, day, "rows", string.Join('\t', job, model, currency ?? ""), keepFields: 3, cancellationToken);
+    }
+
+    /// <summary>Records that <paramref name="job"/> stopped at its token budget: the tokens used and the budget, the job's last hit of the UTC day.</summary>
+    public static Task BudgetExceededAsync(IJobStorage storage, string job, DateTimeOffset now, long used, long limit, CancellationToken cancellationToken = default)
+        => AddLineAsync(storage, UtcDay(now), "budgets", string.Create(CultureInfo.InvariantCulture, $"{job}\t{used}\t{limit}"), keepFields: 1, cancellationToken);
+
+    /// <summary>Records that <paramref name="queue"/> reached its daily cost limit on the UTC day of <paramref name="now"/>.</summary>
+    public static Task CostLimitReachedAsync(IJobStorage storage, string queue, DateTimeOffset now, decimal limit, string currency, CancellationToken cancellationToken = default)
+        => AddLineAsync(storage, UtcDay(now), "limits", $"{queue}\t{Format(limit)}\t{currency}", keepFields: 1, cancellationToken);
+
+    /// <summary>The usage of <paramref name="day"/>: one row per job, model and currency, the budget hits per job and the limits reached per queue.</summary>
+    public static async Task<LlmUsage> ReadUsageAsync(IJobStorage storage, DateTimeOffset day, CancellationToken cancellationToken = default)
+    {
+        day = UtcDay(day);
+        var expires = day + UsageRetention;
+        var rows = new List<LlmUsageRow>();
+        foreach (var fields in await LinesAsync(storage, day, "rows", cancellationToken))
+        {
+            var currency = fields[2].Length == 0 ? null : fields[2];
+            var row = UsageKey(day, fields[0], fields[1], currency);
+            rows.Add(new LlmUsageRow(
+                fields[0],
+                fields[1],
+                currency,
+                await storage.IncrementCounterAsync($"{row}:calls", 0, expires, cancellationToken),
+                await storage.IncrementCounterAsync($"{row}:in", 0, expires, cancellationToken),
+                await storage.IncrementCounterAsync($"{row}:out", 0, expires, cancellationToken),
+                currency is null ? 0 : await storage.IncrementCounterAsync($"{row}:cost", 0, expires, cancellationToken) / 1_000_000m));
+        }
+
+        var budgets = (await LinesAsync(storage, day, "budgets", cancellationToken)).ToDictionary(
+            f => f[0], f => (long.Parse(f[1], CultureInfo.InvariantCulture), long.Parse(f[2], CultureInfo.InvariantCulture)), StringComparer.Ordinal);
+        var limits = (await LinesAsync(storage, day, "limits", cancellationToken)).ToDictionary(
+            f => f[0], f => (decimal.Parse(f[1], CultureInfo.InvariantCulture), f[2]), StringComparer.Ordinal);
+        return new LlmUsage(rows, budgets, limits);
+    }
+
+    private static string UsageKey(DateTimeOffset day, string job, string model, string? currency) => $"{Scope}:usage:{day:yyyyMMdd}:{job}:{model}:{currency}";
+
+    /// <summary>Adds a tab-separated line to a list of the day, replacing the line whose first <paramref name="keepFields"/> fields are the same.</summary>
+    private static async Task AddLineAsync(IJobStorage storage, DateTimeOffset day, string list, string line, int keepFields, CancellationToken cancellationToken)
+    {
+        var key = $"usage:{day:yyyyMMdd}:{list}";
+        var known = await storage.GetValueAsync(Scope, key, cancellationToken);
+        var lines = known?.Split('\n').ToList() ?? [];
+        if (lines.Contains(line, StringComparer.Ordinal))
+        {
+            return;
+        }
+
+        var identity = string.Join('\t', line.Split('\t').Take(keepFields));
+        lines.RemoveAll(l => string.Join('\t', l.Split('\t').Take(keepFields)) == identity);
+        lines.Add(line);
+        await storage.SetValueAsync(Scope, key, string.Join('\n', lines), day + UsageRetention, cancellationToken);
+    }
+
+    private static async Task<IEnumerable<string[]>> LinesAsync(IJobStorage storage, DateTimeOffset day, string list, CancellationToken cancellationToken)
+        => await storage.GetValueAsync(Scope, $"usage:{day:yyyyMMdd}:{list}", cancellationToken) is { Length: > 0 } value
+            ? value.Split('\n').Select(l => l.Split('\t'))
+            : [];
 }
+
+/// <summary>The LLM usage of one UTC day (internal, read by the dashboard's LLM usage page).</summary>
+/// <param name="Rows">One row per job, model alias and currency.</param>
+/// <param name="BudgetHits">Per job that stopped at its token budget: the tokens used and the budget.</param>
+/// <param name="LimitsReached">Per queue that reached its daily cost limit: the limit and its currency.</param>
+internal sealed record LlmUsage(
+    IReadOnlyList<LlmUsageRow> Rows,
+    IReadOnlyDictionary<string, (long Used, long Limit)> BudgetHits,
+    IReadOnlyDictionary<string, (decimal Limit, string Currency)> LimitsReached);
+
+/// <summary>A job's calls to one model alias on one UTC day; <see cref="Currency"/> is null for a model without a price (no cost).</summary>
+internal sealed record LlmUsageRow(string Job, string Model, string? Currency, long Calls, long InputTokens, long OutputTokens, decimal Cost);
