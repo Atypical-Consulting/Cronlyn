@@ -76,7 +76,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
     {
         Dictionary<string, object?> arguments = tool switch
         {
-            McpToolNames.ListJobs => [],
+            McpToolNames.ListJobs or McpToolNames.ListJobTypes or McpToolNames.ListQueues or McpToolNames.ListNodes or McpToolNames.GetHealth => [],
             McpToolNames.PauseJob => new() { ["name"] = "nightly-report" },
             McpToolNames.ScheduleJob => new() { ["jobName"] = "send-reminder" },
             _ => new() { ["jobId"] = Guid.NewGuid().ToString("N") },
@@ -111,6 +111,13 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
             case McpToolNames.RetryJobs:
                 bulk.Filter = null;
                 arguments = new() { ["jobName"] = jobName };
+                break;
+            case McpToolNames.CancelJobs:
+                arguments = new() { ["jobName"] = jobName };
+                break;
+            case McpToolNames.TriggerJob:
+                await context.EnsureStartedAsync(); // the nodes seed the recurring job
+                arguments = new() { ["name"] = jobName };
                 break;
             case McpToolNames.DiagnoseJob:
                 arguments = new() { ["jobName"] = jobName };
@@ -380,10 +387,10 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
         (page["nextCursor"]?.GetValue<string>()).ShouldNotBeNullOrEmpty("No cursor for the next page.");
     }
 
-    [Then(@"^each item contains only the job id, name, state and next run time$")]
+    [Then(@"^each item contains only the job id, name, state and the time of its state$")]
     public void ThenEachItemContainsOnlyTheJobIdNameStateAndNextRunTime()
     {
-        // Every seeded job is scheduled, so each one has a next run time.
+        // Every seeded job is scheduled, so the time of its state is its next run time.
         string[] expected = ["id", "name", "state", "nextRunAt"];
         foreach (var item in Structured(context.ResultAs<CallToolResult>())["items"]!.AsArray())
         {

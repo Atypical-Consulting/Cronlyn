@@ -28,6 +28,9 @@ public sealed partial class CronlynTestContext
     private WebApplication? _mcpHost;
     private McpClient? _mcpClient;
 
+    /// <summary>The clock as the MCP host sees it: it tells when a call in that host waits on the clock.</summary>
+    public HostClock McpClock => field ??= new HostClock(Clock);
+
     /// <summary>The permissions granted to the test agent ("jobs:write", "jobs:delete"); every authenticated agent has "jobs:read".</summary>
     public HashSet<string> AgentPermissions { get; } = [];
 
@@ -72,7 +75,7 @@ public sealed partial class CronlynTestContext
         builder.WebHost.UseTestServer();
         builder.Services.AddRouting();
         builder.Services.AddLogging(logging => logging.AddProvider(McpLogs).SetMinimumLevel(LogLevel.Trace));
-        builder.Services.AddSingleton<TimeProvider>(Clock);
+        builder.Services.AddSingleton<TimeProvider>(McpClock);
         builder.Services.AddSingleton(Runs);
         builder.Services.AddSingleton(new TestNodeInfo("mcp"));
         builder.Services.AddSingleton(this);
@@ -91,9 +94,14 @@ public sealed partial class CronlynTestContext
                 Storage(cronlyn);
             }
 
-            foreach (var name in RegisteredJobNames)
+            // Each job as the nodes register it, so its options (a success window, a queue) hold in the host too.
+            foreach (var (name, configure) in _jobs)
             {
-                cronlyn.AddJob<TestJob, JsonObject?>(name, McpJobConfiguration.GetValueOrDefault(name));
+                cronlyn.AddJob<TestJob, JsonObject?>(name, job =>
+                {
+                    configure.ForEach(c => c(job));
+                    McpJobConfiguration.GetValueOrDefault(name)?.Invoke(job);
+                });
             }
 
             cronlyn.AddMcp();

@@ -161,7 +161,7 @@ namespace Cronlyn
             ArgumentNullException.ThrowIfNull(configuration);
             security.Services.AddSingleton(new ApiKeyStore(configuration));
             security.Services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, ApiKeyHandler>(CronlynApiKeys.Scheme, null);
-            security.Authorization.McpSchemes.Add(CronlynApiKeys.Scheme);
+            security.Authorization.RemoteSchemes.Add(CronlynApiKeys.Scheme);
 
             // A second scheme must not take the app's single scheme away as its default.
             security.Services.PostConfigure<AuthenticationOptions>(options =>

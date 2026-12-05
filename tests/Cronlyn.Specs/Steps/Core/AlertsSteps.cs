@@ -735,7 +735,7 @@ public sealed class AlertsSteps(CronlynTestContext context, AlertsState state)
         return Endpoints().To(state.Urls[channel]);
     }
 
-    private async Task<IReadOnlyList<HealthItem>> HealthAsync()
+    private async Task<IReadOnlyList<AlertItem>> HealthAsync()
     {
         await context.WaitUntilIdleAsync();
         var node = context.FirstNode;

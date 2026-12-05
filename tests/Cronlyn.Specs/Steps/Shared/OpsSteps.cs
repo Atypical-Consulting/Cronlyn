@@ -95,23 +95,37 @@ public sealed class OpsSteps(CronlynTestContext context, OpsState ops)
     }
 
     /// <summary>
-    /// Runs <paramref name="wait"/> while moving the clock one second at a time, until the job it waits for is finished or the timeout is
-    /// reached; records what it returned and when.
+    /// Runs <paramref name="wait"/> while moving the clock one second at a time, until it returns; records what it returned and when.
+    /// With <paramref name="host"/> (a wait in a web host that runs no job), the clock moves only once the wait sleeps on it: it sees a job
+    /// another node runs at its next read. Without it, the wait runs on the first node, which wakes it as soon as the job's attempt ends.
     /// </summary>
-    internal static async Task WaitAsync(CronlynTestContext context, OpsState ops, TimeSpan timeout, Func<Task<JobExecution?>> wait)
+    internal static async Task WaitAsync(CronlynTestContext context, OpsState ops, TimeSpan timeout, Func<Task<JobExecution?>> wait, HostClock? host = null)
     {
         ops.WaitStartedAt = context.Clock.GetUtcNow();
         var id = context.LastJobId!.Value;
         var waiting = wait();
+        // A wait that returns pulses the clock, so the loop below sees it at once.
+        _ = waiting.ContinueWith(_ => context.Clock.Pulse(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         while (!waiting.IsCompleted)
         {
-            var job = await context.JobStorage.GetJobAsync(id);
-            if (job is null or { State: JobState.Succeeded or JobState.Skipped or JobState.Expired or JobState.Cancelled or JobState.DeadLettered }
-                || context.Clock.GetUtcNow() >= ops.WaitStartedAt + timeout)
+            if (host is not null)
             {
-                // The wait has what it waits for: it returns without the clock moving again.
-                await waiting.WaitAsync(TimeSpan.FromSeconds(10));
-                break;
+                await context.Clock.UntilAsync(() => Task.FromResult(waiting.IsCompleted || host.IsWaiting), "the wait sleeps on the clock or returns");
+                if (waiting.IsCompleted)
+                {
+                    break;
+                }
+            }
+            else
+            {
+                var job = await context.JobStorage.GetJobAsync(id);
+                if (job is null or { State: JobState.Succeeded or JobState.Skipped or JobState.Expired or JobState.Cancelled or JobState.DeadLettered }
+                    || context.Clock.GetUtcNow() >= ops.WaitStartedAt + timeout)
+                {
+                    // The wait has what it waits for: it returns without the clock moving again.
+                    await waiting.WaitAsync(TimeSpan.FromSeconds(10));
+                    break;
+                }
             }
 
             context.Clock.Advance(TimeSpan.FromSeconds(1));
@@ -194,8 +208,9 @@ public sealed class OpsSteps(CronlynTestContext context, OpsState ops)
     [Given(@"^the queue ""([^""]+)"" is paused with the reason ""([^""]+)""$")]
     public async Task GivenTheQueueIsPausedWithTheReason(string queue, string reason)
     {
+        // Stored as a pause through IJobScheduler stores it, without starting the nodes: later Given steps may still register jobs.
         KnowQueue(context, queue);
-        await (await context.EnsureStartedAsync()).Scheduler.PauseQueueAsync(queue, reason);
+        await Cronlyn.Engine.QueuePauses.PauseAsync(ReplaySteps.StorageOf(context), queue, reason, "code", context.Clock.GetUtcNow());
         ops.PauseReason = reason;
     }
 

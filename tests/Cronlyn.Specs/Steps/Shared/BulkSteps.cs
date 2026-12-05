@@ -96,7 +96,7 @@ public sealed class BulkSteps(CronlynTestContext context)
     {
         foreach (var job in _jobs.Where(j => j.Name == name))
         {
-            ((await context.JobStorage.GetJobAsync(job.Id))?.State).ShouldBe(JobState.Enqueued);
+            ((await ReplaySteps.StorageOf(context).GetJobAsync(job.Id))?.State).ShouldBe(JobState.Enqueued);
         }
     }
 
@@ -106,7 +106,7 @@ public sealed class BulkSteps(CronlynTestContext context)
         _jobs.Count.ShouldBe(count);
         foreach (var job in _jobs)
         {
-            ((await context.JobStorage.GetJobAsync(job.Id))?.State).ShouldBe(JobState.Enqueued);
+            ((await ReplaySteps.StorageOf(context).GetJobAsync(job.Id))?.State).ShouldBe(JobState.Enqueued);
         }
     }
 

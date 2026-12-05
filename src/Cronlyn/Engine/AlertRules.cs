@@ -3,16 +3,6 @@ using Cronlyn.Storage;
 
 namespace Cronlyn.Engine;
 
-/// <summary>The kinds of health item a job's alert rules find.</summary>
-/// <remarks>ponytail: internal until OPS's public SchedulerHealth/HealthItemKind lands; whoever merges second maps these four onto it.</remarks>
-internal enum HealthItemKind
-{
-    Failing,
-    Slow,
-    MissedDeadline,
-    NoRecentSuccess,
-}
-
 /// <summary>Something wrong with a job, found from what the storage holds.</summary>
 /// <param name="Kind">What is wrong.</param>
 /// <param name="JobName">The job.</param>
@@ -20,7 +10,8 @@ internal enum HealthItemKind
 /// <param name="Since">When the problem started.</param>
 /// <param name="Message">A sentence for humans, secrets redacted.</param>
 /// <param name="JobId">The execution concerned (the slow one, the first dead-lettered one); null for the deadline rules.</param>
-internal sealed record HealthItem(HealthItemKind Kind, string JobName, string IncidentId, DateTimeOffset Since, string Message, JobId? JobId = null)
+/// <remarks>Its kind is one of the four <see cref="Cronlyn.HealthItemKind"/> values the alert rules find: Failing, Slow, MissedDeadline, NoRecentSuccess.</remarks>
+internal sealed record AlertItem(HealthItemKind Kind, string JobName, string IncidentId, DateTimeOffset Since, string Message, JobId? JobId = null)
 {
     /// <summary>The storage key of the item's open state, read before a message is sent: one incident at a time per key.</summary>
     public string StateKey => Kind switch
@@ -82,7 +73,7 @@ internal static class AlertRules
     internal static string RegisteredKey(string jobName) => $"{jobName}:registered";
 
     /// <summary>The <see cref="HealthItemKind.Failing"/> item: the last <c>FailingAfter</c> finished executions are all dead-lettered.</summary>
-    internal static async Task<HealthItem?> FailingAsync(IJobStorage storage, JobDefinition job, SecretRedactor redactor, CancellationToken cancellationToken)
+    internal static async Task<AlertItem?> FailingAsync(IJobStorage storage, JobDefinition job, SecretRedactor redactor, CancellationToken cancellationToken)
     {
         var limit = Math.Max(job.Options.FailingAfter, StreakScan);
         var page = await storage.QueryJobsAsync(new JobQuery { JobName = job.Name, States = Finished, Limit = limit }, cancellationToken);
@@ -106,11 +97,11 @@ internal static class AlertRules
         var message = job.Options.FailingAfter == 1
             ? $"{job.Name} is failing: its last execution was dead-lettered ({error})."
             : $"{job.Name} is failing: it failed {streak.Count} times in a row (last error: {error}).";
-        return new HealthItem(HealthItemKind.Failing, job.Name, $"{job.Name}:failing:{first.Id}", first.FinishedAt ?? first.CreatedAt, message, first.Id);
+        return new AlertItem(HealthItemKind.Failing, job.Name, $"{job.Name}:failing:{first.Id}", first.FinishedAt ?? first.CreatedAt, message, first.Id);
     }
 
     /// <summary>The <see cref="HealthItemKind.NoRecentSuccess"/> item of a job with <c>RequireSuccessWithin</c>.</summary>
-    internal static async Task<HealthItem?> NoRecentSuccessAsync(IJobStorage storage, JobDefinition job, DateTimeOffset now, CancellationToken cancellationToken)
+    internal static async Task<AlertItem?> NoRecentSuccessAsync(IJobStorage storage, JobDefinition job, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (job.Options.SuccessWindow is not { } window)
         {
@@ -124,11 +115,11 @@ internal static class AlertRules
         }
 
         var id = $"{job.Name}:window:{(lastSuccess is { } at ? at.UtcDateTime.ToString("O", CultureInfo.InvariantCulture) : "never")}";
-        return new HealthItem(HealthItemKind.NoRecentSuccess, job.Name, id, start + window, $"{job.Name} has not succeeded for {Humanize(window)}.");
+        return new AlertItem(HealthItemKind.NoRecentSuccess, job.Name, id, start + window, $"{job.Name} has not succeeded for {Humanize(window)}.");
     }
 
     /// <summary>The <see cref="HealthItemKind.MissedDeadline"/> item of a job with <c>RequireSuccessBy</c>.</summary>
-    internal static async Task<HealthItem?> MissedDeadlineAsync(IJobStorage storage, JobDefinition job, DateTimeOffset now, CancellationToken cancellationToken)
+    internal static async Task<AlertItem?> MissedDeadlineAsync(IJobStorage storage, JobDefinition job, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (job.Options.Deadline is not { } deadline || deadline.LatestDue(now) is not { } due)
         {
@@ -150,11 +141,11 @@ internal static class AlertRules
         }
 
         var id = $"{job.Name}:deadline:{due.Deadline.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)}";
-        return new HealthItem(HealthItemKind.MissedDeadline, job.Name, id, due.Deadline + deadline.Grace, $"{job.Name} missed its deadline of {deadline.Describe(due.Deadline)}.");
+        return new AlertItem(HealthItemKind.MissedDeadline, job.Name, id, due.Deadline + deadline.Grace, $"{job.Name} missed its deadline of {deadline.Describe(due.Deadline)}.");
     }
 
     /// <summary>The <see cref="HealthItemKind.Slow"/> items of a job with <c>SlowAfter</c>: one per execution running longer.</summary>
-    internal static async Task<IReadOnlyList<HealthItem>> SlowAsync(IJobStorage storage, JobDefinition job, DateTimeOffset now, CancellationToken cancellationToken)
+    internal static async Task<IReadOnlyList<AlertItem>> SlowAsync(IJobStorage storage, JobDefinition job, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (job.Options.SlowAfter is not { } limit)
         {
@@ -165,13 +156,13 @@ internal static class AlertRules
         return [.. running.Items.Where(j => j.StartedAt is { } started && now - started >= limit).Select(j => Slow(job.Name, j.Id, j.StartedAt!.Value, limit))];
     }
 
-    internal static HealthItem Slow(string jobName, JobId jobId, DateTimeOffset startedAt, TimeSpan limit)
+    internal static AlertItem Slow(string jobName, JobId jobId, DateTimeOffset startedAt, TimeSpan limit)
         => new(HealthItemKind.Slow, jobName, $"{jobName}:slow:{jobId}", startedAt + limit, $"The execution {jobId} of {jobName} has been running for longer than its limit of {Humanize(limit)}.", jobId);
 
     /// <summary>Every health item of the registered jobs, for the dashboard and the health checks.</summary>
-    internal static async Task<IReadOnlyList<HealthItem>> AllAsync(IJobStorage storage, JobRegistry registry, SecretRedactor redactor, DateTimeOffset now, CancellationToken cancellationToken)
+    internal static async Task<IReadOnlyList<AlertItem>> AllAsync(IJobStorage storage, JobRegistry registry, SecretRedactor redactor, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var items = new List<HealthItem>();
+        var items = new List<AlertItem>();
         foreach (var job in registry.All.OrderBy(j => j.Name, StringComparer.Ordinal))
         {
             if (await FailingAsync(storage, job, redactor, cancellationToken) is { } failing)

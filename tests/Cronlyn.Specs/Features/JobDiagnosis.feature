@@ -10,7 +10,7 @@ Feature: Job diagnosis
     And I pause the queue "default"
     And I ask why "nightly-report" did not run
     Then the diagnosis finds "Paused" and "QueuePaused"
-    And the "Paused" finding says "The recurring job 'nightly-report' is paused: its occurrences create no execution until it is resumed."
+    And the "Paused" finding says "The recurring job 'nightly-report' is paused by code since 2026-12-04T10:00:00Z: its occurrences create no execution until it is resumed."
 
   Scenario: An occurrence missed while no node was up
     Given "hourly-sync" runs with cron "0 * * * *"
@@ -66,4 +66,4 @@ Feature: Job diagnosis
     Given "nightly-report" runs with cron "0 2 * * *"
     When I pause "nightly-report"
     And an operator opens the page of "nightly-report"
-    Then the page explains "The recurring job 'nightly-report' is paused: its occurrences create no execution until it is resumed."
+    Then the page explains "The recurring job 'nightly-report' is paused by code since 2026-12-04T10:00:00Z: its occurrences create no execution until it is resumed."

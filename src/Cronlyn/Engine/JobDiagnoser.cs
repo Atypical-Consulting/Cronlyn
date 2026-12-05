@@ -59,7 +59,7 @@ internal static class JobDiagnoser
 
     /// <summary>" by alice at ... (reason)" for a pause, from what is known of it.</summary>
     internal static string PausedBy(string? by, DateTimeOffset? at, string? reason)
-        => (by is null ? "" : $" by {by}") + (at is { } since ? $" since {since:O}" : "") + (string.IsNullOrEmpty(reason) ? "" : $" ({reason})");
+        => (by is null ? "" : $" by {by}") + (at is { } since ? FormattableString.Invariant($" since {since.UtcDateTime:yyyy-MM-dd'T'HH:mm:ss'Z'}") : "") + (string.IsNullOrEmpty(reason) ? "" : $" ({reason})");
 
     /// <summary>The execution a name-only diagnosis is about: the latest waiting one, else the latest one.</summary>
     private static async Task<JobExecution?> SubjectAsync(IJobStorage storage, string jobName, CancellationToken cancellationToken)

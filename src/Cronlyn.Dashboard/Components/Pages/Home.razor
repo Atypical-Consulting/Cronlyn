@@ -143,7 +143,7 @@
                         @foreach (var item in _health)
                         {
                             <li @key="item.IncidentId" data-health-kind="@item.Kind">
-                                <span><span class="tag @(item.Kind == Cronlyn.Engine.HealthItemKind.Slow ? "tag-warn" : "tag-error")">@Ui.Icon("triangle-alert")@HealthLabel(item.Kind)</span> <a class="mono strong" href="jobs/@Uri.EscapeDataString(item.JobName)">@item.JobName</a></span>
+                                <span><span class="tag @(item.Kind == HealthItemKind.Slow ? "tag-warn" : "tag-error")">@Ui.Icon("triangle-alert")@HealthLabel(item.Kind)</span> <a class="mono strong" href="jobs/@Uri.EscapeDataString(item.JobName)">@item.JobName</a></span>
                                 <span class="next"><span class="sr-only">Since </span>@Ui.When(item.Since, Now)</span>
                                 <span class="health-message" data-health-message>@item.Message</span>
                             </li>
@@ -285,7 +285,7 @@
     private int? _replayed;
     private string? _formFor;
     private string? _name, _state, _queue, _tags, _from, _to;
-    private IReadOnlyList<Cronlyn.Engine.HealthItem> _health = [];
+    private IReadOnlyList<Cronlyn.Engine.AlertItem> _health = [];
     private DateTimeOffset? _healthAt;
     private readonly HashSet<string> _tested = new(StringComparer.Ordinal);
 
@@ -365,7 +365,7 @@
 
         _healthAt = Now;
         var items = await Cronlyn.Engine.AlertRules.AllAsync(Storage, Registry, Redactor, Now, CancellationToken.None);
-        var visible = new List<Cronlyn.Engine.HealthItem>();
+        var visible = new List<Cronlyn.Engine.AlertItem>();
         foreach (var item in items)
         {
             if (!Actions.HasRules || Can(CronlynAction.Read, await Actions.TargetAsync(item.JobName)))
@@ -377,10 +377,10 @@
         _health = visible;
     }
 
-    private static string HealthLabel(Cronlyn.Engine.HealthItemKind kind) => kind switch
+    private static string HealthLabel(HealthItemKind kind) => kind switch
     {
-        Cronlyn.Engine.HealthItemKind.MissedDeadline => "Missed deadline",
-        Cronlyn.Engine.HealthItemKind.NoRecentSuccess => "No recent success",
+        HealthItemKind.MissedDeadline => "Missed deadline",
+        HealthItemKind.NoRecentSuccess => "No recent success",
         _ => kind.ToString(),
     };
 

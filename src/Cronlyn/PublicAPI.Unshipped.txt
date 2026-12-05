@@ -751,3 +751,6 @@ Cronlyn.SchedulerHealth.<Clone>$() -> Cronlyn.SchedulerHealth!
 Cronlyn.HealthItem.Count.init -> void
 override Cronlyn.SchedulerHealth.Equals(object? obj) -> bool
 Cronlyn.RecurringJob.PauseReason.init -> void
+Cronlyn.CronlynException.ApprovalRequestId.init -> void
+Cronlyn.CronlynAction.Update = 11 -> Cronlyn.CronlynAction
+Cronlyn.CronlynException.ApprovalRequestId.get -> long?

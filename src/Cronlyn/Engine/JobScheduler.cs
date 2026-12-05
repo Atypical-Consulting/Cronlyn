@@ -504,7 +504,7 @@ internal sealed class JobScheduler(
     /// <summary>The states <see cref="RetryAsync"/> accepts.</summary>
     internal static readonly JobState[] Replayable = [JobState.DeadLettered, JobState.Cancelled, JobState.Expired, JobState.Skipped];
 
-    private static readonly JobState[] Cancellable = [JobState.Scheduled, JobState.Enqueued, JobState.Running];
+    internal static readonly JobState[] Cancellable = [JobState.Scheduled, JobState.Enqueued, JobState.Running];
 
     public async Task<int> RetryManyAsync(JobFilter filter, CancellationToken cancellationToken = default)
     {

@@ -52,7 +52,7 @@ public class NodeWakeTests
         await host.Jobs.WaitUntilIdleAsync(ct); // the node knows no queue is paused, and reads it again only at the next poll
         await host.Clock.TimerAsync(t => t.Due == TimeSpan.FromSeconds(1) && !t.Disposed, "the loop waits for its next poll");
 
-        await host.Jobs.PauseQueueAsync("default", ct);
+        await host.Jobs.PauseQueueAsync("default", "maintenance", ct); // a pause with a reason invalidates the cache too
         var timers = host.Clock.Timers.Count;
         var id = await host.Jobs.EnqueueAsync<Hourly>(cancellationToken: ct);
         await host.Clock.UntilAsync(() => Task.FromResult(host.Clock.Timers.Count > timers), "the woken node ran a cycle and waits again");
