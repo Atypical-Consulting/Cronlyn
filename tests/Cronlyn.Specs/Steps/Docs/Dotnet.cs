@@ -9,6 +9,12 @@ public static class Dotnet
     /// <summary>Serializes <c>dotnet pack</c> runs: two scenarios packing the same project at once would race on its obj folder.</summary>
     public static readonly SemaphoreSlim PackLock = new(1, 1);
 
+    /// <summary>
+    /// The version of every package this test run packs: unique, so that a released Cronlyn of the same version in the user's NuGet folder
+    /// (a fallback folder of the generated projects) never stands in for the current source.
+    /// </summary>
+    public static readonly string LocalPackageVersion = $"0.0.0-local-{Guid.NewGuid():N}";
+
     /// <summary>The folder that holds <c>Cronlyn.slnx</c>.</summary>
     public static string RepositoryRoot { get; } = FindRepositoryRoot();
 
@@ -96,7 +102,7 @@ public static class Dotnet
         return Text(output);
     }
 
-    /// <summary>Packs a project of <c>src/</c> into <paramref name="outputDirectory"/>.</summary>
+    /// <summary>Packs a project of <c>src/</c> into <paramref name="outputDirectory"/>, at <see cref="LocalPackageVersion"/>.</summary>
     public static async Task PackAsync(string project, string outputDirectory)
     {
         await PackLock.WaitAsync();
@@ -104,7 +110,7 @@ public static class Dotnet
         {
             // The Specs and the E2E tests run in parallel processes and pack the same projects: a lock file serializes them too.
             using var crossProcess = await LockFileAsync(Path.Combine(Path.GetTempPath(), "cronlyn-pack.lock"));
-            await RunAsync(RepositoryRoot, "pack", Path.Combine("src", project), "--output", outputDirectory, "--disable-build-servers", "-nodeReuse:false");
+            await RunAsync(RepositoryRoot, "pack", Path.Combine("src", project), "--output", outputDirectory, $"-p:PackageVersion={LocalPackageVersion}", "--disable-build-servers", "-nodeReuse:false");
         }
         finally
         {
