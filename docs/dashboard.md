@@ -97,7 +97,7 @@ Retry and Trigger are the main actions of their page; an action that does not ap
 
 ## Alerts
 
-The home page has an **Alerts** panel when [alerts](alerts.md) are configured. It lists the channels by name and type (Slack, Teams, Webhook), never their URLs, and the open incidents: the job, what is wrong ("sync-invoices is failing"), and when it started, each linked to the job's page. A user with `jobs:write` sees **Send test alert** next to each channel: it posts a test message at once and shows the channel's answer; it is recorded in the audit log as `send-test-alert`, with the channel's name as its target.
+The home page has an **Alerts** panel when [alerts](alerts.md) are configured. It lists the channels by name and type (Slack, Teams, Webhook), never their URLs. What is wrong ("sync-invoices is failing") shows in the home page's health panel, with the other [health items](alerts.md#what-alerts), each with when it started and a link to the job's page. A user with `jobs:write` sees **Send test alert** next to each channel: it posts a test message at once and shows the channel's answer; it is recorded in the audit log as `send-test-alert`, with the channel's name as its target.
 
 ## LLM cost
 

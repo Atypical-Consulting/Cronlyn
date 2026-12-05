@@ -57,8 +57,8 @@ A job's constructor dependencies come from the DI container. Cronlyn creates a n
 | `JobName` | The name from `[CronlynJob]` |
 | `Attempt` | 1 for the first attempt, 2 for the first retry, and so on |
 | `ReportProgressAsync(int percent)` | Shows progress live in the [dashboard](dashboard.md#logs-and-progress) |
-| `Tags`, `SetTag(key, value)` | The job's [tags](#tags), and adds or replaces one |
-| `Summary`, `Metrics`, `SetMetric(name, value)` | The attempt's [run report](#run-report) |
+| `Tags` | The job's [tags](#tags), read-only |
+| `Summary`, `SetMetric(name, value)` | The attempt's [run report](#run-report) |
 
 Logs written through `ILogger` during an execution carry the job id, job name and attempt number; see [Observability](observability.md#logs).
 
@@ -72,23 +72,17 @@ await jobs.EnqueueAsync<ChargeOrder>(payload, new EnqueueOptions
     Tags = new Dictionary<string, string> { ["order"] = "981", ["customer"] = "42" },
 });
 
-var page = await jobs.QueryJobsAsync(new JobQuery { Tags = new Dictionary<string, string> { ["order"] = "981" } });
+var page = await jobs.QueryJobsAsync(new JobFilter { Tags = new Dictionary<string, string> { ["order"] = "981" } });
 ```
 
-A query with tags returns the jobs that carry every pair it lists, exactly. The same filter replays jobs in bulk (`RetryFilter.Tags`, see [Execution](execution.md#replay-dead-lettered-jobs-in-bulk)), searches the [dashboard](dashboard.md#search-and-filter) (`/cronlyn?tag=order:981`) and the MCP tool [`list_jobs`](mcp.md#tools): "find the job for order 981".
+A query with tags returns the jobs that carry every pair it lists, exactly. The same `JobFilter.Tags` replays jobs in bulk (see [Execution](execution.md#replay-dead-lettered-jobs-in-bulk)), searches the [dashboard](dashboard.md#search-and-filter) (`/cronlyn?tag=order:981`) and the MCP tool [`list_jobs`](mcp.md#tools): "find the job for order 981".
 
-A running job can tag itself, for example with a key it only learns while running:
+Tags are set when the job is created: in `EnqueueOptions.Tags`, or by an [enqueue filter](execution.md#enqueue-filters). A running job reads them from `context.Tags` but does not change them; what it learns while running goes in its [run report](#run-report).
 
-```csharp
-context.SetTag("batch", batch.Id);
-```
-
-The tags it sets are saved with the attempt's outcome, whatever it is.
-
-- **Keys** have 1 to 64 characters among letters, digits, `.`, `_` and `-`, and are case-sensitive; keys starting with `cronlyn.` are reserved. **Values** have 1 to 200 characters. A job has at most 20 tags. A tag that breaks these rules throws an `ArgumentException` that names it, and nothing is stored.
+- **Keys** have 1 to 64 characters among letters, digits, `.`, `_` and `-`, and are case-sensitive; keys starting with `cronlyn.` are reserved. **Values** have 1 to 200 characters. A job has at most 20 tags. A tag that breaks these rules throws a `CronlynException` with code `CRN-INVALID-REQUEST` that names it, and nothing is stored.
 - **Kept** across retries and replays. Continuations and compensations inherit the tags of the job they follow. A [debounce](execution.md#debounce) replaces the waiting job's tags with the call's.
 - **Visible to every reader.** Tags are shown to every user with `jobs:read` and to every agent, unlike the [payload](security.md#payloads). Use them for identifiers, not for personal data.
-- **No secrets.** Before a tag is stored, the [secret redactor](mcp.md#secret-redaction) checks `key=value`: a tag `api_key` = `sk-live-...` is stored as `[REDACTED]`.
+- **No secrets.** The [secret redactor](mcp.md#secret-redaction) checks `key=value` before the tag is accepted: a tag it would hide, such as `api_key` = `sk-live-...`, is refused with `CRN-INVALID-REQUEST`, never stored.
 
 To tag every job with a value from its context, such as the request's correlation id or culture, use an [enqueue filter](execution.md#enqueue-filters).
 
@@ -102,7 +96,7 @@ context.SetMetric("rows", result.Rows);
 context.SetMetric("skipped", result.Skipped);
 ```
 
-The report is saved with the attempt's outcome, whatever it is, so a failed attempt can say how far it got ("Stopped at row 800"). It is shown per attempt on the dashboard's execution page, returned per attempt by the MCP tool `get_job`, and read in code from `JobAttempt.Summary` and `JobAttempt.Metrics`. A summary longer than 1000 characters is cut to its first 1000; it is [redacted](mcp.md#secret-redaction) when shown, like log lines. Metric names follow the rules of tag keys, values are finite numbers, at most 20 per attempt. Run metrics are not exported to OpenTelemetry; use your own `Meter` for that.
+The report is saved with the attempt's outcome, whatever it is, so a failed attempt can say how far it got ("Stopped at row 800"). It is shown per attempt on the dashboard's execution page, returned per attempt by the MCP tool `get_job`, and read in code from `JobAttempt.Summary` and `JobAttempt.Metrics`. The summary is [redacted](mcp.md#secret-redaction) when it is saved, then cut to its first 1000 characters, so every reader gets it ready. Metric names follow the rules of tag keys, values are finite numbers, at most 20 per attempt; `SetMetric` throws `CRN-INVALID-REQUEST` for a bad one. Run metrics are not exported to OpenTelemetry; use your own `Meter` for that.
 
 A run either succeeds or throws: there is no "completed but failed". A job that failed throws, so retries, dead letter, chains and [alerts](alerts.md) all see the failure; a partial success says so in its summary.
 

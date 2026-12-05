@@ -66,16 +66,16 @@ builder.Services.AddHealthChecks().AddCronlyn();
 
 | Status | When |
 | --- | --- |
-| `Unhealthy` | The job's last success is older than the window, or it never succeeded and the window has passed since it was registered (or since its first execution, for a job without a schedule); or its `RequireSuccessBy` deadline plus grace passed today with no success since the previous deadline |
+| `Unhealthy` | The job's last success is older than the window, or it never succeeded and the window has passed since it was registered (or since its first execution, for a job without a schedule); or the latest occurrence of its `RequireSuccessBy` deadline plus grace passed with no success since the occurrence before |
 | `Degraded` | Within the window, but the recurring job's last occurrence was skipped or expired, or an occurrence is more than the misfire threshold (1 minute) overdue: the job is missing runs |
 | `Healthy` | Otherwise. A paused recurring job is only judged on its window |
 
-A job that must succeed every day by a time of day says so with `RequireSuccessBy`, which registers the same check:
+A job that must succeed by a deadline says so with `RequireSuccessBy`, whose deadlines are a cron expression; it registers the same check:
 
 ```csharp
-cronlyn.AddImportRatesJob(job => job.RequireSuccessBy(new TimeOnly(7, 0), "Europe/Brussels", grace: TimeSpan.FromMinutes(15)));
+cronlyn.AddImportRatesJob(job => job.RequireSuccessBy("0 7 * * 1-5", "Europe/Brussels", grace: TimeSpan.FromMinutes(15)));
 ```
 
-The check is `Unhealthy` from 07:15 (Brussels time) until the job succeeds, on a day it has not succeeded since the previous day's 07:00. To be told in Slack or Teams when a job's check turns, and when the job keeps failing or runs too long, see [Alerts](alerts.md).
+On a weekday, the check is `Unhealthy` from 07:15 (Brussels time) until the job succeeds, when it has not succeeded since the previous deadline. These rules are also the `NoRecentSuccess` and `MissedDeadline` items of the scheduler's health (`IJobScheduler.GetHealthAsync`). To be told in Slack or Teams when a job's check turns, and when the job keeps failing or runs too long, see [Alerts](alerts.md).
 
 Every Cronlyn check carries the `cronlyn` tag, so `app.MapHealthChecks("/health/cronlyn", new() { Predicate = c => c.Tags.Contains("cronlyn") })` exposes them on their own.

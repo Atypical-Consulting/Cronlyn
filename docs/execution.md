@@ -274,7 +274,7 @@ public sealed class CaptureCulture : IEnqueueFilter
 {
     public Task OnEnqueueAsync(EnqueueContext context, CancellationToken cancellationToken)
     {
-        context.Tags["culture"] = CultureInfo.CurrentCulture.Name;
+        context.SetTag("culture", CultureInfo.CurrentCulture.Name);
         return Task.CompletedTask;
     }
 }
@@ -294,13 +294,13 @@ public sealed class ApplyCulture : IJobMiddleware
 ```
 
 ```csharp
-cronlyn.UseEnqueueFilter<CaptureCulture>();
+cronlyn.AddEnqueueFilter<CaptureCulture>();
 cronlyn.UseMiddleware<ApplyCulture>();
 ```
 
-An enqueue filter runs before Cronlyn stores a new job, in registration order. It sees the job's name, payload (JSON), queue, due time and, for a recurring occurrence, the recurring job's name; it can add [tags](jobs.md#tags) and set the tenant. It runs for every job created through `IJobScheduler` (enqueue, schedule, trigger, the first step of a chain, each fan-out branch, backfill, and the dashboard and MCP server, which use it) and for each recurring occurrence a node creates. It runs before deduplication, so a call that an [idempotency key](#idempotency-keys) turns into "return the existing job" runs it too. Continuations and compensations do not run it: they inherit the tags and tenant of the job they follow. Retries and replays are the same job.
+An enqueue filter runs before Cronlyn stores a new job, in registration order. It sees the job's name, payload (JSON), queue, due time and, for a recurring occurrence, the recurring job's name; it reads the tags set so far, adds or replaces one with `SetTag` and sets the tenant. `SetTag` checks the tag at once against the [rules](jobs.md#tags) and throws `CronlynException` `CRN-INVALID-REQUEST` for a bad one, so nothing is stored. It runs for every job created through `IJobScheduler` (enqueue, schedule, trigger, the first step of a chain, each fan-out branch, backfill, and the dashboard and MCP server, which use it) and for each recurring occurrence a node creates. It runs before deduplication, so a call that an [idempotency key](#idempotency-keys) turns into "return the existing job" runs it too. Continuations and compensations do not run it: they inherit the tags and tenant of the job they follow. Retries and replays are the same job.
 
-The filter is resolved from the DI scope of the code that creates the job, so it can read the current request (`IHttpContextAccessor`, your scoped tenant accessor). A node creates recurring occurrences in a scope of its own, with no request.
+The filter is resolved from the DI scope of the code that creates the job, so it can read the current request (`IHttpContextAccessor`, your scoped tenant accessor). A node creates recurring occurrences in a scope of its own, with no request. Several nodes can try to create the same occurrence, and the storage keeps the first: a filter can run on more than one node for one occurrence, so it must not have side effects beyond the context it changes.
 
 To refuse a job, throw: the exception reaches the caller of `EnqueueAsync` and nothing is stored. A refused recurring occurrence is stored as `Skipped`, with `cronlyn.skip_reason` = `vetoed: <message>` in its metadata, like a [holiday](scheduling.md#holidays-and-calendars): the occurrence still has exactly one execution, and [health checks](observability.md#per-job-health) see it.
 
@@ -320,33 +320,29 @@ public sealed class NotifyOwner(IOwnerNotifier owners) : IJobEventHandler
 cronlyn.AddEventHandler<NotifyOwner>();
 ```
 
-An event handler is told about each change of a job's state, once the storage has recorded it:
+An event handler is told about each change of an existing job's state, once the storage has recorded it. A job is born in its first state (enqueued, scheduled, or skipped for an overlap, a holiday or a refused occurrence) without an event:
 
 | `Kind` | Raised when | By |
 | --- | --- | --- |
-| `Created` | A job was stored (not when an idempotency key returned an existing one), or a recurring occurrence was created | The process that created it; for an occurrence, the node whose insert won |
 | `Started` | A node claimed the job and starts attempt `Attempt` | That node |
 | `Succeeded` | The attempt's success is recorded | The node that ran it |
-| `RetryScheduled` | A failed or timed-out attempt is recorded and another attempt is due at `DueAt` | The node that ran it |
+| `RetryScheduled` | A failed or timed-out attempt is recorded and another attempt is due at `NextAttemptAt` | The node that ran it |
 | `DeadLettered` | The job failed for good | The node that ran it |
 | `Cancelled` | The cancellation is recorded | The caller of `CancelAsync` for a job that had not started, the running node otherwise |
-| `Skipped` | A middleware skipped the execution, or an occurrence was skipped (overlap, holiday, refused by an enqueue filter) | The node that recorded it |
+| `Skipped` | A middleware skipped the execution | The node that ran it |
 | `Expired` | The job's [time-to-live](#time-to-live) ran out | The node that expired it |
-| `Misfired` | The [misfire policy](scheduling.md#misfires) dropped a missed occurrence; `JobId` is null and `Occurrence` names it | The one node that advanced the recurring job |
 
-Every failed or timed-out attempt raises exactly one of `RetryScheduled` and `DeadLettered`, with its `Attempt`, its `Outcome` (`Failed` or `TimedOut`), its exception type and its message ([secrets redacted](mcp.md#secret-redaction)). Every event carries the job name, the job id, the queue, the tenant, the [tags](jobs.md#tags) and the time `At`. A promotion from `Scheduled` to `Enqueued`, a debounce, a throttled or released attempt, a replay and a delete raise no event.
+Every failed or timed-out attempt raises exactly one of `RetryScheduled` and `DeadLettered`, with its `Attempt`, its `Outcome` (`Failed` or `TimedOut`), its exception type and its message ([secrets redacted](mcp.md#secret-redaction)). Every event carries the job id, the job name, the queue, the tenant, the recurring job's name if any, the [tags](jobs.md#tags) and the time `At`. A promotion from `Scheduled` to `Enqueued`, a debounce, a throttled or released attempt, a replay, a delete and a [misfire](scheduling.md#misfires) (counted by `cronlyn.jobs.misfired`) raise no event.
 
 What handlers can count on:
 
 - **After the storage, never before.** An event is raised by the process that made the change, once the storage confirmed it. An outcome recorded late, after a storage outage, raises its event then.
 - **At most once.** Events are not stored: a process that crashes, or whose shutdown outlasts `HostOptions.ShutdownTimeout`, loses the events it had not handled yet. To tell people about failures reliably, use [alerts](alerts.md), which work from the storage.
-- **In order, per process.** Each process runs its events on one background loop, in the order it recorded the changes, and gives each event to the handlers in registration order. Across processes there is no order (a job created by your web app is started by a worker node); `At` and `Attempt` let you sort them.
+- **In order, per process.** Each process runs its events on one background loop, in the order it recorded the changes, and gives each event to the handlers in registration order. Across processes there is no order, and no process hears another's events; `At` and `Attempt` let you sort them.
 - **Its own DI scope.** Each handler call gets a new scope, disposed after it.
 - **Failures stay in the handler.** An exception is logged as `JobEventHandlerFailed` (warning) and the next handler runs; the job is never affected.
 - **A slow handler never slows a job.** Up to 10,000 events wait for the handlers; past that, new events are dropped and `JobEventsDropped` is logged once a minute with the count.
 - **Tests wait for them.** `IJobScheduler.WaitUntilIdleAsync` returns once the handlers have run every event raised so far.
-
-With the EF Core provider, a job enqueued inside your transaction raises `Created` when `EnqueueAsync` returns, before you commit: if you roll back, the event was raised for a job that does not exist.
 
 ## One execution per cron occurrence
 

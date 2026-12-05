@@ -61,9 +61,9 @@ The analyzers ship inside the `Cronlyn` package.
 | Throttled attempt metadata | `cronlyn.throttled`: `rate-limit` ([rate limit](execution.md#rate-limits)), `cost-limit`, `tokens-per-minute`, `provider-rate-limit` or `batch` (LLM jobs) |
 | Skipped execution metadata | `cronlyn.skip_reason`: a holiday, or `vetoed: <message>` for an occurrence an [enqueue filter](execution.md#enqueue-filters) refused |
 | Run report (attempt metadata) | `cronlyn.summary`, `cronlyn.metric.<name>`; read them as `JobAttempt.Summary` and `JobAttempt.Metrics` |
-| Job event kinds | `Created`, `Started`, `Succeeded`, `RetryScheduled`, `DeadLettered`, `Cancelled`, `Skipped`, `Expired`, `Misfired` |
-| Alert incident kinds | `Failing`, `Slow`, `MissedDeadline`, `NoRecentSuccess` |
-| Log events | `CostLimitReached` (warning), `JobEventHandlerFailed` (warning), `JobEventsDropped` (warning, at most once a minute), `AlertNotSent` (warning) |
+| Job event kinds | `Started`, `Succeeded`, `RetryScheduled`, `DeadLettered`, `Cancelled`, `Skipped`, `Expired` |
+| Health item kinds that alert | `Failing`, `Slow`, `MissedDeadline`, `NoRecentSuccess` |
+| Log events | `CostLimitReached` (warning), `JobEventHandlerFailed` (warning), `JobEventsDropped` (warning, at most once a minute), `AlertNotSent` (warning), `AlertDropped` (error) |
 
 ## Defaults
 
@@ -86,13 +86,13 @@ The analyzers ship inside the `Cronlyn` package.
 | `QueryJobsAsync` page | 50 jobs, at most 500, newest first |
 | Tenant claims | Round-robin between the tenants of a queue once it held a job with a tenant; jobs without a tenant share one turn |
 | Cron time zone | UTC |
-| Tags | None; at most 20 a job, keys of 1 to 64 letters, digits, `.`, `_`, `-` (`cronlyn.` reserved), values of 1 to 200 characters, secrets stored as `[REDACTED]`; inherited by continuations and compensations |
-| Run report | None; summary cut to 1000 characters, at most 20 metrics an attempt |
+| Tags | None; at most 20 a job, keys of 1 to 64 letters, digits, `.`, `_`, `-` (`cronlyn.` reserved), values of 1 to 200 characters, no control characters; a tag the secret redactor would hide is refused; every violation is `CRN-INVALID-REQUEST`; set at enqueue only; inherited by continuations and compensations |
+| Run report | None; summary redacted then cut to 1000 characters when saved, at most 20 metrics an attempt |
 | Job events | In process, after the storage recorded the change, at most once; up to 10,000 waiting events, then dropped |
 | Alerts | None until a channel is registered; `job.FailingAfter` 1 (the first dead letter), no `SlowAfter`, `AlertChannels` = `alerts.DefaultChannels` (none) |
-| Alert checks | Every 15 seconds on every node; one message per incident and channel across nodes |
-| Alert posts | 10-second timeout; a refused post retried every 2 minutes for 1 hour; HTTPS only (`http://` for loopback only) |
-| Success deadline (`RequireSuccessBy`) | UTC, no grace |
+| Alert checks | `Failing` after each recorded dead letter or success, `Slow` by a timer on the running node, the deadline rules every 15 seconds on every node; one message per incident and channel across nodes |
+| Alert posts | 10-second timeout; no redirects; a refused post retried by the sending node every 2 minutes for 1 hour; HTTPS only (`http://` for loopback only) |
+| Success deadline (`RequireSuccessBy(deadlineCron, timeZone, grace)`) | UTC, no grace; the first deadline judged is the first after the job was registered |
 | Queue gauges | Read from the storage every 15 seconds, per job name and actual queue |
 | Idempotency window | 24 hours |
 | Redis keys | Prefixed `{cronlyn}:`, one hash slot of a Redis Cluster; every Lua script declares the prefix as its key |
