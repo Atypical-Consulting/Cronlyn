@@ -33,7 +33,7 @@ internal sealed record BackfillJobResult(string Name, bool DryRun, IReadOnlyList
 internal sealed record JobDetails(
     string Id, string Name, JobState State, string Queue, string? Payload, DateTimeOffset CreatedAt, DateTimeOffset DueAt,
     DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt, int Attempt, string? ErrorCode, string? Result,
-    string? RecurringJobName, string? Cron, string? TimeZone, bool? IsPaused, IReadOnlyDictionary<string, string> Tags, IReadOnlyList<AttemptSummary> Attempts,
+    string? RecurringJobName, RecurringSchedule? Schedule, bool? IsPaused, IReadOnlyDictionary<string, string> Tags, IReadOnlyList<AttemptSummary> Attempts,
     string? NodeId = null);
 
 /// <summary>One attempt of a job in full, with its run report: the summary (redacted when saved) and the named metrics the job recorded.</summary>
@@ -83,12 +83,12 @@ internal sealed record ApprovalSummary(
 /// <summary>The answer of <c>list_job_types</c>.</summary>
 internal sealed record JobTypeList(IReadOnlyList<JobTypeInfo> Items);
 
-/// <summary>A registered job type: its queue, whether remote callers may schedule it, its payload's JSON schema and its recurring schedule.</summary>
+/// <summary>A registered job type: its queue, whether remote callers may schedule it, its payload's JSON schema and its recurring jobs.</summary>
 internal sealed record JobTypeInfo(string Name, string Queue, bool Exposed, JsonElement? PayloadSchema, IReadOnlyList<ScheduleInfo> Schedules);
 
 /// <summary>A recurring schedule of a job type, with its next run and its pause.</summary>
 internal sealed record ScheduleInfo(
-    string Name, string? Cron, string? TimeZone, DateTimeOffset? NextRunAt, DateTimeOffset? LastOccurrence, bool IsPaused, string? PausedBy, DateTimeOffset? PausedAt, string? PauseReason);
+    string Name, RecurringSchedule Schedule, DateTimeOffset? NextRunAt, DateTimeOffset? LastOccurrence, bool IsPaused, string? PausedBy, DateTimeOffset? PausedAt, string? PauseReason);
 
 /// <summary>The answer of <c>list_queues</c>, highest priority first.</summary>
 internal sealed record QueueList(IReadOnlyList<QueueInfo> Items);

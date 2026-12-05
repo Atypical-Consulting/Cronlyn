@@ -38,7 +38,7 @@ public sealed class McpTests(WorkerApp app)
 
         var schedule = tools.Single(t => t.Name == "schedule_job").JsonSchema;
         schedule.GetProperty("required").EnumerateArray().Select(e => e.GetString()).ShouldBe(["jobName"]);
-        foreach (var property in new[] { "jobName", "payload", "cron", "timeZone", "runAt", "delaySeconds", "dryRun" })
+        foreach (var property in new[] { "jobName", "payload", "schedule", "recurringJobName", "runAt", "delaySeconds", "dryRun" })
         {
             schedule.GetProperty("properties").TryGetProperty(property, out _).ShouldBeTrue(property);
         }
@@ -90,7 +90,7 @@ public sealed class McpTests(WorkerApp app)
         await using var client = await app.McpAsync("otto");
         var before = await CountAsync(client, "slow-progress");
 
-        var result = await client.CallAsync("schedule_job", new() { ["jobName"] = "slow-progress", ["cron"] = "*/5 * * * *", ["dryRun"] = true });
+        var result = await client.CallAsync("schedule_job", new() { ["jobName"] = "slow-progress", ["schedule"] = new Dictionary<string, object?> { ["cron"] = "*/5 * * * *" }, ["dryRun"] = true });
 
         result.IsError.ShouldNotBe(true, result.Text());
         var structured = result.Structured();

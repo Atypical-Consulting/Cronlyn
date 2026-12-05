@@ -92,7 +92,7 @@ namespace Cronlyn.Api
                 }
 
                 await ReadArgumentsAsync(http, route, arguments, cancellationToken);
-                action = RemoteGate.ActionOf(route.OperationId, arguments);
+                action = await RemoteGate.ActionOfAsync(services, route.OperationId, arguments, cancellationToken);
 
                 var authorization = services.GetRequiredService<CronlynAuthorization>();
                 var permission = RemoteGate.PermissionOf(route.OperationId, action);

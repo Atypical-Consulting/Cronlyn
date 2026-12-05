@@ -216,6 +216,13 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
     [Then(@"^the call is refused with code ""([^""]+)""$")]
     public void ThenTheCallIsRefusedWithCode(string code)
     {
+        // Shared with CORE (RecurringJobs, ScheduleKinds, Calendars): a core call stores the CronlynException it threw in LastResult.
+        if (context.LastResult is CronlynException exception)
+        {
+            exception.Code.ShouldBe(code);
+            return;
+        }
+
         var result = context.ResultAs<CallToolResult>();
         result.IsError.ShouldBe(true, $"The call was not refused: {Text(result)}");
         (Error(result)["code"]?.GetValue<string>()).ShouldBe(code);
@@ -232,8 +239,7 @@ public sealed partial class McpSteps(CronlynTestContext context, Shared.BulkRetr
     [Then(@"^nothing is scheduled$")]
     public async Task ThenNothingIsScheduled()
     {
-        var result = context.ResultAs<CallToolResult>();
-        result.IsError.ShouldNotBe(true, Text(result));
+        // A refused call schedules nothing either: the steps around this one say whether the call succeeded.
         var name = LastArguments["jobName"]!.GetValue<string>();
         var storage = context.IsStarted ? context.JobStorage : context.SharedInMemoryStorage;
         (await storage.GetRecurringJobAsync(name)).ShouldBeNull();

@@ -34,6 +34,21 @@ internal static class RemoteGate
         _ => CronlynAction.Read,
     };
 
+    /// <summary>
+    /// The action a call performs: like <see cref="ActionOf"/>, except that a <c>schedule_job</c> with a schedule changes the schedule
+    /// (<see cref="CronlynAction.ChangeSchedule"/>) of a recurring job that exists, and creates one (<see cref="CronlynAction.Schedule"/>) otherwise.
+    /// </summary>
+    public static async Task<CronlynAction> ActionOfAsync(
+        IServiceProvider services, string operation, IReadOnlyDictionary<string, JsonElement> arguments, CancellationToken cancellationToken)
+        => operation == OperationIds.ScheduleJob && RecurringJobName(arguments) is { } name
+            && await services.GetRequiredService<IJobStorage>().GetRecurringJobAsync(name, cancellationToken) is not null
+                ? CronlynAction.ChangeSchedule
+                : ActionOf(operation, arguments);
+
+    /// <summary>The recurring job a <c>schedule_job</c> call names: <c>recurringJobName</c>, else the job type's name; null without a schedule.</summary>
+    private static string? RecurringJobName(IReadOnlyDictionary<string, JsonElement> arguments)
+        => Argument(arguments, "schedule") is { ValueKind: JsonValueKind.Object } ? String(arguments, "recurringJobName") ?? String(arguments, "jobName") : null;
+
     /// <summary>The permission an operation needs: its action's, or <c>audit:read</c> for the audit log.</summary>
     public static CronlynPermissions PermissionOf(string operation, CronlynAction action)
         => operation == OperationIds.ListAudit ? CronlynPermissions.AuditRead : CronlynAuthorization.RequiredPermission(action);
@@ -76,9 +91,24 @@ internal static class RemoteGate
             return JobId.TryParse(jobId, out var id) && await storage.GetJobAsync(id, cancellationToken) is { } job ? JobTargets.Of(job) : null;
         }
 
-        return (String(arguments, "jobName") ?? String(arguments, "name")) is { } name
-            ? await JobTargets.OfNameAsync(name, storage, services.GetRequiredService<JobRegistry>(), cancellationToken)
-            : null;
+        var registry = services.GetRequiredService<JobRegistry>();
+        if (String(arguments, "jobName") is { } jobName)
+        {
+            var target = await JobTargets.OfNameAsync(jobName, storage, registry, cancellationToken);
+            return operation == OperationIds.ScheduleJob && RecurringJobName(arguments) is { } recurringJobName
+                ? target with { RecurringJobName = recurringJobName }
+                : target;
+        }
+
+        // name: a recurring job; the rules see its job type and its name.
+        if (String(arguments, "name") is not { } name)
+        {
+            return null;
+        }
+
+        return await storage.GetRecurringJobAsync(name, cancellationToken) is { } recurring
+            ? await JobTargets.OfNameAsync(recurring.JobName, storage, registry, cancellationToken) with { RecurringJobName = name }
+            : await JobTargets.OfNameAsync(name, storage, registry, cancellationToken);
     }
 
     /// <summary>The value of the argument that names the target, for the audit log and approvals.</summary>

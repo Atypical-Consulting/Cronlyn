@@ -101,7 +101,7 @@ internal sealed class RemoteOperations(
         return new JobDetails(
             job.Id.ToString(), job.JobName, job.State, job.Queue,
             authorization.ShowPayload(authorization.GetPermissions(User), job.Payload, redactor), job.CreatedAt, job.DueAt, job.StartedAt, job.FinishedAt,
-            job.Attempt, job.ErrorCode, Redact(job.Result), job.RecurringJobName, recurring?.Schedule.Cron, recurring?.Schedule.TimeZone, recurring?.IsPaused, job.Tags,
+            job.Attempt, job.ErrorCode, Redact(job.Result), job.RecurringJobName, recurring?.Schedule, recurring?.IsPaused, job.Tags,
             [.. attempts.Select(a => new AttemptSummary(a.Number, a.StartedAt, a.FinishedAt, a.Outcome, a.ExceptionType, Redact(a.ExceptionMessage), a.ErrorCode, a.Summary, a.Metrics))],
             job.NodeId);
     }
@@ -145,17 +145,21 @@ internal sealed class RemoteOperations(
             JsonElement? schema = job.PayloadTypeInfo is { } typeInfo
                 ? JsonElement.Parse(JsonSchemaExporter.GetJsonSchemaAsNode(typeInfo).ToJsonString())
                 : null;
-            ScheduleInfo[] schedules = [];
-            if (await storage.GetRecurringJobAsync(job.Name, cancellationToken) is { } recurring)
+            var schedules = new List<ScheduleInfo>();
+            string? cursor = null;
+            do
             {
-                var next = recurring.IsPaused ? [] : await scheduler.GetNextOccurrencesAsync(job.Name, 1, cancellationToken);
-                schedules =
-                [
-                    new ScheduleInfo(
-                        recurring.Name, recurring.Schedule.Cron, recurring.Schedule.TimeZone, next.Count > 0 ? next[0] : null, recurring.LastOccurrence,
-                        recurring.IsPaused, recurring.PausedBy, recurring.PausedAt, Redact(recurring.PauseReason)),
-                ];
+                var page = await storage.QueryRecurringJobsAsync(job.Name, cursor, JobScheduler.MaxPage, cancellationToken);
+                foreach (var recurring in page.Items)
+                {
+                    schedules.Add(new ScheduleInfo(
+                        recurring.Name, recurring.Schedule, recurring.IsPaused ? null : recurring.NextDueAt, recurring.LastOccurrence,
+                        recurring.IsPaused, recurring.PausedBy, recurring.PausedAt, Redact(recurring.PauseReason)));
+                }
+
+                cursor = page.NextCursor;
             }
+            while (cursor is not null);
 
             items.Add(new JobTypeInfo(job.Name, queue, authorization.ExposedJobs.Contains(job.Name), schema, schedules));
         }

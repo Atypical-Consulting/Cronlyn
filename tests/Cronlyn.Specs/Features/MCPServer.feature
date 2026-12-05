@@ -367,7 +367,7 @@ Feature: MCP server
   Scenario: Refuse tags on a recurring schedule
     Given the agent has the permission "jobs:write"
     And the job type "charge-order" is exposed to MCP
-    When the agent calls "schedule_job" with the arguments {"jobName":"charge-order","cron":"0 * * * *","tags":{"order":"981"}}
+    When the agent calls "schedule_job" with the arguments {"jobName":"charge-order","schedule":{"cron":"0 * * * *"},"tags":{"order":"981"}}
     Then the call is refused with code "CRN-INVALID-REQUEST" naming "tags"
     And no job of "charge-order" is stored
 
