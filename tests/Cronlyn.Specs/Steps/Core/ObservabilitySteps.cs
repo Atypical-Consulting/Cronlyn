@@ -127,6 +127,35 @@ public sealed class ObservabilitySteps(CronlynTestContext context, CoreState sta
         report.Entries[check].Status.ShouldBe(Enum.Parse<HealthStatus>(status));
     }
 
+    [Then(@"^the ""([^""]+)"" health check reports ""([^""]+)"", naming ""([^""]+)""$")]
+    public async Task ThenTheHealthCheckReportsNaming(string check, string status, string named)
+    {
+        var report = await context.FirstNode.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync();
+        report.Entries[check].Status.ShouldBe(Enum.Parse<HealthStatus>(status));
+        report.Entries[check].Description.ShouldNotBeNull().ShouldContain($"'{named}'", Case.Sensitive);
+    }
+
+    [Then(@"^the scheduler health lists a ""([^""]+)"" item for ""([^""]+)"" saying ""([^""]+)""$")]
+    public async Task ThenTheSchedulerHealthListsSaying(string kind, string target, string text)
+    {
+        var item = (await HealthItemsAsync(kind, target)).ShouldHaveSingleItem();
+        item.Message.ShouldContain($"'{target}'", Case.Sensitive);
+        item.Message.ShouldContain(text, Case.Sensitive);
+    }
+
+    /// <summary>The same text as in Alerts.feature (<c>AlertsSteps</c>, scoped there), for this feature.</summary>
+    [Then(@"^the scheduler health lists (a|no) ""([^""]+)"" item for ""([^""]+)""$")]
+    [Scope(Feature = "Observability")]
+    public async Task ThenTheSchedulerHealthLists(string presence, string kind, string target)
+        => (await HealthItemsAsync(kind, target)).Count.ShouldBe(presence == "a" ? 1 : 0);
+
+    private async Task<List<HealthItem>> HealthItemsAsync(string kind, string target)
+    {
+        await context.WaitUntilIdleAsync();
+        var health = await context.Scheduler.GetHealthAsync();
+        return [.. health.Items.Where(i => i.Kind == Enum.Parse<HealthItemKind>(kind) && i.Target == target)];
+    }
+
     [When(@"^a job logs through ILogger$")]
     public async Task WhenAJobLogs()
     {

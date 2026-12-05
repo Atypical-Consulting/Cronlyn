@@ -185,12 +185,21 @@ internal static class AlertRules
         return items;
     }
 
-    /// <summary>The last success, and when the success window started: that success, or else when the job was first seen.</summary>
+    /// <summary>
+    /// The last success, and when the success window started: that success, or else when the job's first recurring job was created or its
+    /// first execution enqueued. No window (<c>Since</c> null) once every recurring job of the job has ended: no success is expected any more.
+    /// </summary>
     internal static async Task<(DateTimeOffset? LastSuccess, DateTimeOffset? Since)> WindowStartAsync(IJobStorage storage, string jobName, CancellationToken cancellationToken)
     {
         var lastSuccess = await LastSuccessAsync(storage, jobName, cancellationToken);
+        var recurring = await RecurringJobsOfAsync(storage, jobName, cancellationToken);
+        if (recurring.Count > 0 && recurring.All(r => r.NextDueAt is null))
+        {
+            return (lastSuccess, null);
+        }
+
         var since = lastSuccess
-            ?? (await storage.GetRecurringJobAsync(jobName, cancellationToken))?.CreatedAt
+            ?? recurring.Min(r => (DateTimeOffset?)r.CreatedAt)
             ?? ((await storage.QueryJobsAsync(new JobQuery { JobName = jobName, OldestFirst = true, Limit = 1 }, cancellationToken)).Items is [var first, ..] ? first.CreatedAt : null);
         return (lastSuccess, since);
     }
@@ -208,4 +217,20 @@ internal static class AlertRules
     };
 
     private static string Plural(int count, string unit) => string.Create(CultureInfo.InvariantCulture, $"{count} {unit}{(count == 1 ? "" : "s")}");
+
+    /// <summary>Every recurring job of a job type, all pages.</summary>
+    internal static async Task<List<RecurringJob>> RecurringJobsOfAsync(IJobStorage storage, string jobName, CancellationToken cancellationToken)
+    {
+        var all = new List<RecurringJob>();
+        string? cursor = null;
+        do
+        {
+            var page = await storage.QueryRecurringJobsAsync(jobName, cursor, JobScheduler.MaxPage, cancellationToken);
+            all.AddRange(page.Items);
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+
+        return all;
+    }
 }

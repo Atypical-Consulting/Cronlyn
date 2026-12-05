@@ -44,6 +44,44 @@ Feature: Observability
     When the 11:00 occurrence is due
     Then the "cronlyn-job:hourly-sync" health check reports "Degraded"
 
+  Scenario: A job whose recurring jobs have all ended is not judged on its window
+    Given the current time is 2026-12-04T01:00:00Z
+    And "nightly-report" must succeed within 25 hours
+    And "nightly-report" runs with cron "0 2 * * *" until 2026-12-05T02:00:00Z
+    And Cronlyn health checks are registered
+    When the clock advances to 2026-12-08T02:30:00Z
+    Then the "cronlyn-job:nightly-report" health check reports "Healthy"
+    And the scheduler health lists no "NoRecentSuccess" item for "nightly-report"
+
+  Scenario: The window of a job starts when its first recurring job was created
+    Given the current time is 2026-12-04T01:00:00Z
+    And "sync-customer" must succeed within 25 hours
+    And "sync-customer" throws an HttpRequestException on every attempt
+    And the recurring job "sync-customer-42" runs "sync-customer" with cron "0 2 * * *"
+    And Cronlyn health checks are registered
+    When the clock advances to 2026-12-05T02:30:00Z
+    Then the "cronlyn-job:sync-customer" health check reports "Unhealthy"
+    And the scheduler health lists a "NoRecentSuccess" item for "sync-customer"
+
+  Scenario: The job health check names the recurring job whose occurrence did not run
+    Given the current time is 2026-12-04T05:00:00Z
+    And the calendar "maintenance" blocks 2026-12-04
+    And "sync-customer" must succeed within 3 hours
+    And the recurring job "sync-customer-42" runs "sync-customer" with cron "0 6 * * *"
+    And the recurring job "sync-customer-43" runs "sync-customer" with the schedule { "cron": "0 6 * * *", "skipOn": "maintenance" }
+    And Cronlyn health checks are registered
+    When the clock advances to 2026-12-04T06:30:00Z
+    Then the "cronlyn-job:sync-customer" health check reports "Degraded", naming "sync-customer-43"
+
+  Scenario: Health lists each paused recurring job of a job type, with its reason
+    Given the current time is 2026-12-04T05:00:00Z
+    And the recurring job "sync-customer-42" runs "sync-customer" with cron "0 6 * * *"
+    And the recurring job "sync-customer-43" runs "sync-customer" with cron "0 6 * * *"
+    And the recurring job "sync-customer-43" is paused with the reason "Customer offboarding"
+    When the clock advances to 2026-12-04T06:30:00Z
+    Then the scheduler health lists a "Paused" item for "sync-customer-43" saying "Customer offboarding"
+    And the scheduler health lists no "Paused" item for "sync-customer-42"
+
   Scenario: Structured logs per execution
     When a job logs through ILogger
     Then each log entry includes the job id, job name and attempt number

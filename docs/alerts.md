@@ -31,7 +31,7 @@ Alerts follow the scheduler's [health](observability.md#health-checks): four kin
 | `Failing` | The job's last `FailingAfter` finished executions (succeeded or dead-lettered, newest by creation time) are all dead-lettered | An execution of the job succeeds | `job.FailingAfter`: 1 by default, so the first dead letter is enough |
 | `Slow` | An execution has been running longer than `SlowAfter`; one item per execution | That execution ends, whatever its outcome | `job.SlowAfter`: none by default |
 | `MissedDeadline` | At an occurrence of the deadline schedule plus the grace, in the time zone, the job has not succeeded since the previous occurrence | The job succeeds | `job.RequireSuccessBy(deadlineCron, timeZone, grace)` |
-| `NoRecentSuccess` | The job's last success is older than the window | The job succeeds | `job.RequireSuccessWithin(window)` |
+| `NoRecentSuccess` | The job's last success (or, before any, its first recurring job or execution) is older than the window | The job succeeds, or every recurring job of the job has ended | `job.RequireSuccessWithin(window)` |
 
 ```csharp
 cronlyn.AddSyncInvoicesJob(job => job.FailingAfter = 3);   // 3 dead-lettered executions in a row

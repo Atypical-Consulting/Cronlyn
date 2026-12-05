@@ -124,8 +124,9 @@ internal sealed class CronlynStorageHealthCheck(IJobStorage storage) : IHealthCh
 
 /// <summary>
 /// A <c>cronlyn-job:&lt;name&gt;</c> health check: the registration's failure status (<c>Unhealthy</c>) when the job's last success is older than its
-/// success window (or, with no success yet, when the job was first seeded or enqueued that long ago); <c>Degraded</c> when the last occurrence of a
-/// recurring job did not run (skipped or expired), or an occurrence is more than a minute overdue with no execution (no node up); <c>Healthy</c> otherwise.
+/// success window (or, with no success yet, when its first recurring job was created or its first execution enqueued that long ago), unless every
+/// recurring job of the job has ended; <c>Degraded</c> when the last occurrence of one of its recurring jobs, neither paused nor ended, did not run
+/// (skipped or expired), or an occurrence is more than a minute overdue with no execution (no node up), naming that recurring job; <c>Healthy</c> otherwise.
 /// </summary>
 internal sealed class CronlynJobHealthCheck(IJobStorage storage, TimeProvider clock, JobDefinition job, TimeSpan misfireThreshold) : IHealthCheck
 {
@@ -143,13 +144,9 @@ internal sealed class CronlynJobHealthCheck(IJobStorage storage, TimeProvider cl
             return HealthCheckResult.Healthy();
         }
 
-        var lastSuccess = await FirstAsync(new JobQuery { JobName = jobName, States = [JobState.Succeeded], Limit = 1 }, cancellationToken);
-        var recurring = await storage.GetRecurringJobAsync(jobName, cancellationToken);
-        var since = lastSuccess?.FinishedAt
-            ?? recurring?.CreatedAt
-            ?? (await FirstAsync(new JobQuery { JobName = jobName, OldestFirst = true, Limit = 1 }, cancellationToken))?.CreatedAt;
+        var (lastSuccess, since) = await Engine.AlertRules.WindowStartAsync(storage, jobName, cancellationToken);
         var data = new Dictionary<string, object>(StringComparer.Ordinal) { ["window"] = window };
-        if (lastSuccess?.FinishedAt is { } succeededAt)
+        if (lastSuccess is { } succeededAt)
         {
             data["lastSuccess"] = succeededAt;
         }
@@ -164,17 +161,23 @@ internal sealed class CronlynJobHealthCheck(IJobStorage storage, TimeProvider cl
                 data: data);
         }
 
-        if (recurring is { IsPaused: false })
+        // Each recurring job of the job that is neither paused nor ended; the message names it.
+        foreach (var recurring in await Engine.AlertRules.RecurringJobsOfAsync(storage, jobName, cancellationToken))
         {
-            var last = await FirstAsync(new JobQuery { RecurringJobName = jobName, Limit = 1 }, cancellationToken);
-            if (last is { State: JobState.Skipped or JobState.Expired })
+            if (recurring.IsPaused || recurring.NextDueAt is not { } next)
             {
-                return HealthCheckResult.Degraded($"The last occurrence of '{jobName}' did not run: it is {last.State}.", data: data);
+                continue;
             }
 
-            if (recurring.NextDueAt is { } next && now - next > misfireThreshold)
+            var last = await FirstAsync(new JobQuery { RecurringJobName = recurring.Name, Limit = 1 }, cancellationToken);
+            if (last is { State: JobState.Skipped or JobState.Expired })
             {
-                return HealthCheckResult.Degraded($"The occurrence of '{jobName}' due at {next:O} was missed: no node created it.", data: data);
+                return HealthCheckResult.Degraded($"The last occurrence of the recurring job '{recurring.Name}' did not run: it is {last.State}.", data: data);
+            }
+
+            if (now - next > misfireThreshold)
+            {
+                return HealthCheckResult.Degraded($"The occurrence of the recurring job '{recurring.Name}' due at {next:O} was missed: no node created it.", data: data);
             }
         }
 

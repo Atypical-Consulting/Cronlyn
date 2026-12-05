@@ -150,6 +150,14 @@ public sealed class RecurringJobSteps(CronlynTestContext context, RecurringState
             (await context.Scheduler.AddOrUpdateRecurringAsync(name, jobName, schedule, PayloadElement(payloadPart))).ShouldBe(RecurringJobChange.Created));
     }
 
+    [Given(@"^the recurring job ""([^""]+)"" runs ""([^""]+)"" with the schedule (\{.*\})$")]
+    public void GivenTheRecurringJobRunsWithTheSchedule(string name, string jobName, string json)
+    {
+        context.EnsureJobRegistered(jobName);
+        var schedule = ScheduleMath.FromJson(json);
+        context.AfterStart.Add(async () => (await context.Scheduler.AddOrUpdateRecurringAsync(name, jobName, schedule)).ShouldBe(RecurringJobChange.Created));
+    }
+
     [Given(@"^(\d+) recurring jobs of ""([^""]+)"" run with cron ""([^""]+)"", skipping on ""([^""]+)""$")]
     public void GivenRecurringJobsOf(int count, string jobName, string cron, string calendar)
     {
