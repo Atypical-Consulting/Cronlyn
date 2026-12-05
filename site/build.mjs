@@ -182,7 +182,7 @@ ${body}
   ${tocHtml}
 </div>
 <footer class="site-foot">
-  <span>Cronlyn is MIT-licensed. Built by Atypical Consulting. Version 0.1.0-preview.1, not on nuget.org yet.</span>
+  <span>Cronlyn is MIT-licensed. Built by Atypical Consulting. Version 0.1.0.</span>
   <span><a href="${r}llms.txt">llms.txt</a> · <a href="${REPO}">GitHub</a></span>
 </footer>
 </body>

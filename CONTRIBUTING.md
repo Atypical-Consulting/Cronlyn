@@ -70,10 +70,10 @@ Dependencies are updated by [Renovate](renovate.json) (weekly, with a dependency
 
 Releases are automated by [release-please](https://github.com/googleapis/release-please) ([`release.yml`](.github/workflows/release.yml)). All packages share one version, in `src/Directory.Build.props`.
 
-1. Every push to `main` updates a release pull request, "chore(main): release X", built from the Conventional Commits since the last release: `feat` and `fix` bump the preview number (`0.1.0-preview.1`, `0.1.0-preview.2`, ...), `build`, `ci`, `docs`, `test` and `chore` do not open one. The release pull request writes `CHANGELOG.md`, the version in `src/Directory.Build.props` and the install commands in the READMEs. Never edit those by hand.
-2. Merging it tags `vX.Y.Z`, creates the GitHub release (marked as a prerelease), and the `publish` job builds, tests, packs, pushes every `.nupkg` and `.snupkg` to nuget.org, and attaches them to the GitHub release. The `demo-image` job pushes the demo's container image to `ghcr.io/atypical-consulting/cronlyn-demo`, tagged with the version and `latest`, for `linux/amd64` and `linux/arm64`.
+1. Every push to `main` updates a release pull request, "chore(main): release X", built from the Conventional Commits since the last release: before 1.0, `feat` bumps the minor version and `fix` the patch version, `build`, `ci`, `docs`, `test` and `chore` do not open one. The release pull request writes `CHANGELOG.md`, the version in `src/Directory.Build.props` and the install commands in the READMEs. Never edit those by hand.
+2. Merging it tags `vX.Y.Z`, creates the GitHub release, and the `publish` job builds, tests, packs, pushes every `.nupkg` and `.snupkg` to nuget.org, and attaches them to the GitHub release. The `demo-image` job pushes the demo's container image to `ghcr.io/atypical-consulting/cronlyn-demo`, tagged with the version and `latest`, for `linux/amd64` and `linux/arm64`.
 
-The first release is `0.1.0-preview.1`: the release pull request appears with the first `feat` or `fix` commit on `main` after the release setup (`bootstrap-sha` in `release-please-config.json`, so the changelog starts there).
+The first release is `0.1.0`, set with `release-as` in `release-please-config.json`; remove `release-as` once it is out, or every later release pull request stays at `0.1.0`. Its changelog starts at `bootstrap-sha` in the same file.
 
 ### One-time setup (maintainers)
 

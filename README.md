@@ -27,7 +27,7 @@ Cronlyn is an open-source job scheduler for .NET 11.
 - **AI agents can operate it** through a built-in MCP server, with permissions, dry runs and an audit log.
 - **Everything else a modern scheduler needs**: cron with time zones, retries, a dead letter queue, a real-time dashboard, OpenTelemetry, clustering on the database you already have. MIT, every feature free.
 
-> **Preview.** `0.1.0-preview.1` is the first public build. See [Status](#status) before you depend on it.
+> **First release.** `0.1.0` is the first public release, before 1.0. See [Status](#status) before you depend on it.
 
 ## Quick start
 
@@ -189,11 +189,11 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org) (`fea
 
 ## Status
 
-`0.1.0-preview.1` is a preview:
+`0.1.0` is the first release, before 1.0:
 
-- The API can change between previews without a deprecation period. A breaking change is called out in the changelog (`!` in the commit type).
+- The API can change between 0.x releases without a deprecation period. A breaking change is called out in the changelog (`!` in the commit type).
 - **v1** is the job scheduler with LLM jobs, the MCP server and the `dotnet new` templates: `Cronlyn`, `Cronlyn.EntityFrameworkCore`, `Cronlyn.Redis`, `Cronlyn.Dashboard`, `Cronlyn.AI`, `Cronlyn.Mcp`, `Cronlyn.Templates`.
-- **v2** is designed and marked **v2** in the docs: fan-out/fan-in, durable workflows with human approval and external events (`Cronlyn.Workflows`), human approval for destructive MCP actions and batch LLM processing. The v2 packages ship in the preview for early feedback; they are outside the v1 scope.
+- **v2** is designed and marked **v2** in the docs: fan-out/fan-in, durable workflows with human approval and external events (`Cronlyn.Workflows`), human approval for destructive MCP actions and batch LLM processing. The v2 packages ship in 0.1.0 for early feedback; they are outside the v1 scope.
 - Known limits: delivery is at least once, so make jobs idempotent; the dashboard (Blazor Server) is not NativeAOT-compatible, the `Cronlyn` core package is.
 - Out of scope: jobs written outside .NET, running scripts sent by an agent, managed hosting, migration tools from other schedulers.
 

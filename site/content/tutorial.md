@@ -14,7 +14,7 @@ You will build `Acme.Jobs`, a small ASP.NET Core app on .NET 11 with:
 
 About 30 minutes. Every Cronlyn call below comes from the [documentation](docs/index.md); follow the links for the details.
 
-<div class="callout callout--warn"><p><strong>Preview.</strong> Cronlyn 0.1.0-preview.1 is not on nuget.org yet. Until the packages are published, build them from the repository and add the output folder as a local NuGet source. Every feature of this tutorial also runs, ready to try, in <a href="https://github.com/Atypical-Consulting/Cronlyn/tree/main/samples/Cronlyn.Demo"><code>samples/Cronlyn.Demo</code></a>.</p></div>
+<div class="callout"><p>Every feature of this tutorial also runs, ready to try, in <a href="https://github.com/Atypical-Consulting/Cronlyn/tree/main/samples/Cronlyn.Demo"><code>samples/Cronlyn.Demo</code></a>.</p></div>
 
 ## 1. Create the project
 

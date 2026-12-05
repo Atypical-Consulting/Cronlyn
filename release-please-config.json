@@ -6,15 +6,13 @@
     ".": {
       "release-type": "simple",
       "package-name": "Cronlyn",
-      "versioning": "prerelease",
-      "prerelease": true,
-      "prerelease-type": "preview",
       "bump-minor-pre-major": true,
       "extra-files": [
         "src/Directory.Build.props",
         "README.md",
         "src/Cronlyn.Templates/README.md"
-      ]
+      ],
+      "release-as": "0.1.0"
     }
   }
 }
