@@ -3,18 +3,23 @@
 `Cronlyn.Dashboard` is a real-time Blazor dashboard, included in the open-source package. Operators see every job, retry or cancel it, and follow executions live, without writing code.
 
 ```csharp
-builder.Services.AddCronlyn(cronlyn => cronlyn.Security(s =>
+builder.Services.AddCronlyn(cronlyn =>
 {
-    s.MapRole("ops-admin", CronlynPermissions.All);
-    s.MapRole("ops-viewer", CronlynPermissions.JobsRead | CronlynPermissions.AuditRead);
-}));
-builder.Services.AddCronlynDashboard();
+    cronlyn.AddDashboard();
+    cronlyn.AddSecurity(s =>
+    {
+        s.MapRole("ops-admin", CronlynPermissions.All);
+        s.MapRole("ops-viewer", CronlynPermissions.JobsRead | CronlynPermissions.AuditRead);
+    });
+});
 
 var app = builder.Build();
 app.MapCronlynDashboard();
 ```
 
-The dashboard is mapped at `/cronlyn` by default; pass a path to change it.
+The dashboard is mapped at `/cronlyn` by default; pass a path to change it: `app.MapCronlynDashboard("/ops/jobs")`.
+
+`app.MapCronlynDashboard()` without `cronlyn.AddDashboard()` stops the app at startup with `The Cronlyn dashboard is not registered: call cronlyn.AddDashboard() in AddCronlyn.`, and without `AddCronlyn` at all with `Cronlyn is not registered: call builder.Services.AddCronlyn(...) before app.MapCronlynDashboard().`
 
 ## Authorization
 
@@ -29,15 +34,19 @@ The dashboard uses your application's authentication, and the permissions of [Se
 | ... and `audit:read` | The audit page |
 | An authenticated user without `jobs:read` | HTTP 403 |
 | An anonymous user | A challenge: HTTP 401 or a sign-in redirect, depending on your authentication scheme |
-| No `cronlyn.Security` configured | Requests from the local machine only, which can do every job action; every remote request gets HTTP 403 |
+| No `cronlyn.AddSecurity` configured | Requests from the local machine only, which can do every job action; every remote request gets HTTP 403 |
 
-"Local" means the connection comes from a loopback address (or none: Unix socket, named pipe), the `Host` is `localhost` or a loopback IP, and the request carries no forwarding header (`X-Forwarded-For`, `X-Forwarded-Host`, `X-Original-For`, `X-Real-IP`, `Forwarded`). A request relayed by a reverse proxy, even one on the same machine, is therefore refused, and so is a web page that reaches the dashboard through DNS rebinding. Do not rely on it to protect a deployed app: configure `cronlyn.Security` before you deploy. Once it is configured, the local-only shortcut is off.
+"Local" means the connection comes from a loopback address (or none: Unix socket, named pipe), the `Host` is `localhost` or a loopback IP, and the request carries no forwarding header (`X-Forwarded-For`, `X-Forwarded-Host`, `X-Original-For`, `X-Real-IP`, `Forwarded`). A request relayed by a reverse proxy, even one on the same machine, is therefore refused, and so is a web page that reaches the dashboard through DNS rebinding. Do not rely on it to protect a deployed app: configure `cronlyn.AddSecurity` before you deploy. Once it is configured, the local-only shortcut is off.
 
 The dashboard authenticates with your app's default scheme. An app without a sign-in of its own can use the [OpenID Connect preset](security.md#openid-connect-sign-in-for-the-dashboard): `s.AddOidc("Entra", o => ...)`.
 
 An open dashboard revalidates its user: once the sign-in cookie expires, or a check of your own says the user was revoked (every minute by default), it refuses the user's actions and reloads the page. See [Open dashboards](security.md#open-dashboards).
 
 Every action a user may not do (retry, cancel, delete, trigger, pause, resume, change schedule, approve, reject) is hidden **and** refused by the server, so calling it directly does not work either; the refusal is recorded in the audit log. [Rules for single jobs](security.md#rules-for-single-jobs) apply too: a job a rule hides from a user is not listed, and its page shows "not found".
+
+## Needs attention
+
+The home page opens with a **Needs attention** panel: jobs that missed their `RequireSuccessWithin` window, waiting jobs no live node can run, dead-lettered jobs per job name, paused recurring jobs and queues (who paused them, when and why), and nodes that died in the last 24 hours, most serious first. Each item links to its page. It is the answer of `IJobScheduler.GetHealthAsync()`, the same as the MCP tool [`get_health`](mcp.md#health) and `GET /cronlyn/api/v1/health`. With nothing to report, the panel says so in one line.
 
 ## Live activity
 
@@ -57,11 +66,11 @@ When a job starts, succeeds or fails, the dashboard shows the new state without 
 
 Above the executions list, one link per state shows how many executions are in it (left out when [rules for single jobs](security.md#rules-for-single-jobs) are set, since a count would reveal the jobs a rule hides); **Dead-lettered** is the link `/cronlyn?state=DeadLettered`. The list has a search form: job name, state, queue and a creation time range (`from` inclusive, `to` exclusive). The criteria combine, and the name and queue match exactly. The filter is the page's query string, for example `/cronlyn?name=import-catalog&state=Enqueued&queue=bulk&from=2026-12-04T09:00&to=2026-12-04T10:00`, so a filtered list is a link you can share: a viewer who opens it sees the same executions. Times without an offset are UTC. The list shows 50 executions a page, with an **Older** link to the next page.
 
-When the filter's state is `DeadLettered`, a user with `jobs:write` also sees **Retry all** and how many jobs it would replay (only the jobs the [rules](security.md#rules-for-single-jobs) let the user retry are counted): it replays every dead-lettered job that matches the filter, not only the page shown, through `IJobScheduler.RetryManyAsync` (see [Execution](execution.md#replay-dead-lettered-jobs-in-bulk)). Each replay is recorded in the audit log with the operator's identity.
+When the filter's state is `DeadLettered`, a user with `jobs:write` also sees **Retry all** and how many jobs it would replay (only the jobs the [rules](security.md#rules-for-single-jobs) let the user retry are counted): it replays every dead-lettered job that matches the filter, not only the page shown, through `IJobScheduler.RetryManyAsync` (see [Execution](execution.md#change-many-jobs-at-once)). Each replay is recorded in the audit log with the operator's identity.
 
 ## Audit log
 
-The audit page, at `<dashboard path>/audit`, lists the audit log newest first: every action taken from code, the dashboard or the MCP server, with its time, the actor's identity, the source (`code`, `dashboard` or `mcp`), the action, the target, the result and the arguments. It shows 50 entries a page, with an **Older** link to the next page.
+The audit page, at `<dashboard path>/audit`, lists the audit log newest first: every action taken from code, the dashboard, the MCP server or the HTTP API, with its time, the actor's identity, the source (`code`, `dashboard`, `mcp` or `api`), the action, the target, the result and the arguments. It shows 50 entries a page, with an **Older** link to the next page.
 
 It has the same kind of filter as the executions list, also carried by the query string: actor, source, action, target and a time range, for example `/cronlyn/audit?actor=alice@example.com&source=dashboard`. Actor, source, action and target match exactly.
 
@@ -75,14 +84,14 @@ Secrets in log lines, logged exceptions and attempt errors (passwords, keys and 
 
 ## Actions
 
-- **Retry** a dead-lettered job: a new attempt is enqueued. **Retry all** replays every dead-lettered job that matches the filter; see [Search and filter](#search-and-filter).
+- **Retry** a dead-lettered job, or **Run again** a succeeded, cancelled, expired or skipped one: a new attempt is enqueued. **Retry all** replays every dead-lettered job that matches the filter; see [Search and filter](#search-and-filter).
 - **Cancel** a running or waiting job.
 - **Delete** a job. Delete asks first, in the page: **Delete for good** or **Keep it** (Escape keeps it too).
-- **Trigger** a recurring job now, **pause** or **resume** it, or **change its schedule**; see [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime).
+- **Trigger** a recurring job now, **pause** or **resume** it, or **change its schedule**; see [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime). **Pause** has an optional reason field; a paused job's page shows "Paused by `alice@example.com` 2 h ago: Waiting for the schema migration".
 - **Why it does not run**: a job's page lists what holds it back (paused, queue paused, missed occurrence, holiday, no node with its role, a limit, not due yet), checked every second; see [Why didn't a job run?](execution.md#why-didnt-a-job-run). Read-only.
 - **Backfill** a past range of a recurring job from its page: times in UTC, **Preview** lists how many occurrences the range holds, **Backfill** creates the missing executions; see [Backfill a past range](scheduling.md#backfill-a-past-range).
-- **Pause** or **resume** a whole queue, from the Queues panel of the home page; see [Pause a queue](execution.md#pause-a-queue). The panel lists the queues this app knows, highest priority first.
-- **Approve or reject** an approval request: an agent's destructive call, see [MCP server](mcp.md#human-approval-for-destructive-actions), or a workflow's approval step, see [Workflows](workflows.md#wait-for-human-approval). The approval list shows the pending requests, newest first, and each request has its page at `<dashboard path>/approvals/<id>`. Only a user with `approvals:decide` (without `cronlyn.Security`: a user in the role `CronlynApprover`) sees the **Approve** and **Reject** buttons, with an optional comment, and the server refuses anyone else with `CRN-APPROVAL-FORBIDDEN`.
+- **Pause** or **resume** a whole queue, from the Queues panel of the home page, with an optional reason; see [Pause a queue](execution.md#pause-a-queue). The panel lists the queues this app knows, highest priority first, and shows a paused queue as "Paused by `alice@example.com` 2 h ago: Mail provider outage".
+- **Approve or reject** an approval request: an agent's destructive call, see [MCP server](mcp.md#human-approval), or a workflow's approval step, see [Workflows](workflows.md#wait-for-human-approval). The approval list shows the pending requests, newest first, and each request has its page at `<dashboard path>/approvals/<id>`. Only a user with `approvals:decide` (without `cronlyn.AddSecurity`: a user in the role `CronlynApprover`) sees the **Approve** and **Reject** buttons, with an optional comment, and the server refuses anyone else with `CRN-APPROVAL-FORBIDDEN`.
 - **Explain** a failure, from a failed or dead-lettered execution's page: its summary, probable cause and suggested fixes, written by the registered `IFailureExplainer` (an LLM with `Cronlyn.AI`, rules otherwise, secrets redacted); see [Failure diagnosis](mcp.md#failure-diagnosis). It changes nothing, so `jobs:read` is enough.
 
 Every action that changes a job is recorded in the audit log with the operator's identity; see [Audit log](#audit-log).

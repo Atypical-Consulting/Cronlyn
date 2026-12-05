@@ -39,12 +39,47 @@ Without `job.Retry`, a job uses 5 attempts, exponential from 2 seconds, with 20%
 
 A dead-lettered job stays in storage, with every attempt and its exception. An operator replays it from the [dashboard](dashboard.md), an agent through the `retry_job` MCP tool, or code with `IJobScheduler.RetryAsync(jobId)`. A replay starts a fresh retry budget: the job gets the policy's attempts again, and `Attempt` keeps counting (after 5 attempts, the replay is attempt 6). Every replay is recorded in the audit log.
 
-### Replay dead-lettered jobs in bulk
+`RetryAsync` runs any finished job again, not only a dead-lettered one: a succeeded import that read bad data, a cancelled or expired job. It returns false, and changes nothing, for a job still waiting or running, or one that does not exist. A replayed job has no time-to-live left: an expired job would otherwise expire again at once.
 
-After an outage, many jobs can be dead-lettered at once. `IJobScheduler.RetryManyAsync` replays every dead-lettered job that matches a filter and returns how many it replayed:
+## Change a pending job
 
 ```csharp
-var replayed = await jobs.RetryManyAsync(new RetryFilter
+var moved = await jobs.UpdateAsync(reminderId, runAt: meeting.Start.AddMinutes(-15), payload: new ReminderPayload(meeting.Id, "Room changed"));
+```
+
+`UpdateAsync` changes the due time, the payload, or both, of a job that has not started (`Scheduled` or `Enqueued`); a null argument leaves its field as it is. It returns false, and changes nothing, once the job has started or finished, or when it does not exist. The payload is checked against the job's payload type, as `EnqueueAsync<TJob>` does, and a `JsonElement` is taken as JSON. A due time in the past makes the job due now. Each change is recorded in the audit log (`update`). Agents have the MCP tool [`update_job`](mcp.md#tools), with a dry run. To update the job behind an idempotency key instead of an id, see [Debounce](#debounce).
+
+## Wait for a job
+
+```csharp
+var id = await jobs.TriggerRecurringAsync("nightly-report");
+var run = await jobs.WaitForCompletionAsync(id, timeout: TimeSpan.FromMinutes(5));
+if (run is { State: JobState.Succeeded })
+{
+    // the report is ready
+}
+```
+
+`WaitForCompletionAsync` returns the job once it is finished (`run.IsFinished`: `Succeeded`, `Skipped`, `Expired`, `Cancelled` or `DeadLettered`), or when the timeout elapses, in whatever state it is then; a timeout is not an exception. It returns null when the job does not exist or was deleted meanwhile. A job waiting for its next retry has not finished. It reads the storage at the node polling interval (every second), so it sees a job run by any node, and it follows the registered `TimeProvider`, so a test drives it with a fake clock. The `CancellationToken` stops the wait itself, not the job.
+
+## Change many jobs at once
+
+Three calls take a `JobFilter` and change every job that matches, returning how many they changed:
+
+| Call | Without `State` | With `State` |
+| --- | --- | --- |
+| `RetryManyAsync` | Dead-lettered jobs | Finished jobs in that state, as `RetryAsync` |
+| `CancelManyAsync` | Waiting and running jobs, as `CancelAsync` | Only `Scheduled`, `Enqueued` or `Running`; a finished state throws `ArgumentException` |
+| `DeleteManyAsync` | Jobs in any state | Jobs in that state |
+
+Every criterion of `JobFilter` is optional and they combine: `JobName`, `Queue` and `RecurringJobName` match exactly, `NodeId` is the node that claimed the job last, and the time range is on the job's creation time, `CreatedBefore` excluded. Each job gets its own audit entry (`retry`, `cancel`, `delete`), so the log answers "who did this to this job" for every job. A job another caller changes at the same time is skipped and not counted.
+
+### Replay dead-lettered jobs in bulk
+
+After an outage, many jobs can be dead-lettered at once:
+
+```csharp
+var replayed = await jobs.RetryManyAsync(new JobFilter
 {
     JobName = "sync-invoices",
     CreatedAtOrAfter = DateTimeOffset.Parse("2026-12-04T11:00:00Z"),
@@ -52,7 +87,27 @@ var replayed = await jobs.RetryManyAsync(new RetryFilter
 });
 ```
 
-Every criterion is optional and they combine; the name and queue match exactly, the time range is on the job's creation time, `CreatedBefore` excluded. Each job gets a fresh retry budget, as with `RetryAsync`, and its own `retry` entry in the audit log, so the log answers "who replayed this job" for every job. A job that another caller replays at the same time is skipped and not counted. The dashboard's **Retry all** and the MCP tool `retry_jobs` replay through the same rules.
+Each job gets a fresh retry budget, as with `RetryAsync`. Give a `State` to run again other finished jobs, for example every `import-catalog` that succeeded with bad data since yesterday.
+
+### Cancel or delete many jobs
+
+```csharp
+var cancelled = await jobs.CancelManyAsync(new JobFilter { JobName = "send-newsletter", State = JobState.Enqueued });
+var deleted = await jobs.DeleteManyAsync(new JobFilter { JobName = "import-catalog", CreatedBefore = DateTimeOffset.Parse("2026-12-03T00:00:00Z") });
+```
+
+Both refuse a filter with no criterion (`ArgumentException`): changing every job has to be spelled out.
+
+### Read jobs a page at a time
+
+```csharp
+var page = await jobs.QueryJobsAsync(new JobFilter { JobName = "import-catalog", State = JobState.Succeeded }, limit: 100);
+// page.Items, then QueryJobsAsync(filter, page.NextCursor) until NextCursor is null
+```
+
+Pages come newest first (by creation time, then id), 50 jobs by default, at most 500.
+
+The dashboard's **Retry all**, the MCP tools `retry_jobs` and `cancel_jobs`, and the HTTP API's [bulk routes](api.md#bulk-routes) go through the same rules, a page of at most 50 jobs per call.
 
 ## Idempotency keys
 
@@ -84,7 +139,7 @@ Pass the `CancellationToken` to every async call, or timeouts and cancellation c
 
 ## Cancellation
 
-`IJobScheduler.CancelAsync(jobId)` cancels a job. A job that has not started yet never runs. If it is running, its `CancellationToken` is signalled within a second, on whichever node runs it. The job's state becomes `Cancelled`. The request is kept in the storage: if the node running the job cannot hear it (cut off, then declared dead) and the job is released, the next attempt is cancelled the same way, on the node that picked it up.
+`IJobScheduler.CancelAsync(jobId)` cancels a job and returns what it did: `CancelResult.Cancelled` when the job had not started (it never runs), `Requested` when it is running (its `CancellationToken` is signalled within a second, on whichever node runs it, and its state becomes `Cancelled`), `AlreadyFinished` or `NotFound`, which change nothing. The request is kept in the storage: if the node running the job cannot hear it (cut off, then declared dead) and the job is released, the next attempt is cancelled the same way, on the node that picked it up.
 
 ## Graceful shutdown
 
@@ -135,11 +190,11 @@ Queues are listed by priority: a free worker always takes the next job from `cri
 ### Pause a queue
 
 ```csharp
-await jobs.PauseQueueAsync("emails");   // no job of "emails" starts, on any node
+await jobs.PauseQueueAsync("emails", reason: "Mail provider outage, INC-4521"); // no job of "emails" starts, on any node
 await jobs.ResumeQueueAsync("emails");  // its waiting jobs start again, in their usual order
 ```
 
-A paused queue still accepts jobs: they wait, and their [time-to-live](#time-to-live) keeps running. Running jobs finish. Every node reads which queues are paused at each poll, so a pause holds on all nodes within a second. `GetQueuesAsync` lists the queues the application knows (`Queues`, the queues of its jobs and `default`), in priority order, each with `IsPaused`. Each pause and resume is recorded in the audit log (`pause-queue`, `resume-queue`, the queue as target). The dashboard home page has the same **Pause** and **Resume** buttons, and agents have the MCP tool [`pause_queue`](mcp.md#tools). Pausing one recurring job instead is in [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime).
+A paused queue still accepts jobs: they wait, and their [time-to-live](#time-to-live) keeps running. Running jobs finish. Every node reads which queues are paused at each poll, so a pause holds on all nodes within a second. `GetQueuesAsync` lists the queues the application knows (`Queues`, the queues of its jobs and `default`), in priority order, each with `IsPaused` and, while paused, `PauseReason`, `PausedBy` and `PausedAt`. The reason is optional, at most 500 characters, and cleared on resume; the dashboard, the MCP tools `list_queues` and `get_health`, the API and the diagnosis show it. Each pause and resume is recorded in the audit log (`pause-queue`, `resume-queue`, the queue as target, the reason in the arguments). The dashboard home page has the same **Pause** and **Resume** buttons, and agents have the MCP tool [`pause_queue`](mcp.md#tools). Pausing one recurring job instead is in [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime).
 
 ### Share the workers between tenants
 
@@ -177,12 +232,12 @@ foreach (var finding in diagnosis.Findings)
 
 | Check | Found when |
 | --- | --- |
-| `Paused` | The recurring job is paused |
-| `QueuePaused` | The job's [queue is paused](#pause-a-queue) |
+| `Paused` | The recurring job is paused; the finding gives who paused it, when, and the reason |
+| `QueuePaused` | The job's [queue is paused](#pause-a-queue), with its reason |
 | `Misfired` | The recurring job's last occurrence has no execution: missed while no node was up, and not caught up by the [misfire policy](scheduling.md#misfires) |
 | `OverlapSkipped` | The last occurrence was skipped because the previous run was still running |
 | `Holiday` | The last occurrence fell on a [date the job skips](scheduling.md#holidays-and-calendars) |
-| `NoLiveNode` | No node is alive, or none has the roles the job requires |
+| `NoLiveNode` | No node is alive, none has the roles the job requires, or none [claims its queue](storage-and-clustering.md#queues-per-node) |
 | `ConcurrencyLimit` | The job already runs its `MaxConcurrency` executions |
 | `RateLimit` | The job's [rate limit](#rate-limits) is reached for the current window, or held its last attempt back |
 | `LlmRateLimit` | The model's tokens per minute, the provider's HTTP 429 or a batch window held the last attempt back ([LLM jobs](llm-jobs.md)) |

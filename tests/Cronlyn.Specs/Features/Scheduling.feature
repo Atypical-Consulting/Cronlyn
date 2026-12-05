@@ -100,6 +100,20 @@ Feature: Scheduling
     And the clock advances by 1 day
     Then "nightly-report" has run 1 time
 
+  Scenario: Pause a recurring job with a reason
+    Given "nightly-report" runs with cron "0 2 * * *"
+    When I pause "nightly-report" with the reason "Waiting for the schema migration"
+    Then the recurring job "nightly-report" is paused with the reason "Waiting for the schema migration"
+    And the diagnosis of "nightly-report" says it is paused, with that reason
+    When I resume "nightly-report"
+    Then the recurring job "nightly-report" has no pause reason
+
+  Scenario: A pause reason is at most 500 characters
+    Given "nightly-report" runs with cron "0 2 * * *"
+    When I pause "nightly-report" with a reason of 501 characters
+    Then an ArgumentException is thrown
+    And "nightly-report" is not paused
+
   Scenario: Skip a recurring job on given dates
     Given the current time is 2026-12-24T12:00:00Z
     And "nightly-report" runs with cron "0 2 * * *", except on 2026-12-25

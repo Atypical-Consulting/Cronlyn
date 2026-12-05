@@ -23,7 +23,7 @@ builder.Build().Run();
 
 `WithCronlynDashboard()` adds a "Cronlyn dashboard" link to the resource in the Aspire dashboard, for each of its HTTP and HTTPS endpoints: the endpoint's address followed by `/cronlyn`. If the app maps the dashboard elsewhere (`app.MapCronlynDashboard("/ops/jobs")`), pass the same path: `.WithCronlynDashboard("/ops/jobs")`.
 
-The link opens the dashboard; it does not sign you in. Without `cronlyn.Security`, the dashboard accepts local requests only, which is what the Aspire dashboard opens on your machine. See [Dashboard](dashboard.md) and [Security](security.md).
+The link opens the dashboard; it does not sign you in. Without `cronlyn.AddSecurity`, the dashboard accepts local requests only, which is what the Aspire dashboard opens on your machine. See [Dashboard](dashboard.md) and [Security](security.md).
 
 Storage is your app's choice as usual: a database or a Redis resource of the AppHost, passed with `WithReference`, whose connection string the worker reads (`cronlyn.UseRedis(builder.Configuration.GetConnectionString("cronlyn")!)`). See [Storage and clustering](storage-and-clustering.md).
 

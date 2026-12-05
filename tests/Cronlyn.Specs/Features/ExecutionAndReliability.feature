@@ -38,6 +38,72 @@ Feature: Execution and reliability
     And the other dead-lettered jobs are left as they are
     And each replay is recorded in the audit log
 
+  Scenario: Run a succeeded job again
+    Given "import-catalog" succeeded after 1 attempt
+    When I retry "import-catalog" through IJobScheduler
+    Then the call returns true
+    And a new attempt is enqueued with attempt number 2
+    And the action is recorded in the audit log
+
+  Scenario: Retrying a job that has not finished does nothing
+    Given "import-catalog" is running
+    When I retry "import-catalog" through IJobScheduler
+    Then the call returns false
+    And "import-catalog" is still running
+
+  Scenario: Cancel the waiting jobs that match a filter
+    Given 3 "send-newsletter" jobs are enqueued
+    And 1 "send-invoice-reminder" job is enqueued
+    When I cancel the "send-newsletter" jobs through IJobScheduler
+    Then the call returns 3
+    And the 3 "send-newsletter" jobs are cancelled
+    And "send-invoice-reminder" is still enqueued
+    And each cancellation is recorded in the audit log
+
+  Scenario: Delete the jobs that match a filter
+    Given these jobs:
+      | job            | state        | created at           |
+      | import-catalog | Succeeded    | 2026-12-01T10:00:00Z |
+      | import-catalog | DeadLettered | 2026-12-02T10:00:00Z |
+      | import-catalog | Succeeded    | 2026-12-04T10:00:00Z |
+    When I delete the "import-catalog" jobs created before 2026-12-03T00:00:00Z through IJobScheduler
+    Then the call returns 2
+    And only the "import-catalog" job created at 2026-12-04T10:00:00Z is still stored
+
+  Scenario: Bulk cancel and delete refuse an empty filter
+    Given 3 "send-newsletter" jobs are enqueued
+    When I delete the jobs that match an empty filter through IJobScheduler
+    Then an ArgumentException is thrown
+    And the 3 jobs are still enqueued
+
+  Scenario: Move a pending job and change its payload
+    Given the current time is 2026-12-04T10:00:00Z
+    And "send-reminder" is scheduled for 2026-12-04T15:00:00Z with the payload {"text":"Meeting at 4"}
+    When I update "send-reminder" to run at 2026-12-04T16:45:00Z with the payload {"text":"Meeting at 5"} through IJobScheduler
+    Then the call returns true
+    And "send-reminder" is due at 2026-12-04T16:45:00Z with the payload {"text":"Meeting at 5"}
+    And the action is recorded in the audit log
+
+  Scenario: A job that has started cannot be updated
+    Given "import-catalog" is running
+    When I update "import-catalog" to run at 2026-12-04T16:45:00Z through IJobScheduler
+    Then the call returns false
+
+  Scenario: Wait for one job's outcome
+    Given "generate-report" is enqueued and takes 10 seconds
+    When I wait for "generate-report" with a timeout of 1 minute
+    Then the wait returns after 10 seconds with the state "Succeeded"
+
+  Scenario: A wait that times out returns the job as it is
+    Given "generate-report" is enqueued and takes 2 minutes
+    When I wait for "generate-report" with a timeout of 1 minute
+    Then the wait returns after 1 minute with the state "Running"
+
+  Scenario: A job waiting for a retry has not finished
+    Given "sync-invoices" fails on its first attempt and succeeds on its second, 2 seconds later
+    When I wait for "sync-invoices" with a timeout of 1 minute
+    Then the wait returns with the state "Succeeded" and 2 attempts
+
   Scenario: Deduplicate with an idempotency key
     Given the current time is 2026-12-04T10:00:00Z
     And "charge-order" was enqueued with idempotency key "order-981"
@@ -133,6 +199,14 @@ Feature: Execution and reliability
     And the action is recorded in the audit log
     When I resume the queue "emails"
     Then "send-newsletter" has run 2 times
+
+  Scenario: Pause a queue with a reason
+    Given the current time is 2026-12-04T10:00:00Z
+    When "alice@example.com" pauses the queue "emails" with the reason "Mail provider outage, INC-4521"
+    Then the queues list "emails" as paused by "alice@example.com" at 2026-12-04T10:00:00Z with the reason "Mail provider outage, INC-4521"
+    And the audit log records the reason with the pause
+    When I resume the queue "emails"
+    Then the queues list "emails" as not paused, with no reason
 
   @v2
   Scenario: Share the workers fairly between tenants

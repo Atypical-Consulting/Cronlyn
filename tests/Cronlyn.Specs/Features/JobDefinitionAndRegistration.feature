@@ -15,6 +15,30 @@ Feature: Job definition and registration
     When the project is compiled
     Then the build fails with diagnostic "CRN001: Duplicate job name 'send-welcome-email'"
 
+  Scenario: Register a job as a delegate
+    Given the code registers the delegate job "send-sms" with cronlyn.AddJob and a lambda taking an SmsPayload, the JobContext and the CancellationToken
+    When "send-sms" is enqueued by name with an SmsPayload for "+32470000000"
+    Then the lambda runs once with that payload
+    And the job state is "Succeeded"
+
+  Scenario: Register a delegate job without a payload on a schedule
+    Given the current time is 2026-12-04T10:00:00Z
+    And the code registers the delegate job "purge-temp-files" with a lambda taking the JobContext and the CancellationToken, on cron "0 * * * *"
+    When the clock advances by 2 hours
+    Then "purge-temp-files" has run 2 times
+
+  Scenario: A delegate job resolves its services from the execution's scope
+    Given the delegate job "send-sms" resolves ISmsSender from context.Services
+    And ISmsSender is registered as scoped
+    When "send-sms" runs twice
+    Then each execution receives its own ISmsSender instance
+
+  Scenario: Reject a delegate job whose name is taken by a job class
+    Given a job class declares the name "send-sms"
+    And the code registers the delegate job "send-sms"
+    When the project is compiled
+    Then the build fails with diagnostic "CRN001: Duplicate job name 'send-sms'"
+
   Scenario: Resolve job dependencies from the DI container
     Given "send-welcome-email" requires an IEmailSender in its constructor
     And IEmailSender is registered as scoped
@@ -32,6 +56,12 @@ Feature: Job definition and registration
   Scenario: Run in a NativeAOT published application
     Given an application published with PublishAot=true
     When a job is enqueued
+    Then the job state is "Succeeded"
+    And the publish step emits no trimming or AOT warnings from the Cronlyn package
+
+  Scenario: Run a delegate job in a NativeAOT published application
+    Given an application published with PublishAot=true that registers the delegate job "send-sms" with an SmsPayload
+    When "send-sms" is enqueued by name
     Then the job state is "Succeeded"
     And the publish step emits no trimming or AOT warnings from the Cronlyn package
 

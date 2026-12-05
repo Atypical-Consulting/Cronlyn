@@ -81,8 +81,8 @@ builder.Services.AddCronlyn(cronlyn =>
 {
     cronlyn.UseEntityFrameworkCore<AppDbContext>();
     cronlyn.AddSendWelcomeEmailJob();
+    cronlyn.AddDashboard();
 });
-builder.Services.AddCronlynDashboard();
 
 var app = builder.Build();
 
@@ -112,7 +112,7 @@ public sealed class NightlyReport(ReportService reports) : IJob
 cronlyn.AddNightlyReportJob(job => job.RunOn("0 2 * * *", timeZone: "Europe/Brussels"));
 ```
 
-**6. Open the dashboard** at `/cronlyn`. Until you configure `cronlyn.Security` it only answers requests from the local machine; [protect it](https://atypical-consulting.github.io/Cronlyn/docs/security.html) before you deploy.
+**6. Open the dashboard** at `/cronlyn`. Until you configure `cronlyn.AddSecurity` it only answers requests from the local machine; [protect it](https://atypical-consulting.github.io/Cronlyn/docs/security.html) before you deploy.
 
 Prefer a ready-made project? The template creates a worker with a sample job, SQLite storage, the dashboard and the MCP server (`--storage postgres|sqlserver|mysql|redis|inmemory`, `--no-dashboard`, `--no-mcp` and `--ai` change that), and two item templates add jobs:
 

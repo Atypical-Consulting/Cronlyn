@@ -1,18 +1,21 @@
 # Cronlyn.Dashboard
 
-A real-time Blazor dashboard for Cronlyn, free and open source. Operators see every job, retry or cancel it, and follow executions, logs and progress live. It uses your application's authentication and the permissions you map in `cronlyn.Security` (the same model as the MCP server), with an optional OpenID Connect sign-in preset; until you configure it, it only answers requests from the local machine. It runs on Blazor Server, which is not NativeAOT-compatible: an AOT app hosts the dashboard in a separate process on the same storage.
+A real-time Blazor dashboard for Cronlyn, free and open source. Operators see every job, retry or cancel it, and follow executions, logs and progress live. It uses your application's authentication and the permissions you map in `cronlyn.AddSecurity` (the same model as the MCP server), with an optional OpenID Connect sign-in preset; until you configure it, it only answers requests from the local machine. It runs on Blazor Server, which is not NativeAOT-compatible: an AOT app hosts the dashboard in a separate process on the same storage.
 
 ```bash
 dotnet add package Cronlyn.Dashboard --prerelease
 ```
 
 ```csharp
-builder.Services.AddCronlyn(cronlyn => cronlyn.Security(s =>
+builder.Services.AddCronlyn(cronlyn =>
 {
-    s.MapRole("ops-admin", CronlynPermissions.All);
-    s.MapRole("ops-viewer", CronlynPermissions.JobsRead | CronlynPermissions.AuditRead);
-}));
-builder.Services.AddCronlynDashboard();
+    cronlyn.AddDashboard();
+    cronlyn.AddSecurity(s =>
+    {
+        s.MapRole("ops-admin", CronlynPermissions.All);
+        s.MapRole("ops-viewer", CronlynPermissions.JobsRead | CronlynPermissions.AuditRead);
+    });
+});
 
 var app = builder.Build();
 app.MapCronlynDashboard();

@@ -89,7 +89,7 @@
       "sublabel": "IJobScheduler.EnqueueAsync",
       "row": 1,
       "col": 1,
-      "explanation": "Enqueues, schedules and replays jobs. With the EF Core provider, enqueueing joins your DbContext transaction. An app registered with AddCronlynClient only enqueues and never runs jobs.",
+      "explanation": "Enqueues, schedules and replays jobs. With the EF Core provider, enqueueing joins your DbContext transaction. An app registered with AddCronlynClient only enqueues and never runs jobs; with UseApi it goes through a node's HTTP API and holds no storage credentials.",
       "size": [
         180,
         64
@@ -116,7 +116,7 @@
       "sublabel": "/cronlyn/mcp",
       "row": 3,
       "col": 1,
-      "explanation": "MCP server for agents: read-only without cronlyn.Security; with it, each tool needs its permission (from roles, scopes, claims or an API key). API keys are stored as SHA-256, compared in constant time and audited as api-key:<name>. Dry runs, every call audited, secrets redacted. API keys authenticate only on the MCP endpoint, even when they are the app's only scheme. An approved destructive call is single-use and tied to the agent that asked and to the exact tool and arguments; nobody approves their own request.",
+      "explanation": "MCP server for agents, 22 tools: read-only without cronlyn.AddSecurity; with it, each tool needs its permission (from roles, scopes, claims or an API key). Exposed job types, approvals (by action, bulk tools included) and the change cap come from AddSecurity and hold for the HTTP API too. Dry runs, every call audited, secrets redacted. An approved call is single-use and tied to the agent that asked and to the exact tool and arguments; nobody approves their own request.",
       "size": [
         180,
         64
@@ -227,6 +227,34 @@
         180,
         64
       ]
+    },
+    {
+      "id": "scripts",
+      "type": "external",
+      "icon": "start",
+      "label": "Scripts and tools",
+      "sublabel": "any HTTP client",
+      "row": 4,
+      "col": 0,
+      "explanation": "CI pipelines, scripts, other languages and internal tools, through the HTTP API and its OpenAPI document.",
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
+      "id": "api",
+      "type": "security",
+      "label": "Cronlyn.Api",
+      "sublabel": "/cronlyn/api/v1",
+      "row": 4,
+      "col": 1,
+      "explanation": "HTTP API: the operations of the dashboard and MCP over REST, with the same permissions, rules, dry runs, approvals, change cap and audit (source api). ProblemDetails errors carry the CRN codes; cursor pages; OpenAPI document; server-sent events. Hosts the API key scheme (SHA-256, constant-time, audited as api-key:<name>), accepted by the MCP endpoint and the API only. NativeAOT compatible.",
+      "size": [
+        180,
+        64
+      ],
+      "tag": "permissions"
     }
   ],
   "boundaries": [
@@ -236,7 +264,8 @@
       "wraps": [
         "client",
         "dashboard",
-        "mcp"
+        "mcp",
+        "api"
       ]
     },
     {
@@ -351,6 +380,19 @@
       "to": "storage",
       "label": "step results",
       "variant": "dashed"
+    },
+    {
+      "id": "script-call",
+      "from": "scripts",
+      "to": "api",
+      "label": "JWT or API key",
+      "variant": "security"
+    },
+    {
+      "id": "api-store",
+      "from": "api",
+      "to": "storage",
+      "label": "routes, audited"
     }
   ],
   "cards": [

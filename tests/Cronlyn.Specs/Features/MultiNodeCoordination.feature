@@ -35,6 +35,14 @@ Feature: Multi-node coordination
     When "generate-pdf" is enqueued
     Then it only runs on "worker-1"
 
+  Scenario: Restrict a node to some queues
+    Given the queues are declared in the order "critical", "default", "bulk"
+    And node "api-1" claims the queues "critical" and "default"
+    And node "worker-1" claims the queue "bulk"
+    When 10 jobs are enqueued on each queue
+    Then every "bulk" job runs on "worker-1"
+    And every "critical" and "default" job runs on "api-1"
+
   Scenario: Enqueue-only clients
     Given an application configured with Cronlyn in client mode
     When it enqueues a job

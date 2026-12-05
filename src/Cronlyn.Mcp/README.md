@@ -9,9 +9,10 @@ dotnet add package Cronlyn.Mcp --prerelease
 ```csharp
 builder.Services.AddCronlyn(cronlyn =>
 {
-    cronlyn.AddMcp(mcp => mcp.ExposeJobs("send-reminder", "generate-report"));
-    cronlyn.Security(s =>
+    cronlyn.AddMcp();
+    cronlyn.AddSecurity(s =>
     {
+        s.ExposeJobs("send-reminder", "generate-report"); // the job types agents may schedule
         s.MapScope("cronlyn.write", CronlynPermissions.JobsRead | CronlynPermissions.JobsWrite);
         s.AddApiKeys(builder.Configuration.GetSection("Cronlyn:ApiKeys")); // name, SHA-256 hash, permissions
     });

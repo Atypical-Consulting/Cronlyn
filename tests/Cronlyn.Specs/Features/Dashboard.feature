@@ -4,6 +4,35 @@ Feature: Dashboard
   I want a real-time web dashboard
   So that I can see and act on jobs without writing code
 
+  Scenario: Mapping the dashboard without registering it says which call is missing
+    Given an application that calls AddCronlyn without AddDashboard
+    When it calls app.MapCronlynDashboard()
+    Then startup fails with "The Cronlyn dashboard is not registered: call cronlyn.AddDashboard() in AddCronlyn."
+
+  Scenario: Mapping the dashboard without AddCronlyn says which call is missing
+    Given an application that does not call AddCronlyn
+    When it calls app.MapCronlynDashboard()
+    Then startup fails with "Cronlyn is not registered: call builder.Services.AddCronlyn(...) before app.MapCronlynDashboard()."
+
+  Scenario: Pause a queue with a reason from the dashboard
+    Given the current time is 2026-12-04T10:00:00Z
+    And "send-newsletter" runs on the queue "emails"
+    When "alice@example.com" pauses the queue "emails" on the dashboard with the reason "Mail provider outage"
+    And the clock advances by 2 hours
+    Then the queues panel shows "emails" as "Paused by alice@example.com 2 h ago: Mail provider outage"
+
+  Scenario: See what needs attention on the home page
+    Given "sync-invoices" has 2 dead-lettered jobs
+    And the queue "emails" is paused with the reason "Mail provider outage"
+    When an operator opens "/cronlyn"
+    Then the "Needs attention" panel lists the paused queue "emails" with its reason and the 2 dead-lettered "sync-invoices" jobs
+
+  Scenario: Run a succeeded job again from the dashboard
+    Given "import-catalog" succeeded after 1 attempt
+    When an operator clicks "Run again"
+    Then a new attempt is enqueued with attempt number 2
+    And the action is recorded in the audit log with the operator's identity
+
   Scenario: See live job activity
     Given the dashboard is mapped at "/cronlyn"
     When a job starts, succeeds or fails

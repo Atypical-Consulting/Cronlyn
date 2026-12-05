@@ -20,6 +20,11 @@ Feature: Roslyn analyzers and code fixes
     When the project is compiled
     Then the build fails with diagnostic "CRN030: Payload type must be JSON serializable"
 
+  Scenario: Detect a delegate job whose lambda does not declare its parameter types
+    Given the code registers the delegate job "send-sms" with the lambda "async (payload, context, cancellationToken) => await Task.CompletedTask"
+    When the project is compiled
+    Then the build fails with diagnostic "CRN040: A delegate job's lambda must declare its parameter types: (TPayload payload, JobContext context, CancellationToken cancellationToken)"
+
   Scenario: Detect a payload that does not match the job
     Given "send-welcome-email" takes a WelcomeEmailPayload
     And the code enqueues "send-welcome-email" with an OrderPayload
