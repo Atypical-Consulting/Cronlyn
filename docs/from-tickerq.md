@@ -47,11 +47,11 @@ public class OrderJobs(ILogger<OrderJobs> logger)
 ```
 
 ```csharp
-cronlyn.AddChargeOrderJob(job => job.MaxConcurrency = 2);
+cronlyn.AddChargeOrderJob(job => job.MaxConcurrency = 2); // maxConcurrency moves from the attribute to the registration
 
 public sealed record ChargeOrderPayload(int OrderId);
 
-[CronlynJob("charge-order")]
+[CronlynJob("charge-order")] // the function name becomes the job name, stored with every job
 public sealed class ChargeOrder(ILogger<ChargeOrder> logger) : IJob<ChargeOrderPayload>
 {
     public Task ExecuteAsync(ChargeOrderPayload payload, JobContext context, CancellationToken cancellationToken)
@@ -80,6 +80,7 @@ if (!result.IsSucceeded)
 ```
 
 ```csharp
+// Typed by the job class, no function name string; a refused call throws instead of returning a result to check.
 JobId id = await jobs.EnqueueAsync<ChargeOrder>(new ChargeOrderPayload(981));
 await jobs.ScheduleAsync<ChargeOrder>(new ChargeOrderPayload(981), TimeSpan.FromMinutes(10));
 ```
@@ -120,6 +121,7 @@ if (!result.IsSucceeded)
 ```
 
 ```csharp
+// Created at runtime and named, so a second call updates it instead of adding a duplicate.
 RecurringJobChange change = await jobs.AddOrUpdateRecurringAsync<SyncCustomer>(
     "sync-customer-42",
     new RecurringSchedule { Cron = "0 6 * * 1-5", TimeZone = "Europe/Brussels" },
@@ -142,6 +144,7 @@ await manager.AddAsync(new TimeTickerEntity
 ```
 
 ```csharp
+// 5 attempts in all (TickerQ's 4 retries plus the first run), 2 s, 4 s, 8 s, 16 s apart, give or take 20%.
 cronlyn.AddChargeOrderJob(job => job.Retry = RetryPolicy.Exponential(
     attempts: 5, initialDelay: TimeSpan.FromSeconds(2), jitter: 0.2));
 ```
@@ -184,7 +187,7 @@ var scheduled = await timeTickerManager.AddChainAsync(
 ```csharp
 await jobs.Chain()
     .Then<ImportCatalog>(new ImportCatalogPayload("eu"))
-    .Then<RebuildSearchIndex>()
+    .Then<RebuildSearchIndex>() // enqueued once ImportCatalog succeeds, with its result as payload
     .EnqueueAsync();
 ```
 
@@ -209,12 +212,12 @@ app.UseTickerQ();
 ```csharp
 builder.Services.AddCronlyn(cronlyn =>
 {
-    cronlyn.UseEntityFrameworkCore<AppDbContext>();
-    cronlyn.AddDashboard();
+    cronlyn.UseEntityFrameworkCore<AppDbContext>(); // your DbContext, Cronlyn's tables in the cronlyn schema
+    cronlyn.AddDashboard();                         // part of Cronlyn, MIT
 });
 
 var app = builder.Build();
-app.MapCronlynDashboard();
+app.MapCronlynDashboard(); // at /cronlyn; local requests only until cronlyn.AddSecurity
 ```
 
 TickerQ adds its mappings through a model customizer, in the schema `ticker` by default ([TickerQ docs](https://tickerq.net/docs/5.x/entity-framework)). Cronlyn's come from `modelBuilder.ApplyCronlynConfiguration()` in `OnModelCreating`, in the schema `cronlyn`; both are created by an EF Core migration you generate ([EF Core migrations](storage-and-clustering.md#ef-core-migrations)).

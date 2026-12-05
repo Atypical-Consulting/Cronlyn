@@ -44,6 +44,25 @@
     addEventListener('scroll', function () { if (!queued) { queued = true; requestAnimationFrame(function () { queued = false; spy(); }); } }, { passive: true });
     spy();
   }
+  // ---------------------------------------------------------------- docs menu: the groups a reader opens or closes stay so
+  // The current page's group is always open; the others keep the last state the reader gave them (closed by default).
+  // The desktop menu and the mobile one show the same groups, so a toggle in one is mirrored in the other.
+  var KEY = 'cronlyn.docs.groups', groups = [].slice.call(document.querySelectorAll('details.side__g'));
+  if (groups.length) {
+    var saved = {};
+    try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* storage off: defaults only */ }
+    groups.forEach(function (g) {
+      var sec = g.getAttribute('data-sec');
+      if (!g.querySelector('[aria-current="page"]') && sec in saved) g.open = saved[sec];
+      g.addEventListener('toggle', function () {
+        if (g.querySelector('[aria-current="page"]')) return;
+        saved[sec] = g.open;
+        groups.forEach(function (o) { if (o !== g && o.getAttribute('data-sec') === sec && o.open !== g.open) o.open = g.open; });
+        try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* storage off */ }
+      });
+    });
+  }
+
   // The mobile contents closes once a section is picked.
   [].forEach.call(document.querySelectorAll('.mtoc a'), function (a) {
     a.addEventListener('click', function () { a.closest('details').open = false; });
@@ -53,9 +72,9 @@
   if (here && here.parentNode.scrollWidth > here.parentNode.clientWidth) here.parentNode.scrollLeft = here.offsetLeft - 16;
 
   // ---------------------------------------------------------------- search
-  var open = document.querySelector('[data-search]');
-  if (!open || !window.HTMLDialogElement) return;
-  open.hidden = false;
+  var opens = [].slice.call(document.querySelectorAll('[data-search]'));
+  if (!opens.length || !window.HTMLDialogElement) return;
+  opens.forEach(function (b) { b.hidden = false; });
   var dlg = document.createElement('dialog');
   dlg.className = 'search';
   dlg.setAttribute('aria-label', 'Search the site');
@@ -106,7 +125,7 @@
     q.select();
     load().then(run);
   }
-  open.addEventListener('click', show);
+  opens.forEach(function (b) { b.addEventListener('click', show); });
   q.addEventListener('input', function () { load().then(run); });
   dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
   dlg.addEventListener('keydown', function (e) {

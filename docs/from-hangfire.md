@@ -52,13 +52,13 @@ builder.Services.AddDbContextPool<AppDbContext>(o =>
     o.UseNpgsql(builder.Configuration.GetConnectionString("app")));
 builder.Services.AddCronlyn(cronlyn =>
 {
-    cronlyn.UseEntityFrameworkCore<AppDbContext>();
-    cronlyn.AddSendWelcomeEmailJob();
+    cronlyn.UseEntityFrameworkCore<AppDbContext>(); // jobs live in your database, through your DbContext
+    cronlyn.AddSendWelcomeEmailJob();                // generated from [CronlynJob]; no assembly scanning
     cronlyn.AddDashboard();
 });
 
 var app = builder.Build();
-app.MapCronlynDashboard();
+app.MapCronlynDashboard(); // at /cronlyn
 ```
 
 The Cronlyn tables live in your own DbContext, created by your next EF Core migration; a DbContext on SQL Server works the same way ([EF Core migrations](storage-and-clustering.md#ef-core-migrations)). There is no separate server registration: an app that calls `AddCronlyn` runs jobs, and one that only enqueues uses [client mode](storage-and-clustering.md#client-mode). Each job is registered by name with its generated `Add<ClassName>Job` method ([Registration](jobs.md#registration)).
@@ -80,6 +80,7 @@ BackgroundJob.Enqueue<EmailSender>(x => x.Send(13, "Hello!"));
 Cronlyn:
 
 ```csharp
+// The payload is stored as JSON, not a serialized method call: renaming a method does not break stored jobs.
 JobId id = await jobs.EnqueueAsync<SendWelcomeEmail>(new WelcomeEmailPayload(13));
 
 public sealed record WelcomeEmailPayload(int UserId);
@@ -127,8 +128,10 @@ RecurringJob.AddOrUpdate<ReportService>(
 Cronlyn, declared in code, or created at runtime for one customer:
 
 ```csharp
+// Declared in code: the recurring job is created or updated at startup.
 cronlyn.AddNightlyReportJob(job => job.RunOn("0 2 * * *", timeZone: "Europe/Brussels"));
 
+// Created at runtime, one recurring job per customer, named like Hangfire's recurring job id.
 RecurringJobChange change = await jobs.AddOrUpdateRecurringAsync<SyncCustomer>(
     "sync-customer-42",
     new RecurringSchedule { Cron = "0 6 * * 1-5", TimeZone = "Europe/Brussels" },
@@ -157,7 +160,8 @@ Cronlyn, per job:
 ```csharp
 cronlyn.AddSyncInvoicesJob(job => job.Retry = RetryPolicy
     .Exponential(attempts: 5, initialDelay: TimeSpan.FromSeconds(2), jitter: 0.2)
-    .DoNotRetry<ValidationException>());
+    .DoNotRetry<ValidationException>()); // a validation error goes straight to dead letter
+// attempts counts the first run: 1 means no retry, Hangfire's Attempts = 0.
 cronlyn.AddNightlyReportJob(job => job.Retry = RetryPolicy.Exponential(attempts: 1, initialDelay: TimeSpan.FromSeconds(2)));
 ```
 
@@ -179,9 +183,9 @@ public class CustomerSync
 Cronlyn:
 
 ```csharp
-cronlyn.AddHourlySyncJob(job => job.MaxConcurrency = 1);
-cronlyn.AddSyncCustomerJob(job => job.LimitConcurrency(1, perKey: p => p.CustomerId.ToString()));
-cronlyn.AddNightlyReportJob(job => job.Overlap = OverlapPolicy.BufferOne);
+cronlyn.AddHourlySyncJob(job => job.MaxConcurrency = 1);                                          // one run at a time, across all nodes
+cronlyn.AddSyncCustomerJob(job => job.LimitConcurrency(1, perKey: p => p.CustomerId.ToString())); // one at a time per customer
+cronlyn.AddNightlyReportJob(job => job.Overlap = OverlapPolicy.BufferOne);                       // a run due mid-run waits for it to end
 ```
 
 `MaxConcurrency` holds across all nodes; with a per-key limit, jobs for one customer run one after the other while other customers run alongside ([Concurrency limits](execution.md#concurrency-limits)). For a recurring job, the overlap policy decides what an occurrence does when the previous run is still going ([Overlapping runs](scheduling.md#overlapping-runs)).
@@ -201,7 +205,7 @@ Cronlyn declares the chain in one call:
 ```csharp
 await jobs.Chain()
     .Then<ImportCatalog>(new ImportCatalogPayload("eu"))
-    .Then<RebuildSearchIndex>()
+    .Then<RebuildSearchIndex>() // enqueued once ImportCatalog succeeds, with its result as payload
     .EnqueueAsync();
 ```
 

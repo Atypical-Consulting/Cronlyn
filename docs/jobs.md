@@ -35,8 +35,8 @@ builder.Services.AddCronlyn(cronlyn =>
     cronlyn.AddSendWelcomeEmailJob();
     cronlyn.AddGeneratePdfJob(job =>
     {
-        job.Timeout = TimeSpan.FromSeconds(30);
-        job.MaxConcurrency = 2;
+        job.Timeout = TimeSpan.FromSeconds(30); // the cancellation token fires after 30 s
+        job.MaxConcurrency = 2;                 // at most 2 running at once, across all nodes
     });
 });
 ```
@@ -91,6 +91,7 @@ To tag every job with a value from its context, such as the request's correlatio
 A job can say what its run did, in a sentence and a few numbers:
 
 ```csharp
+// Saved with the attempt even when it fails, shown on the dashboard's execution page.
 context.Summary = $"Imported {result.Rows} rows, skipped {result.Skipped}";
 context.SetMetric("rows", result.Rows);
 context.SetMetric("skipped", result.Skipped);
@@ -113,10 +114,10 @@ Jobs stay in storage across deployments, so a new version of your code can meet 
 ```csharp
 cronlyn.AddSendWelcomeEmailJob(job =>
 {
-    job.PayloadVersion = 2;
+    job.PayloadVersion = 2; // payloads enqueued from now on are version 2
     job.MigratePayload(from: 1, to: 2, (JsonObject payload) =>
     {
-        payload["locale"] = "en";
+        payload["locale"] = "en"; // a version 1 payload has no locale yet
         return payload;
     });
 });
@@ -134,6 +135,7 @@ A small job without a payload can be a lambda registered at startup, without a c
 builder.Services.AddCronlyn(cronlyn =>
 {
     cronlyn.AddJob("purge-temp-files", async (context, cancellationToken) =>
+        // context.Services is the execution's own DI scope
         await context.Services.GetRequiredService<ITempStore>().PurgeAsync(cancellationToken),
         job => job.RunOn("0 3 * * *"));
 });
