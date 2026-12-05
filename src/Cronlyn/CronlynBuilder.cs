@@ -312,7 +312,7 @@ public sealed class CronlynBuilder
         return this;
     }
 
-    private CronlynBuilder Add(JobDefinition definition)
+    internal CronlynBuilder Add(JobDefinition definition)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(definition.Name, nameof(definition));
         if (_jobs.Any(j => j.Name == definition.Name))
@@ -327,7 +327,7 @@ public sealed class CronlynBuilder
     private static TPayload Deserialize<TPayload>(string? json, JsonTypeInfo<TPayload> typeInfo)
         => json is null ? default! : JsonSerializer.Deserialize(json, typeInfo)!;
 
-    private static string SerializePayload<TPayload>(string jobName, object? payload, JsonTypeInfo<TPayload> typeInfo)
+    internal static string SerializePayload<TPayload>(string jobName, object? payload, JsonTypeInfo<TPayload> typeInfo)
     {
         if (payload is not TPayload && !(payload is null && default(TPayload) is null))
         {

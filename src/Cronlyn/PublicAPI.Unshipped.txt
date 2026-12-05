@@ -786,6 +786,7 @@ Cronlyn.SchedulerHealth.SchedulerHealth(Microsoft.Extensions.Diagnostics.HealthC
 Cronlyn.SchedulerHealth.Status.get -> Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus
 Cronlyn.SchedulerHealth.Status.init -> void
 const Cronlyn.CronlynErrorCodes.AlertFailed = "CRN-ALERT-FAILED" -> string!
+const Cronlyn.CronlynErrorCodes.DeliveryRefused = "CRN-DELIVERY-REFUSED" -> string!
 const Cronlyn.CronlynErrorCodes.ApprovalInvalid = "CRN-APPROVAL-INVALID" -> string!
 const Cronlyn.CronlynErrorCodes.ApprovalRequired = "CRN-APPROVAL-REQUIRED" -> string!
 const Cronlyn.CronlynErrorCodes.BackfillRange = "CRN-BACKFILL-RANGE" -> string!
@@ -858,6 +859,7 @@ static Cronlyn.JobBuilderExtensions.RequireSuccessBy<T>(this T! job, string! dea
 static Cronlyn.JobBuilderExtensions.RequireSuccessWithin<T>(this T! job, System.TimeSpan window) -> T!
 static Cronlyn.JobBuilderExtensions.RunOn<T>(this T! job, Cronlyn.RecurringSchedule! schedule, string? recurringJobName = null) -> T!
 static Cronlyn.JobBuilderExtensions.RunOn<T>(this T! job, string! cron, string? timeZone = null) -> T!
+static Cronlyn.JobBuilderExtensions.SendResultTo<T>(this T! job, string! httpClientName, string! path, string? signingSecret = null) -> T!
 static Cronlyn.JobBuilderExtensions.SkipOn<T>(this T! job, params System.DateOnly[]! dates) -> T!
 static Cronlyn.JobBuilderExtensions.SkipOn<T>(this T! job, string! calendar) -> T!
 static Cronlyn.JobDiagnosis.operator !=(Cronlyn.JobDiagnosis? left, Cronlyn.JobDiagnosis? right) -> bool

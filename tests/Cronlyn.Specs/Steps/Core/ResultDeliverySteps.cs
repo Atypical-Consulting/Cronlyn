@@ -43,4 +43,58 @@ public sealed class ResultDeliverySteps(CronlynTestContext context, ResultDelive
                 .ConfigurePrimaryHttpMessageHandler(() => endpoint);
         });
     }
+
+    [Given(@"^a named HTTP client ""([^""]+)"" with no base address$")]
+    public void GivenANamedHttpClientWithNoBaseAddress(string name)
+    {
+        var endpoint = new FakeHttpEndpoint(() => context.Clock);
+        state.Endpoints[name] = endpoint;
+        context.ServiceConfiguration.Add(services => services.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(() => endpoint));
+    }
+
+    [Given(@"^the job ""([^""]+)"" sends its result to ""([^""]+)"" at ""([^""]+)""$")]
+    public void GivenTheJobSendsItsResult(string job, string client, string path)
+        => context.CronlynConfiguration.Add(c => c.AddJob<ResultTestJob, JsonObject?, JsonNode?>(job, j => j.SendResultTo(client, path)));
+
+    [Given(@"^the job ""([^""]+)"" returns no result and sends its result to ""([^""]+)"" at ""([^""]+)""$")]
+    public void GivenAJobWithNoResultSendsItsResult(string job, string client, string path)
+        => context.RegisterJob(job, j => j.SendResultTo(client, path));
+
+    // Scoped, so it wins over the shared step, which lets the start's exception propagate.
+    [When(@"^the application starts$")]
+    public async Task WhenTheApplicationStarts()
+    {
+        try
+        {
+            await context.EnsureStartedAsync();
+        }
+        catch (CronlynException exception)
+        {
+            context.LastException = exception;
+        }
+    }
+
+    [Then(@"^startup fails with ""([^""]+)"" naming the client ""([^""]+)"" and the job ""([^""]+)""$")]
+    public void ThenStartupFailsNamingTheClientAndTheJob(string code, string client, string job)
+    {
+        var exception = context.LastException.ShouldBeOfType<CronlynException>();
+        exception.Code.ShouldBe(code);
+        exception.Message.ShouldBe($"The job '{job}' sends its result to the HTTP client '{client}', which has no absolute base address.");
+    }
+
+    [Then(@"^startup fails with ""([^""]+)"" saying the client ""([^""]+)"" must use HTTPS$")]
+    public void ThenStartupFailsSayingTheClientMustUseHttps(string code, string client)
+    {
+        var exception = context.LastException.ShouldBeOfType<CronlynException>();
+        exception.Code.ShouldBe(code);
+        exception.Message.ShouldStartWith($"The HTTP client '{client}' must use HTTPS");
+    }
+
+    [Then(@"^startup fails with ""([^""]+)"" saying ""([^""]+)"" returns no result to send$")]
+    public void ThenStartupFailsSayingTheJobReturnsNoResult(string code, string job)
+    {
+        var exception = context.LastException.ShouldBeOfType<CronlynException>();
+        exception.Code.ShouldBe(code);
+        exception.Message.ShouldBe($"The job '{job}' returns no result to send.");
+    }
 }

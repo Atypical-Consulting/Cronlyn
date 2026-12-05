@@ -106,6 +106,9 @@ public class JobBuilder
     public TimeSpan? SlowAfter { get; set; }
 
     internal Engine.SuccessDeadline? Deadline { get; set; }
+
+    /// <summary>Where the job sends its result (<c>job.SendResultTo</c>); null: nowhere.</summary>
+    internal Engine.ResultTarget? ResultTarget { get; set; }
 }
 
 /// <summary>
@@ -228,6 +231,25 @@ public static class JobBuilderExtensions
         ArgumentOutOfRangeException.ThrowIfLessThan(grace, TimeSpan.Zero);
         Engine.CronSchedule.Parse(deadlineCron, timeZone); // an invalid cron or time zone fails the registration
         job.Deadline = new Engine.SuccessDeadline(deadlineCron, timeZone, grace);
+        return job;
+    }
+
+    /// <summary>
+    /// Each time the job succeeds, the delivery job <c>&lt;name&gt;:send</c> POSTs its result as JSON to <paramref name="path"/> of the named
+    /// HttpClient, retried, replayed and alerted like any job; a job that returns no result fails the start.
+    /// </summary>
+    /// <param name="job">The job.</param>
+    /// <param name="httpClientName">The name of an HttpClient registered with <c>AddHttpClient</c>, with an absolute https:// base address (http:// on loopback only).</param>
+    /// <param name="path">The path resolved against the client's base address, for example <c>api/orders</c>.</param>
+    /// <param name="signingSecret">A Standard Webhooks secret (<c>whsec_</c> and the base64 key) that signs each request; null: unsigned.</param>
+    /// <returns>The job.</returns>
+    public static T SendResultTo<T>(this T job, string httpClientName, string path, string? signingSecret = null)
+        where T : JobBuilder
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        ArgumentException.ThrowIfNullOrWhiteSpace(httpClientName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        job.ResultTarget = new Engine.ResultTarget(httpClientName, path, signingSecret);
         return job;
     }
 }

@@ -23,6 +23,7 @@ public static class CronlynServiceCollectionExtensions
     {
         var builder = new CronlynBuilder(services, isClient);
         configure(builder);
+        ResultDelivery.Register(builder);
 
         services.AddSingleton(builder);
         services.AddSingleton(new JobRegistry(builder.Jobs));
@@ -55,6 +56,7 @@ public static class CronlynServiceCollectionExtensions
         services.TryAddSingleton<RecurringEngine>();
         services.TryAddSingleton<CronlynHostedService>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, ExecutionLoggerProvider>());
+        services.AddHttpClient(); // IHttpClientFactory, for the named clients of job.SendResultTo
 
         if (!isClient)
         {

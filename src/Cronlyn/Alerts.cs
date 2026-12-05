@@ -49,8 +49,7 @@ public sealed class CronlynAlertsBuilder
             throw new CronlynException(CronlynErrorCodes.InvalidRequest, $"The alert channel '{name}' is registered twice.", "Give each channel its own name.");
         }
 
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
-            || !(uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)))
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || !HttpTargets.IsHttpsOrLoopback(uri))
         {
             // The URL is a secret: the message names the channel only.
             throw new CronlynException(

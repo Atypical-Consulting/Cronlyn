@@ -95,6 +95,7 @@ internal sealed partial class CronlynHostedService(
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         recurring.LoadDeclarations(); // an invalid declaration or calendar fails the start
+        ResultDelivery.CheckClients(services, registry); // so does the client of a job that sends its result
         if (options.Node.Queues is { Count: 0 })
         {
             throw new InvalidOperationException(
