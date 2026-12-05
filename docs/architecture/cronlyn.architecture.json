@@ -159,7 +159,7 @@
       "row": 2,
       "col": 3,
       "emphasis": true,
-      "explanation": "Each node polls the storage, leases due jobs, heartbeats, retries with backoff, enforces limits, and releases jobs of dead nodes.",
+      "explanation": "Each node polls the storage, leases due jobs, heartbeats, retries with backoff, enforces limits, and releases jobs of dead nodes. It also runs the poll jobs of job.RunOnPoll, which read polled sources and enqueue one job per new item.",
       "size": [
         180,
         64
@@ -292,6 +292,20 @@
       "row": 0,
       "col": 3,
       "explanation": "Result delivery from Cronlyn core: job.SendResultTo(\"erp\", \"api/orders\", signingSecret) makes a successful job enqueue its <job>:send delivery job, which POSTs the result as JSON through your named HttpClient (IHttpClientFactory: auth, proxy and certificates are yours), with an Idempotency-Key and, with a signing secret, Standard Webhooks headers. Retried, replayed and alerted like any job; a 4xx other than 408 or 429 dead-letters it with CRN-DELIVERY-REFUSED. The base address must be absolute and HTTPS (loopback excepted), checked at startup; the signing secret stays in memory.",
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
+      "id": "sources",
+      "type": "external",
+      "icon": "start",
+      "label": "Polled sources",
+      "sublabel": "APIs, tables, mailboxes, SFTP",
+      "row": 1,
+      "col": 2,
+      "explanation": "Systems that cannot call a webhook (an ERP, a helpdesk or CRM API, a database table, a mailbox, an SFTP server), read by your poll function: job.RunOnPoll(every, poll) runs it as the recurring job <job>:poll, on one node per occurrence, at least 1 second apart, without retries. Cronlyn keeps the cursor (a string) in the storage's key/value (scope cronlyn-poll), saved only once every item is enqueued, and each item's key is its job's idempotency key, so a failed poll re-reads without duplicates. Cronlyn ships no client library: access to the source is your own code's.",
       "size": [
         180,
         64
@@ -483,6 +497,12 @@
       "to": "targets",
       "label": "job results, HTTPS",
       "variant": "security"
+    },
+    {
+      "id": "poll",
+      "from": "worker",
+      "to": "sources",
+      "label": "polls, cursor kept"
     },
     {
       "id": "python-jobs",
