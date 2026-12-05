@@ -268,6 +268,9 @@ public sealed class OpsSteps(CronlynTestContext context, OpsState ops)
         context.RegisterJob(name, job => job.Queue = ops.Nodes[node]);
         context.Runs.SetBehaviour(name, run => run.BlockUntilCancelled());
         var id = await context.EnqueueAsync(name);
+        // The enqueue wakes only the node that made it; the others poll on the fake clock, which does not move here. A cycle on every node
+        // lets the node that claims the queue pick the job up (its blocked run does not keep the wait busy).
+        await context.WaitUntilIdleAsync();
         await context.Runs.WaitForRunAsync(r => r.JobId == id && r.Node == node);
     }
 
