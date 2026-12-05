@@ -81,6 +81,18 @@ Feature: File triggers
     And 30 seconds pass
     Then 1 "parse-invoices" job exists, whose payload names "invoices-001.csv"
 
+  Scenario: Never run a file again once retention deletes its job
+    And the "done" folder cannot be created
+    And the file "invoices-001.csv" is written to the inbox
+    When 60 seconds pass and the "parse-invoices" job runs
+    Then the job "parse-invoices" is "Succeeded"
+    And "invoices-001.csv" is still at the path in the job's payload
+    When retention deletes the finished jobs
+    And 2 minutes pass
+    Then no "parse-invoices" job exists
+    And "parse-invoices" ran once
+    And the work folder holds 1 file
+
   Scenario: Refuse a folder that does not exist at startup
     And the job "parse-orders" takes an IncomingFile and runs on the files "*.xml" in "/does/not/exist"
     When the application starts
