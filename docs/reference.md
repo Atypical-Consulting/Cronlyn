@@ -143,6 +143,7 @@ Creates an ASP.NET Core worker with a sample recurring job (`heartbeat`, every m
 
 | Option | Default | Effect |
 | --- | --- | --- |
+| `-f\|--framework net11.0\|net10.0` | `net11.0` | The target framework. `net10.0` (the LTS release) also picks the EF Core 10 provider packages |
 | `--storage sqlite\|postgres\|sqlserver\|mysql\|redis\|inmemory` | `sqlite` | The [storage provider](storage-and-clustering.md#storage-providers). The EF Core choices add an `AppDbContext` and create the Cronlyn tables at startup with `EnsureCreated`; `inmemory` loses its jobs on restart |
 | `--no-dashboard` | off | Leaves out `Cronlyn.Dashboard`: nothing is mapped at `/cronlyn` |
 | `--no-mcp` | off | Leaves out `Cronlyn.Mcp` and the bearer-token scheme: nothing is mapped at `/cronlyn/mcp` |
