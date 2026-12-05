@@ -76,7 +76,9 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         ["ws"] = Ticks(job.IdempotencyWindowStart ?? DateTimeOffset.MinValue),
         ["occ"] = job.OccurrenceKey,
         ["rec"] = job.RecurringJobName,
-        ["skip"] = job.Overlap == OverlapPolicy.Skip, // ponytail: phase 2 brings BufferOne and CancelPrevious to this provider
+        ["ov"] = job.Overlap is { } overlap ? Int((int)overlap) : null,
+        ["pof"] = job.PendingOccurrenceOf,
+        ["pat"] = PendingOccurrence(job),
         ["debounce"] = job.Debounce,
         ["ckey"] = job.ConcurrencyKey,
         ["tenant"] = job.Tenant,
@@ -358,27 +360,97 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         return hash.Length == 0 ? null : ToRecurring(ToDictionary(hash));
     }
 
-    /// <summary>Reads the 0.1 hashes, so the dashboard and the previews keep working; phase 2 migrates them.</summary>
     public async Task<Page<RecurringJob>> QueryRecurringJobsAsync(string? jobName, string? cursor, int limit, CancellationToken cancellationToken)
     {
-        var names = (await Redis.SetMembersAsync(P + "recs")).Select(v => (string)v!)
-            .Where(n => (jobName is null || n == jobName) && (cursor is null || string.CompareOrdinal(n, cursor) > 0))
-            .Order(StringComparer.Ordinal)
-            .Take(limit + 1)
-            .ToList();
-        var hashes = await Task.WhenAll(names.Take(limit).Select(n => Redis.HashGetAllAsync(P + "rec:" + n)));
-        return new Page<RecurringJob>([.. hashes.Where(h => h.Length > 0).Select(h => ToRecurring(ToDictionary(h)))], names.Count > limit ? names[limit - 1] : null);
+        var result = (RedisResult[])(await EvalAsync(RedisScripts.QueryRecurring, [jobName ?? "", cursor ?? "", limit]))!;
+        var jobs = result.Select(h => ToRecurring(ToDictionary((RedisResult[])h!))).ToList();
+        return new Page<RecurringJob>([.. jobs.Take(limit)], jobs.Count > limit ? jobs[limit - 1].Name : null);
     }
 
-    public Task<IReadOnlyList<RecurringJob>> GetDueRecurringJobsAsync(
+    public async Task<IReadOnlyList<RecurringJob>> GetDueRecurringJobsAsync(
         DateTimeOffset now, DateTimeOffset staleBefore, IReadOnlyCollection<string> jobNames, int limit, CancellationToken cancellationToken)
-        => throw new NotSupportedException("phase 2");
+    {
+        var args = new Dictionary<string, object?>(StringComparer.Ordinal) { ["names"] = jobNames, ["now"] = Ticks(now), ["stale"] = Ticks(staleBefore), ["limit"] = limit };
+        var result = (RedisResult[])(await EvalAsync(RedisScripts.DueRecurring, [Json(args)]))!;
 
-    public Task<bool> SaveRecurringJobAsync(RecurringJobWrite write, CancellationToken cancellationToken) => throw new NotSupportedException("phase 2");
+        // The sorted sets compare doubles (to about 13 µs): the exact check and order are made here, on the ticks.
+        DateTimeOffset? At(RecurringJob r)
+        {
+            var due = !r.IsPaused && r.NextDueAt <= now ? r.NextDueAt : null;
+            var stale = r.PendingSince <= staleBefore ? r.PendingSince : null;
+            return due is null ? stale : stale is null || due < stale ? due : stale;
+        }
 
-    public Task<bool> TryAdvanceRecurringJobAsync(RecurringJobAdvance advance, CancellationToken cancellationToken) => throw new NotSupportedException("phase 2");
+        return [.. result.Select(h => ToRecurring(ToDictionary((RedisResult[])h!)))
+            .Select(r => (Job: r, At: At(r)))
+            .Where(r => r.At is not null)
+            .OrderBy(r => r.At).ThenBy(r => r.Job.Name, StringComparer.Ordinal)
+            .Take(limit)
+            .Select(r => r.Job)];
+    }
 
-    public Task<bool> RemoveRecurringJobAsync(string name, long? expectedRevision, CancellationToken cancellationToken) => throw new NotSupportedException("phase 2");
+    public async Task<bool> SaveRecurringJobAsync(RecurringJobWrite write, CancellationToken cancellationToken)
+    {
+        var job = write.Job;
+        var fields = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["name"] = job.Name,
+            ["job"] = job.JobName,
+            ["sched"] = Engine.ScheduleMath.ToJson(job.Schedule),
+            ["payload"] = job.Payload,
+            ["src"] = Int((int)job.Source),
+            ["fp"] = job.SeedFingerprint,
+            ["paused"] = job.IsPaused ? "1" : "0",
+            ["reason"] = job.PauseReason,
+            ["pausedBy"] = job.PausedBy,
+            ["pausedAt"] = Ticks(job.PausedAt),
+            ["created"] = Ticks(job.CreatedAt),
+            ["last"] = Ticks(job.LastOccurrence),
+            ["next"] = Ticks(job.NextDueAt),
+            ["count"] = Int(job.OccurrenceCount),
+            ["updated"] = Ticks(job.UpdatedAt),
+            ["by"] = job.UpdatedBy,
+        };
+        var args = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["name"] = job.Name,
+            ["exp"] = write.ExpectedRevision,
+            ["last"] = Ticks(write.ExpectedLastOccurrence) ?? "",
+            ["fields"] = fields.Where(f => f.Value is not null).ToDictionary(StringComparer.Ordinal),
+        };
+        return (int)await EvalAsync(RedisScripts.SaveRecurring, [Json(args)]) == 1;
+    }
+
+    public async Task<bool> TryAdvanceRecurringJobAsync(RecurringJobAdvance advance, CancellationToken cancellationToken)
+    {
+        var args = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["name"] = advance.Name,
+            ["exp"] = advance.ExpectedRevision,
+            ["elast"] = Ticks(advance.ExpectedLastOccurrence) ?? "",
+            ["esince"] = Ticks(advance.ExpectedPendingSince) ?? "",
+            ["last"] = Ticks(advance.LastOccurrence) ?? "",
+            ["next"] = Ticks(advance.NextDueAt) ?? "",
+            ["pocc"] = Ticks(advance.PendingOccurrence) ?? "",
+            ["psince"] = Ticks(advance.PendingSince) ?? "",
+            ["added"] = advance.OccurrencesAdded,
+        };
+        return (int)await EvalAsync(RedisScripts.AdvanceRecurring, [Json(args)]) == 1;
+    }
+
+    public async Task<bool> RemoveRecurringJobAsync(string name, long? expectedRevision, CancellationToken cancellationToken)
+        => (int)await EvalAsync(RedisScripts.RemoveRecurring, [name, expectedRevision?.ToString(CultureInfo.InvariantCulture) ?? ""]) == 1;
+
+    /// <summary>
+    /// The occurrence (UTC ticks) whose pending marker the job clears: the instant read back from its occurrence key, checked against
+    /// <see cref="Engine.ScheduleMath.OccurrenceKey"/>; null when the job clears none.
+    /// </summary>
+    private static string? PendingOccurrence(NewJob job)
+        => job.PendingOccurrenceOf is { } name && job.OccurrenceKey is { } key && key.StartsWith(name + "@", StringComparison.Ordinal)
+           && DateTimeOffset.TryParse(key.AsSpan(name.Length + 1), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var at)
+           && Engine.ScheduleMath.OccurrenceKey(name, at) == key
+            ? Ticks(at)
+            : null;
 
     // ---------------------------------------------------------------- logs, progress, audit
 
@@ -635,22 +707,34 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         Metadata = h.TryGetValue("meta", out var meta) && meta != "{}" ? JsonSerializer.Deserialize<Dictionary<string, string>>(meta)! : [with(StringComparer.Ordinal)],
     };
 
-    // ponytail: the 0.1 hash read as a 0.2 recurring job until phase 2 migrates it.
-    private static RecurringJob ToRecurring(Dictionary<string, string> h) => new()
+    /// <summary>A recurring job from its hash; a 0.1 hash (no schedule) is read from its legacy fields, as the 0.2 upgrade describes.</summary>
+    private static RecurringJob ToRecurring(Dictionary<string, string> h)
     {
-        Name = h["name"],
-        JobName = h["name"],
-        Schedule = new RecurringSchedule { Cron = h["cron"], TimeZone = h.GetValueOrDefault("tz") },
-        Payload = h.GetValueOrDefault("payload"),
-        IsPaused = h.GetValueOrDefault("paused") == "1",
-        PauseReason = h.GetValueOrDefault("reason"),
-        PausedBy = h.GetValueOrDefault("pausedBy"),
-        PausedAt = Time(h, "pausedAt"),
-        CreatedAt = Time(h["created"]),
-        LastOccurrence = Time(h, "last"),
-        UpdatedAt = Time(h["updated"]),
-        UpdatedBy = h.GetValueOrDefault("by"),
-    };
+        var legacy = !h.ContainsKey("sched");
+        var codeCron = h.GetValueOrDefault("codeCron");
+        return new RecurringJob
+        {
+            Name = h["name"],
+            JobName = h.GetValueOrDefault("job") ?? h["name"],
+            Schedule = legacy ? new RecurringSchedule { Cron = h["cron"], TimeZone = h.GetValueOrDefault("tz") } : Engine.ScheduleMath.FromJson(h["sched"]),
+            Payload = h.GetValueOrDefault("payload"),
+            Source = legacy ? codeCron is null ? RecurringJobSource.Runtime : RecurringJobSource.Code : (RecurringJobSource)Int(h, "src"),
+            SeedFingerprint = legacy ? Engine.ScheduleMath.LegacyFingerprint(codeCron, h.GetValueOrDefault("codeTz")) : h.GetValueOrDefault("fp"),
+            IsPaused = h.GetValueOrDefault("paused") == "1",
+            PauseReason = h.GetValueOrDefault("reason"),
+            PausedBy = h.GetValueOrDefault("pausedBy"),
+            PausedAt = Time(h, "pausedAt"),
+            CreatedAt = Time(h["created"]),
+            LastOccurrence = Time(h, "last"),
+            NextDueAt = Time(h, "next"),
+            PendingOccurrence = Time(h, "pocc"),
+            PendingSince = Time(h, "psince"),
+            OccurrenceCount = h.TryGetValue("count", out var count) ? int.Parse(count, CultureInfo.InvariantCulture) : 0,
+            Revision = h.TryGetValue("rev", out var revision) ? long.Parse(revision, CultureInfo.InvariantCulture) : 1,
+            UpdatedAt = Time(h["updated"]),
+            UpdatedBy = h.GetValueOrDefault("by"),
+        };
+    }
 
     private static readonly DateTimeOffset ScoreEpoch = new(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
 

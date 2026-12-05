@@ -10,8 +10,11 @@ namespace Cronlyn.Redis;
 /// <c>sched:{queue}</c>, <c>sched</c> (by due time), <c>backlog:{name}\n{queue}</c> (the Enqueued jobs of a name in a queue, by due time) with
 /// <c>backlogs</c> (the set of those that are not empty), <c>jobs:tag:{key}:{value}</c> (by creation, like <c>jobs</c>), <c>held:{name}\n{key}</c> (enqueued jobs taken out of <c>ready:{queue}</c> while their
 /// concurrency key is at its limit, put back when a job of that key stops running), <c>expiring</c>, <c>finished</c>; running sets per name, per name and key, per recurring job
-/// and per node; <c>occ:{key}</c>, <c>idem:{name}\n{key}</c>; <c>attempt:{id}:{n}</c> hashes; <c>logs:{id}</c> lists; <c>node:{id}</c>,
-/// <c>rec:{name}</c> hashes. Instants are UTC ticks, stored as strings (exact) and compared as Lua numbers (to about 13 µs).
+/// and per node; <c>recwait:{name}</c>, the waiting (scheduled or enqueued) jobs of a recurring job; <c>occ:{key}</c>, <c>idem:{name}\n{key}</c>;
+/// <c>attempt:{id}:{n}</c> hashes; <c>logs:{id}</c> lists; <c>node:{id}</c> hashes. Recurring jobs: <c>rec:{name}</c> hashes, indexed by
+/// <c>recnames</c> and <c>recnames:{jobName}</c> (lexicographic sorted sets of names), <c>recdue:{jobName}</c> (the ones not paused, by next due
+/// time) and <c>recpending</c> (the ones with a pending marker, by the time it was set). Instants are UTC ticks, stored as strings (exact) and
+/// compared as Lua numbers (to about 13 µs).
 /// </remarks>
 internal static class RedisScripts
 {
@@ -62,6 +65,7 @@ internal static class RedisScripts
         local function unindex(id, j)
           local s = j.state
           redis.call('ZREM', P .. 'state:' .. s, id)
+          if (s == '0' or s == '1') and j.rec then redis.call('SREM', P .. 'recwait:' .. j.rec, id) end
           if s == '0' then
             redis.call('ZREM', P .. 'sched:' .. lane(j.queue, j.tenant), id)
             redis.call('ZREM', P .. 'sched', id)
@@ -84,6 +88,7 @@ internal static class RedisScripts
           local s = j.state
           redis.call('ZADD', P .. 'state:' .. s, j.cs, id)
           if s == '0' or s == '1' then
+            if j.rec then redis.call('SADD', P .. 'recwait:' .. j.rec, id) end
             if s == '0' then
               redis.call('ZADD', P .. 'sched:' .. lane(j.queue, j.tenant), j.due, id)
               redis.call('ZADD', P .. 'sched', j.due, id)
@@ -110,8 +115,37 @@ internal static class RedisScripts
           if #del > 0 then redis.call('HDEL', P .. 'job:' .. id, unpack(del)) end
           index(id, j)
         end
+        -- Applies the job's overlap policy to the other jobs of its recurring job; true when the job is to be inserted Skipped.
+        local function overlaps(rec, ov, created)
+          if not rec or not ov or ov == '1' then return false end
+          local running = P .. 'running:rec:' .. rec
+          if ov == '0' then return redis.call('SCARD', running) > 0 end
+          local waiting = redis.call('SMEMBERS', P .. 'recwait:' .. rec)
+          if ov == '2' then
+            if redis.call('SCARD', running) == 0 then return false end
+            for _, id in ipairs(waiting) do
+              if redis.call('HGET', P .. 'job:' .. id, 'ov') == '2' then return true end
+            end
+            return false
+          end
+          -- CancelPrevious: the waiting jobs are cancelled, the running ones asked to stop.
+          for _, id in ipairs(waiting) do
+            local w = load(id)
+            if w then update(id, w, { state = '6', finished = created }) end
+          end
+          for _, id in ipairs(redis.call('SMEMBERS', running)) do redis.call('HSET', P .. 'job:' .. id, 'cancel', '1') end
+          return false
+        end
         local function enqueue(job)
           local occ, idem = nn(job.occ), nn(job.idem)
+          -- The pending marker first: it is cleared also when the occurrence is already stored.
+          if nn(job.pof) and nn(job.pat) then
+            local rk = P .. 'rec:' .. job.pof
+            if redis.call('HGET', rk, 'pocc') == job.pat then
+              redis.call('HDEL', rk, 'pocc', 'psince')
+              redis.call('ZREM', P .. 'recpending', job.pof)
+            end
+          end
           if occ then
             local existing = redis.call('GET', P .. 'occ:' .. occ)
             if existing then return { existing, 0 } end
@@ -135,13 +169,13 @@ internal static class RedisScripts
           end
           local j = { id = job.id, name = job.name, state = job.state, queue = job.queue, payload = nn(job.payload), pv = job.pv,
             created = job.created, cs = job.cs, due = job.due, expires = nn(job.expires), attempt = '0', budget = '0', cancel = '0',
-            idem = idem, occ = occ, rec = nn(job.rec), ckey = nn(job.ckey), tenant = nn(job.tenant), roles = job.roles, meta = job.meta,
+            idem = idem, occ = occ, rec = nn(job.rec), ov = nn(job.ov), ckey = nn(job.ckey), tenant = nn(job.tenant), roles = job.roles, meta = job.meta,
             tags = job.tags }
           if j.tenant then
             redis.call('ZADD', P .. 'tenants:' .. j.queue, 'NX', 0, j.tenant)
             redis.call('ZADD', P .. 'tenants:' .. j.queue, 'NX', 0, '')
           end
-          if j.state ~= '4' and job.skip and j.rec and redis.call('SCARD', P .. 'running:rec:' .. j.rec) > 0 then j.state = '4' end
+          if j.state ~= '4' and overlaps(j.rec, j.ov, j.created) then j.state = '4' end
           if j.state == '4' then j.finished = j.created end
           local fields = {}
           for k, v in pairs(j) do fields[#fields + 1] = k; fields[#fields + 1] = v end
@@ -208,6 +242,8 @@ internal static class RedisScripts
         local function allowed(j)
           if not names[j.name] then return false end
           if j.expires and tonumber(j.expires) <= now then return false end
+          -- BufferOne, CancelPrevious: one running job per recurring job (a claim in this batch is already in the set).
+          if (j.ov == '2' or j.ov == '3') and j.rec and redis.call('SCARD', P .. 'running:rec:' .. j.rec) > 0 then return false end
           for _, role in ipairs(cjson.decode(j.roles)) do if not roles[role] then return false end end
           local limit = r.limits[j.name]
           if limit then
@@ -475,6 +511,125 @@ internal static class RedisScripts
         local key = KEYS[1] .. 'node:' .. ARGV[1]
         if redis.call('EXISTS', key) == 1 then redis.call('HSET', key, 'status', '1') end
         return 0
+        """;
+
+    // Recurring jobs: a hash per name and its indexes. A 0.1 hash (no 'sched', no 'rev') is read as revision 1 and indexed by its next write;
+    // the 0.1 set of names, 'recs', is moved into 'recnames' by the first query.
+    private const string RecurringPrelude = """
+        local P = KEYS[1]
+        local function rload(name)
+          local flat = redis.call('HGETALL', P .. 'rec:' .. name)
+          if #flat == 0 then return nil end
+          local h = {}
+          for i = 1, #flat, 2 do h[flat[i]] = flat[i + 1] end
+          return h
+        end
+        local function rev(h) return tonumber(h.rev or '1') end
+        local function recindex(name, h)
+          redis.call('ZADD', P .. 'recnames', 0, name)
+          redis.call('ZADD', P .. 'recnames:' .. (h.job or name), 0, name)
+          if h.paused ~= '1' and h.next then redis.call('ZADD', P .. 'recdue:' .. (h.job or name), h.next, name) end
+          if h.psince then redis.call('ZADD', P .. 'recpending', h.psince, name) end
+        end
+        local function recunindex(name, h)
+          redis.call('ZREM', P .. 'recnames', name)
+          redis.call('ZREM', P .. 'recnames:' .. (h.job or name), name)
+          redis.call('ZREM', P .. 'recdue:' .. (h.job or name), name)
+          redis.call('ZREM', P .. 'recpending', name)
+          redis.call('SREM', P .. 'recs', name)
+        end
+        local function rsave(name, h)
+          local key = P .. 'rec:' .. name
+          redis.call('DEL', key)
+          local fields = {}
+          for k, v in pairs(h) do fields[#fields + 1] = k; fields[#fields + 1] = v end
+          redis.call('HSET', key, unpack(fields))
+          recindex(name, h)
+        end
+
+        """;
+
+    /// <summary>ARGV: job name ('' for every one), cursor (the last name returned, '' for none), limit. Returns the hashes of the next limit + 1 names.</summary>
+    public const string QueryRecurring = RecurringPrelude + """
+        for _, name in ipairs(redis.call('SMEMBERS', P .. 'recs')) do
+          if redis.call('EXISTS', P .. 'rec:' .. name) == 1 then
+            redis.call('ZADD', P .. 'recnames', 0, name)
+            redis.call('ZADD', P .. 'recnames:' .. (redis.call('HGET', P .. 'rec:' .. name, 'job') or name), 0, name)
+          end
+        end
+        redis.call('DEL', P .. 'recs')
+        local key = ARGV[1] == '' and P .. 'recnames' or P .. 'recnames:' .. ARGV[1]
+        local from = ARGV[2] == '' and '-' or '(' .. ARGV[2]
+        local out = {}
+        for _, name in ipairs(redis.call('ZRANGEBYLEX', key, from, '+', 'LIMIT', 0, tonumber(ARGV[3]) + 1)) do
+          out[#out + 1] = redis.call('HGETALL', P .. 'rec:' .. name)
+        end
+        return out
+        """;
+
+    /// <summary>
+    /// ARGV[1]: { names, now, stale, limit } as JSON. Returns the hashes of the first <c>limit</c> due ones of each job name, and of every
+    /// recurring job of those names with a marker set at or before <c>stale</c>; the caller checks them exactly, orders them and keeps the limit.
+    /// </summary>
+    public const string DueRecurring = RecurringPrelude + """
+        local r = cjson.decode(ARGV[1])
+        local seen, wanted, out = {}, {}, {}
+        local function add(name)
+          if seen[name] then return end
+          seen[name] = true
+          local flat = redis.call('HGETALL', P .. 'rec:' .. name)
+          if #flat > 0 then out[#out + 1] = flat end
+        end
+        for _, job in ipairs(r.names) do
+          wanted[job] = true
+          for _, name in ipairs(redis.call('ZRANGEBYSCORE', P .. 'recdue:' .. job, '-inf', r.now, 'LIMIT', 0, r.limit)) do add(name) end
+        end
+        -- ponytail: every stale marker is read; there are only as many as occurrences claimed by nodes that stopped before storing them.
+        for _, name in ipairs(redis.call('ZRANGEBYSCORE', P .. 'recpending', '-inf', r.stale)) do
+          if wanted[redis.call('HGET', P .. 'rec:' .. name, 'job') or name] then add(name) end
+        end
+        return out
+        """;
+
+    /// <summary>ARGV[1]: { name, exp (expected revision, 0 to insert), last (expected last occurrence, '' for none), fields } as JSON. Returns 1 when saved.</summary>
+    public const string SaveRecurring = RecurringPrelude + """
+        local w = cjson.decode(ARGV[1])
+        local h = rload(w.name)
+        local exp = tonumber(w.exp)
+        if exp == 0 then
+          if h then return 0 end
+        else
+          if not h or rev(h) ~= exp or (h.last or '') ~= w.last then return 0 end
+          recunindex(w.name, h)
+        end
+        local n = w.fields
+        n.rev = tostring(exp + 1)
+        if h then n.pocc = h.pocc; n.psince = h.psince end
+        rsave(w.name, n)
+        return 1
+        """;
+
+    /// <summary>ARGV[1]: { name, exp, elast, esince, last, next, pocc, psince, added } as JSON ('' for none). Returns 1 when advanced.</summary>
+    public const string AdvanceRecurring = RecurringPrelude + """
+        local a = cjson.decode(ARGV[1])
+        local h = rload(a.name)
+        if not h or rev(h) ~= tonumber(a.exp) or (h.last or '') ~= a.elast or (h.psince or '') ~= a.esince then return 0 end
+        recunindex(a.name, h)
+        for _, f in ipairs({ 'last', 'next', 'pocc', 'psince' }) do
+          if a[f] == '' then h[f] = nil else h[f] = a[f] end
+        end
+        h.count = tostring(tonumber(h.count or '0') + tonumber(a.added))
+        rsave(a.name, h)
+        return 1
+        """;
+
+    /// <summary>ARGV: name, expected revision ('' for any). Returns 1 when deleted.</summary>
+    public const string RemoveRecurring = RecurringPrelude + """
+        local h = rload(ARGV[1])
+        if not h or (ARGV[2] ~= '' and rev(h) ~= tonumber(ARGV[2])) then return 0 end
+        recunindex(ARGV[1], h)
+        redis.call('DEL', P .. 'rec:' .. ARGV[1])
+        return 1
         """;
 
     /// <summary>ARGV: key, delta, expires. Returns the new value.</summary>
