@@ -916,3 +916,23 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
   .table .hide-p, .table td.hide-p { display: none; }
   .table .form-row td { grid-column: 1 / -1; }
 }
+
+/* ---------------------------------------------------------------- schedules and alerts: a second line under a cell, the name filter chip */
+.table .sub2 { display: block; margin-top: 0.125rem; color: var(--cr-color-text-subtle); font-size: var(--cr-text-xs); font-weight: var(--cr-weight-regular); }
+.table .sub2 .mono { font-size: inherit; }
+.table td.h { font-weight: var(--cr-weight-medium); }
+.table code[data-schedule-expression] { padding: 0; background: none; color: var(--cr-color-text-muted); font-size: var(--cr-text-xs); font-weight: var(--cr-weight-medium); }
+.filter-chips { display: flex; flex-wrap: wrap; gap: var(--cr-space-2); }
+.filter-chip { --st: var(--cr-color-text); --st-bg: color-mix(in srgb, var(--cr-color-text) 8%, transparent); padding-right: 0.125rem; gap: var(--cr-space-1); }
+.filter-chip button {
+  display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; padding: 0;
+  border: 0; border-radius: var(--cr-radius-full); background: none; color: var(--cr-color-text-muted); cursor: pointer;
+}
+.filter-chip button:hover { color: var(--cr-color-text); background: color-mix(in srgb, var(--cr-color-text) 10%, transparent); }
+.filter-chip button:focus-visible { outline: 2px solid var(--cr-color-focus); outline-offset: 1px; }
+.alerts-empty { display: flex; align-items: center; gap: var(--cr-space-2); }
+.alerts-empty > p { margin: 0; }
+.alerts-empty > .i { flex: none; color: var(--cr-color-text-subtle); }
+@media (max-width: 44rem) {
+  .table.channels td.row-actions { grid-column: auto; place-self: end; }
+}

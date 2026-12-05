@@ -1,7 +1,6 @@
 @inherits LivePage
 @inject IJobScheduler Scheduler
 @inject IJobStorage Storage
-@inject DaisyBlazor.ISnackbar Snackbar
 
 <PageHeader Title="Queues" Subtitle="Workers take jobs from the highest-priority queue first. Pausing a queue stops new claims; running jobs finish." />
 
@@ -179,7 +178,7 @@
         if (Error is null)
         {
             (_pausing, _reason) = (null, null);
-            Toast($"Paused {queue}. Running jobs finish; nothing new is claimed.", "Resume", () => Actions.ResumeQueueAsync(queue), $"Resumed queue: {queue}.");
+            ShowToast($"Paused {queue}. Running jobs finish; nothing new is claimed.", ("Resume", () => Actions.ResumeQueueAsync(queue), $"Resumed queue: {queue}."));
         }
     }
 
@@ -189,34 +188,7 @@
         await RunAsync(a => a.ResumeQueueAsync(queue));
         if (Error is null)
         {
-            Toast($"Resumed {queue}.", "Pause again", () => Actions.PauseQueueAsync(queue), $"Paused queue: {queue}.");
+            ShowToast($"Resumed {queue}.", ("Pause again", () => Actions.PauseQueueAsync(queue), $"Paused queue: {queue}."));
         }
-    }
-
-    /// <summary>Says what happened and offers the real inverse action (never an undo); the inverse says what it did in a toast of its own.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Whatever the inverse action throws is shown to the operator in a toast, redacted.")]
-    private void Toast(string message, string action, Func<Task> inverse, string done) => Snackbar.Add(message, DaisyBlazor.Severity.Normal, o =>
-    {
-        o.Action = action;
-        o.OnAction = async () =>
-        {
-            try
-            {
-                await inverse();
-                Snackbar.Add(done, DaisyBlazor.Severity.Normal, Quiet);
-            }
-            catch (Exception exception)
-            {
-                Snackbar.Add(ErrorRedactor.Redact(exception.Message), DaisyBlazor.Severity.Error, Quiet);
-            }
-        };
-        Quiet(o);
-    });
-
-    private static void Quiet(DaisyBlazor.SnackbarOptions o)
-    {
-        o.VisibleStateDuration = 6000;
-        o.HideIcon = true;
-        o.ShowCloseIcon = false;
     }
 }

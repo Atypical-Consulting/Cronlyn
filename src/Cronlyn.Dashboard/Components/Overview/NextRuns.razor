@@ -21,10 +21,10 @@
                         <span>@Ui.Relative(next, Now)</span>
                         @if (next - Now >= TimeSpan.FromHours(12))
                         {
-                            <small>@Local(next, job.Schedule.TimeZone)</small>
+                            <small>@Ui.Local(next, job.Schedule.TimeZone)</small>
                         }
                     </span>
-                    <span class="w">@Describe(job.Schedule) · @Ui.Zone(job.Schedule.TimeZone)</span>
+                    <span class="w">@Ui.Describe(Parser, job.Schedule) · @Ui.Zone(job.Schedule.TimeZone)</span>
                 </div>
             }
         </div>
@@ -40,24 +40,4 @@
 
     /// <summary>The time relative times are measured from.</summary>
     [Parameter] public DateTimeOffset Now { get; set; }
-
-    /// <summary>The schedule in words; the schedule as written for a cron expression the parser cannot phrase.</summary>
-    private string Describe(RecurringSchedule schedule)
-    {
-        try
-        {
-            return Parser.Describe(schedule);
-        }
-        catch (Exception exception) when (exception is ArgumentException or CronlynException or FormatException)
-        {
-            return Ui.Schedule(schedule);
-        }
-    }
-
-    /// <summary>The run's local date and time in the job's zone ("Sat 5 Dec, 02:00").</summary>
-    private static string Local(DateTimeOffset time, string? timeZone)
-    {
-        var local = timeZone is null ? time.UtcDateTime : TimeZoneInfo.ConvertTime(time, TimeZoneInfo.FindSystemTimeZoneById(timeZone)).DateTime;
-        return local.ToString("ddd d MMM, HH:mm", CultureInfo.InvariantCulture);
-    }
 }

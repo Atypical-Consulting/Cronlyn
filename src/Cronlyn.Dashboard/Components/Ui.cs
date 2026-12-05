@@ -58,6 +58,26 @@ internal static partial class Ui
     public static string Schedule(RecurringSchedule schedule)
         => schedule.Cron ?? $"every {schedule.Interval?.ToString("c", CultureInfo.InvariantCulture)}{(schedule.AfterCompletion ? " after completion" : "")}";
 
+    /// <summary>A schedule in words ("Every day at 03:00"), from the core's parser; the schedule as written for a cron expression it cannot phrase.</summary>
+    public static string Describe(IScheduleParser parser, RecurringSchedule schedule)
+    {
+        try
+        {
+            return parser.Describe(schedule);
+        }
+        catch (Exception exception) when (exception is ArgumentException or CronlynException or FormatException)
+        {
+            return Schedule(schedule);
+        }
+    }
+
+    /// <summary>An instant as the local date and time of a schedule's zone ("Sat 5 Dec, 03:00"); in UTC without a zone or with one this machine does not know.</summary>
+    public static string Local(DateTimeOffset time, string? timeZone)
+    {
+        var local = timeZone is not null && TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out var zone) ? TimeZoneInfo.ConvertTime(time, zone).DateTime : time.UtcDateTime;
+        return local.ToString("ddd d MMM, HH:mm", CultureInfo.InvariantCulture);
+    }
+
     /// <summary>A schedule's time zone as a short name: "UTC" without one, else the last part of its IANA id ("Europe/Brussels" → "Brussels").</summary>
     public static string Zone(string? timeZone)
         => timeZone is null ? "UTC" : timeZone.Split('/')[^1].Replace('_', ' ');
@@ -204,6 +224,8 @@ internal static partial class Ui
         ["list"] = """<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>""",
         ["rows-3"] = """<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M21 9H3"/><path d="M21 15H3"/>""",
         ["bell"] = """<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>""",
+        ["bell-off"] = """<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742"/><path d="m2 2 20 20"/><path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05"/>""",
+        ["send"] = """<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>""",
         ["user-check"] = """<path d="m16 11 2 2 4-4"/><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>""",
         ["scroll-text"] = """<path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/>""",
         ["menu"] = """<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>""",

@@ -32,6 +32,8 @@ public abstract class LivePage : ComponentBase, IDisposable
 
     [Inject] internal SecretRedactor ErrorRedactor { get; set; } = default!;
 
+    [Inject] internal DaisyBlazor.ISnackbar Toasts { get; set; } = default!;
+
     /// <summary>False without <c>jobs:write</c>: every action that changes a job is hidden (and refused by <see cref="DashboardActions"/>).</summary>
     protected bool CanChange => _access.Permissions.HasFlag(CronlynPermissions.JobsWrite);
 
@@ -151,6 +153,40 @@ public abstract class LivePage : ComponentBase, IDisposable
         }
 
         await ReloadAsync();
+    }
+
+    /// <summary>
+    /// The toast: says what an action did, for 6 seconds, and offers its real inverse action when there is one (never an undo). The inverse
+    /// says what it did in a toast of its own, or its error, redacted.
+    /// </summary>
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Whatever the inverse action throws is shown to the operator in a toast, redacted.")]
+    private protected void ShowToast(string message, (string Action, Func<Task> Inverse, string Done)? inverse = null) => Toasts.Add(message, DaisyBlazor.Severity.Normal, o =>
+    {
+        if (inverse is var (action, act, done))
+        {
+            o.Action = action;
+            o.OnAction = async () =>
+            {
+                try
+                {
+                    await act();
+                    Toasts.Add(done, DaisyBlazor.Severity.Normal, Quiet);
+                }
+                catch (Exception exception)
+                {
+                    Toasts.Add(ErrorRedactor.Redact(exception.Message), DaisyBlazor.Severity.Error, Quiet);
+                }
+            };
+        }
+
+        Quiet(o);
+    });
+
+    private static void Quiet(DaisyBlazor.SnackbarOptions o)
+    {
+        o.VisibleStateDuration = 6000;
+        o.HideIcon = true;
+        o.ShowCloseIcon = false;
     }
 
     /// <summary>Stops the refresh timer and stops following address changes.</summary>
