@@ -246,6 +246,31 @@ public class NodeLifecycleTests
 
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
+
+    [Fact]
+    public async Task An_outcome_whose_log_lines_the_storage_keeps_refusing_is_recorded_without_them()
+    {
+        // The storage answers reads and stores outcomes, but refuses every log line (each failed try even adds its own line to the run's log).
+        var (host, logs) = await StartAsync(
+            cronlyn => cronlyn.AddFlakyJob(job => job.Retry = RetryPolicy.Exponential(1, TimeSpan.Zero)),
+            (name, args, next) => name == nameof(IJobStorage.AppendLogsAsync) ? Task.FromException(new InvalidOperationException("the log table is read-only")) : next());
+        await using var disposeHost = host;
+        var ct = TestContext.Current.CancellationToken;
+
+        var id = await host.Jobs.EnqueueAsync<Flaky>(new Ticket("x", level: 9), cancellationToken: ct);
+
+        // Refused three times (retried after 1, 2 and 4 seconds): then the outcome is written without its log lines.
+        for (var refusal = 0; refusal < 3; refusal++)
+        {
+            await host.Clock.UntilAsync(() => Task.FromResult(logs.Events.Count(e => e == "OutcomeNotRecorded") > refusal), $"refusal {refusal + 1}");
+            host.Clock.Advance(TimeSpan.FromSeconds(1 << refusal));
+        }
+
+        await host.Clock.UntilAsync(async () => (await host.Storage.GetJobAsync(id, ct))?.State == JobState.DeadLettered, "the outcome is stored");
+        logs.Events.Count(e => e == "OutcomeNotRecorded").ShouldBe(3);
+        logs.Events.ShouldContain("ExecutionLogsDropped");
+        (await host.Storage.GetAttemptsAsync(id, ct)).ShouldHaveSingleItem().ExceptionType.ShouldBe("System.InvalidOperationException");
+    }
 }
 
 /// <summary>Fails its first attempt; later attempts tell the probe they started, then wait for the test.</summary>

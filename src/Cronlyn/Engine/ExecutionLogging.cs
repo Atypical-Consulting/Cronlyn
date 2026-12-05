@@ -29,6 +29,7 @@ internal sealed class ExecutionLogSink(JobId jobId, int attempt, TimeProvider ti
     private static readonly AsyncLocal<ExecutionLogSink?> CurrentSink = new();
     private readonly ConcurrentQueue<ExecutionLogEntry> _entries = new();
     private readonly SemaphoreSlim _flush = new(1, 1);
+    private List<ExecutionLogEntry>? _unsent; // a batch the storage refused: sent first by the next flush
 
     /// <summary>The sink of the execution running on the current async flow, if any.</summary>
     public static ExecutionLogSink? Current
@@ -53,7 +54,8 @@ internal sealed class ExecutionLogSink(JobId jobId, int attempt, TimeProvider ti
         await _flush.WaitAsync(cancellationToken);
         try
         {
-            var batch = new List<ExecutionLogEntry>();
+            var batch = _unsent ?? [];
+            _unsent = null;
             while (_entries.TryDequeue(out var entry))
             {
                 batch.Add(entry);
@@ -61,7 +63,16 @@ internal sealed class ExecutionLogSink(JobId jobId, int attempt, TimeProvider ti
 
             if (batch.Count > 0)
             {
-                await storage.AppendLogsAsync(batch, cancellationToken);
+                try
+                {
+                    await storage.AppendLogsAsync(batch, cancellationToken);
+                }
+                catch
+                {
+                    // Often the error lines of a failed run: kept, in order, ahead of the lines written since.
+                    _unsent = batch;
+                    throw;
+                }
             }
         }
         finally
