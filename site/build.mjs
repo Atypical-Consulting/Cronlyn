@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import MarkdownIt from 'markdown-it';
 import { createHighlighter } from 'shiki';
+import { loadApi } from './api.mjs';
 
 const SITE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(SITE, '..');
@@ -136,7 +137,7 @@ function index(file, title, body) {
   }
 }
 // root: an absolute base for a page served at any depth (404.html), which is also kept out of the index and the search.
-function page({ file, title, description, body, active, side = '', toc = [], foot = '', wide = false, root }) {
+function page({ file, title, description, body, active, side = '', toc = [], foot = '', wide = false, root, search = true }) {
   const depth = file.split('/').length - 1;
   const r = root ?? (depth ? '../'.repeat(depth) : './');
   // Search titles carry what Cronlyn is, unless the page title already names it.
@@ -150,7 +151,7 @@ function page({ file, title, description, body, active, side = '', toc = [], foo
   // Phones and tablets: the docs menu and the on-page contents open from the top of the page, not after the article.
   const mbar = side || hasToc ? `<div class="mbar">${side ? `<details class="mnav"><summary>Docs menu <span>${esc(title)}</span></summary><nav aria-label="Documentation">${side}</nav></details>` : ''}${hasToc ? `<details class="mtoc"><summary>On this page</summary><nav aria-label="On this page">${tocList}</nav></details>` : ''}</div>` : '';
   body = enhance(body);
-  if (!root) index(file, title, body);
+  if (!root && search) index(file, title, body);
   return `<!doctype html>
 <html lang="en" data-root="${r}">
 <head>
@@ -233,6 +234,7 @@ const allDocs = fs.readdirSync(DOCS).filter((f) => f.endsWith('.md'));
 for (const f of allDocs) if (!order.some(([o]) => o === f)) order.push([f, f.replace(/\.md$/, ''), 'Other']);
 
 const docLink = (href) => {
+  if (href === BASE_URL + 'api/') return '../api/index.html'; // the generated API reference
   if (/^(https?:|mailto:|#)/.test(href)) return href;
   const [p, hash] = href.split('#');
   const h = hash ? '#' + hash : '';
@@ -283,6 +285,7 @@ const ICONS = {
   'troubleshooting.md': '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="m4.93 4.93 4.24 4.24M14.83 9.17l4.24-4.24M14.83 14.83l4.24 4.24M9.17 14.83l-4.24 4.24"/>',
   'upgrading.md': '<circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/>',
   'reference.md': '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+  apiref: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
   tutorial: '<path d="M22 10 12 5 2 10l10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>',
   architecture: '<rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M5 16v-3h14v3M12 8v5"/>',
   changelog: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
@@ -290,7 +293,7 @@ const ICONS = {
 };
 const icon = (key) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[key] ?? ICONS.page}</svg>`;
 const sections = [...new Set(order.map(([, , sec]) => sec))];
-const side = (current) => sections.map((sec) => `<p class="side__k">${esc(sec)}</p><ol>${order.filter(([, , s]) => s === sec).map(([g, l]) => `<li><a href="${g.replace(/\.md$/, '.html')}"${g === current ? ' aria-current="page"' : ''}>${icon(g)}${esc(l)}</a></li>`).join('')}</ol>`).join('') + `
+const side = (current) => sections.map((sec) => `<p class="side__k">${esc(sec)}</p><ol>${order.filter(([, , s]) => s === sec).map(([g, l]) => `<li><a href="${g.replace(/\.md$/, '.html')}"${g === current ? ' aria-current="page"' : ''}>${icon(g)}${esc(l)}</a></li>`).join('')}${sec === 'Reference' ? `<li><a href="../api/index.html">${icon('apiref')}API reference</a></li>` : ''}</ol>`).join('') + `
     <p class="side__k">Also</p><ol><li><a href="../tutorial/index.html">${icon('tutorial')}Tutorial</a></li><li><a href="../architecture/index.html">${icon('architecture')}Architecture</a></li><li><a href="changelog.html"${current === 'changelog' ? ' aria-current="page"' : ''}>${icon('changelog')}Changelog</a></li><li><a href="llms.txt">${icon('page')}llms.txt</a></li></ol>`;
 const pager = (i) => {
   const prev = order[i - 1], next = order[i + 1];
@@ -382,6 +385,96 @@ write('architecture/index.html', page({
 <iframe class="arch" src="cronlyn.html" title="Cronlyn architecture diagram, interactive" loading="lazy"></iframe>`,
 }));
 pages.push('architecture/index.html');
+
+// ---------------------------------------------------------------- API reference
+// api/<package>/<type>.html for every type of every src/*/PublicAPI.Shipped.txt, signatures from that file and
+// summaries from the XML documentation of the released package (see api.mjs). The build fails if a type has no page.
+{
+  const api = (await loadApi(VERSION)).filter((p) => p.types.length);
+  // Namespaces and signatures read better without the namespace prefix and the nullable-reference markers.
+  const bare = (s) => s.split(/("[^"]*")/).map((p, i) => (i % 2 ? p : p.replace(/(?<=[\w>\])])!/g, '').replace(/default\([^)]*\)/g, 'default').replace(/\b(?:[A-Za-z_]\w*\.)+(?=[A-Za-z_])/g, ''))).join('');
+  const sig = (m) => {
+    const mods = m.mods.length ? m.mods.join(' ') + ' ' : '';
+    if (m.kind === 'property') return bare(`${mods}${m.type} ${m.name} { ${['get', 'set', 'init'].filter((a) => m.accessors.includes(a)).map((a) => a + ';').join(' ')} }`);
+    if (m.kind === 'constructor') return bare(`${m.name}(${m.params.join(', ')})`);
+    if (m.kind === 'method') return bare(`${mods}${m.ret} ${m.name}(${m.params.join(', ')})`);
+    if (m.kind === 'constant') return bare(`${mods}${m.ret} ${m.name} = ${m.value}`);
+    if (m.kind === 'value') return `${m.name} = ${m.value}`;
+    return bare(`${mods}${m.ret} ${m.name}`);
+  };
+  const simple = (t) => (t.nested ? t.name.slice(t.nested.length + 1) : t.name.slice(t.name.lastIndexOf('.') + 1));
+  const namespaceOf = (t) => { let top = t; while (top.nested) top = types.get(top.nested); return top.name.slice(0, top.name.lastIndexOf('.')); };
+  const types = new Map(api.flatMap((p) => p.types).map((t) => [t.name, t]));
+  const label = (t) => (t.members.some((m) => m.kind === 'value') ? 'Enum' : /^I[A-Z]/.test(simple(t)) ? 'Interface' : 'Type');
+  const fileOf = new Map(); // type -> api/<package>/<file>.html
+  for (const p of api) {
+    const taken = new Set();
+    for (const t of p.types) {
+      let n = simple(t).replace(/<([^>]*)>/, (_, a) => '-' + a.split(',').length);
+      if (taken.has(n.toLowerCase())) n = t.name.replace(/<([^>]*)>/, (_, a) => '-' + a.split(',').length);
+      taken.add(n.toLowerCase());
+      fileOf.set(t, `api/${p.package}/${n}.html`);
+    }
+  }
+  const sideApi = (up, current) => `<p class="side__k">API reference</p><ol><li><a href="${up}index.html"${current === '' ? ' aria-current="page"' : ''}>${icon('apiref')}All packages</a></li>${api.map((p) => `<li><a href="${up}${p.package}/index.html"${p.package === current ? ' aria-current="page"' : ''}>${icon('jobs.md')}${esc(p.package)}</a></li>`).join('')}</ol>
+    <p class="side__k">Also</p><ol><li><a href="${up}../docs/reference.html">${icon('reference.md')}Reference</a></li></ol>`;
+  const source = (p) => `<p class="source">Generated from <a href="${REPO}/blob/main/src/${p.package}/PublicAPI.Shipped.txt">src/${p.package}/PublicAPI.Shipped.txt</a> and the XML documentation of <a href="https://www.nuget.org/packages/${p.package}/${VERSION}">${p.package} ${VERSION}</a> on nuget.org. A member without a summary was not documented in that release.</p>`;
+  const cell = (s) => (s || '<span class="api-none">No summary in the released package.</span>');
+  const GROUPS = [['constructor', 'Constructors'], ['property', 'Properties'], ['method', 'Methods'], ['constant', 'Constants'], ['field', 'Fields'], ['value', 'Values']];
+
+  for (const p of api) {
+    const written = [];
+    for (const t of p.types) {
+      const file = fileOf.get(t);
+      const ids = new Map();
+      const toc = [];
+      let body = `<h1>${esc(simple(t))}</h1>
+<p class="api-meta">${label(t)} in <code>${esc(namespaceOf(t))}</code> · package <a href="index.html">${esc(p.package)}</a>${t.nested ? ` · nested in <a href="${path.basename(fileOf.get(types.get(t.nested)))}">${esc(simple(types.get(t.nested)))}</a>` : ''}</p>
+<p>${cell(t.summary)}</p>
+`;
+      for (const [kind, title] of GROUPS) {
+        const ms = t.members.filter((m) => m.kind === kind);
+        if (!ms.length) continue;
+        const gid = title.toLowerCase();
+        toc.push({ id: gid, text: title });
+        body += `<h2 id="${gid}">${title}</h2>\n` + ms.map((m) => {
+          const base = (kind === 'constructor' ? 'ctor' : m.name).toLowerCase().replace(/[^a-z0-9_-]/g, '-').replace(/-+$/, '') || 'member';
+          const n = ids.get(base) ?? 0; ids.set(base, n + 1);
+          const id = n ? `${base}-${n}` : base;
+          return `<div class="api-m"><h3 id="${id}"><code>${esc(kind === 'constructor' ? simple(t).replace(/<.*/, '') : m.name)}</code></h3>
+<pre class="api-sig"><code>${esc(sig(m))}</code></pre>
+<p>${cell(m.summary)}</p></div>`;
+        }).join('\n') + '\n';
+      }
+      write(file, page({ file, title: `${simple(t)} (${p.package})`, description: t.summary.replace(/<[^>]+>/g, '') || `API reference of ${t.name}, in the ${p.package} package.`,
+        body, active: 'docs', side: sideApi('../', p.package), toc, search: false, foot: source(p) }));
+      SEARCH.push({ p: 'API reference', s: `${simple(t)} (${p.package})`, u: file, x: t.summary.replace(/<[^>]+>/g, '').slice(0, 300) });
+      pages.push(file);
+      written.push(t);
+    }
+    // One page per type, or no build: a type of PublicAPI.Shipped.txt that did not get its page fails here.
+    const missing = p.types.filter((t) => !written.includes(t) || !fs.existsSync(path.join(OUT, fileOf.get(t))));
+    if (missing.length) { console.error(`API reference: no page for ${missing.map((t) => t.name).join(', ')}`); process.exit(1); }
+
+    const byNs = Map.groupBy(p.types, namespaceOf);
+    const toc = [...byNs.keys()].map((ns) => ({ id: ns.toLowerCase().replace(/[^a-z0-9]+/g, '-'), text: ns }));
+    const file = `api/${p.package}/index.html`;
+    write(file, page({ file, title: `${p.package} API reference`, description: `Every public type of the ${p.package} package, ${VERSION}: signatures and summaries.`, active: 'docs', side: sideApi('../', p.package), toc, search: false,
+      body: `<h1>${esc(p.package)}</h1>\n<p class="api-meta">${p.types.length} public types · <a href="https://www.nuget.org/packages/${p.package}/${VERSION}">version ${VERSION}</a></p>\n` + toc.map(({ id, text }) =>
+        `<h2 id="${id}">${esc(text)}</h2>\n<div class="table"><table><thead><tr><th>Type</th><th>Summary</th></tr></thead><tbody>\n${byNs.get(text).map((t) => `<tr><td><a href="${path.basename(fileOf.get(t))}"><code>${esc(simple(t))}</code></a></td><td>${t.summary || ''}</td></tr>`).join('\n')}\n</tbody></table></div>`).join('\n'),
+      foot: source(p) }));
+    pages.push(file);
+  }
+  const file = 'api/index.html';
+  write(file, page({ file, title: 'API reference', description: `Every public type of every Cronlyn package, version ${VERSION}: signatures from PublicAPI.Shipped.txt and summaries from the released XML documentation.`, active: 'docs', side: sideApi('', ''), search: false,
+    body: `<h1>API reference</h1>
+<p>Every public type of every package, generated from <code>PublicAPI.Shipped.txt</code> and the XML documentation of version ${VERSION} on nuget.org, so it matches what you install. For tasks and features, start with the <a href="../docs/index.html">documentation</a>; error codes, analyzers and defaults are in the <a href="../docs/reference.html">Reference</a>.</p>
+<div class="table"><table><thead><tr><th>Package</th><th>Public types</th></tr></thead><tbody>
+${api.map((p) => `<tr><td><a href="${p.package}/index.html"><code>${esc(p.package)}</code></a></td><td>${p.types.length}</td></tr>`).join('\n')}
+</tbody></table></div>` }));
+  SEARCH.push({ p: 'API reference', s: 'API reference', u: file, x: 'Every public type of every Cronlyn package.' });
+  pages.push(file);
+}
 
 // GitHub Pages serves 404.html for any missing path under the site, at any depth: its links are absolute.
 write('404.html', page({

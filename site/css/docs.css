@@ -337,3 +337,11 @@ pre.shiki, pre.shiki span { color: var(--shiki-light); font-style: var(--shiki-l
 .layout--wide .toc { display: none; }
 .search input::-webkit-search-cancel-button { appearance: none; }
 @media (max-width: 640px) { .prose h1 + p { font-size: var(--cr-text-base); } }
+
+/* API reference: one block per member, the signature on the code surface */
+.api-meta { color: var(--cr-color-text-muted); font-size: var(--cr-text-sm); }
+.api-m { padding-top: var(--cr-space-3); border-top: 1px solid var(--cr-color-border); margin-top: var(--cr-space-5); }
+.api-m h3 { margin: 0 0 var(--cr-space-2); font-size: var(--cr-text-base); }
+.api-sig { margin: 0 0 var(--cr-space-2); padding: var(--cr-space-2) var(--cr-space-3); background: var(--code-bg); border: 1px solid var(--cr-color-border); border-radius: var(--cr-radius-md); overflow-x: auto; font: 0.84rem/var(--cr-leading-code) var(--cr-font-mono); scrollbar-width: thin; }
+.api-sig code { font: inherit; background: none; border: 0; padding: 0; }
+.api-none { color: var(--cr-color-text-muted); font-style: italic; }
