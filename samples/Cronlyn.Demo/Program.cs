@@ -23,7 +23,7 @@ IDemo[] demos = [.. areas.SelectMany(a => a.Demos)];
 
 // SQLite by default (cronlyn-demo.db next to the project); PostgreSQL when ConnectionStrings:postgres is set.
 var postgres = builder.Configuration.GetConnectionString("postgres");
-builder.Services.AddDbContext<DemoDbContext>(o =>
+builder.Services.AddDbContextPool<DemoDbContext>(o =>
 {
     if (string.IsNullOrWhiteSpace(postgres))
     {
