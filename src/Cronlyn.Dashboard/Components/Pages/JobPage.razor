@@ -176,15 +176,15 @@ else
                             @foreach (var job in _runs.Take(RecentRuns))
                             {
                                 <tr @key="job.Id" data-job-id="@job.Id">
-                                    <td data-label="Execution"><a class="id" href="@ExecutionSheet.Href(Navigator, job.Id)">@job.Id</a></td>
-                                    <td data-label="State"><StateBadge State="job.State" />@if (job.ErrorCode is { } errorCode) { <code class="code-error">@errorCode</code> }</td>
+                                    <td data-label="Execution"><a class="id" href="@ExecutionSheet.Href(Navigator, job.Id)" title="@job.Id">@Ui.ShortId(job.Id)</a></td>
+                                    <td data-label="State"><div class="stc"><StateBadge State="job.State" />@if (job.ErrorCode is { } errorCode) { <code class="code">@errorCode</code> }</div></td>
                                     @if (_recurring.Count > 1)
                                     {
                                         <td data-label="Recurring job" class="mono">@job.RecurringJobName</td>
                                     }
                                     <td data-label="Attempt" class="n">@job.Attempt</td>
                                     <td data-label="Created">@Ui.When(job.CreatedAt, Now)</td>
-                                    <td data-label="Duration" class="n">@Ui.Duration(job, Now)</td>
+                                    <td data-label="Duration" class="n">@(Ui.Duration(job, Now) ?? "–")</td>
                                     @if (CanChange)
                                     {
                                         <td class="row-actions">

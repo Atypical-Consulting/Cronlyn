@@ -176,23 +176,23 @@ else
                             <tr @key="job.Id" data-job-id="@job.Id">
                                 @if (CanChange)
                                 {
-                                    <td class="cb"><input type="checkbox" aria-label="@($"Select {job.JobName} {Short(job.Id)}")" checked="@_selected.Contains(job.Id)" @onchange="e => Select(job.Id, e)" /></td>
+                                    <td class="cb"><input type="checkbox" aria-label="@($"Select {job.JobName} {Ui.ShortId(job.Id)}")" checked="@_selected.Contains(job.Id)" @onchange="e => Select(job.Id, e)" /></td>
                                 }
                                 <td data-label="Job">
                                     <a class="mono strong" href="jobs/@Uri.EscapeDataString(job.JobName)">@job.JobName</a>
                                     <span class="tags">
-                                        <a class="id" href="@ExecutionSheet.Href(Navigator, job.Id)" title="@job.Id">@Short(job.Id)</a>
+                                        <a class="id" href="@ExecutionSheet.Href(Navigator, job.Id)" title="@job.Id">@Ui.ShortId(job.Id)</a>
                                         @foreach (var (key, value) in job.Tags.OrderBy(t => t.Key, StringComparer.Ordinal))
                                         {
                                             <a class="tag" data-tag="@($"{key}:{value}")" href="@WithTag(key, value)" title="Filter by this tag">@key: @value</a>
                                         }
                                     </span>
                                 </td>
-                                <td data-label="State"><StateBadge State="job.State" />@if (job.ErrorCode is { } errorCode) { <code class="code-error">@errorCode</code> }</td>
+                                <td data-label="State"><div class="stc"><StateBadge State="job.State" />@if (job.ErrorCode is { } errorCode) { <code class="code">@errorCode</code> }</div></td>
                                 <td data-label="Queue" class="mono">@job.Queue</td>
                                 <td data-label="Attempt" class="n">@job.Attempt</td>
                                 <td data-label="Created" class="n">@Ui.When(job.CreatedAt, Now)</td>
-                                <td data-label="Duration" class="n">@Ui.Duration(job, Now)</td>
+                                <td data-label="Duration" class="n">@(Ui.Duration(job, Now) ?? "–")</td>
                             </tr>
                         }
                     </tbody>
@@ -329,9 +329,6 @@ else
             builder.CloseElement();
         }
     };
-
-    /// <summary><c>01a2465b…9b8a</c>: the first 8 and last 4 characters of an execution id; the full id is in the link's tooltip.</summary>
-    private static string Short(JobId id) => id.ToString() is var text && text.Length > 12 ? $"{text[..8]}…{text[^4..]}" : text;
 
     /// <summary>
     /// <paramref name="path"/> with <paramref name="key"/>=<paramref name="value"/> first, then the rest of this page's filter in the order of the

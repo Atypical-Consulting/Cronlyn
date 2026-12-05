@@ -14,7 +14,7 @@
         <h2 class="sheet-title">
             @if (_job is { } title)
             {
-                <small><a href="@JobHref(title.JobName)">@title.JobName</a> · execution</small>@Short(title.Id)
+                <small><a href="@JobHref(title.JobName)">@title.JobName</a> · execution</small>@Ui.ShortId(title.Id)
             }
             else
             {
@@ -278,8 +278,6 @@
 
     /// <summary>The execution's error code, else the short exception type of its latest failed attempt.</summary>
     private string? ErrorLabel => _job?.ErrorCode ?? LatestFailed?.ExceptionType?.Split('.')[^1];
-
-    private static string Short(JobId id) => id.ToString() is var text ? $"{text[..8]}…{text[^4..]}" : "";
 
     private static string JobHref(string name) => $"jobs/{Uri.EscapeDataString(name)}";
 

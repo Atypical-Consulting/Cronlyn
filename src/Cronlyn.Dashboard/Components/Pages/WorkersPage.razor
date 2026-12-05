@@ -29,7 +29,7 @@
                     {
                         var lost = node.Status == NodeStatus.Dead;
                         <tr @key="node.NodeId" data-node="@node.NodeId">
-                            <td data-label="Worker"><button type="button" class="rb" @onclick="@(() => OpenAsync(node.NodeId))">@node.NodeId</button></td>
+                            <td data-label="Worker"><button type="button" class="rb mono" @onclick="@(() => OpenAsync(node.NodeId))">@node.NodeId</button></td>
                             <td data-label="Status" data-node-status>
                                 @if (lost)
                                 {

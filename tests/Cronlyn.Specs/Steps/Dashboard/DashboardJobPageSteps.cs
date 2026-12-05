@@ -499,4 +499,16 @@ public sealed class DashboardJobPageSteps(CronlynTestContext context, DashboardD
 
         context.CronlynConfiguration.Add(cronlyn => cronlyn.AddAlerts(alerts => alerts.AddSlack(name, $"https://alerts.example.com/slack/{name}")));
     }
+
+    [Then(@"^each execution id reads its first 8 and last 4 characters joined by ""…"", the full id on hover$")]
+    public void ThenEachExecutionIdReadsShort() => Assert(page =>
+    {
+        foreach (var row in page.FindAll("[data-recent-runs] tr[data-job-id]"))
+        {
+            var id = row.GetAttribute("data-job-id")!;
+            var link = row.QuerySelector("a.id")!;
+            link.TextContent.Trim().ShouldBe($"{id[..8]}…{id[^4..]}");
+            link.GetAttribute("title").ShouldBe(id);
+        }
+    });
 }
