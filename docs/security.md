@@ -1,6 +1,6 @@
 # Security
 
-The dashboard, the MCP server, the HTTP API and `ApprovalService` share one permission model. You map your users' roles, OAuth scopes or claims to Cronlyn permissions, from any ASP.NET Core authentication scheme (cookies, JWT bearer, OpenID Connect...). Apps without authentication of their own get two turnkey schemes: API keys for agents and automation, and an OpenID Connect sign-in for the dashboard. A rule of your own can refuse any action on any job, and the server enforces it everywhere.
+The dashboard, the MCP server and `ApprovalService` share one permission model. You map your users' roles, OAuth scopes or claims to Cronlyn permissions, from any ASP.NET Core authentication scheme (cookies, JWT bearer, OpenID Connect...). Apps without authentication of their own get two turnkey schemes: API keys for agents and automation, and an OpenID Connect sign-in for the dashboard. A rule of your own can refuse any action on any job, and the server enforces it everywhere.
 
 ```csharp
 builder.Services.AddCronlyn(cronlyn => cronlyn.AddSecurity(s =>
@@ -8,7 +8,7 @@ builder.Services.AddCronlyn(cronlyn => cronlyn.AddSecurity(s =>
     s.MapRole("ops-admin", CronlynPermissions.All);                              // any ASP.NET Core scheme
     s.MapScope("cronlyn.read", CronlynPermissions.JobsRead);                     // OAuth scope of a JWT
     s.MapClaim("groups", "sre", CronlynPermissions.JobsRead | CronlynPermissions.JobsWrite);
-    s.AddApiKeys(builder.Configuration.GetSection("Cronlyn:ApiKeys"));          // agents and automation (Cronlyn.Api)
+    s.AddApiKeys(builder.Configuration.GetSection("Cronlyn:ApiKeys"));          // agents and automation (Cronlyn.Mcp)
     s.AddOidc("Entra", o =>                                                      // dashboard sign-in (Cronlyn.Dashboard)
     {
         o.Authority = "https://login.microsoftonline.com/<tenant-id>/v2.0";
@@ -25,27 +25,26 @@ builder.Services.AddCronlyn(cronlyn => cronlyn.AddSecurity(s =>
 
 | Permission | Name | Grants |
 | --- | --- | --- |
-| `JobsRead` | `jobs:read` | Open the dashboard; see jobs, executions, logs, failure explanations, diagnoses, queues, nodes and health; the MCP read tools and the API's `GET` routes (the audit log excepted) |
-| `JobsWrite` | `jobs:write` | Schedule, update, retry (one or in bulk), cancel (one or in bulk), trigger, pause and resume jobs, change schedules |
+| `JobsRead` | `jobs:read` | Open the dashboard; see jobs, executions, logs, failure explanations and diagnoses; the MCP read tools (`list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `diagnose_job`, `list_approvals`) |
+| `JobsWrite` | `jobs:write` | Schedule, retry (one or in bulk), cancel (one or in bulk), trigger, pause and resume jobs, change schedules |
 | `JobsDelete` | `jobs:delete` | Delete jobs (one or in bulk) |
 | `ApprovalsDecide` | `approvals:decide` | Approve or reject approval requests, in the dashboard or with `ApprovalService` |
-| `AuditRead` | `audit:read` | Read the dashboard's [audit page](dashboard.md#audit-log) and `GET /v1/audit` |
+| `AuditRead` | `audit:read` | Read the dashboard's [audit page](dashboard.md#audit-log) |
 | `All` | | Every permission above |
 
 Each action needs one permission:
 
-| `CronlynAction` | Permission | Dashboard | MCP tool | HTTP API |
+| `CronlynAction` | Permission | Dashboard | MCP tool | Code |
 | --- | --- | --- | --- | --- |
-| `Read` | `jobs:read` | lists and pages | `list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `diagnose_job`, `list_job_types`, `list_queues`, `list_nodes`, `get_health`, `list_approvals` | every `GET` but the audit log |
-| `Schedule` | `jobs:write` | | `schedule_job` | `POST /v1/jobs`, `PUT /v1/recurring-jobs/{name}` |
-| `Update` | `jobs:write` | | `update_job` | `PATCH /v1/jobs/{id}` |
-| `Retry` | `jobs:write` | Retry, Run again, Retry all | `retry_job`, `retry_jobs` | `.../retry` |
-| `Cancel` | `jobs:write` | Cancel | `cancel_job`, `cancel_jobs` | `.../cancel` |
-| `Trigger` | `jobs:write` | Trigger, Backfill | `trigger_job`, `backfill_job` | `.../trigger`, `.../backfill` |
-| `Pause`, `Resume` | `jobs:write` | Pause, Resume (a recurring job or a queue) | `pause_job`, `pause_queue` (`resume: true`) | `.../pause`, `.../resume` |
+| `Read` | `jobs:read` | lists and pages | `list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `diagnose_job`, `list_approvals` | |
+| `Schedule` | `jobs:write` | | `schedule_job` | |
+| `Retry` | `jobs:write` | Retry, Retry all | `retry_job`, `retry_jobs` | |
+| `Cancel` | `jobs:write` | Cancel | | |
+| `Trigger` | `jobs:write` | Trigger, Backfill | `backfill_job` | |
+| `Pause`, `Resume` | `jobs:write` | Pause, Resume (a recurring job or a queue) | `pause_job`, `pause_queue` (`resume: true`) | |
 | `ChangeSchedule` | `jobs:write` | Change schedule | | |
-| `Delete` | `jobs:delete` | Delete | `delete_job` | `DELETE /v1/jobs/{id}`, `POST /v1/jobs/delete` |
-| `Approve`, `Reject` | `approvals:decide` | Approve, Reject | | `.../approve`, `.../reject`; in code, `ApprovalService.ApproveAsync`, `RejectAsync` |
+| `Delete` | `jobs:delete` | Delete | `delete_job` | |
+| `Approve`, `Reject` | `approvals:decide` | Approve, Reject | | `ApprovalService.ApproveAsync`, `RejectAsync` |
 
 ## Where permissions come from
 
@@ -67,14 +66,14 @@ Without `cronlyn.AddSecurity(...)`, Cronlyn behaves as it always has:
 | Where | Without `Security` | With `Security` |
 | --- | --- | --- |
 | Dashboard | [Local requests](dashboard.md#authorization) only, which can do every job action and read the audit log; any other request gets HTTP 403 | An authenticated user with `jobs:read`; anyone else is challenged (anonymous) or gets HTTP 403. The local-only shortcut is off, whatever address the request comes from |
-| MCP endpoint and HTTP API | Any authenticated caller has `jobs:read`, nothing more | The caller's mapped permissions, nothing more |
+| MCP endpoint | Any authenticated caller has `jobs:read`, nothing more | The caller's mapped permissions, nothing more |
 | Approvals | Users in the role `CronlynApprover` (`ApprovalService.DefaultApproverRole`) | Users with `approvals:decide` |
 
 Once `Security` is configured, nothing is implicit: a signed-in user who matches no rule can do nothing. To keep approvers in their usual role, map it: `s.MapRole("CronlynApprover", CronlynPermissions.ApprovalsDecide)`.
 
 ## API keys
 
-`AddApiKeys` (in `Cronlyn.Api`, which `Cronlyn.Mcp` references) lets agents, CI pipelines and scripts call the MCP endpoint and the [HTTP API](api.md) with a key. Each key has a name, the SHA-256 of the key (never the key itself) and its permissions:
+`AddApiKeys` (in `Cronlyn.Mcp`) lets agents, CI pipelines and scripts call the MCP endpoint with a key. Each key has a name, the SHA-256 of the key (never the key itself) and its permissions:
 
 ```json
 {
@@ -116,7 +115,7 @@ The key is never logged or audited. The audit log records the caller as `api-key
 
 **Rotate** a key by adding the new one next to the old, moving the client, then removing the old entry: several keys can be active at once. **Revoke** a key by removing its entry. The section is read again whenever the configuration reloads (`reloadOnChange` files, Azure App Configuration, Key Vault refresh), so neither needs a restart; a reload with an invalid entry accepts no key at all until it is fixed.
 
-`AddApiKeys` adds the authentication scheme `CronlynApiKey` (`CronlynApiKeys.Scheme`). If your app had a single scheme of its own and no default scheme, that scheme stays the default. Only the MCP endpoint and the HTTP API accept API keys: the dashboard and your app's own endpoints do not, even when API keys are your app's only scheme (ASP.NET Core then makes `CronlynApiKey` the default scheme, but it authenticates nobody outside those two endpoints).
+`AddApiKeys` adds the authentication scheme `CronlynApiKey` (`CronlynApiKeys.Scheme`). If your app had a single scheme of its own and no default scheme, that scheme stays the default. Only the MCP endpoint accepts API keys: the dashboard and your app's own endpoints do not, even when API keys are your app's only scheme (ASP.NET Core then makes `CronlynApiKey` the default scheme, but it authenticates nobody outside the MCP endpoint).
 
 ## OpenID Connect sign-in for the dashboard
 
@@ -143,27 +142,27 @@ Set at least `Authority`, `ClientId` and `ClientSecret` in the delegate, and reg
 
 Write rules that fail closed: treat a null `Queue` as the most protected queue, as `job.Queue is not (null or "billing")` does above. `job.Queue != "billing"` would let anyone act on a billing recurring job whose queue Cronlyn cannot resolve.
 
-The rules run on the server, wherever an action happens: every dashboard action, every MCP tool, every API route, and `ApprovalService.ApproveAsync` and `RejectAsync` called from your code. For an approval, the job is the one the request is about: the execution or recurring job an agent's call names, or the workflow.
+The rules run on the server, wherever an action happens: every dashboard action, every MCP tool, and `ApprovalService.ApproveAsync` and `RejectAsync` called from your code. For an approval, the job is the one the request is about: the execution or recurring job an agent's call names, or the workflow.
 
-A job the rules refuse for `CronlynAction.Read` is left out of lists: the dashboard's executions, recurring jobs, history, approval list and audit page (the entries about that job), and the MCP and API lists; its pages show "not found". The lists are filtered after paging, so a page can hold fewer items than its size. Bulk calls (**Retry all**, `retry_jobs`, `cancel_jobs`, the API's bulk routes) only change, and only count, the jobs the rules let the user act on. An MCP refusal names the job id or name the caller gave, never the name of a job it resolves to.
+A job the rules refuse for `CronlynAction.Read` is left out of lists: the dashboard's executions, recurring jobs, history, approval list and audit page (the entries about that job), and the MCP tools `list_jobs` and `list_approvals`; its pages show "not found". The lists are filtered after paging, so a page can hold fewer items than its size. Bulk calls (**Retry all**, `retry_jobs`) only change, and only count, the jobs the rules let the user act on. An MCP refusal names the job id or name the caller gave, never the name of a job it resolves to.
 
-A refusal keeps the usual answer: `CRN-FORBIDDEN` for an MCP tool or an API route (HTTP 403), `CRN-APPROVAL-FORBIDDEN` for an approval, an error on the dashboard page. Every refusal is recorded in the audit log as a failed action, with the user's identity.
+A refusal keeps the usual answer: `CRN-FORBIDDEN` for an MCP tool, `CRN-APPROVAL-FORBIDDEN` for an approval, an error on the dashboard page. Every refusal is recorded in the audit log as a failed action, with the user's identity.
 
 ## Agents and automation
 
-Three settings limit what remote callers (the MCP server and the HTTP API, never the dashboard or your own code) may do, whatever their permissions. They sit here, not on one endpoint, so a caller held back on one endpoint is held back the same way on the other:
+Three settings limit what agents (the MCP server, never the dashboard or your own code) may do, whatever their permissions. They sit here, with the permissions, so every endpoint that takes remote calls applies them the same way:
 
 ```csharp
 cronlyn.AddSecurity(s =>
 {
-    s.ExposeJobs("send-reminder", "generate-pdf");            // the job types remote callers may schedule
+    s.ExposeJobs("send-reminder", "generate-pdf");            // the job types agents may schedule
     s.RequireApproval(CronlynAction.Delete, CronlynAction.Retry); // a person approves these first
-    s.MaxChangesPerMinute = 20;                                 // per caller, MCP and API together
+    s.MaxChangesPerMinute = 20;                                 // per caller
 });
 ```
 
-- `ExposeJobs`: `schedule_job` and `POST /v1/jobs` accept these job types only; any other is refused with `CRN-JOB-NOT-EXPOSED`. None by default. The list is the same for every remote caller: to let a backend service schedule a type that agents may not, add an `Authorize` rule on the caller's name, for example `api-key:billing-service`. See [Exposed job types](mcp.md#exposed-job-types).
-- `RequireApproval`: a call that performs one of these actions creates an approval request instead, whatever tool or route performs it (bulk ones included). See [Human approval](mcp.md#human-approval).
+- `ExposeJobs`: `schedule_job` accepts these job types only; any other is refused with `CRN-JOB-NOT-EXPOSED`. None by default. See [Exposed job types](mcp.md#exposed-job-types).
+- `RequireApproval`: a call that performs one of these actions creates an approval request instead, whatever tool performs it (bulk ones included). See [Human approval](mcp.md#human-approval).
 - `MaxChangesPerMinute`: see [Cap changes per caller](mcp.md#cap-changes-per-caller).
 
 ## Four-eyes approvals
@@ -212,10 +211,9 @@ Earlier previews configured the dashboard, the MCP server and approvals separate
 | `mcp.GrantWrite(policy: ...)`, `mcp.GrantDelete(policy: ...)` | `MapRole`, `MapScope`, `MapClaim` or an API key with `jobs:write`, `jobs:delete` |
 | `McpPermissions.Read`, `Write`, `Delete` | `CronlynPermissions.JobsRead`, `JobsWrite`, `JobsDelete` |
 | `cronlyn.Security(...)` | `cronlyn.AddSecurity(...)` |
-| `mcp.ExposeJobs(...)`, `mcp.MaxChangesPerMinute` | `s.ExposeJobs(...)`, `s.MaxChangesPerMinute` in `AddSecurity`; they also hold for the HTTP API |
-| `mcp.RequireApproval(McpToolNames.DeleteJob, ...)` | `s.RequireApproval(CronlynAction.Delete, ...)`: by action, so every tool and route that performs it is held |
+| `mcp.ExposeJobs(...)`, `mcp.MaxChangesPerMinute` | `s.ExposeJobs(...)`, `s.MaxChangesPerMinute` in `AddSecurity` |
+| `mcp.RequireApproval(McpToolNames.DeleteJob, ...)` | `s.RequireApproval(CronlynAction.Delete, ...)`: by action, so every tool that performs it is held |
 | `CRN-MCP-FORBIDDEN`, `CRN-MCP-RATE-LIMITED`, `CRN-MCP-APPROVAL-INVALID`, `CRN-MCP-JOB-NOT-EXPOSED` | `CRN-FORBIDDEN`, `CRN-RATE-LIMITED`, `CRN-APPROVAL-INVALID`, `CRN-JOB-NOT-EXPOSED` |
-| `Cronlyn.Mcp.CronlynApiKeys` | `Cronlyn.Api.CronlynApiKeys` |
 | `mcp.ApproverRole`, `WaitForApprovalAsync(..., approverRole: ...)`, `ApprovalRequest.ApproverRole` | `approvals:decide`, plus an `Authorize` rule on `CronlynAction.Approve` and `Reject` for per-workflow approvers |
 
 A policy that only required a role maps one to one. A policy with other requirements becomes a claim (`MapClaim`) or an `Authorize` rule.

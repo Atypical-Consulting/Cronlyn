@@ -9,7 +9,7 @@
 
 ## Guides
 
-- [Jobs](jobs.md): defining jobs, delegate jobs, payloads, registration and dependency injection
+- [Jobs](jobs.md): defining jobs, payloads, registration and dependency injection
 - [Scheduling](scheduling.md): running jobs now, later, on a cron schedule or from a natural-language schedule; holidays and backfills
 - [Execution and reliability](execution.md): job states, retries, dead letter, idempotency and debounce, timeouts, concurrency and rate limits, queue pauses, why a job did not run
 - [Chaining and workflows](workflows.md): continuations, compensation and durable workflows
@@ -17,14 +17,13 @@
 - [Observability](observability.md): traces, metrics, logs and health checks
 - [Aspire](aspire.md): linking the Cronlyn dashboard from an Aspire AppHost and sending Cronlyn telemetry to the Aspire dashboard
 - [Dashboard](dashboard.md): the real-time web dashboard and its authorization
-- [Security](security.md): permissions shared by the dashboard, the MCP server and the HTTP API, API keys, OpenID Connect sign-in, rules per job, exposed job types and approvals
+- [Security](security.md): permissions shared by the dashboard and the MCP server, API keys, OpenID Connect sign-in, rules per job, exposed job types and approvals
 - [Testing](testing.md): testing jobs and schedules with a fake clock
 
 ## AI
 
 - [LLM jobs](llm-jobs.md): LLM calls as background jobs, with budgets, rate limits and costs
-- [MCP server](mcp.md): operating the scheduler from an AI agent, with permissions, dry runs, approvals and health
-- [HTTP API](api.md): the scheduler's operations over REST with OpenAPI, ProblemDetails errors and live events, and the remote client for client-mode apps
+- [MCP server](mcp.md): operating the scheduler from an AI agent, with permissions and dry runs
 
 ## Reference
 

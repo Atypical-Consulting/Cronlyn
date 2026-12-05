@@ -86,23 +86,6 @@ A payload without a declared version is version 1. A migration works on the raw 
 
 A stored payload whose version has no migration path to the current one goes straight to `DeadLettered` with code `CRN-PAYLOAD-NO-MIGRATION`, without retries.
 
-## Delegate jobs
-
-A small job without a payload can be a lambda registered at startup, without a class:
-
-```csharp
-builder.Services.AddCronlyn(cronlyn =>
-{
-    cronlyn.AddJob("purge-temp-files", async (context, cancellationToken) =>
-        await context.Services.GetRequiredService<ITempStore>().PurgeAsync(cancellationToken),
-        job => job.RunOn("0 3 * * *"));
-});
-```
-
-The lambda takes the `JobContext` and the `CancellationToken`. Services come from `context.Services`, the execution's own DI scope. The optional last argument sets the job's options, as for a class: schedule, retries, timeout, queue, limits. Enqueue it by name: `await jobs.EnqueueAsync("purge-temp-files")`.
-
-A job that takes a payload is a `[CronlynJob]` class: its payload type is checked at compile time and serialized with generated JSON metadata. Delegate jobs and classes share one namespace of names: registering a delegate under a class's name stops the app at startup with `CRN001: Duplicate job name 'purge-temp-files'.`
-
 ## NativeAOT
 
 The `Cronlyn` package is compatible with NativeAOT and trimming: an app published with `PublishAot=true` schedules and runs jobs, and the publish step emits no trimming or AOT warnings from Cronlyn.

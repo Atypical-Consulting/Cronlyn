@@ -107,8 +107,8 @@ A recurring job's id is its job name.
 
 | Call | Effect |
 | --- | --- |
-| `PauseRecurringAsync("nightly-report", reason: "Waiting for the schema migration")` | No new execution is created until it is resumed. The reason is optional (at most 500 characters) and shown with the pause in the dashboard, MCP, the HTTP API and the diagnosis |
-| `ResumeRecurringAsync("nightly-report")` | Occurrences resume from the next one due; those missed while paused are not caught up. The pause reason is cleared |
+| `PauseRecurringAsync("nightly-report")` | No new execution is created until it is resumed |
+| `ResumeRecurringAsync("nightly-report")` | Occurrences resume from the next one due; those missed while paused are not caught up |
 | `TriggerRecurringAsync("nightly-report")` | An execution starts now; the next scheduled run does not move |
 | `UpdateRecurringAsync("nightly-report", cron: "0 3 * * *")` | The new schedule applies from the next occurrence, without a redeploy |
 

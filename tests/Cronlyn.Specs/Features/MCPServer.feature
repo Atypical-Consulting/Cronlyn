@@ -12,7 +12,7 @@ Feature: MCP server
   Scenario: List the available tools
     Given the MCP endpoint is mapped at "/cronlyn/mcp"
     When an MCP client lists the tools
-    Then the tools are "list_jobs", "get_job", "get_execution_logs", "diagnose_job", "explain_failure", "list_job_types", "list_queues", "list_nodes", "get_health", "list_approvals", "schedule_job", "update_job", "trigger_job", "retry_job", "retry_jobs", "cancel_job", "cancel_jobs", "pause_job", "pause_queue", "backfill_job" and "delete_job"
+    Then the tools include "list_jobs", "get_job", "get_execution_logs", "schedule_job", "retry_job", "pause_job", "pause_queue", "backfill_job", "delete_job", "explain_failure" and "diagnose_job"
     And each tool has a JSON schema for its input and its output
 
   Scenario: Read-only access by default
@@ -202,13 +202,7 @@ Feature: MCP server
     Given there are 50000 jobs
     When the agent calls "list_jobs"
     Then at most 50 items are returned with a cursor for the next page
-    And each item contains only the job id, name, state and the time of its state
-
-  Scenario: List the running jobs with their node
-    Given "import-catalog" has been running on node "worker-1" since 2026-12-04T09:58:00Z
-    And "sync-invoices" is enqueued
-    When the agent calls "list_jobs" with state "Running"
-    Then the response lists only "import-catalog", with its start time 2026-12-04T09:58:00Z and the node "worker-1"
+    And each item contains only the job id, name, state and next run time
 
   Scenario: Every tool that changes something can require approval
     Given the security requires approval for the action "Retry"
@@ -246,50 +240,6 @@ Feature: MCP server
     Then "hourly-sync" has no execution
     And the tool returns an approval request id
 
-  Scenario: An agent cancels a running job
-    Given "import-catalog" is running
-    And the agent has the permission "jobs:write"
-    When the agent calls "cancel_job" for "import-catalog"
-    Then the response has the result "Requested"
-    And "import-catalog" is cancelled within a second
-    And the audit log records the authenticated caller's identity, the tool, the arguments and the result
-
-  Scenario: An agent cancels the waiting jobs that match a filter
-    Given 3 "send-newsletter" jobs are enqueued
-    And 1 "send-invoice-reminder" job is enqueued
-    And the agent has the permission "jobs:write"
-    When the agent calls "cancel_jobs" for "send-newsletter"
-    Then the 3 "send-newsletter" jobs are cancelled and the response has no next cursor
-    And "send-invoice-reminder" is still enqueued
-
-  Scenario: Trigger a recurring job and wait for its outcome
-    Given "nightly-report" runs with cron "0 2 * * *" and takes 10 seconds
-    And the agent has the permission "jobs:write"
-    When the agent calls "trigger_job" for "nightly-report"
-    And the agent calls "get_job" for the triggered execution with waitSeconds=30
-    Then the response arrives once the execution succeeds, with the state "Succeeded"
-
-  Scenario: A wait that ends before the job returns its current state
-    Given "generate-report" is enqueued and takes 60 seconds
-    When the agent calls "get_job" for "generate-report" with waitSeconds=5
-    Then the response arrives after 5 seconds with the state "Running"
-
-  Scenario: Move a pending job and change its payload, after a dry run
-    Given the current time is 2026-12-04T10:00:00Z
-    And "send-reminder" is scheduled for 2026-12-04T15:00:00Z with the payload {"text":"Meeting at 4"}
-    And the agent has the permission "jobs:write"
-    When the agent calls "update_job" for "send-reminder" with runAt 2026-12-04T16:45:00Z, the payload {"text":"Meeting at 5"} and dryRun=true
-    Then the response is valid and gives the due time 2026-12-04T16:45:00Z
-    And "send-reminder" is still due at 2026-12-04T15:00:00Z
-    When the agent calls "update_job" for "send-reminder" with runAt 2026-12-04T16:45:00Z, the payload {"text":"Meeting at 5"} and dryRun=false
-    Then "send-reminder" is due at 2026-12-04T16:45:00Z with the payload {"text":"Meeting at 5"}
-
-  Scenario: An agent cannot update a job that has started
-    Given "import-catalog" is running
-    And the agent has the permission "jobs:write"
-    When the agent calls "update_job" for "import-catalog" with runAt 2026-12-04T16:45:00Z
-    Then the call is refused with code "CRN-JOB-STATE"
-
   Scenario: An agent runs an expired job again
     Given "send-otp" expired before it started
     And the agent has the permission "jobs:write"
@@ -301,37 +251,3 @@ Feature: MCP server
     And the agent has the permission "jobs:write"
     When the agent calls "retry_job" for "import-catalog"
     Then the call is refused with code "CRN-JOB-STATE"
-
-  Scenario: List the nodes with their roles and queues
-    Given node "api-1" has role "web" and claims the queues "default"
-    And node "worker-1" has role "worker" and claims the queues "bulk"
-    And "import-catalog" is running on "worker-1"
-    When the agent calls "list_nodes"
-    Then the response lists "api-1" with role "web", queues "default" and 0 running jobs
-    And it lists "worker-1" with role "worker", queues "bulk" and 1 running job
-
-  Scenario: Report what needs attention, most serious first
-    Given "sync-invoices" has 2 dead-lettered jobs
-    And the queue "emails" is paused with the reason "Mail provider outage"
-    And "nightly-report" requires a success within 1 day and last succeeded 2 days ago
-    When the agent calls "get_health"
-    Then the status is "Unhealthy"
-    And the items are, in this order:
-      | kind            | target         | message contains     |
-      | NoRecentSuccess | nightly-report | 1 day                |
-      | DeadLettered    | sync-invoices  | 2                    |
-      | QueuePaused     | emails         | Mail provider outage |
-
-  Scenario: Describe the payload of each job type
-    Given "send-reminder" takes a payload with a string "text" and an integer "userId"
-    And the security exposes job types "send-reminder" only
-    When the agent calls "list_job_types"
-    Then "send-reminder" is listed as exposed with a JSON schema requiring "text" as a string and "userId" as an integer
-
-  Scenario: An agent pauses a recurring job with a reason
-    Given "nightly-report" runs with cron "0 2 * * *"
-    And the agent has the permission "jobs:write"
-    When the agent calls "pause_job" for "nightly-report" with the reason "Waiting for the schema migration"
-    And the agent calls "list_job_types"
-    Then the schedule "nightly-report" is listed as paused with the reason "Waiting for the schema migration"
-    And the audit log records the reason with the pause

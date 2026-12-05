@@ -42,14 +42,6 @@ Feature: Job diagnosis
     Then the diagnosis finds "NoLiveNode"
     And the "NoLiveNode" finding says "'render-video' requires the role gpu, which no live node has."
 
-  Scenario: No live node claims the queue of a job
-    Given the only live node claims the queue "default"
-    And "import-catalog" runs on the queue "bulk"
-    When "import-catalog" is enqueued
-    And I ask why "import-catalog" did not run
-    Then the diagnosis finds "NoLiveNode"
-    And the "NoLiveNode" finding says "'import-catalog' runs on the queue bulk, which no live node claims."
-
   Scenario: Ask about one execution
     Given the current time is 2026-12-04T10:00:00Z
     And "send-sms" is limited to 2 executions per minute
