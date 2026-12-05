@@ -38,6 +38,7 @@
          does): the SDK's buildMultiTargeting and buildTransitive props import it. -->
     <None Include="build/Cronlyn.Dashboard.props" Pack="true" PackagePath="build" />
     <InternalsVisibleTo Include="Cronlyn.Specs" />
+    <InternalsVisibleTo Include="Cronlyn.Tests" />
   </ItemGroup>
 
   <ItemGroup>

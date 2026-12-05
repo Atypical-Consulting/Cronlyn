@@ -19,12 +19,16 @@ internal static partial class Ui
             return value.ToString(CultureInfo.InvariantCulture);
         }
 
+        // Rounded to the decimal shown first: ToMetric carries a rounded-up decimal into the wrong digit (9 999 read "9.10k", not "10.0k").
+        var tenth = (long)Math.Pow(1000, (int)Math.Floor(Math.Log10(Math.Abs((double)value)) / 3)) / 10;
+        var rounded = (long)Math.Round((decimal)value / tenth, MidpointRounding.AwayFromZero) * tenth;
+
         // ToMetric formats with the current culture: the dashboard always writes a point.
         var culture = CultureInfo.CurrentCulture;
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         try
         {
-            return value.ToMetric(decimals: 1);
+            return rounded.ToMetric(decimals: 1);
         }
         finally
         {
