@@ -35,13 +35,12 @@ The MCP endpoint always requires an authenticated caller, through your applicati
 
 | Tool | Permission | Does |
 | --- | --- | --- |
-| `list_jobs` | `jobs:read` | Lists jobs, newest first (by creation time, then job id), at most 50 per page, with a cursor for the next page. Filters: `jobName`, `state`, `queue`, `node`, and a creation time range (`from` included, `to` excluded), so it also answers "what ran last night". Each item has only the job id, name, state and the time of its state: the next run when waiting, the start time and node when running, the finish time when finished. `list_jobs` with `state: Running` lists what runs now, and where |
+| `list_jobs` | `jobs:read` | Lists jobs, newest first (by creation time, then job id), at most 50 per page, with a cursor for the next page. Filters, with the names of `JobFilter`: `jobName`, `state`, `queue`, `nodeId`, `recurringJobName`, and a creation time range (`createdAtOrAfter` included, `createdBefore` excluded), so it also answers "what ran last night". Each item has only the job id, name, state and the time of its state: the next run when waiting, the start time and node when running, the finish time when finished. `list_jobs` with `state: Running` lists what runs now, and where |
 | `get_job` | `jobs:read` | One job in full: state, attempts, schedule, result. With `waitSeconds` (at most 60), it answers once the job has finished, or when the wait is over, with the job as it is then; see [Wait for a job](#wait-for-a-job) |
 | `get_execution_logs` | `jobs:read` | The log lines of a job, oldest first, at most 50 per page, with a cursor for the next page; [secrets redacted](#secret-redaction) |
 | `diagnose_job` | `jobs:read` | Why a job (`jobName`) or one execution (`jobId`) has not run or does not run yet: each finding's check and a sentence (a pause's reason included); see [Why didn't a job run?](execution.md#why-didnt-a-job-run) |
 | `explain_failure` | `jobs:read` | A short explanation of why a job failed; see [Failure diagnosis](#failure-diagnosis) |
-| `list_job_types` | `jobs:read` | The job types this app registers: name, queue, schedule, whether agents may schedule it ([exposed](#exposed-job-types)), and the JSON schema of its payload, so an agent builds a valid `schedule_job` call the first time |
-| `list_recurring_jobs` | `jobs:read` | The recurring jobs: name, cron, time zone, next run, last occurrence, and whether it is paused, by whom and why |
+| `list_job_types` | `jobs:read` | The job types this app registers: name, queue, whether agents may schedule it ([exposed](#exposed-job-types)), the JSON schema of its payload (so an agent builds a valid `schedule_job` call the first time), and its recurring schedules with their next run, last occurrence and pause (by whom, since when, why) |
 | `list_queues` | `jobs:read` | The queues, highest priority first: how many jobs wait in each, and whether it is paused, by whom and why |
 | `list_nodes` | `jobs:read` | The nodes: status, roles, the queues each claims, start time, last heartbeat and how many jobs each runs |
 | `get_health` | `jobs:read` | What needs attention, most serious first, and an overall status; see [Health](#health) |
@@ -49,18 +48,18 @@ The MCP endpoint always requires an authenticated caller, through your applicati
 | `schedule_job` | `jobs:write` | Enqueues, delays or schedules an exposed job type |
 | `update_job` | `jobs:write` | Moves a job that has not started (`runAt`) and/or replaces its payload; a job that has started is refused with `CRN-JOB-STATE`; see [Change a pending job](execution.md#change-a-pending-job) |
 | `trigger_job` | `jobs:write` | Runs a recurring job now and returns the new execution's id; the next scheduled run does not move |
-| `retry_job` | `jobs:write` | Runs a finished job again: dead-lettered, succeeded, cancelled, expired or skipped; a job still waiting or running is refused with `CRN-JOB-STATE` |
-| `retry_jobs` | `jobs:write` | Runs again the finished jobs that match a filter (job name, queue, `state`, creation time range; dead-lettered when `state` is left out), oldest first, at most 50 per call; the response lists the job ids and how many more match; see [Bulk calls](#bulk-calls) |
+| `retry_job` | `jobs:write` | Runs a dead-lettered, cancelled, expired or skipped job again, with a fresh retry budget; any other state (a succeeded job included) is refused with `CRN-JOB-STATE` |
+| `retry_jobs` | `jobs:write` | Runs again the jobs that match a filter (the names of `list_jobs`; dead-lettered when `state` is left out), oldest first, at most 50 per call; the response lists the job ids and the cursor of the next call; see [Bulk calls](#bulk-calls) |
 | `cancel_job` | `jobs:write` | Cancels a job; the result says `Cancelled` (it had not started), `Requested` (it is running: its token is signalled within a second), `AlreadyFinished` or `NotFound` |
-| `cancel_jobs` | `jobs:write` | Cancels the waiting and running jobs that match a filter (job name, queue, `state`, creation time range; at least one criterion), at most 50 per call; see [Bulk calls](#bulk-calls) |
+| `cancel_jobs` | `jobs:write` | Cancels the waiting and running jobs that match a filter (the names of `list_jobs`), at most 50 per call; see [Bulk calls](#bulk-calls) |
 | `pause_job` | `jobs:write` | Pauses a recurring job, with an optional `reason`, or resumes it with `resume: true` |
 | `pause_queue` | `jobs:write` | Pauses a whole queue, with an optional `reason`, or resumes it with `resume: true`: none of its jobs starts while it is paused; see [Pause a queue](execution.md#pause-a-queue) |
 | `backfill_job` | `jobs:write` | Creates one execution per occurrence of a recurring job between `from` and `to` (both included, in the past, at most 1000); occurrences that already have one get none; `dryRun: true` lists the occurrences only; see [Backfill](scheduling.md#backfill-a-past-range) |
 | `delete_job` | `jobs:delete` | Deletes a job |
 
-Each tool has a JSON schema for its input and its output. Every tool that changes something accepts `dryRun` and `approvalRequestId`.
+Each tool has a JSON schema for its input and its output. Every tool that changes something accepts `dryRun` and `approvalRequestId`. A call with an argument the tool does not declare is refused with `CRN-INVALID-REQUEST`, naming it: a typo such as `jobNmae` must not widen a filter to every job.
 
-Fewer tools that do more is a choice: an agent picks a tool from its description, and two tools that overlap make it pick the wrong one. There is no separate tool for running jobs (`list_jobs` with `state: Running`), for history (`list_jobs` with a time range) or for "trigger and wait" (`trigger_job`, then `get_job` with `waitSeconds`). Deleting many jobs and reading the audit log are left to people, in the dashboard and the [HTTP API](api.md).
+Fewer tools that do more is a choice: an agent picks a tool from its description, and two tools that overlap make it pick the wrong one. There is no separate tool for running jobs (`list_jobs` with `state: Running`), for history (`list_jobs` with a time range), for recurring schedules (`list_job_types`) or for "trigger and wait" (`trigger_job`, then `get_job` with `waitSeconds`). Deleting many jobs and reading the audit log are left to people, in the dashboard and the [HTTP API](api.md).
 
 ## Wait for a job
 
@@ -72,7 +71,7 @@ Fewer tools that do more is a choice: an agent picks a tool from its description
 
 | Kind | Found when | Status |
 | --- | --- | --- |
-| `Overdue` | A job with `RequireSuccessWithin` has not succeeded within its window ([health checks](observability.md#health-checks)) | Unhealthy |
+| `Failing`, `Slow`, `MissedDeadline`, `NoRecentSuccess` | A job's alert rules are broken: it fails, runs too long, missed its deadline, or has not succeeded within its `RequireSuccessWithin` window ([health checks](observability.md#health-checks)); the same items send [alerts](observability.md) | Unhealthy |
 | `NoLiveNode` | No node is alive, or none has the roles or claims the queue a waiting job needs | Unhealthy |
 | `DeadLettered` | A job name has dead-lettered jobs: how many, and the latest | Degraded |
 | `Paused` | A recurring job is paused: by whom, since when and why | Degraded |
@@ -88,7 +87,7 @@ Permissions come from [Security](security.md), the model the dashboard shares:
 - Without `cronlyn.AddSecurity`, any authenticated caller has `jobs:read`. Without anything more, an agent can look but not touch.
 - With it, a caller has the permissions its roles, scopes, claims or API key are mapped to, and nothing else.
 - A call without the permission is refused with code `CRN-FORBIDDEN`, and the error names the permission it needs.
-- [Rules for single jobs](security.md#rules-for-single-jobs) apply to every tool: a call on a job a rule refuses is refused with `CRN-FORBIDDEN`, and the list and bulk tools (`list_jobs`, `list_recurring_jobs`, `list_approvals`, `retry_jobs`, `cancel_jobs`) leave such jobs out.
+- [Rules for single jobs](security.md#rules-for-single-jobs) apply to every tool: a call on a job a rule refuses is refused with `CRN-FORBIDDEN`, and the list and bulk tools (`list_jobs`, `list_job_types`, `list_approvals`, `retry_jobs`, `cancel_jobs`) leave such jobs out.
 - Every refusal is recorded in the audit log, read tools included.
 
 ## Exposed job types
@@ -105,7 +104,7 @@ Every tool that changes something accepts `dryRun: true`. Nothing changes; the r
 
 ## Bulk calls
 
-`retry_jobs` and `cancel_jobs` change jobs in bulk, one page per call: at most 50 (or their `limit`, if lower), oldest first. With `dryRun: true` they list the jobs they would change and change nothing. The response's `remaining` says how many matching jobs are left; call again until it is 0. Each job changed is recorded in the audit log as a `retry` or `cancel` of that job, with the agent's identity, on top of the call itself. `cancel_jobs` refuses a filter without any criterion: cancelling everything has to be spelled out.
+`retry_jobs` and `cancel_jobs` change jobs in bulk, one page per call: at most 50 (or their `limit`, if lower), oldest first. With `dryRun: true` they list the jobs they would change and change nothing. The response's `nextCursor` continues the walk: call again with `cursor` set to it until it is null. The cursor also pins the time of the first call, so a job is changed once even when it still matches afterwards. Each job changed is recorded in the audit log as a `retry` or `cancel` of that job, with the agent's identity, on top of the call itself. A filter without any criterion is refused with `CRN-INVALID-REQUEST`: changing everything has to be spelled out.
 
 ## Cap changes per caller
 
@@ -113,7 +112,7 @@ Every tool that changes something accepts `dryRun: true`. Nothing changes; the r
 cronlyn.AddSecurity(s => s.MaxChangesPerMinute = 20);
 ```
 
-An agent in a loop can change many jobs fast. `MaxChangesPerMinute` caps how many changes each caller (its authenticated identity) makes per minute, across all nodes and across the MCP server and the [HTTP API](api.md) together: every call that changes something counts, a dry run does not, nor a call refused for its permission. Minutes are aligned on the UTC clock. A call over the cap changes nothing: it is refused with `CRN-RATE-LIMITED`, whose message says when the next minute starts, and the refusal is recorded in the audit log. One `retry_jobs` or `cancel_jobs` call counts as one change. Without `MaxChangesPerMinute` (the default), there is no cap.
+An agent in a loop can change many jobs fast. `MaxChangesPerMinute` caps how many changes each caller (its authenticated identity) makes per minute, across all nodes and across the MCP server and the [HTTP API](api.md) together: every call that changes something counts, a dry run does not, nor a call refused for its permission. Minutes are aligned on the UTC clock. A call over the cap changes nothing: it is refused with `CRN-RATE-LIMITED`, whose message says when the next minute starts, and the refusal is recorded in the audit log. A `retry_jobs` or `cancel_jobs` call counts one change per job it changes. Without `MaxChangesPerMinute` (the default), there is no cap.
 
 ## Audit log
 

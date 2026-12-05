@@ -46,7 +46,7 @@ Every action a user may not do (retry, cancel, delete, trigger, pause, resume, c
 
 ## Needs attention
 
-The home page opens with a **Needs attention** panel: jobs that missed their `RequireSuccessWithin` window, waiting jobs no live node can run, dead-lettered jobs per job name, paused recurring jobs and queues (who paused them, when and why), and nodes that died in the last 24 hours, most serious first. Each item links to its page. It is the answer of `IJobScheduler.GetHealthAsync()`, the same as the MCP tool [`get_health`](mcp.md#health) and `GET /cronlyn/api/v1/health`. With nothing to report, the panel says so in one line.
+The home page opens with a **Needs attention** panel: jobs whose alert rules are broken (failing, slow, a missed deadline, no success within their `RequireSuccessWithin` window), waiting jobs no live node can run, dead-lettered jobs per job name, paused recurring jobs and queues (who paused them, when and why), and nodes that died in the last 24 hours, most serious first. Each item links to its page. It is the answer of `IJobScheduler.GetHealthAsync()`, the same as the MCP tool [`get_health`](mcp.md#health) and `GET /cronlyn/api/v1/health`. With nothing to report, the panel says so in one line.
 
 ## Live activity
 
@@ -84,7 +84,7 @@ Secrets in log lines, logged exceptions and attempt errors (passwords, keys and 
 
 ## Actions
 
-- **Retry** a dead-lettered job, or **Run again** a succeeded, cancelled, expired or skipped one: a new attempt is enqueued. **Retry all** replays every dead-lettered job that matches the filter; see [Search and filter](#search-and-filter).
+- **Retry** a dead-lettered, cancelled, expired or skipped job: a new attempt is enqueued. **Run again** a succeeded job: a new execution of the same job is enqueued with the same payload, and the succeeded one stays as it was. **Retry all** replays every dead-lettered job that matches the filter; see [Search and filter](#search-and-filter).
 - **Cancel** a running or waiting job.
 - **Delete** a job. Delete asks first, in the page: **Delete for good** or **Keep it** (Escape keeps it too).
 - **Trigger** a recurring job now, **pause** or **resume** it, or **change its schedule**; see [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime). **Pause** has an optional reason field; a paused job's page shows "Paused by `alice@example.com` 2 h ago: Waiting for the schema migration".

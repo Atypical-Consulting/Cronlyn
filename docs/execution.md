@@ -39,15 +39,15 @@ Without `job.Retry`, a job uses 5 attempts, exponential from 2 seconds, with 20%
 
 A dead-lettered job stays in storage, with every attempt and its exception. An operator replays it from the [dashboard](dashboard.md), an agent through the `retry_job` MCP tool, or code with `IJobScheduler.RetryAsync(jobId)`. A replay starts a fresh retry budget: the job gets the policy's attempts again, and `Attempt` keeps counting (after 5 attempts, the replay is attempt 6). Every replay is recorded in the audit log.
 
-`RetryAsync` runs any finished job again, not only a dead-lettered one: a succeeded import that read bad data, a cancelled or expired job. It returns false, and changes nothing, for a job still waiting or running, or one that does not exist. A replayed job has no time-to-live left: an expired job would otherwise expire again at once.
+`RetryAsync` also runs a cancelled, expired or skipped job again. It returns false, and changes nothing, for any other state or an unknown id. A succeeded job is never replayed in place: its result and its chain continuations stay what they were. To run it again, enqueue a new job with its payload (the dashboard's **Run again** does that). A replayed job has no time-to-live left: an expired job would otherwise expire again at once.
 
 ## Change a pending job
 
 ```csharp
-var moved = await jobs.UpdateAsync(reminderId, runAt: meeting.Start.AddMinutes(-15), payload: new ReminderPayload(meeting.Id, "Room changed"));
+var moved = await jobs.UpdateAsync(reminderId, runAt: meeting.Start.AddMinutes(-15), payload: JsonSerializer.SerializeToElement(new ReminderPayload(meeting.Id, "Room changed"), AppJson.Default.ReminderPayload));
 ```
 
-`UpdateAsync` changes the due time, the payload, or both, of a job that has not started (`Scheduled` or `Enqueued`); a null argument leaves its field as it is. It returns false, and changes nothing, once the job has started or finished, or when it does not exist. The payload is checked against the job's payload type, as `EnqueueAsync<TJob>` does, and a `JsonElement` is taken as JSON. A due time in the past makes the job due now. Each change is recorded in the audit log (`update`). Agents have the MCP tool [`update_job`](mcp.md#tools), with a dry run. To update the job behind an idempotency key instead of an id, see [Debounce](#debounce).
+`UpdateAsync` changes the due time, the payload (as JSON), or both, of a job that has not started (`Scheduled` or `Enqueued`); a null argument leaves its field as it is, so a payload cannot be cleared. It returns false, and changes nothing, once the job has started or finished, or when it does not exist. The payload is checked against the job's payload type. A due time in the past makes the job due now. Each change is recorded in the audit log (`update`). Agents have the MCP tool [`update_job`](mcp.md#tools), with a dry run. To update the job behind an idempotency key instead of an id, see [Debounce](#debounce).
 
 ## Wait for a job
 
@@ -68,11 +68,11 @@ Three calls take a `JobFilter` and change every job that matches, returning how 
 
 | Call | Without `State` | With `State` |
 | --- | --- | --- |
-| `RetryManyAsync` | Dead-lettered jobs | Finished jobs in that state, as `RetryAsync` |
-| `CancelManyAsync` | Waiting and running jobs, as `CancelAsync` | Only `Scheduled`, `Enqueued` or `Running`; a finished state throws `ArgumentException` |
+| `RetryManyAsync` | Dead-lettered jobs | `DeadLettered`, `Cancelled`, `Expired` or `Skipped`, as `RetryAsync`; another state is refused with `CRN-INVALID-REQUEST` |
+| `CancelManyAsync` | Waiting and running jobs, as `CancelAsync` | Only `Scheduled`, `Enqueued` or `Running`; another state is refused with `CRN-INVALID-REQUEST` |
 | `DeleteManyAsync` | Jobs in any state | Jobs in that state |
 
-Every criterion of `JobFilter` is optional and they combine: `JobName`, `Queue` and `RecurringJobName` match exactly, `NodeId` is the node that claimed the job last, and the time range is on the job's creation time, `CreatedBefore` excluded. Each job gets its own audit entry (`retry`, `cancel`, `delete`), so the log answers "who did this to this job" for every job. A job another caller changes at the same time is skipped and not counted.
+Every criterion of `JobFilter` is optional and they combine: `JobName`, `Queue` and `RecurringJobName` match exactly, `NodeId` is the node that claimed the job last, and the time range is on the job's creation time, `CreatedBefore` excluded. A filter without any criterion is refused with `CRN-INVALID-REQUEST`: changing every job has to be spelled out. Each call walks the matching jobs oldest first, and leaves out jobs created after it started, so each job is changed once, even one that still matches afterwards. Each job gets its own audit entry (`retry`, `cancel`, `delete`), so the log answers "who did this to this job" for every job. A job another caller changes at the same time is skipped and not counted.
 
 ### Replay dead-lettered jobs in bulk
 
@@ -87,7 +87,7 @@ var replayed = await jobs.RetryManyAsync(new JobFilter
 });
 ```
 
-Each job gets a fresh retry budget, as with `RetryAsync`. Give a `State` to run again other finished jobs, for example every `import-catalog` that succeeded with bad data since yesterday.
+Each job gets a fresh retry budget, as with `RetryAsync`. Give a `State` to run again cancelled, expired or skipped jobs instead.
 
 ### Cancel or delete many jobs
 
@@ -96,7 +96,7 @@ var cancelled = await jobs.CancelManyAsync(new JobFilter { JobName = "send-newsl
 var deleted = await jobs.DeleteManyAsync(new JobFilter { JobName = "import-catalog", CreatedBefore = DateTimeOffset.Parse("2026-12-03T00:00:00Z") });
 ```
 
-Both refuse a filter with no criterion (`ArgumentException`): changing every job has to be spelled out.
+`CancelManyAsync` returns how many jobs it cancelled or asked to stop (running ones stop within a second).
 
 ### Read jobs a page at a time
 
@@ -105,7 +105,7 @@ var page = await jobs.QueryJobsAsync(new JobFilter { JobName = "import-catalog",
 // page.Items, then QueryJobsAsync(filter, page.NextCursor) until NextCursor is null
 ```
 
-Pages come newest first (by creation time, then id), 50 jobs by default, at most 500.
+Pages come newest first (by creation time, then id), 50 jobs by default; a `limit` outside 1 to 500 is refused with `CRN-INVALID-REQUEST`.
 
 The dashboard's **Retry all**, the MCP tools `retry_jobs` and `cancel_jobs`, and the HTTP API's [bulk routes](api.md#bulk-routes) go through the same rules, a page of at most 50 jobs per call.
 
@@ -125,7 +125,7 @@ A key belongs to the last job created with it. Once that job is older than the w
 await jobs.ScheduleAsync<ReindexDocument>(payload, TimeSpan.FromSeconds(30), new EnqueueOptions { IdempotencyKey = "doc-42", Debounce = true });
 ```
 
-With `Debounce = true`, a call whose key finds a job that has not started yet (`Scheduled` or `Enqueued`) updates that job instead of leaving it as it was: it gets the call's payload and due time, and the call returns its id. A burst of edits to document 42 thus runs one reindex, 30 seconds after the last edit, with the last payload. Once the job has started, the next call creates a new job, which takes the key over, so the last change is never lost. `Debounce` without an `IdempotencyKey` does nothing.
+`Debounce` needs an `IdempotencyKey`: without one, the call is refused with `CRN-INVALID-REQUEST`. With `Debounce = true`, a call whose key finds a job that has not started yet (`Scheduled` or `Enqueued`) updates that job instead of leaving it as it was: it gets the call's payload and due time, and the call returns its id. A burst of edits to document 42 thus runs one reindex, 30 seconds after the last edit, with the last payload. Once the job has started, the next call creates a new job, which takes the key over, so the last change is never lost.
 
 ## Timeouts
 
@@ -221,7 +221,7 @@ A job still waiting when its time-to-live runs out is not executed: its state be
 ## Why didn't a job run?
 
 ```csharp
-var diagnosis = await jobs.DiagnoseAsync("nightly-report");   // or DiagnoseAsync(jobId) for one execution
+var diagnosis = await jobs.DiagnoseAsync("nightly-report");   // or DiagnoseAsync(jobId) for one execution: null when it does not exist
 foreach (var finding in diagnosis.Findings)
 {
     Console.WriteLine($"{finding.Check}: {finding.Message}");

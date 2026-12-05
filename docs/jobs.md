@@ -88,38 +88,23 @@ A stored payload whose version has no migration path to the current one goes str
 
 ## Delegate jobs
 
-A small job can be a lambda registered at startup, without a class:
+A small job without a payload can be a lambda registered at startup, without a class:
 
 ```csharp
 builder.Services.AddCronlyn(cronlyn =>
 {
-    cronlyn.AddJob("purge-temp-files", async (JobContext context, CancellationToken cancellationToken) =>
+    cronlyn.AddJob("purge-temp-files", async (context, cancellationToken) =>
         await context.Services.GetRequiredService<ITempStore>().PurgeAsync(cancellationToken),
         job => job.RunOn("0 3 * * *"));
-
-    cronlyn.AddJob("send-sms", async (SmsPayload payload, JobContext context, CancellationToken cancellationToken) =>
-        await context.Services.GetRequiredService<ISmsSender>().SendAsync(payload.To, payload.Text, cancellationToken),
-        job => job.RateLimit(100, per: TimeSpan.FromMinutes(1)));
 });
 ```
 
-```csharp
-await jobs.EnqueueAsync("send-sms", new SmsPayload("+32470000000", "Your code is 4821"));
-```
+The lambda takes the `JobContext` and the `CancellationToken`. Services come from `context.Services`, the execution's own DI scope. The optional last argument sets the job's options, as for a class: schedule, retries, timeout, queue, limits. Enqueue it by name: `await jobs.EnqueueAsync("purge-temp-files")`.
 
-The lambda takes the payload (if any), the `JobContext` and the `CancellationToken`, in that order, and **declares their types**: the source generator reads the payload type from the lambda to generate its JSON metadata, so a delegate job works under NativeAOT, without reflection. A lambda without types fails the build with `CRN040: A delegate job's lambda must declare its parameter types: (TPayload payload, JobContext context, CancellationToken cancellationToken)`. Services come from `context.Services`, the execution's own DI scope. The optional last argument sets the job's options, as for a class.
-
-| | `[CronlynJob]` class | Delegate job |
-| --- | --- | --- |
-| Dependencies | Constructor injection | `context.Services` |
-| Enqueue | `EnqueueAsync<TJob>(payload)`, payload type checked at compile time (`CRN031`) | `EnqueueAsync("name", payload)`, payload type checked at runtime |
-| Result and chains | `IJob<TPayload, TResult>`, `Chain().Then<TJob>()` | None: a delegate job is a leaf |
-| Options, retries, limits, dashboard, MCP, metrics | Same | Same |
-
-Use a class by default; a delegate job suits a few lines of glue. Both share one namespace of names: a delegate job named like a class fails the build with `CRN001`. To register a delegate with your own `JsonSerializerContext`, pass its `JsonTypeInfo`: `cronlyn.AddJob("send-sms", AppJson.Default.SmsPayload, async (payload, context, cancellationToken) => ...)`.
+A job that takes a payload is a `[CronlynJob]` class: its payload type is checked at compile time and serialized with generated JSON metadata. Delegate jobs and classes share one namespace of names: registering a delegate under a class's name stops the app at startup with `CRN001: Duplicate job name 'purge-temp-files'.`
 
 ## NativeAOT
 
 The `Cronlyn` package is compatible with NativeAOT and trimming: an app published with `PublishAot=true` schedules and runs jobs, and the publish step emits no trimming or AOT warnings from Cronlyn.
 
-EF Core and the Blazor Server dashboard are not fully AOT-compatible. An AOT app runs the dashboard in a separate, non-AOT process that shares the same storage.
+EF Core and the Blazor Server dashboard are not fully AOT-compatible. Nor are [durable workflows](workflows.md#durable-workflows-cronlynworkflows): their methods carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`, so the compiler warns where an AOT app calls them. An AOT app runs the dashboard in a separate, non-AOT process that shares the same storage.

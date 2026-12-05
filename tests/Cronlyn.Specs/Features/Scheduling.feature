@@ -111,7 +111,7 @@ Feature: Scheduling
   Scenario: A pause reason is at most 500 characters
     Given "nightly-report" runs with cron "0 2 * * *"
     When I pause "nightly-report" with a reason of 501 characters
-    Then an ArgumentException is thrown
+    Then a CronlynException is thrown with code "CRN-INVALID-REQUEST"
     And "nightly-report" is not paused
 
   Scenario: Skip a recurring job on given dates

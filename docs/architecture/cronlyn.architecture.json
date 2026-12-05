@@ -249,7 +249,7 @@
       "sublabel": "/cronlyn/api/v1",
       "row": 4,
       "col": 1,
-      "explanation": "HTTP API: the operations of the dashboard and MCP over REST, with the same permissions, rules, dry runs, approvals, change cap and audit (source api). ProblemDetails errors carry the CRN codes; cursor pages; OpenAPI document; server-sent events. Hosts the API key scheme (SHA-256, constant-time, audited as api-key:<name>), accepted by the MCP endpoint and the API only. NativeAOT compatible.",
+      "explanation": "HTTP API: the operations of the dashboard and MCP over REST, with the same permissions, rules, dry runs, approvals, change cap and audit (source api). ProblemDetails errors carry the CRN codes; cursor pages; OpenAPI document; no live event stream in 0.2.0. Hosts the API key scheme (SHA-256, constant-time, audited as api-key:<name>), accepted by the MCP endpoint and the API only. NativeAOT compatible.",
       "size": [
         180,
         64

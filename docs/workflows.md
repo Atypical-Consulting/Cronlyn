@@ -131,6 +131,8 @@ WorkflowInstance? run = await workflows.GetAsync(workflowId);
 
 A workflow runs as a job of its name. `AddWorkflow` takes the same options as a job (`job => job.Retry = ...`), and never runs two executions of the same workflow run at once. `WorkflowInstance` has the run's `State` (`Running`, `WaitingForApproval`, `WaitingForEvent`, `Succeeded`, `Failed`), the `Version` it started with, the step it waits at, its pending `ApprovalRequestId`, and its `History`: `Started`, `StepCompleted`, `ApprovalRequested`, `Approved`, `Rejected`, `ApprovalExpired`, `EventReceived`, `Succeeded`, `Failed`.
 
+Step results, event payloads and the workflow's input go through reflection-based JSON: `StepAsync<T>`, `WaitForEventAsync<TPayload>`, `StartAsync<TWorkflow>` and `PublishEventAsync` carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`, so a trimmed or NativeAOT app gets a warning where it calls them. Workflows are not for NativeAOT apps yet; the core package and its jobs are.
+
 ### Resume after a crash
 
 `RunAsync` is replayed from the start each time the workflow resumes: a step that has completed returns its stored result and does not run again. A workflow with steps `fetch`, `summarize` and `publish`, where the first two have completed, resumes at `publish` after a crash and restart. `summarize` is not executed again.
@@ -162,8 +164,8 @@ The versions of a name share one job: its options (retry policy, queue, timeout)
 
 `WaitForApprovalAsync` creates an approval request and puts the workflow in `WaitingForApproval`. The execution ends, so it does not occupy a worker while it waits. The request is available:
 
-- from code: `run.ApprovalRequestId`, and `ApprovalService` (`GetAsync`, `ListAsync`, `QueryAsync` for a state and a page, `ApproveAsync`, `RejectAsync`);
-- from the dashboard: its approval list, at `<dashboard path>/approvals/<id>` (`ApprovalRequest.Link`);
+- from code: `run.ApprovalRequestId`, and `ApprovalService` (`GetAsync`, `QueryAsync(state, cursor, limit)` for a page, `ApproveAsync`, `RejectAsync`);
+- from the dashboard: its approval list, and each request's page at `<dashboard path>/approvals/<id>`;
 - from the MCP server: the `list_approvals` tool.
 
 ```csharp

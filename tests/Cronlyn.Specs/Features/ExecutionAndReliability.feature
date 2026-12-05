@@ -38,12 +38,25 @@ Feature: Execution and reliability
     And the other dead-lettered jobs are left as they are
     And each replay is recorded in the audit log
 
-  Scenario: Run a succeeded job again
-    Given "import-catalog" succeeded after 1 attempt
+  Scenario: Run a cancelled job again
+    Given "import-catalog" was cancelled before it started
     When I retry "import-catalog" through IJobScheduler
     Then the call returns true
-    And a new attempt is enqueued with attempt number 2
+    And "import-catalog" is enqueued again
     And the action is recorded in the audit log
+
+  Scenario: A succeeded job is not replayed in place
+    Given "import-catalog" succeeded after 1 attempt
+    When I retry "import-catalog" through IJobScheduler
+    Then the call returns false
+    And "import-catalog" is still succeeded with its result
+
+  Scenario: Cancelling reports what it did
+    Given "import-catalog" is running
+    And "send-newsletter" is enqueued
+    And "sync-invoices" succeeded after 1 attempt
+    When I cancel each of them through IJobScheduler
+    Then the results are "Requested" for "import-catalog", "Cancelled" for "send-newsletter" and "AlreadyFinished" for "sync-invoices"
 
   Scenario: Retrying a job that has not finished does nothing
     Given "import-catalog" is running
@@ -70,11 +83,17 @@ Feature: Execution and reliability
     Then the call returns 2
     And only the "import-catalog" job created at 2026-12-04T10:00:00Z is still stored
 
-  Scenario: Bulk cancel and delete refuse an empty filter
+  Scenario: Bulk calls refuse an empty filter
     Given 3 "send-newsletter" jobs are enqueued
     When I delete the jobs that match an empty filter through IJobScheduler
-    Then an ArgumentException is thrown
+    Then a CronlynException is thrown with code "CRN-INVALID-REQUEST"
     And the 3 jobs are still enqueued
+
+  Scenario: Read jobs a page at a time, newest first
+    Given 120 "import-catalog" jobs were created one second apart
+    When I query the "import-catalog" jobs through IJobScheduler with a limit of 50
+    Then the first page has the 50 newest jobs and a cursor
+    And following the cursors returns the 120 jobs once each, newest first
 
   Scenario: Move a pending job and change its payload
     Given the current time is 2026-12-04T10:00:00Z
@@ -121,6 +140,10 @@ Feature: Execution and reliability
     Then "reindex-document" has not run
     When the clock advances to 2026-12-04T10:00:40Z
     Then "reindex-document" has run 1 time, with payload { "version": 2 }
+
+  Scenario: Debounce without an idempotency key is refused
+    When I enqueue "reindex-document" with Debounce and no idempotency key
+    Then a CronlynException is thrown with code "CRN-INVALID-REQUEST"
 
   Scenario: Debounce creates a new job once the existing one has started
     Given "reindex-document" is running with payload { "version": 1 } and debounce key "doc-42"

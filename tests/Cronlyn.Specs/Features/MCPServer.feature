@@ -12,7 +12,7 @@ Feature: MCP server
   Scenario: List the available tools
     Given the MCP endpoint is mapped at "/cronlyn/mcp"
     When an MCP client lists the tools
-    Then the tools are "list_jobs", "get_job", "get_execution_logs", "diagnose_job", "explain_failure", "list_job_types", "list_recurring_jobs", "list_queues", "list_nodes", "get_health", "list_approvals", "schedule_job", "update_job", "trigger_job", "retry_job", "retry_jobs", "cancel_job", "cancel_jobs", "pause_job", "pause_queue", "backfill_job" and "delete_job"
+    Then the tools are "list_jobs", "get_job", "get_execution_logs", "diagnose_job", "explain_failure", "list_job_types", "list_queues", "list_nodes", "get_health", "list_approvals", "schedule_job", "update_job", "trigger_job", "retry_job", "retry_jobs", "cancel_job", "cancel_jobs", "pause_job", "pause_queue", "backfill_job" and "delete_job"
     And each tool has a JSON schema for its input and its output
 
   Scenario: Read-only access by default
@@ -77,7 +77,9 @@ Feature: MCP server
     Given 60 "sync-invoices" jobs are dead-lettered
     And the agent has the permission "jobs:write"
     When the agent calls "retry_jobs" for "sync-invoices"
-    Then 50 jobs are replayed and the response reports 10 more to retry
+    Then 50 jobs are replayed and the response has a cursor for the next page
+    When the agent calls "retry_jobs" with that cursor
+    Then the other 10 jobs are replayed and the response has no next cursor
 
   @v2
   Scenario: Pause a queue
@@ -216,6 +218,25 @@ Feature: MCP server
     Then no job is replayed
     And the tool returns an approval request id
 
+  Scenario: Scheduling a job can require approval
+    Given the security requires approval for the action "Schedule"
+    And the security exposes job types "send-reminder" only
+    And the agent has the permission "jobs:write"
+    When the agent calls "schedule_job" for "send-reminder"
+    Then nothing is scheduled
+    And the tool returns an approval request id
+
+  Scenario: Refuse an argument the tool does not declare
+    Given 2 "sync-invoices" jobs are dead-lettered
+    And the agent has the permission "jobs:write"
+    When the agent calls "retry_jobs" with the arguments {"jobNmae":"sync-invoices"}
+    Then the call is refused with code "CRN-INVALID-REQUEST" naming "jobNmae"
+    And no job is replayed
+
+  Scenario: An unknown job id is reported as not found
+    When the agent calls "get_job" for an id that no job has
+    Then the call is refused with code "CRN-NOT-FOUND"
+
   Scenario: A backfill can require approval
     Given the current time is 2026-12-04T10:00:00Z
     And "hourly-sync" runs with cron "0 * * * *"
@@ -238,7 +259,7 @@ Feature: MCP server
     And 1 "send-invoice-reminder" job is enqueued
     And the agent has the permission "jobs:write"
     When the agent calls "cancel_jobs" for "send-newsletter"
-    Then the 3 "send-newsletter" jobs are cancelled and the response reports 0 remaining
+    Then the 3 "send-newsletter" jobs are cancelled and the response has no next cursor
     And "send-invoice-reminder" is still enqueued
 
   Scenario: Trigger a recurring job and wait for its outcome
@@ -269,11 +290,17 @@ Feature: MCP server
     When the agent calls "update_job" for "import-catalog" with runAt 2026-12-04T16:45:00Z
     Then the call is refused with code "CRN-JOB-STATE"
 
-  Scenario: An agent runs a succeeded job again
+  Scenario: An agent runs an expired job again
+    Given "send-otp" expired before it started
+    And the agent has the permission "jobs:write"
+    When the agent calls "retry_job" for "send-otp"
+    Then "send-otp" is enqueued again
+
+  Scenario: An agent cannot replay a succeeded job
     Given "import-catalog" succeeded after 1 attempt
     And the agent has the permission "jobs:write"
     When the agent calls "retry_job" for "import-catalog"
-    Then a new attempt is enqueued with attempt number 2
+    Then the call is refused with code "CRN-JOB-STATE"
 
   Scenario: List the nodes with their roles and queues
     Given node "api-1" has role "web" and claims the queues "default"
@@ -290,10 +317,10 @@ Feature: MCP server
     When the agent calls "get_health"
     Then the status is "Unhealthy"
     And the items are, in this order:
-      | kind         | target         | message contains     |
-      | Overdue      | nightly-report | 1 day                |
-      | DeadLettered | sync-invoices  | 2                    |
-      | QueuePaused  | emails         | Mail provider outage |
+      | kind            | target         | message contains     |
+      | NoRecentSuccess | nightly-report | 1 day                |
+      | DeadLettered    | sync-invoices  | 2                    |
+      | QueuePaused     | emails         | Mail provider outage |
 
   Scenario: Describe the payload of each job type
     Given "send-reminder" takes a payload with a string "text" and an integer "userId"
@@ -305,6 +332,6 @@ Feature: MCP server
     Given "nightly-report" runs with cron "0 2 * * *"
     And the agent has the permission "jobs:write"
     When the agent calls "pause_job" for "nightly-report" with the reason "Waiting for the schema migration"
-    And the agent calls "list_recurring_jobs"
-    Then "nightly-report" is listed as paused with the reason "Waiting for the schema migration"
+    And the agent calls "list_job_types"
+    Then the schedule "nightly-report" is listed as paused with the reason "Waiting for the schema migration"
     And the audit log records the reason with the pause

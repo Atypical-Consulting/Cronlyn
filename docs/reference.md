@@ -2,7 +2,7 @@
 
 ## Errors
 
-When Cronlyn refuses or fails an operation, it throws a `CronlynException` (the MCP server and the HTTP API return the same code, message and fix). An operation with nothing to do is not an error: it returns `false` or a result such as `CancelResult.AlreadyFinished`. Misuse in code, such as a null or empty argument, throws the usual `ArgumentException`. A `CronlynException` has:
+When Cronlyn refuses an input or fails an operation, it throws a `CronlynException` with a code from `CronlynErrorCodes` (the MCP server and the HTTP API return the same code, message and fix). An operation with nothing to do is not an error: it returns `false`, `null` or a result such as `CancelResult.AlreadyFinished`. Only a null or empty argument in code throws the usual `ArgumentException`. A `CronlynException` has:
 
 | Member | Content |
 | --- | --- |
@@ -19,7 +19,7 @@ When Cronlyn refuses or fails an operation, it throws a `CronlynException` (the 
 | `CRN-LLM-INVALID-OUTPUT` | Every structured-output attempt was invalid; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#invalid-structured-output) |
 | `CRN-LLM-BUDGET-EXCEEDED` | An execution used its whole token budget; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#token-budget-per-execution) |
 | `CRN-LLM-RATE-LIMITED` | A job was throttled by the provider for more than 1 hour in total; the job moves to `DeadLettered` | [LLM jobs](llm-jobs.md#provider-rate-limits-http-429) |
-| `CRN-LLM-TOOL-NOT-ALLOWED` | `AsAIFunction` was called on a job type not allowed as a tool (`job.AllowAsTool`) | [LLM jobs](llm-jobs.md#jobs-as-tools-for-an-llm) |
+| `CRN-LLM-TOOL-NOT-ALLOWED` | `AsAIFunction` was called on a job type not allowed as a tool (`job.AllowAsTool`); `CronlynErrorCodes.LlmToolNotAllowed` | [LLM jobs](llm-jobs.md#jobs-as-tools-for-an-llm) |
 | `CRN-BACKFILL-RANGE` | A backfill's range ends in the future or before it starts, or holds more than 1000 occurrences; nothing is created | [Scheduling](scheduling.md#backfill-a-past-range) |
 | `CRN-FORBIDDEN` | An MCP or API caller lacks the permission (the error names it), or acts on a job an `Authorize` rule refuses; audited; HTTP 403 | [Security](security.md#permissions) |
 | `CRN-RATE-LIMITED` | An MCP or API caller made more changes this minute than `MaxChangesPerMinute` allows; nothing changes; audited; HTTP 429 | [MCP server](mcp.md#cap-changes-per-caller) |
@@ -27,7 +27,8 @@ When Cronlyn refuses or fails an operation, it throws a `CronlynException` (the 
 | `CRN-APPROVAL-INVALID` | A call carries an `approvalRequestId` that is not approved, already used, created by another caller or on the other endpoint, or for another operation or other arguments; nothing changes; HTTP 409 | [MCP server](mcp.md#human-approval) |
 | `CRN-NOT-FOUND` | An MCP or API call names a job, recurring job, queue or approval request that does not exist; HTTP 404 | [HTTP API](api.md#errors) |
 | `CRN-JOB-STATE` | An MCP or API call asks for something the job's state does not allow (retry a running job, update a started one); nothing changes; HTTP 409. In code, the method returns `false` | [HTTP API](api.md#errors) |
-| `CRN-INVALID-REQUEST` | An MCP or API call's arguments fail validation (an invalid cron, a payload that does not match the job type); the error lists each problem; HTTP 400 | [HTTP API](api.md#errors) |
+| `CRN-INVALID-REQUEST` | Input fails validation: an MCP or API argument (an invalid cron, a payload that does not match the job type, an argument or member the call does not declare), an empty bulk filter, a page size outside 1 to 500, `Debounce` without an idempotency key; the error lists each problem; HTTP 400 | [HTTP API](api.md#errors) |
+| `CRN-APPROVAL-REQUIRED` | The [remote client](api.md#remote-client) made a call the server holds for approval; the exception carries `ApprovalRequestId`; nothing changes | [HTTP API](api.md#remote-client) |
 | `CRN-WORKFLOW-VERSION-MISSING` | A durable workflow run resumes but the version it started with is no longer registered; its job is dead-lettered without retries and the run is `Failed` | [Chaining and workflows](workflows.md#change-a-workflows-code-versions) |
 | `CRN-APPROVAL-FORBIDDEN` | A user without `approvals:decide`, refused by an `Authorize` rule, or who created the request (four-eyes) tried to approve it, or one of the first two tried to reject it; the request stays pending; audited | [Security](security.md#four-eyes-approvals) |
 
@@ -42,7 +43,6 @@ The analyzers ship inside the `Cronlyn` package.
 | `CRN020` | Warning | An async call in a job that does not pass the `CancellationToken` although the method accepts one | Adds the token to the call |
 | `CRN030` | Error | A payload type that is not JSON-serializable, for example a `Stream` property | |
 | `CRN031` | Error | A payload passed to `EnqueueAsync<TJob>` or `ScheduleAsync<TJob>` that does not match the job's payload type | |
-| `CRN040` | Error | A [delegate job](jobs.md#delegate-jobs) whose lambda does not declare its parameter types | |
 
 ## Telemetry names
 
@@ -80,8 +80,8 @@ The analyzers ship inside the `Cronlyn` package.
 | Pause reason (queues and recurring jobs) | Optional, at most 500 characters, cleared on resume |
 | Queues per node (`cronlyn.Node.Queues`) | Every queue the node knows; a list filters them, priority stays that of `cronlyn.Queues` |
 | Waiting for a job (`WaitForCompletionAsync`) | Reads the storage every second; returns the job as it is when the timeout elapses |
-| Bulk cancel and delete (`CancelManyAsync`, `DeleteManyAsync`) | Refuse a filter without any criterion |
-| `QueryJobsAsync` page | 50 jobs, at most 500, newest first |
+| Bulk calls (`RetryManyAsync`, `CancelManyAsync`, `DeleteManyAsync`, `retry_jobs`, `cancel_jobs`, the API's bulk routes) | Refuse a filter without any criterion; oldest first, jobs created after the first call left out; MCP and API: 50 jobs per call, with a cursor |
+| `QueryJobsAsync` and API pages | 50 jobs, at most 500, newest first |
 | Tenant claims | Round-robin between the tenants of a queue once it held a job with a tenant; jobs without a tenant share one turn |
 | Cron time zone | UTC |
 | Idempotency window | 24 hours |
@@ -103,9 +103,8 @@ The analyzers ship inside the `Cronlyn` package.
 | Exposed job types (`s.ExposeJobs`) | None: MCP and API callers schedule nothing until job types are listed |
 | Approvals (`s.RequireApproval`) | None; by action, for MCP and API callers only |
 | Changes per caller (`s.MaxChangesPerMinute`) | No cap; with one, per authenticated caller and UTC minute, MCP and API together, dry runs not counted |
-| MCP and API page size | 50 items (every list and bulk call) |
+| MCP page size | 50 items (every list and bulk tool) |
 | Waiting for a job over MCP and the API (`waitSeconds`, `?wait=`) | At most 60 seconds |
-| API live events | A comment every 15 seconds while idle |
 | Dashboard page size | 50 items (executions list, audit log) |
 | Dashboard theme | Follows the system's light or dark setting; the toggle in the top bar overrides it, stored in the browser (`localStorage`) |
 | Approver role without `cronlyn.AddSecurity` | `CronlynApprover` |

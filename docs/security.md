@@ -36,7 +36,7 @@ Each action needs one permission:
 
 | `CronlynAction` | Permission | Dashboard | MCP tool | HTTP API |
 | --- | --- | --- | --- | --- |
-| `Read` | `jobs:read` | lists and pages | `list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `diagnose_job`, `list_job_types`, `list_recurring_jobs`, `list_queues`, `list_nodes`, `get_health`, `list_approvals` | every `GET` but the audit log |
+| `Read` | `jobs:read` | lists and pages | `list_jobs`, `get_job`, `get_execution_logs`, `explain_failure`, `diagnose_job`, `list_job_types`, `list_queues`, `list_nodes`, `get_health`, `list_approvals` | every `GET` but the audit log |
 | `Schedule` | `jobs:write` | | `schedule_job` | `POST /v1/jobs`, `PUT /v1/recurring-jobs/{name}` |
 | `Update` | `jobs:write` | | `update_job` | `PATCH /v1/jobs/{id}` |
 | `Retry` | `jobs:write` | Retry, Run again, Retry all | `retry_job`, `retry_jobs` | `.../retry` |
@@ -162,7 +162,7 @@ cronlyn.AddSecurity(s =>
 });
 ```
 
-- `ExposeJobs`: `schedule_job` and `POST /v1/jobs` accept these job types only; any other is refused with `CRN-JOB-NOT-EXPOSED`. None by default. See [Exposed job types](mcp.md#exposed-job-types).
+- `ExposeJobs`: `schedule_job` and `POST /v1/jobs` accept these job types only; any other is refused with `CRN-JOB-NOT-EXPOSED`. None by default. The list is the same for every remote caller: to let a backend service schedule a type that agents may not, add an `Authorize` rule on the caller's name, for example `api-key:billing-service`. See [Exposed job types](mcp.md#exposed-job-types).
 - `RequireApproval`: a call that performs one of these actions creates an approval request instead, whatever tool or route performs it (bulk ones included). See [Human approval](mcp.md#human-approval).
 - `MaxChangesPerMinute`: see [Cap changes per caller](mcp.md#cap-changes-per-caller).
 

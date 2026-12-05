@@ -28,9 +28,10 @@ Feature: Dashboard
     Then the "Needs attention" panel lists the paused queue "emails" with its reason and the 2 dead-lettered "sync-invoices" jobs
 
   Scenario: Run a succeeded job again from the dashboard
-    Given "import-catalog" succeeded after 1 attempt
+    Given "import-catalog" succeeded after 1 attempt with the payload {"catalog":"eu"}
     When an operator clicks "Run again"
-    Then a new attempt is enqueued with attempt number 2
+    Then a new "import-catalog" execution is enqueued with the payload {"catalog":"eu"}
+    And the succeeded execution is unchanged
     And the action is recorded in the audit log with the operator's identity
 
   Scenario: See live job activity

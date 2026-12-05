@@ -65,6 +65,13 @@ Feature: HTTP API
     When a user approves the request and the agent sends the same request with the approval request id
     Then the execution is no longer stored
 
+  Scenario: Reject a body member the route does not declare
+    Given 3 "send-newsletter" jobs are enqueued
+    And the agent has the permission "jobs:write"
+    When a client sends POST "/cronlyn/api/v1/jobs/cancel" with the body {"jobNmae":"send-newsletter"}
+    Then the response is HTTP 400 and the problem has the code "CRN-INVALID-REQUEST"
+    And the 3 jobs are still enqueued
+
   Scenario: Reject a mutation that is not sent as JSON
     Given the agent has the permission "jobs:write"
     And "sync-invoices" is dead-lettered
@@ -76,14 +83,14 @@ Feature: HTTP API
     Given 3 "send-newsletter" jobs are enqueued
     And the agent has the permission "jobs:write"
     When a client sends POST "/cronlyn/api/v1/jobs/cancel" with the body {"jobName":"send-newsletter","dryRun":true}
-    Then the response lists the 3 jobs that would be cancelled and 0 remaining
+    Then the response lists the 3 jobs that would be cancelled and no next cursor
     And the 3 jobs are still enqueued
     When a client sends POST "/cronlyn/api/v1/jobs/cancel" with the body {"jobName":"send-newsletter"}
     Then the 3 jobs are cancelled
 
   Scenario: Page through jobs with a cursor
     Given there are 120 "import-catalog" executions
-    When a client sends GET "/cronlyn/api/v1/jobs?name=import-catalog"
+    When a client sends GET "/cronlyn/api/v1/jobs?jobName=import-catalog"
     Then the response has 50 items and a next cursor
     When the client follows the cursor to the last page
     Then it has read the 120 executions once each, newest first
@@ -97,7 +104,8 @@ Feature: HTTP API
     Given the HTTP API is mapped at "/cronlyn/api"
     When an authenticated client sends GET "/cronlyn/api/v1/openapi.json"
     Then the document lists every route of the API with its operation id
-    And the operation ids include "list_jobs", "retry_job", "cancel_job", "update_job", "pause_queue", "list_nodes" and "get_health"
+    And every operation id is unique
+    And the operation ids include "list_jobs", "retry_job", "cancel_job", "update_job", "pause_queue", "resume_queue", "list_nodes" and "get_health"
 
   Scenario: A client-mode application enqueues through the API without storage access
     Given a worker application with the HTTP API, exposing "generate-pdf"
@@ -106,6 +114,19 @@ Feature: HTTP API
     Then the worker runs the job
     And the client has no storage configured
     And the audit log records the client's key as the actor
+
+  Scenario: The remote client reports an approval the server requires
+    Given the security requires approval for the action "Retry"
+    And a client application configured with AddCronlynClient and UseApi, holding an API key with "jobs:write"
+    And "sync-invoices" is dead-lettered
+    When the client retries "sync-invoices" with IJobScheduler
+    Then a CronlynException is thrown with code "CRN-APPROVAL-REQUIRED" and the approval request id
+    And "sync-invoices" is still dead-lettered
+
+  Scenario: Mapping the HTTP API in an application that uses a remote API fails at startup
+    Given a client application configured with AddCronlynClient and UseApi
+    When it calls app.MapCronlynApi()
+    Then startup fails with "MapCronlynApi needs storage: this application sends its jobs to another Cronlyn API with UseApi."
 
   Scenario: The remote client raises the server's errors as CronlynException
     Given a client application configured with AddCronlynClient and UseApi, holding an API key with "jobs:write"
