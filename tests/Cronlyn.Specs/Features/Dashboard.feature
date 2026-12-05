@@ -25,7 +25,7 @@ Feature: Dashboard
     Given "sync-invoices" has 2 dead-lettered jobs
     And the queue "emails" is paused with the reason "Mail provider outage"
     When an operator opens "/cronlyn"
-    Then the "Needs attention" panel lists "sync-invoices" as failing, its 2 dead-lettered jobs, and the paused queue "emails" with its reason
+    Then the "Needs attention" panel lists "sync-invoices" as failing with "Retry 2", then the paused queue "emails" with its reason
 
   Scenario: Run a succeeded job again from the dashboard
     Given "import-catalog" succeeded after 1 attempt with the payload {"catalog":"eu"}

@@ -58,6 +58,14 @@ internal static partial class Ui
     public static string Schedule(RecurringSchedule schedule)
         => schedule.Cron ?? $"every {schedule.Interval?.ToString("c", CultureInfo.InvariantCulture)}{(schedule.AfterCompletion ? " after completion" : "")}";
 
+    /// <summary>A schedule's time zone as a short name: "UTC" without one, else the last part of its IANA id ("Europe/Brussels" → "Brussels").</summary>
+    public static string Zone(string? timeZone)
+        => timeZone is null ? "UTC" : timeZone.Split('/')[^1].Replace('_', ' ');
+
+    /// <summary>An estimated LLM amount as a tile shows it: 2 decimals, or up to 4 below 0.01 with trailing zeros cut ("0.31", "0.0042").</summary>
+    public static string Amount(decimal amount)
+        => amount.ToString(amount is > 0 and < 0.01m ? "0.00##" : "0.00", CultureInfo.InvariantCulture);
+
     /// <summary>Where a recurring job comes from, as people read it.</summary>
     public static string Label(RecurringJobSource source) => source switch
     {
@@ -200,6 +208,7 @@ internal static partial class Ui
         ["square-terminal"] = """<path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>""",
         ["clock"] = """<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>""",
         ["history"] = """<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>""",
+        ["unplug"] = """<path d="m19 5 3-3"/><path d="m2 22 3-3"/><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"/>""",
         ["ellipsis"] = """<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>""",
         ["server"] = """<rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>""",
         ["activity"] = """<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>""",

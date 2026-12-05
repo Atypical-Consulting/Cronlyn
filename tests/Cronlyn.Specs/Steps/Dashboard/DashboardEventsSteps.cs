@@ -109,7 +109,7 @@ public sealed class DashboardEventsSteps(CronlynTestContext context, DashboardDr
         var first = (await context.FindLatestJobAsync("sync-invoices")).ShouldNotBeNull();
         var item = dashboard.Page!.FindAll($"[data-health='{kind}']").ShouldHaveSingleItem();
         item.GetAttribute("data-target").ShouldBe("sync-invoices");
-        item.QuerySelector("[data-health-message]").ShouldNotBeNull().TextContent.ShouldStartWith(message, Case.Sensitive);
+        item.GetAttribute("title").ShouldNotBeNull().ShouldStartWith(message, Case.Sensitive); // the health item's message, verbatim
         item.QuerySelector("time[datetime]").ShouldNotBeNull().GetAttribute("datetime")
             .ShouldBe(first.FinishedAt.ShouldNotBeNull().UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
     }

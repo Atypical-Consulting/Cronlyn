@@ -303,3 +303,85 @@ Cronlyn.Dashboard.Internal.WorkerSheet.RunningCount.get -> long?
 Cronlyn.Dashboard.Internal.WorkerSheet.RunningCount.set -> void
 Cronlyn.Dashboard.Internal.WorkerSheet.WorkerSheet() -> void
 override Cronlyn.Dashboard.Internal.Pages.WorkersPage.LoadAsync() -> System.Threading.Tasks.Task!
+Cronlyn.Dashboard.Internal.Overview.AttentionRow
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Allowed.get -> bool
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Allowed.init -> void
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.AttentionRow() -> void
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.DeadLettered.get -> long
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.DeadLettered.init -> void
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Glyph.get -> string!
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Glyph.init -> void
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Kind.get -> string!
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Kind.init -> void
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Link.get -> string?
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Link.init -> void
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Meta.get -> string!
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Meta.init -> void
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Resumable.get -> bool
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Resumable.init -> void
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Since.get -> System.DateTimeOffset?
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Since.init -> void
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Subject.get -> string!
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Subject.init -> void
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Target.get -> string!
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Target.init -> void
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Title.get -> string!
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Title.init -> void
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Tone.get -> string!
+Cronlyn.Dashboard.Internal.Overview.AttentionRow.Tone.init -> void
+Cronlyn.Dashboard.Internal.Overview.NeedsAttention
+Cronlyn.Dashboard.Internal.Overview.NeedsAttention.NeedsAttention() -> void
+Cronlyn.Dashboard.Internal.Overview.NeedsAttention.Now.get -> System.DateTimeOffset
+Cronlyn.Dashboard.Internal.Overview.NeedsAttention.Now.set -> void
+Cronlyn.Dashboard.Internal.Overview.NeedsAttention.OnResume.get -> Microsoft.AspNetCore.Components.EventCallback<Cronlyn.Dashboard.Internal.Overview.AttentionRow!>
+Cronlyn.Dashboard.Internal.Overview.NeedsAttention.OnResume.set -> void
+Cronlyn.Dashboard.Internal.Overview.NeedsAttention.OnRetry.get -> Microsoft.AspNetCore.Components.EventCallback<Cronlyn.Dashboard.Internal.Overview.AttentionRow!>
+Cronlyn.Dashboard.Internal.Overview.NeedsAttention.OnRetry.set -> void
+Cronlyn.Dashboard.Internal.Overview.NeedsAttention.Rows.get -> System.Collections.Generic.IReadOnlyList<Cronlyn.Dashboard.Internal.Overview.AttentionRow!>!
+Cronlyn.Dashboard.Internal.Overview.NeedsAttention.Rows.set -> void
+Cronlyn.Dashboard.Internal.Overview.NextRuns
+Cronlyn.Dashboard.Internal.Overview.NextRuns.Jobs.get -> System.Collections.Generic.IReadOnlyList<Cronlyn.RecurringJob!>!
+Cronlyn.Dashboard.Internal.Overview.NextRuns.Jobs.set -> void
+Cronlyn.Dashboard.Internal.Overview.NextRuns.NextRuns() -> void
+Cronlyn.Dashboard.Internal.Overview.NextRuns.Now.get -> System.DateTimeOffset
+Cronlyn.Dashboard.Internal.Overview.NextRuns.Now.set -> void
+Cronlyn.Dashboard.Internal.Overview.NextRuns.Total.get -> int
+Cronlyn.Dashboard.Internal.Overview.NextRuns.Total.set -> void
+Cronlyn.Dashboard.Internal.Overview.QueuesPanel
+Cronlyn.Dashboard.Internal.Overview.QueuesPanel.CanPause.get -> System.Func<string!, bool>!
+Cronlyn.Dashboard.Internal.Overview.QueuesPanel.CanPause.set -> void
+Cronlyn.Dashboard.Internal.Overview.QueuesPanel.CanResume.get -> System.Func<string!, bool>!
+Cronlyn.Dashboard.Internal.Overview.QueuesPanel.CanResume.set -> void
+Cronlyn.Dashboard.Internal.Overview.QueuesPanel.Now.get -> System.DateTimeOffset
+Cronlyn.Dashboard.Internal.Overview.QueuesPanel.Now.set -> void
+Cronlyn.Dashboard.Internal.Overview.QueuesPanel.OnPause.get -> Microsoft.AspNetCore.Components.EventCallback<string!>
+Cronlyn.Dashboard.Internal.Overview.QueuesPanel.OnPause.set -> void
+Cronlyn.Dashboard.Internal.Overview.QueuesPanel.OnResume.get -> Microsoft.AspNetCore.Components.EventCallback<string!>
+Cronlyn.Dashboard.Internal.Overview.QueuesPanel.OnResume.set -> void
+Cronlyn.Dashboard.Internal.Overview.QueuesPanel.Queues.get -> System.Collections.Generic.IReadOnlyList<Cronlyn.QueueStatus!>!
+Cronlyn.Dashboard.Internal.Overview.QueuesPanel.Queues.set -> void
+Cronlyn.Dashboard.Internal.Overview.QueuesPanel.QueuesPanel() -> void
+Cronlyn.Dashboard.Internal.Overview.QueuesPanel.Waiting.get -> System.Collections.Generic.IReadOnlyDictionary<string!, long>?
+Cronlyn.Dashboard.Internal.Overview.QueuesPanel.Waiting.set -> void
+Cronlyn.Dashboard.Internal.Overview.QueuesPanel.Workers.get -> int
+Cronlyn.Dashboard.Internal.Overview.QueuesPanel.Workers.set -> void
+Cronlyn.Dashboard.Internal.Overview.ThroughputPanel
+Cronlyn.Dashboard.Internal.Overview.ThroughputPanel.DeadLettered.get -> System.Collections.Generic.IReadOnlyList<double>!
+Cronlyn.Dashboard.Internal.Overview.ThroughputPanel.DeadLettered.set -> void
+Cronlyn.Dashboard.Internal.Overview.ThroughputPanel.Hidden.get -> bool
+Cronlyn.Dashboard.Internal.Overview.ThroughputPanel.Hidden.set -> void
+Cronlyn.Dashboard.Internal.Overview.ThroughputPanel.Labels.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Cronlyn.Dashboard.Internal.Overview.ThroughputPanel.Labels.set -> void
+Cronlyn.Dashboard.Internal.Overview.ThroughputPanel.Other.get -> System.Collections.Generic.IReadOnlyList<double>!
+Cronlyn.Dashboard.Internal.Overview.ThroughputPanel.Other.set -> void
+Cronlyn.Dashboard.Internal.Overview.ThroughputPanel.Range.get -> string!
+Cronlyn.Dashboard.Internal.Overview.ThroughputPanel.Range.set -> void
+Cronlyn.Dashboard.Internal.Overview.ThroughputPanel.Succeeded.get -> System.Collections.Generic.IReadOnlyList<double>!
+Cronlyn.Dashboard.Internal.Overview.ThroughputPanel.Succeeded.set -> void
+Cronlyn.Dashboard.Internal.Overview.ThroughputPanel.ThroughputPanel() -> void
+Cronlyn.Dashboard.Internal.PageHeader.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
+Cronlyn.Dashboard.Internal.PageHeader.ChildContent.set -> void
+~override Cronlyn.Dashboard.Internal.Overview.NeedsAttention.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Internal.Overview.NextRuns.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Internal.Overview.QueuesPanel.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Internal.Overview.ThroughputPanel.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
