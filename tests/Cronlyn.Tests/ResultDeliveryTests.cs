@@ -28,6 +28,9 @@ public class ResultDeliveryTests
     public void A_retry_after_further_than_one_hour_is_capped_at_one_hour()
         => ResultDelivery.RetryAt(new RetryConditionHeaderValue(TimeSpan.FromHours(2)), Now).ShouldBe(Now.AddHours(1));
 
+    [Fact]
+    public void The_delivery_job_of_a_job_is_named_after_it() => ResultDelivery.JobName("orders").ShouldBe("orders:send");
+
     [Theory]
     [InlineData("https://example.com/hook", true)]
     [InlineData("http://localhost:5000/hook", true)]

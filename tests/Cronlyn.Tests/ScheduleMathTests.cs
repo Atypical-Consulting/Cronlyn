@@ -81,7 +81,7 @@ public class ScheduleMathTests
     {
         var timing = new RecurringSchedule { Cron = "0 2 * * *", Interval = TimeSpan.FromHours(1), AfterCompletion = true, TimeZone = "UTC", StartAt = Ten };
 
-        (ScheduleMath.SameTiming(timing, timing with { }), ScheduleMath.SameTiming(timing, other)).ShouldBe((true, false));
+        (ScheduleMath.SameTiming(timing, timing with { }), ScheduleMath.SameTiming(timing, other), ScheduleMath.SameTiming(other, timing)).ShouldBe((true, false, false));
     }
 
     [Theory]
@@ -125,9 +125,25 @@ public class ScheduleMathTests
         ScheduleMath.Next("report", schedule, moved, previous.AddHours(-1)).ShouldBe(new DateTimeOffset(2027, 3, 29, 3, 0, 0, TimeSpan.FromHours(2)));
     }
 
+    [Theory]
+    [InlineData(30)]
+    [InlineData(10)]
+    public void A_local_time_in_the_missing_hour_is_the_transition(int minute)
+        => ScheduleMath.Resolve(new DateTime(2027, 3, 28, 2, minute, 0), Brussels).ShouldBe(new DateTimeOffset(2027, 3, 28, 3, 0, 0, TimeSpan.FromHours(2)));
+
     [Fact]
-    public void A_local_time_in_the_missing_hour_is_the_transition()
-        => ScheduleMath.Resolve(new DateTime(2027, 3, 28, 2, 30, 0), Brussels).ShouldBe(new DateTimeOffset(2027, 3, 28, 3, 0, 0, TimeSpan.FromHours(2)));
+    public void A_valid_local_time_keeps_its_fraction_of_a_second()
+        => ScheduleMath.Resolve(new DateTime(2026, 12, 4, 10, 0, 0, 500), Brussels).ShouldBe(new DateTimeOffset(2026, 12, 4, 10, 0, 0, 500, TimeSpan.FromHours(1)));
+
+    [Fact]
+    public void A_daily_slot_read_in_the_hour_clocks_go_back_is_still_ahead()
+    {
+        // 2027-10-31 is 25 hours long in Brussels: at 08:30 one elapsed day has passed since the 09:00 start, but the 09:00 slot is still ahead.
+        var schedule = new RecurringSchedule { Interval = TimeSpan.FromDays(1), StartAt = new DateTimeOffset(2027, 10, 30, 9, 0, 0, TimeSpan.FromHours(2)), TimeZone = "Europe/Brussels" };
+
+        ScheduleMath.Next("report", schedule, new DateTimeOffset(2027, 10, 31, 8, 30, 0, TimeSpan.FromHours(1)))
+            .ShouldBe(new DateTimeOffset(2027, 10, 31, 9, 0, 0, TimeSpan.FromHours(1)));
+    }
 
     [Fact]
     public void A_local_time_in_the_repeated_hour_is_its_first_occurrence()

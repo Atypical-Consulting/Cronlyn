@@ -62,5 +62,14 @@ public class PollTriggerTests
         (refusal.Code, refusal.Message).ShouldBe((CronlynErrorCodes.InvalidRequest, "The job 'flaky' polls every 00:00:00.9990000, under the minimum interval of 1 second."));
     }
 
+    [Fact]
+    public async Task A_poll_every_second_is_allowed()
+    {
+        await using var host = await TestHost.StartAsync(cronlyn => cronlyn.AddFlakyJob(job => job.RunOnPoll(
+            TimeSpan.FromSeconds(1), (_, _) => Task.FromResult<IEnumerable<PollItem<Ticket>>>([]))));
+
+        (await host.Storage.GetRecurringJobAsync("flaky:poll")).ShouldNotBeNull().Schedule.Interval.ShouldBe(TimeSpan.FromSeconds(1));
+    }
+
     private static PollItem<Ticket> Item(string key) => new(key, new Ticket(key, level: 0));
 }

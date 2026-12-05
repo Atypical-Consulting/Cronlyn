@@ -73,6 +73,20 @@ public class CalendarTests
         (block?.Reason, block?.WindowEnd).ShouldBe(blocked ? ("10:00-12:00 in calendar 'lunch'", new DateTimeOffset(2026, 12, 25, 12, 0, 0, TimeSpan.Zero)) : (null, null));
     }
 
+    [Theory]
+    [InlineData(21, 59, false)]
+    [InlineData(22, 0, true)]
+    [InlineData(6, 59, true)]
+    [InlineData(7, 0, false)]
+    public async Task A_window_across_midnight_blocks_from_its_start_to_just_before_its_end(int hour, int minute, bool blocked)
+    {
+        var calendar = Calendar("night", c => c.Between(new TimeOnly(22, 0), new TimeOnly(7, 0)));
+
+        var block = await Calendars.BlockAsync(calendar, TimeZoneInfo.Utc, new DateTimeOffset(2026, 12, 25, hour, minute, 0, TimeSpan.Zero), Cache(), default);
+
+        (block is not null).ShouldBe(blocked);
+    }
+
     [Fact]
     public async Task A_retry_in_a_blocked_window_moves_to_its_end_and_one_never_allowed_keeps_its_time()
     {

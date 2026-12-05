@@ -28,6 +28,17 @@ public class RateLimiterTests
     }
 
     [Fact]
+    public async Task A_counter_outlives_its_window_by_one_more_window()
+    {
+        var recorder = (ExpiryRecorder)(object)System.Reflection.DispatchProxy.Create<IJobStorage, ExpiryRecorder>();
+        var start = new DateTimeOffset(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
+
+        await RateLimiter.AddAsync((IJobStorage)(object)recorder.Wrap(new InMemoryJobStorage()), "c", 1, start, TimeSpan.FromMinutes(1));
+
+        recorder.ExpiresAt.ShouldBe(start.AddMinutes(2));
+    }
+
+    [Fact]
     public async Task An_execution_over_its_job_rate_limit_waits_for_the_next_window_without_using_a_retry()
     {
         await using var host = await TestHost.StartAsync(cronlyn => cronlyn.AddHourlyJob(job => job.RateLimit(1, TimeSpan.FromMinutes(1))), start: false);
@@ -42,5 +53,29 @@ public class RateLimiterTests
 
         (jobs.Count(j => j!.State == JobState.Succeeded), throttled.State, throttled.DueAt).ShouldBe((1, JobState.Scheduled, TestHost.Start.AddMinutes(1)));
         (attempt.Outcome, attempt.CountsTowardRetries, attempt.Metadata[RateLimiter.ThrottledKey]).ShouldBe((AttemptOutcome.Throttled, false, "rate-limit"));
+    }
+
+    /// <summary>Forwards every call to a storage and records the expiry of the last counter increment.</summary>
+    public class ExpiryRecorder : System.Reflection.DispatchProxy
+    {
+        private IJobStorage _inner = null!;
+
+        public DateTimeOffset? ExpiresAt { get; private set; }
+
+        internal ExpiryRecorder Wrap(IJobStorage inner)
+        {
+            _inner = inner;
+            return this;
+        }
+
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod!.Name == nameof(IJobStorage.IncrementCounterAsync))
+            {
+                ExpiresAt = (DateTimeOffset)args![2]!;
+            }
+
+            return targetMethod.Invoke(_inner, args);
+        }
     }
 }
