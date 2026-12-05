@@ -39,6 +39,12 @@ Feature: Dashboard
     When a job starts, succeeds or fails
     Then the dashboard shows the new state without a page reload
 
+  Scenario: The dashboard renders its own dialog for a lost live connection
+    When the browser loads "/cronlyn"
+    Then the page holds the dialog "components-reconnect-modal" and loads its script from the dashboard's static assets
+    And the dialog says "Reconnecting to the server", "The connection is lost", "The server restarted", "Session paused" and "The session could not be resumed"
+    And the dialog offers "Retry", "Reload the page" and "Resume"
+
   Scenario: See an execution's logs and progress
     Given "import-catalog" logs through ILogger and reports 40% progress
     When an operator opens the running execution

@@ -17,6 +17,14 @@ export default [
     },
   },
   {
+    // The dashboard's collocated component scripts (Component.razor.js), loaded with <script type="module"> next to blazor.web.js.
+    files: ['src/Cronlyn.Dashboard/Components/**/*.razor.js'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: { ...globals.browser, Blazor: 'readonly' },
+    },
+  },
+  {
     // Build scripts and checks of the site and the brand, run by Node.
     files: ['site/**/*.mjs', 'brand/**/*.mjs'],
     languageOptions: {

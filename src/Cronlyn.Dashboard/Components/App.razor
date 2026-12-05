@@ -18,6 +18,61 @@
 </head>
 <body>
     <DashboardRouter @rendermode="InteractiveServer" />
+    @* The dialog for a lost live connection. blazor.web.js finds it by its id and puts the connection's state in its class, which
+       shows the matching block; without it, blazor.web.js draws an unstyled dialog of its own that the dashboard's CSS cannot reach.
+       Static, outside the interactive router, so it stays when the circuit goes. App.razor.js opens it and wires its buttons. *@
+    <dialog id="components-reconnect-modal" class="reconnect" tabindex="-1" aria-label="Connection to the server" data-nosnippet>
+        <div class="reconnect-state reconnect-trying" role="status">
+            <span class="reconnect-icon">@Ui.Icon("loader-circle")</span>
+            <div class="reconnect-text">
+                <h2>Reconnecting to the server</h2>
+                <p>The live connection dropped. <span class="reconnect-attempt">Attempt <span id="components-reconnect-current-attempt">1</span> of <span id="components-reconnect-max-retries">30</span><span class="reconnect-wait">, next in <span id="components-seconds-to-next-attempt">0</span> s</span>.</span></p>
+            </div>
+        </div>
+        <div class="reconnect-state reconnect-failed" role="alert">
+            <span class="reconnect-icon">@Ui.Icon("triangle-alert")</span>
+            <div class="reconnect-text">
+                <h2>The connection is lost</h2>
+                <p>The dashboard cannot reach the server. Check that the app is running, then retry.</p>
+                <div class="reconnect-actions">
+                    <button type="button" class="btn" data-reconnect="reload">Reload the page</button>
+                    <button type="button" class="btn btn-primary" data-reconnect="retry">@Ui.Icon("rotate-ccw")Retry</button>
+                </div>
+            </div>
+        </div>
+        <div class="reconnect-state reconnect-rejected" role="alert">
+            <span class="reconnect-icon">@Ui.Icon("rotate-ccw")</span>
+            <div class="reconnect-text">
+                <h2>The server restarted</h2>
+                <p>This page's session ended with it. Reload the page to see the latest state.</p>
+                <div class="reconnect-actions">
+                    <button type="button" class="btn btn-primary" data-reconnect="reload">Reload the page</button>
+                </div>
+            </div>
+        </div>
+        <div class="reconnect-state reconnect-paused" role="status">
+            <span class="reconnect-icon">@Ui.Icon("pause")</span>
+            <div class="reconnect-text">
+                <h2>Session paused</h2>
+                <p>This page's session was paused to save server resources. Resume to pick up where you left off.</p>
+                <div class="reconnect-actions">
+                    <button type="button" class="btn btn-primary" data-reconnect="resume">@Ui.Icon("play")Resume</button>
+                </div>
+            </div>
+        </div>
+        <div class="reconnect-state reconnect-resume-failed" role="alert">
+            <span class="reconnect-icon">@Ui.Icon("circle-x")</span>
+            <div class="reconnect-text">
+                <h2>The session could not be resumed</h2>
+                <p>Try again, or reload the page to start a new session.</p>
+                <div class="reconnect-actions">
+                    <button type="button" class="btn" data-reconnect="resume">Resume</button>
+                    <button type="button" class="btn btn-primary" data-reconnect="reload">Reload the page</button>
+                </div>
+            </div>
+        </div>
+    </dialog>
+    <script type="module" src="_content/Cronlyn.Dashboard/Components/App.razor.js"></script>
     <script src="_framework/blazor.web.js"></script>
 </body>
 </html>

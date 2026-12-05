@@ -1,4 +1,6 @@
 using System.Net;
+using AngleSharp.Dom;
+using AngleSharp.Html.Parser;
 using Bunit;
 using Cronlyn.Dashboard;
 using Cronlyn.Dashboard.Internal.Pages;
@@ -219,13 +221,17 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
     [Then(@"^the ""Retry"", ""Cancel"", ""Delete"", ""Trigger"", ""Pause"", ""Resume"" and ""Change schedule"" actions are hidden$")]
     public async Task ThenTheActionsAreHidden()
     {
+        // The page's content only: the reconnect dialog has its own Retry and Resume, for the connection, not for jobs.
+        static string Main(string html) => new HtmlParser().ParseDocument(html).QuerySelector("main")!.InnerHtml;
+
+        var viewer = Main(dashboard.Html!);
         foreach (var action in Actions)
         {
-            dashboard.Html!.ShouldNotContain($">{action}</button>", Case.Sensitive);
+            viewer.ShouldNotContain($">{action}</button>", Case.Sensitive);
         }
 
         // The same page shows them to an admin, so the check above looks for the right markup.
-        var admin = await (await dashboard.GetAsync($"/cronlyn/jobs/{Recurring}", Admin)).Content.ReadAsStringAsync();
+        var admin = Main(await (await dashboard.GetAsync($"/cronlyn/jobs/{Recurring}", Admin)).Content.ReadAsStringAsync());
         foreach (var action in Actions)
         {
             admin.ShouldContain($">{action}</button>", Case.Sensitive);
@@ -363,4 +369,45 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
         var page = dashboard.Page!;
         page.WaitForAssertion(() => page.FindAll("[data-diagnosis] li").Select(li => li.Children[1].TextContent).ShouldContain(message));
     }
+
+    // ---------------------------------------------------------------- reconnect dialog
+
+    [When(@"^the browser loads ""([^""]+)""$")]
+    public async Task WhenTheBrowserLoads(string path)
+    {
+        var response = await dashboard.GetAsync(path, user: null);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        dashboard.Html = await response.Content.ReadAsStringAsync();
+    }
+
+    [Then(@"^the page holds the dialog ""([^""]+)"" and loads its script from the dashboard's static assets$")]
+    public void ThenThePageHoldsTheDialog(string id)
+    {
+        // blazor.web.js looks the dialog up by this id; without it, it draws its own unstyled one in a shadow root.
+        var page = new HtmlParser().ParseDocument(dashboard.Html!);
+        (page.GetElementById(id)?.LocalName).ShouldBe("dialog", dashboard.Html);
+        page.QuerySelectorAll("script[type='module']").Select(s => s.GetAttribute("src"))
+            .ShouldContain("_content/Cronlyn.Dashboard/Components/App.razor.js");
+    }
+
+    [Then(@"^the dialog says (.+)$")]
+    public void ThenTheDialogSays(string texts)
+    {
+        var text = string.Join(' ', ReconnectDialog().TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        foreach (var expected in QuotedTexts(texts))
+        {
+            text.ShouldContain(expected, Case.Sensitive);
+        }
+    }
+
+    [Then(@"^the dialog offers (.+)$")]
+    public void ThenTheDialogOffers(string actions)
+        => ReconnectDialog().QuerySelectorAll("button").Select(b => b.TextContent.Trim()).Distinct().Order(StringComparer.Ordinal)
+            .ShouldBe(QuotedTexts(actions).Order(StringComparer.Ordinal));
+
+    private IElement ReconnectDialog()
+        => new HtmlParser().ParseDocument(dashboard.Html!).GetElementById("components-reconnect-modal")
+            ?? throw new InvalidOperationException($"The page has no reconnect dialog:\n{dashboard.Html}");
+
+    private static string[] QuotedTexts(string list) => [.. list.Split('"').Where((_, i) => i % 2 == 1)];
 }
