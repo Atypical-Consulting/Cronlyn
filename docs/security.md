@@ -142,6 +142,7 @@ Set at least `Authority`, `ClientId` and `ClientSecret` in the delegate, and reg
 | `Queue` | The execution's queue, or for a job type or a recurring job the queue of its registration (`default` when none is set). Null when unknown: a recurring job that never ran, seen from an app that does not register it (a dashboard hosted apart from the workers), or a deleted execution in the audit log |
 | `Id` | The execution's id, when the action is about one execution |
 | `RecurringJobName` | The recurring job's name, when the action is about one recurring job (schedule, change, remove, pause, resume, trigger, backfill) |
+| `Tenant` | The execution's [tenant](execution.md#share-the-workers-between-tenants), when the action is about one execution that has one |
 
 Write rules that fail closed: treat a null `Queue` as the most protected queue, as `job.Queue is not (null or "billing")` does above. `job.Queue != "billing"` would let anyone act on a billing recurring job whose queue Cronlyn cannot resolve.
 

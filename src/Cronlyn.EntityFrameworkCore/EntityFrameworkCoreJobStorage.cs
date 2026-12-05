@@ -333,6 +333,28 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         return [.. rows.Select(ToModel)];
     }
 
+    public async Task<IReadOnlyList<JobEvent>> ReadChangesAsync(DateTimeOffset since, int limit, CancellationToken cancellationToken)
+    {
+        // The first `limit` changes are among the first `limit` of each source: attempts started, attempts ended, jobs finished.
+        var t = Ticks(since);
+        var attempts = Db.Set<AttemptRow>().AsNoTracking();
+        List<string> ids =
+        [
+            .. await attempts.Where(a => a.StartedAt >= t).OrderBy(a => a.StartedAt).Take(limit).Select(a => a.JobId).ToListAsync(cancellationToken),
+            .. await attempts.Where(a => a.FinishedAt >= t).OrderBy(a => a.FinishedAt).Take(limit).Select(a => a.JobId).ToListAsync(cancellationToken),
+            .. await Jobs.Where(j => j.FinishedAt >= t).OrderBy(j => j.FinishedAt).Take(limit).Select(j => j.Id).ToListAsync(cancellationToken),
+        ];
+        var changes = new List<JobEvent>();
+        foreach (var chunk in ids.Distinct(StringComparer.Ordinal).Chunk(500)) // under every provider's parameter limit
+        {
+            var jobs = await Jobs.Where(j => chunk.Contains(j.Id)).ToListAsync(cancellationToken);
+            var byJob = (await attempts.Where(a => chunk.Contains(a.JobId)).ToListAsync(cancellationToken)).ToLookup(a => a.JobId, StringComparer.Ordinal);
+            changes.AddRange(jobs.SelectMany(j => JobChanges.Of(ToModel(j), [.. byJob[j.Id].Select(ToModel)], since)));
+        }
+
+        return JobChanges.Page(changes, limit);
+    }
+
     public async Task<Page<JobExecution>> QueryJobsAsync(JobQuery query, CancellationToken cancellationToken)
     {
         var q = Filter(query);

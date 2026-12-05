@@ -81,6 +81,10 @@ internal sealed class InstrumentedJobStorage(IJobStorage inner) : IJobStorage
     public Task<IReadOnlyList<JobExecution>> GetJobsAsync(IReadOnlyCollection<JobId> jobIds, CancellationToken cancellationToken = default)
         => RunAsync("get_jobs", () => Inner.GetJobsAsync(jobIds, cancellationToken));
 
+    /// <inheritdoc />
+    public Task<IReadOnlyList<JobEvent>> ReadChangesAsync(DateTimeOffset since, int limit, CancellationToken cancellationToken = default)
+        => RunAsync("read_changes", () => Inner.ReadChangesAsync(since, limit, cancellationToken));
+
     public Task<IReadOnlyList<JobAttempt>> GetAttemptsAsync(JobId jobId, CancellationToken cancellationToken = default)
         => RunAsync("get_attempts", () => Inner.GetAttemptsAsync(jobId, cancellationToken));
 

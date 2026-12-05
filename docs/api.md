@@ -1,6 +1,6 @@
 # HTTP API
 
-`Cronlyn.Api` exposes the scheduler's operations over plain HTTP and JSON, for scripts, CI pipelines, other languages and internal tools. It does what the [dashboard](dashboard.md) and the [MCP server](mcp.md) do, with the same [permissions](security.md), the same rules per job, the same dry runs, approvals and audit log, and the same error codes. It is described by an OpenAPI document, and it works in NativeAOT apps. It has no live event stream: to follow jobs, poll `GET /v1/jobs` or wait on one job with `GET /v1/jobs/{id}?wait=60`. For SaaS webhooks, which send their own JSON and signatures, `Cronlyn.Api` also maps [webhook triggers](integrations.md#trigger-a-job-from-a-webhook).
+`Cronlyn.Api` exposes the scheduler's operations over plain HTTP and JSON, for scripts, CI pipelines, other languages and internal tools. It does what the [dashboard](dashboard.md) and the [MCP server](mcp.md) do, with the same [permissions](security.md), the same rules per job, the same dry runs, approvals and audit log, and the same error codes. It is described by an OpenAPI document, and it works in NativeAOT apps. To follow jobs live, open the [event stream](#event-stream): `GET /v1/events` pushes every job state change of the cluster as Server-Sent Events, and resumes after a disconnect. For SaaS webhooks, which send their own JSON and signatures, `Cronlyn.Api` also maps [webhook triggers](integrations.md#trigger-a-job-from-a-webhook).
 
 ```bash
 dotnet add package Cronlyn.Api
@@ -44,6 +44,7 @@ Routes live under the API's path and a version, `/cronlyn/api/v1`. Each route ha
 | `GET /v1/jobs` | `list_jobs` | `jobs:read` | Lists jobs, newest first; see [Filters](#filters) |
 | `POST /v1/jobs` | `schedule_job` | `jobs:write` | Enqueues an [exposed](#exposed-job-types) job type now, at `runAt` or after `delaySeconds`, with its payload and `idempotencyKey`, `queue`, `tenant`, `timeToLive`, `debounce` and [`tags`](jobs.md#tags) (`"tags": { "order": "981" }`) |
 | `POST /v1/jobs/batch` | `schedule_jobs` | `jobs:write` | Enqueues 1 to 1000 jobs in one transaction, all or none; see [Batch enqueue](#batch-enqueue) |
+| `GET /v1/events` | `stream_events` | `jobs:read` | The job state changes of the cluster as Server-Sent Events, live; see [Event stream](#event-stream) |
 | `GET /v1/jobs/{id}` | `get_job` | `jobs:read` | One job in full: state, tags, attempts (each with its [run report](jobs.md#run-report): summary and metrics), schedule, result; `?wait=` (seconds, at most 60) answers once it is finished or when the wait is over |
 | `PATCH /v1/jobs/{id}` | `update_job` | `jobs:write` | Moves a job that has not started (`runAt`) and/or replaces its payload |
 | `DELETE /v1/jobs/{id}` | `delete_job` | `jobs:delete` | Deletes a job |
@@ -98,6 +99,31 @@ Lists answer one page at a time, 50 items by default (`?limit=` from 1 to 500), 
 ```
 
 Pass it back as `?cursor=` for the next page; `nextCursor` is null on the last one. Cursors are opaque: do not build or change them.
+
+## Event stream
+
+`GET /v1/events` keeps the connection open and sends each job state change as a [Server-Sent Event](https://html.spec.whatwg.org/multipage/server-sent-events.html), whichever node made it. `curl -N` and the browser's `EventSource` read it:
+
+```bash
+curl -N "https://jobs.example.com/cronlyn/api/v1/events?jobName=import-order" -H "X-Api-Key: $CRONLYN_KEY"
+```
+
+```text
+id: 1764925205000.0193a4c27e1b7d3a9a514c2f0e6b8d11.1.Started
+event: job
+data: {"kind":"Started","jobId":"0193a4c27e1b7d3a9a514c2f0e6b8d11","jobName":"import-order","at":"2026-12-05T09:00:05+00:00","queue":"default","attempt":1,"tags":{"order":"981"}}
+
+id: 1764925207000.0193a4c27e1b7d3a9a514c2f0e6b8d11.1.Succeeded
+event: job
+data: {"kind":"Succeeded","jobId":"0193a4c27e1b7d3a9a514c2f0e6b8d11","jobName":"import-order","at":"2026-12-05T09:00:07+00:00","queue":"default","attempt":1,"outcome":"Succeeded","tags":{"order":"981"}}
+```
+
+- **Events.** Each event is `event: job`, and its `data` is a [job event](execution.md#job-events) in JSON, members in camelCase, absent when null: `kind` (`Started`, `Succeeded`, `RetryScheduled`, `DeadLettered`, `Cancelled`, `Skipped`, `Expired`), `jobId`, `jobName`, `at`, `queue`, `tenant`, `recurringJobName`, `attempt` (0 for a job that never started), `outcome`, `nextAttemptAt` (for `RetryScheduled`), `exceptionType`, `exceptionMessage` (secrets redacted), `errorCode` and `tags`. Jobs enqueued, updated or deleted send no event.
+- **Filters.** `jobId`, `jobName`, `queue`, `tenant` and `tag=key:value` (repeatable), matched exactly as in [Filters](#filters). [Rules for single jobs](security.md#rules-for-single-jobs) leave out the jobs they refuse to the caller for `Read`; `JobTarget.Tenant` carries the job's tenant.
+- **Start and resume.** A new stream starts now: it sends no past change. Each event's `id` is a cursor; a client that reconnects with it in `Last-Event-ID` (as `EventSource` does) or `?after=` gets every later change the storage still holds, once, then the live ones. Retention deletes old jobs and their changes with them. A malformed cursor is refused with `400 CRN-INVALID-REQUEST`.
+- **Latency and clocks.** Each node reads the changes from the storage once a second, with one read shared by all its streams, so a change arrives within about a second. Each read starts 5 seconds before the previous one, so a change written by a node whose clock is up to 5 seconds behind still arrives, once; keep the nodes' clocks synchronized.
+- **Idle streams.** A comment line `: ping` every 15 seconds keeps proxies from closing a quiet stream. A client too slow to read 10,000 changes behind is disconnected and resumes from its last id.
+- **Storage.** The in-memory storage and EF Core (PostgreSQL, SQL Server, SQLite, MySQL) read the changes from the attempts and jobs they already store; the EF Core indexes are in [EF Core migrations](storage-and-clustering.md#ef-core-migrations). Redis does not read them yet: on Redis storage the route fails until a later release adds it.
 
 ## Changes, dry runs and approvals
 

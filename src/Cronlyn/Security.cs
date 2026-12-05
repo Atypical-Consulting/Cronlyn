@@ -85,6 +85,9 @@ public sealed record JobTarget(string Name, string? Queue, JobId? Id = null)
 {
     /// <summary>The recurring job the action is about, when it is about one: <see cref="Name"/> is then its job type.</summary>
     public string? RecurringJobName { get; init; }
+
+    /// <summary>The execution's tenant, when the action is about one execution and it has one.</summary>
+    public string? Tenant { get; init; }
 }
 
 /// <summary>Configures <see cref="CronlynAuthorization"/> inside <c>cronlyn.AddSecurity(s => ...)</c>.</summary>
@@ -333,7 +336,7 @@ internal static class JobTargets
     /// <summary>The job name of a target that stands for every job of a queue (a queue paused or resumed).</summary>
     public const string AnyJob = "*";
 
-    public static JobTarget Of(JobExecution job) => new(job.JobName, job.Queue, job.Id);
+    public static JobTarget Of(JobExecution job) => new(job.JobName, job.Queue, job.Id) { Tenant = job.Tenant };
 
     /// <summary>A job type or a recurring job: the queue of its registration, else of its latest execution.</summary>
     public static async Task<JobTarget> OfNameAsync(string name, IJobStorage storage, JobRegistry registry, CancellationToken cancellationToken = default)

@@ -76,7 +76,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Run report (attempt metadata) | `cronlyn.summary`, `cronlyn.metric.<name>`; read them as `JobAttempt.Summary` and `JobAttempt.Metrics` |
 | Job event kinds | `Started`, `Succeeded`, `RetryScheduled`, `DeadLettered`, `Cancelled`, `Skipped`, `Expired` |
 | Health item kinds that alert | `Failing`, `Slow`, `MissedDeadline`, `NoRecentSuccess`; also the first items of `IJobScheduler.GetHealthAsync`, `get_health` and `GET /v1/health`, one per job (one per execution for `Slow`) |
-| Log events | `CostLimitReached` (warning), `JobEventHandlerFailed` (warning), `JobEventsDropped` (warning, at most once a minute), `AlertNotSent` (warning), `AlertDropped` (error), `AlertCheckFailed` (warning), `ThroughputCountsDropped` (warning, at most once a minute), `FileNotMoved` (warning) |
+| Log events | `CostLimitReached` (warning), `JobEventHandlerFailed` (warning), `JobEventsDropped` (warning, at most once a minute), `AlertNotSent` (warning), `AlertDropped` (error), `AlertCheckFailed` (warning), `ThroughputCountsDropped` (warning, at most once a minute), `FileNotMoved` (warning), `JobChangeReadFailed` (warning, the API's event stream; retried a second later) |
 | Throughput counters | `cronlyn:throughput:m:{yyyyMMddHHmm}:{State}`, `cronlyn:throughput:h:{yyyyMMddHH}:{State}`, `cronlyn:throughput:d:{yyyyMMdd}:{State}`; UTC, `{State}` a final state or `Running` (minute only); read with `IJobScheduler.GetThroughputAsync` |
 
 ## Defaults
@@ -145,6 +145,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Changes per caller (`s.MaxChangesPerMinute`) | No cap; with one, per authenticated caller and UTC minute, MCP and API together, dry runs not counted |
 | MCP page size | 50 items (every list and bulk tool) |
 | Waiting for a job over MCP and the API (`waitSeconds`, `?wait=`) | At most 60 seconds |
+| Event stream (`GET /v1/events`, operation id `stream_events`) | `jobs:read`; from now, or after `Last-Event-ID` or `?after=`; one storage read a second per node shared by every stream, 1000 changes a read, each read starting 5 seconds before the previous one; a `: ping` comment every 15 seconds; a stream more than 10,000 changes behind is closed; in-memory and EF Core storage |
 | Dashboard page size | 50 items (executions list, audit log) |
 | Dashboard counts | As is below 1 000, then in metric form with one decimal (`490.2k`, any server culture), the exact value on hover |
 | Dashboard toast | 6 seconds on screen |

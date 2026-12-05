@@ -46,6 +46,7 @@ internal static class OperationIds
     public const string PreviewRecurringJob = "preview_recurring_job";
     public const string Approve = "approve";
     public const string Reject = "reject";
+    public const string StreamEvents = "stream_events";
 
     /// <summary>The operations that change many jobs, a page per call: each job they may change counts against the change cap.</summary>
     public static bool IsBulk(string operation) => operation is RetryJobs or CancelJobs or DeleteJobs;

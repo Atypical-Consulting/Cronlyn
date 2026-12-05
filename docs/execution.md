@@ -381,6 +381,8 @@ What handlers can count on:
 - **A slow handler never slows a job.** Up to 10,000 events wait for the handlers; past that, new events are dropped and `JobEventsDropped` is logged once a minute with the count.
 - **Tests wait for them.** `IJobScheduler.WaitUntilIdleAsync` returns once the handlers have run every event raised so far.
 
+To follow the events of the whole cluster from outside the process, use the HTTP API's [event stream](api.md#event-stream): it reads the same kinds of change from the storage, so it sees every node's jobs, and resumes after a disconnect.
+
 ## One execution per cron occurrence
 
 With a recurring job registered on 3 nodes, each occurrence still creates exactly one execution. The nodes agree through the storage; see [Storage and clustering](storage-and-clustering.md#multi-node).

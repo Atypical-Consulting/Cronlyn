@@ -58,6 +58,7 @@ public static class CronlynModelBuilderExtensions
         jobs.HasIndex(j => new { j.JobName, j.CreatedAt });
         jobs.HasIndex(j => new { j.RecurringJobName, j.State });
         jobs.HasIndex(j => j.CreatedAt);
+        jobs.HasIndex(j => j.FinishedAt); // the event stream: jobs finished since an instant
 
         var tags = Table<TagRow>("job_tags");
         tags.HasKey(t => new { t.JobId, t.Key });
@@ -82,6 +83,8 @@ public static class CronlynModelBuilderExtensions
         attempts.Property(a => a.JobId).HasMaxLength(32);
         attempts.Property(a => a.NodeId).HasMaxLength(200);
         attempts.Property(a => a.ErrorCode).HasMaxLength(100);
+        attempts.HasIndex(a => a.StartedAt); // the event stream: attempts started or ended since an instant
+        attempts.HasIndex(a => a.FinishedAt);
 
         var idempotency = Table<IdempotencyRow>("idempotency_keys");
         idempotency.HasKey(i => new { i.JobName, i.Key });

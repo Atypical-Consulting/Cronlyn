@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Cronlyn.Storage.Tests;
 
 /// <summary>
@@ -1030,6 +1032,116 @@ public abstract class StorageContractTests
 
         (await h.Storage.ReplayAsync(running, T0.AddHours(1), Ct)).ShouldBeFalse();
         (await h.Storage.ExpireJobsAsync(T0.AddDays(1), Ct)).ShouldBeEmpty();
+    }
+
+    // ---------------------------------------------------------------- changes
+
+    /// <summary>The changes since <paramref name="since"/>; skips the test on a provider that does not read them yet.</summary>
+    private static async Task<IReadOnlyList<JobEvent>> ChangesAsync(IJobStorage storage, DateTimeOffset since, int limit = 1000)
+    {
+        try
+        {
+            return await storage.ReadChangesAsync(since, limit, Ct);
+        }
+        catch (NotSupportedException)
+        {
+            throw SkipException.ForSkip("This provider does not read job changes yet.");
+        }
+    }
+
+    [Fact]
+    public async Task ReadChanges_yields_started_then_succeeded_with_the_job_fields()
+    {
+        await using var h = await CreateAsync();
+        var job = Job() with { Queue = "imports", Tenant = "acme", Tags = new Dictionary<string, string>(StringComparer.Ordinal) { ["order"] = "981" } };
+        await h.Storage.EnqueueAsync(job, Ct);
+        var lease = await h.Storage.TryAcquireAsync(Acquire(now: T0.AddSeconds(1), queues: ["imports"]), Ct);
+        (await h.Storage.CompleteAttemptAsync(lease!, Completion(JobState.Succeeded, T0.AddSeconds(3)), Ct)).ShouldBeTrue();
+
+        var changes = await ChangesAsync(h.Storage, T0);
+
+        changes.Select(c => (c.Kind, c.Attempt, c.At, c.Outcome)).ShouldBe(
+            [(JobEventKind.Started, 1, T0.AddSeconds(1), null), (JobEventKind.Succeeded, 1, T0.AddSeconds(3), AttemptOutcome.Succeeded)]);
+        foreach (var change in changes)
+        {
+            (change.JobId, change.JobName, change.Queue, change.Tenant).ShouldBe((job.Id, "job", "imports", "acme"));
+            change.Tags.ShouldBe(new Dictionary<string, string>(StringComparer.Ordinal) { ["order"] = "981" });
+        }
+    }
+
+    [Fact]
+    public async Task ReadChanges_yields_a_retry_with_its_next_attempt_then_the_dead_letter()
+    {
+        await using var h = await CreateAsync();
+        var job = Job();
+        await h.Storage.EnqueueAsync(job, Ct);
+        var first = await AcquireAsync(h.Storage, job.Id, T0);
+        (await h.Storage.CompleteAttemptAsync(first, Completion(JobState.Scheduled, T0) with { NextDueAt = T0.AddSeconds(10), ExceptionType = "System.TimeoutException", ExceptionMessage = "late" }, Ct)).ShouldBeTrue();
+
+        var retry = (await ChangesAsync(h.Storage, T0)).Single(c => c.Kind != JobEventKind.Started);
+        (retry.Kind, retry.Attempt, retry.NextAttemptAt, retry.Outcome, retry.ExceptionType, retry.ExceptionMessage)
+            .ShouldBe((JobEventKind.RetryScheduled, 1, (DateTimeOffset?)T0.AddSeconds(10), (AttemptOutcome?)AttemptOutcome.Failed, "System.TimeoutException", "late"));
+
+        var second = await AcquireAsync(h.Storage, job.Id, T0.AddSeconds(10));
+        (await h.Storage.CompleteAttemptAsync(second, Completion(JobState.DeadLettered, T0.AddSeconds(10)) with { ExceptionType = "System.TimeoutException" }, Ct)).ShouldBeTrue();
+
+        (await ChangesAsync(h.Storage, T0)).Select(c => (c.Kind, c.Attempt)).ShouldBe(
+            [(JobEventKind.Started, 1), (JobEventKind.RetryScheduled, 1), (JobEventKind.Started, 2), (JobEventKind.DeadLettered, 2)]);
+    }
+
+    [Fact]
+    public async Task ReadChanges_yields_a_job_cancelled_before_it_starts_with_attempt_0()
+    {
+        await using var h = await CreateAsync();
+        var job = Job(state: JobState.Scheduled, due: T0.AddHours(1));
+        await h.Storage.EnqueueAsync(job, Ct);
+        (await h.Storage.RequestCancellationAsync(job.Id, T0.AddSeconds(2), Ct)).ShouldBe(CancelResult.Cancelled);
+
+        (await ChangesAsync(h.Storage, T0)).Select(c => (c.Kind, c.Attempt, c.At, c.JobId)).ShouldBe([(JobEventKind.Cancelled, 0, T0.AddSeconds(2), job.Id)]);
+    }
+
+    [Fact]
+    public async Task ReadChanges_yields_an_expired_job()
+    {
+        await using var h = await CreateAsync();
+        var job = Job() with { ExpiresAt = T0.AddSeconds(30) };
+        await h.Storage.EnqueueAsync(job, Ct);
+        (await h.Storage.ExpireJobsAsync(T0.AddSeconds(31), Ct)).ShouldBe([job.Id]);
+
+        (await ChangesAsync(h.Storage, T0)).Select(c => (c.Kind, c.Attempt, c.At)).ShouldBe([(JobEventKind.Expired, 0, T0.AddSeconds(31))]);
+    }
+
+    [Fact]
+    public async Task ReadChanges_are_ordered_by_time_job_attempt_and_kind_capped_by_the_limit_and_start_at_since()
+    {
+        await using var h = await CreateAsync();
+        var a = await JobInStateAsync(h.Storage, JobState.Succeeded, T0, "job");
+        var b = await JobInStateAsync(h.Storage, JobState.Succeeded, T0, "other");
+        var late = await JobInStateAsync(h.Storage, JobState.Succeeded, T0.AddSeconds(5), "sync");
+        var (first, second) = a.Value.CompareTo(b.Value) < 0 ? (a, b) : (b, a);
+
+        (await ChangesAsync(h.Storage, T0)).Select(c => (c.JobId, c.Kind)).ShouldBe(
+        [
+            (first, JobEventKind.Started), (first, JobEventKind.Succeeded), (second, JobEventKind.Started), (second, JobEventKind.Succeeded),
+            (late, JobEventKind.Started), (late, JobEventKind.Succeeded),
+        ]);
+        (await ChangesAsync(h.Storage, T0, limit: 3)).Select(c => (c.JobId, c.Kind)).ShouldBe(
+            [(first, JobEventKind.Started), (first, JobEventKind.Succeeded), (second, JobEventKind.Started)]);
+        (await ChangesAsync(h.Storage, T0.AddSeconds(1))).Select(c => (c.JobId, c.Kind)).ShouldBe([(late, JobEventKind.Started), (late, JobEventKind.Succeeded)]);
+    }
+
+    [Fact]
+    public void A_change_cursor_round_trips_and_refuses_anything_else()
+    {
+        var cursor = new JobChangeCursor(1764925205000, JobId.Parse("0193a4c27e1b7d3a9a514c2f0e6b8d11", CultureInfo.InvariantCulture), 1, JobEventKind.Started);
+
+        cursor.Format().ShouldBe("1764925205000.0193a4c27e1b7d3a9a514c2f0e6b8d11.1.Started");
+        JobChangeCursor.TryParse(cursor.Format(), out var parsed).ShouldBeTrue();
+        parsed.ShouldBe(cursor);
+        foreach (var text in (string?[])[null, "", "not-a-cursor", "1764925205000.0193a4c27e1b7d3a9a514c2f0e6b8d11.1.0", "1764925205000.0193a4c2-7e1b-7d3a-9a51-4c2f0e6b8d11.1.Started", "-1.0193a4c27e1b7d3a9a514c2f0e6b8d11.1.Started", "1764925205000.0193a4c27e1b7d3a9a514c2f0e6b8d11.1.Started.x"])
+        {
+            JobChangeCursor.TryParse(text, out _).ShouldBeFalse(text);
+        }
     }
 
     // ---------------------------------------------------------------- nodes
