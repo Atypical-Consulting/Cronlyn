@@ -79,7 +79,7 @@
             <button type="button" class="lk" @onclick="@(() => OpenCoreAsync("tray:0"))">Dead-lettered <span class="num" title="@Ui.Exact(_snapshot.DeadLettered)">@Ui.Metric(_snapshot.DeadLettered)</span></button>
             @if (CanChange && _snapshot.DeadLettered > 0)
             {
-                <a class="btn btn-xs" href="dead-letters">@Ui.Icon("rotate-ccw")Retry all</a>
+                <a class="btn btn-sm" href="dead-letters">@Ui.Icon("rotate-ccw")Retry all</a>
             }
         </div>
         <div @key="@("ship:0")" class="ship-l" data-scene-label="ship:0">
