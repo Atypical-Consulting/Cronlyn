@@ -1,0 +1,103 @@
+@inherits LivePage
+@inject IJobScheduler Scheduler
+@inject IJobStorage Storage
+
+<PageHeader Title="Workers" Subtitle="Processes that claim and run jobs. A worker that stops sending heartbeats is marked lost and its jobs are requeued." />
+
+<section class="panel" aria-label="Workers">
+    @if (_nodes.Count == 0)
+    {
+        <p class="empty">No worker has sent a heartbeat yet.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table workers" aria-label="Workers">
+                <thead>
+                    <tr>
+                        <th scope="col">Worker</th>
+                        <th scope="col">Status</th>
+                        @if (_running is not null)
+                        {
+                            <th scope="col" class="n">Running</th>
+                        }
+                        <th scope="col" class="n hide-p">Last heartbeat</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var node in _nodes)
+                    {
+                        var lost = node.Status == NodeStatus.Dead;
+                        <tr @key="node.NodeId" data-node="@node.NodeId">
+                            <td data-label="Worker"><button type="button" class="rb mono" @onclick="@(() => OpenAsync(node.NodeId))">@node.NodeId</button></td>
+                            <td data-label="Status" data-node-status>
+                                @if (lost)
+                                {
+                                    <DaisyBlazor.Chip Class="chip s-expired">@Ui.Icon("unplug")Lost</DaisyBlazor.Chip>
+                                }
+                                else
+                                {
+                                    <DaisyBlazor.Chip Class="chip s-running">@Ui.Icon("activity")Live</DaisyBlazor.Chip>
+                                }
+                            </td>
+                            @if (_running is not null)
+                            {
+                                var running = _running.GetValueOrDefault(node.NodeId);
+                                <td data-label="Running" class="n num" data-node-running title="@Ui.Exact(running)">@Ui.Metric(running)</td>
+                            }
+                            <td data-label="Last heartbeat" class="n hide-p @(lost ? "lost" : "hint")" data-node-heartbeat>@Ui.When(node.LastHeartbeatAt, Now)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<WorkerSheet Node="@SheetNode" Now="@Now" Running="@_sheetRunning" RunningCount="@(SheetNode is { } n ? _running?.GetValueOrDefault(n.NodeId) : null)" OnClose="@(() => _sheet = null)" />
+
+@code {
+    private List<NodeInfo> _nodes = [];
+    private Dictionary<string, long>? _running;
+    private string? _sheet;
+    private IReadOnlyList<JobExecution> _sheetRunning = [];
+
+    private NodeInfo? SheetNode => _sheet is null ? null : _nodes.Find(n => n.NodeId == _sheet);
+
+    protected override async Task LoadAsync()
+    {
+        // Live nodes, then the nodes lost in the last 24 hours (the window Needs attention uses); a node stopped on purpose needs no attention.
+        var now = Now;
+        _nodes = [.. (await Scheduler.GetNodesAsync())
+            .Where(n => n.Status == NodeStatus.Active || (n.Status == NodeStatus.Dead && now - n.LastHeartbeatAt <= TimeSpan.FromHours(24)))
+            .OrderBy(n => n.Status == NodeStatus.Dead)
+            .ThenBy(n => n.NodeId, StringComparer.Ordinal)];
+
+        // Left out when Authorize rules may hide jobs: a count would reveal them.
+        _running = null;
+        if (!Actions.HasRules)
+        {
+            var running = new Dictionary<string, long>(StringComparer.Ordinal);
+            foreach (var node in _nodes)
+            {
+                running[node.NodeId] = await Storage.CountJobsAsync(new JobQuery { NodeId = node.NodeId, States = [JobState.Running] });
+            }
+
+            _running = running;
+        }
+
+        await LoadSheetAsync();
+    }
+
+    private async Task OpenAsync(string nodeId)
+    {
+        _sheet = nodeId;
+        await LoadSheetAsync();
+    }
+
+    /// <summary>What the open worker runs: at most 8 executions, without the ones a rule hides.</summary>
+    private async Task LoadSheetAsync()
+        => _sheetRunning = SheetNode is { Status: NodeStatus.Active } node
+            ? [.. (await Storage.QueryJobsAsync(new JobQuery { NodeId = node.NodeId, States = [JobState.Running], Limit = WorkerSheet.Shown })).Items.Where(CanSee)]
+            : [];
+}

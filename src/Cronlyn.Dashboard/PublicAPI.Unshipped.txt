@@ -286,3 +286,20 @@ Cronlyn.Dashboard.Internal.Job.WhyPanel.Recurring.set -> void
 Cronlyn.Dashboard.Internal.Job.WhyPanel.WhyPanel() -> void
 Cronlyn.Dashboard.Internal.PageHeader.Actions.get -> Microsoft.AspNetCore.Components.RenderFragment?
 Cronlyn.Dashboard.Internal.PageHeader.Actions.set -> void
+~override Cronlyn.Dashboard.Internal.Pages.WorkersPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override Cronlyn.Dashboard.Internal.WorkerSheet.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+Cronlyn.Dashboard.Internal.Pages.WorkersPage
+Cronlyn.Dashboard.Internal.Pages.WorkersPage.WorkersPage() -> void
+Cronlyn.Dashboard.Internal.WorkerSheet
+Cronlyn.Dashboard.Internal.WorkerSheet.Node.get -> Cronlyn.NodeInfo?
+Cronlyn.Dashboard.Internal.WorkerSheet.Node.set -> void
+Cronlyn.Dashboard.Internal.WorkerSheet.Now.get -> System.DateTimeOffset
+Cronlyn.Dashboard.Internal.WorkerSheet.Now.set -> void
+Cronlyn.Dashboard.Internal.WorkerSheet.OnClose.get -> Microsoft.AspNetCore.Components.EventCallback
+Cronlyn.Dashboard.Internal.WorkerSheet.OnClose.set -> void
+Cronlyn.Dashboard.Internal.WorkerSheet.Running.get -> System.Collections.Generic.IReadOnlyList<Cronlyn.JobExecution!>!
+Cronlyn.Dashboard.Internal.WorkerSheet.Running.set -> void
+Cronlyn.Dashboard.Internal.WorkerSheet.RunningCount.get -> long?
+Cronlyn.Dashboard.Internal.WorkerSheet.RunningCount.set -> void
+Cronlyn.Dashboard.Internal.WorkerSheet.WorkerSheet() -> void
+override Cronlyn.Dashboard.Internal.Pages.WorkersPage.LoadAsync() -> System.Threading.Tasks.Task!

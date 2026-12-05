@@ -52,7 +52,7 @@
     private static readonly string Version = (typeof(IJobScheduler).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "").Split('+')[0];
 
     private long? _runs, _dead;
-    private int _schedules, _queues;
+    private int _schedules, _queues, _workers;
     private bool _menuOpen;
     private string? _menuFor;
 
@@ -92,6 +92,7 @@
 
         _schedules = schedules;
         _queues = (await Scheduler.GetQueuesAsync()).Count(q => Can(CronlynAction.Read, DashboardActions.QueueTarget(q.Name)));
+        _workers = (await Scheduler.GetNodesAsync()).Count(n => n.Status == NodeStatus.Active);
     }
 
     private void ToggleMenu() => _menuOpen = !_menuOpen;
@@ -114,6 +115,7 @@
         "dead-letters" when _dead is { } dead => Metric(dead, dead > 0 ? "bad" : null),
         "schedules" => Metric(_schedules, null),
         "queues" => Metric(_queues, null),
+        "workers" => Metric(_workers, null),
         "alerts" => Metric(Actions.AlertChannels.Count, null),
         "approvals" => @<PendingApprovals />,
         _ => null,
