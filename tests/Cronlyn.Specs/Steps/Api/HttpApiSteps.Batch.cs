@@ -19,6 +19,22 @@ public sealed partial class HttpApiSteps
     private readonly List<int> _statuses = [];
     private readonly List<(string Method, string Path)> _clientRequests = [];
     private string? _batchClientKey;
+    private JobRequest? _batchRequest;
+
+    [Given(@"^the job class RebuildIndexJob, which takes no payload, is registered as ""([^""]+)""$")]
+    public void GivenTheJobClassRebuildIndexJobIsRegistered(string name)
+        => context.McpCronlynConfiguration.Add(cronlyn => cronlyn.AddJob<RebuildIndexJob>(name));
+
+    [When(@"^the application builds JobRequest\.Create<RebuildIndexJob>\(runAt: ""([^""]+)""\)$")]
+    public void WhenTheApplicationBuildsARequest(string runAt)
+        => _batchRequest = JobRequest.Create<RebuildIndexJob>(runAt: DateTimeOffset.Parse(runAt, CultureInfo.InvariantCulture));
+
+    [Then(@"^the request's JobName is ""([^""]+)"" until it is enqueued$")]
+    public void ThenTheRequestsJobNameIs(string jobName) => _batchRequest.ShouldNotBeNull().JobName.ShouldBe(jobName);
+
+    [When(@"^the application calls EnqueueManyAsync with that request$")]
+    public async Task WhenTheApplicationEnqueuesThatRequest()
+        => _batchIds = await (await HostSchedulerAsync()).EnqueueManyAsync([_batchRequest.ShouldNotBeNull()]);
 
     [Given(@"^the job types ""([^""]+)"" with the payload schema \{""orderId"": ""integer""\} and ""([^""]+)"" are registered$")]
     public void GivenTheJobTypesAreRegistered(string importOrder, string other)
@@ -69,7 +85,7 @@ public sealed partial class HttpApiSteps
         [
             JobRequest.Create<ImportOrderJob>(new ImportOrder { OrderId = firstOrder }),
             JobRequest.Create<ImportOrderJob>(new ImportOrder { OrderId = secondOrder }),
-            new JobRequest(third, JsonElement.Parse("{}"), RunAt: DateTimeOffset.Parse(runAt, CultureInfo.InvariantCulture)),
+            new JobRequest(third, JsonElement.Parse("{}"), runAt: DateTimeOffset.Parse(runAt, CultureInfo.InvariantCulture)),
         ]);
     }
 
@@ -264,4 +280,11 @@ public sealed class ImportOrderJob : IJob<ImportOrder>
 {
     /// <inheritdoc />
     public Task ExecuteAsync(ImportOrder payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+/// <summary>A job that takes no payload.</summary>
+public sealed class RebuildIndexJob : IJob
+{
+    /// <inheritdoc />
+    public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
 }

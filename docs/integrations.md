@@ -24,7 +24,7 @@ A POST to `/cronlyn/hooks/shopify` with a valid signature enqueues `import-order
 
 ### Verify the sender
 
-Each webhook has exactly one verifier; a webhook with none, or with two, fails the [startup](#webhook-startup-checks). The body is verified before it is parsed, every signature is compared in constant time, and the secret stays in memory.
+Each webhook has exactly one verifier; a webhook with none, or with two, fails the [startup](#webhook-startup-checks). Each verifier and `Map` return the options, so they chain: `hook => hook.VerifyStandardWebhooks(secret).Map(...)`. The body is verified before it is parsed, every signature is compared in constant time, and the secret stays in memory.
 
 | Verifier | Checks |
 | --- | --- |
@@ -110,7 +110,7 @@ Errors are ProblemDetails, as in the [HTTP API](api.md#errors). The audit log re
 
 ### Rate limiting and hosts
 
-`MapCronlynWebhooks` returns the route group, so ASP.NET Core's endpoint conventions apply to every webhook:
+`MapCronlynWebhooks` returns an `IEndpointConventionBuilder`, like the other `MapCronlyn*` methods, so ASP.NET Core's endpoint conventions apply to every webhook:
 
 ```csharp
 using Microsoft.AspNetCore.RateLimiting;

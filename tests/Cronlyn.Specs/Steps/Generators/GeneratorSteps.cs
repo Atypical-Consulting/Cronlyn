@@ -202,6 +202,16 @@ public sealed class GeneratorSteps(CronlynTestContext context)
         }
         """);
 
+    [Given(@"^the code builds a batch request for ""([^""]+)"" with an? (\w+)$")]
+    public void GivenTheCodeBuildsABatchRequestWith(string name, string payload) => context.Sources.Add($$"""
+        public sealed record {{payload}}(int OrderId);
+
+        public sealed class Import(IJobScheduler jobs)
+        {
+            public Task<IReadOnlyList<JobId>> RunAsync() => jobs.EnqueueManyAsync([JobRequest.Create<{{_classOfJob[name]}}>(new {{payload}}(7))]);
+        }
+        """);
+
     [Then(@"^the build fails with diagnostic ""([^""]+)""$")]
     public void ThenTheBuildFailsWithDiagnostic(string message)
     {

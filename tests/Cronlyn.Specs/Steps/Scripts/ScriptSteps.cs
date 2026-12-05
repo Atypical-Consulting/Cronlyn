@@ -306,7 +306,7 @@ public sealed class ScriptSteps(CronlynTestContext context, IUnitTestRuntimeProv
     {
         GivenAScriptJob(name, script, "");
         var path = Path.Combine(Fixtures, script);
-        context.McpCronlynConfiguration.Add(cronlyn => _ = _node ? cronlyn.AddNodeJob(name, path) : cronlyn.AddPythonJob(name, path));
+        context.McpCronlynConfiguration.Add(cronlyn => _ = _node ? cronlyn.AddNodeJsJob(name, path) : cronlyn.AddPythonJob(name, path));
     }
 
     [When(@"^an agent calls ""([^""]+)"" for ""([^""]+)"" with the arguments (\{.*\})$")]
@@ -352,14 +352,14 @@ public sealed class ScriptSteps(CronlynTestContext context, IUnitTestRuntimeProv
         {
             if (_node)
             {
-                cronlyn.AddNode(node =>
+                cronlyn.AddNodeJs(node =>
                 {
                     node.NodePath = _interpreter ?? node.NodePath;
                     node.StopGracePeriod = _stopGracePeriod ?? node.StopGracePeriod;
                 });
                 foreach (var (name, (script, configure, _)) in _jobs)
                 {
-                    cronlyn.AddNodeJob(name, Path.Combine(Fixtures, script), job => configure.ForEach(c => c(job)));
+                    cronlyn.AddNodeJsJob(name, Path.Combine(Fixtures, script), job => configure.ForEach(c => c(job)));
                 }
 
                 return;

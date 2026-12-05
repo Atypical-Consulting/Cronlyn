@@ -23,6 +23,13 @@ Feature: Batch enqueue
     Then the call fails with the code "CRN-INVALID-REQUEST" and a message starting with "jobs[2]:"
     And 0 jobs are stored
 
+  Scenario: A batch request for a job class that takes no payload, in process
+    And the job class RebuildIndexJob, which takes no payload, is registered as "rebuild-index"
+    When the application builds JobRequest.Create<RebuildIndexJob>(runAt: "2026-12-07T08:00:00Z")
+    Then the request's JobName is "RebuildIndexJob" until it is enqueued
+    When the application calls EnqueueManyAsync with that request
+    Then the job "rebuild-index" is "Scheduled" for "2026-12-07T08:00:00Z"
+
   Scenario: Enqueue a batch over HTTP
     And the API key "importer" is configured by its SHA-256 hash with "jobs:write, jobs:read"
     When a client sends POST "/cronlyn/api/v1/jobs/batch" with the key "importer" and the body {"jobs": [{"jobName": "import-order", "payload": {"orderId": 981}}, {"jobName": "import-order", "payload": {"orderId": 982}}, {"jobName": "send-report", "runAt": "2026-12-07T08:00:00Z"}]}

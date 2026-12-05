@@ -332,7 +332,7 @@
       "sublabel": "Python and Node.js jobs",
       "row": 4,
       "col": 3,
-      "explanation": "AddPythonJob and AddNodeJob: one supervised process per execution, through one runtime-neutral runner. Payload JSON on standard input, stdout and stderr lines in the execution logs, exit code as the outcome (CRN-SCRIPT-EXIT), run report file, SIGTERM then a kill of the process tree on timeout, cancellation or shutdown. The script path is fixed in code, never chosen through MCP or the API.",
+      "explanation": "AddPythonJob and AddNodeJsJob: one supervised process per execution, through one runtime-neutral runner. Payload JSON on standard input, stdout and stderr lines in the execution logs, exit code as the outcome (CRN-SCRIPT-EXIT), run report file, SIGTERM then a kill of the process tree on timeout, cancellation or shutdown. The script path is fixed in code, never chosen through MCP or the API.",
       "size": [
         180,
         64

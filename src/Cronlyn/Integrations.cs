@@ -72,7 +72,7 @@ public sealed class WebhookOptions<TPayload>
     /// Verifies the Standard Webhooks headers: a <c>v1,</c> signature of <c>{webhook-id}.{webhook-timestamp}.{body}</c> keyed with
     /// <paramref name="secret"/> (a base64 key, with or without <c>whsec_</c>), and a timestamp less than 5 minutes away from now.
     /// </summary>
-    public void VerifyStandardWebhooks(string secret)
+    public WebhookOptions<TPayload> VerifyStandardWebhooks(string secret)
     {
         ArgumentException.ThrowIfNullOrEmpty(secret);
         if (!StandardWebhooks.IsValidSecret(secret))
@@ -86,39 +86,44 @@ public sealed class WebhookOptions<TPayload>
 
         Trigger.StandardWebhooks = true;
         Trigger.SetCheck((request, now) => StandardWebhooks.Verify(secret, request, now));
+        return this;
     }
 
     /// <summary>
     /// Verifies that <paramref name="header"/> holds, after <paramref name="prefix"/>, the HMAC-SHA256 of the raw body keyed with the UTF-8 bytes of
     /// <paramref name="secret"/>, written in <paramref name="encoding"/>.
     /// </summary>
-    public void VerifyHmac(string header, string secret, HmacEncoding encoding, string? prefix = null)
+    public WebhookOptions<TPayload> VerifyHmac(string header, string secret, HmacEncoding encoding, string? prefix = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(header);
         ArgumentException.ThrowIfNullOrEmpty(secret);
         var key = Encoding.UTF8.GetBytes(secret);
         Trigger.SetCheck((request, _) => WebhookTrigger.VerifyHmac(key, header, encoding, prefix, request));
+        return this;
     }
 
     /// <summary>Requires an API key with <c>jobs:write</c>, sent as for the HTTP API; the <c>Authorize</c> rules apply to the job.</summary>
-    public void RequireApiKey()
+    public WebhookOptions<TPayload> RequireApiKey()
     {
         Trigger.RequiresApiKey = true;
         Trigger.SetCheck(null);
+        return this;
     }
 
     /// <summary>Accepts the request when <paramref name="rule"/> returns true, for any scheme the other verifiers do not cover.</summary>
-    public void Verify(Func<WebhookRequest, bool> rule)
+    public WebhookOptions<TPayload> Verify(Func<WebhookRequest, bool> rule)
     {
         ArgumentNullException.ThrowIfNull(rule);
         Trigger.SetCheck((request, _) => rule(request) ? null : "the rule given to Verify refused it.");
+        return this;
     }
 
     /// <summary>Builds the payload from the request instead of deserializing the body; returning null ignores the call (<c>200 {"ignored": true}</c>).</summary>
-    public void Map(Func<WebhookRequest, TPayload?> map)
+    public WebhookOptions<TPayload> Map(Func<WebhookRequest, TPayload?> map)
     {
         ArgumentNullException.ThrowIfNull(map);
         Trigger.Map = request => map(request);
+        return this;
     }
 }
 

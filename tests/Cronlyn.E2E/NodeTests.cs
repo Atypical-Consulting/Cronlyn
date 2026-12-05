@@ -39,8 +39,8 @@ public sealed class NodeTests
             builder.Logging.SetMinimumLevel(LogLevel.Warning);
             builder.Services.AddCronlyn(cronlyn =>
             {
-                cronlyn.AddNode();
-                cronlyn.AddNodeJob("count-days", Path.Combine(jobs, "count-days.mjs"), job =>
+                cronlyn.AddNodeJs();
+                cronlyn.AddNodeJsJob("count-days", Path.Combine(jobs, "count-days.mjs"), job =>
                 {
                     job.Retry = RetryPolicy.Exponential(1, TimeSpan.FromSeconds(1));
                     job.Timeout = TimeSpan.FromMinutes(1);
