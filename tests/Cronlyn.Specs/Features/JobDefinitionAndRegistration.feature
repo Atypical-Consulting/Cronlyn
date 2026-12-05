@@ -15,6 +15,23 @@ Feature: Job definition and registration
     When the project is compiled
     Then the build fails with diagnostic "CRN001: Duplicate job name 'send-welcome-email'"
 
+  Scenario: Register a delegate job on a schedule
+    Given the current time is 2026-12-04T10:00:00Z
+    And the code registers the delegate job "purge-temp-files" with a lambda taking the JobContext and the CancellationToken, on cron "0 * * * *"
+    When the clock advances by 2 hours
+    Then "purge-temp-files" has run 2 times
+
+  Scenario: A delegate job resolves its services from the execution's scope
+    Given the delegate job "purge-temp-files" resolves ITempStore from context.Services
+    And ITempStore is registered as scoped
+    When "purge-temp-files" is enqueued by name twice
+    Then each execution receives its own ITempStore instance
+
+  Scenario: A delegate job cannot take the name of a job class
+    Given a job class registered as "purge-temp-files"
+    When the code registers the delegate job "purge-temp-files"
+    Then startup fails with "CRN001: Duplicate job name 'purge-temp-files'."
+
   Scenario: Resolve job dependencies from the DI container
     Given "send-welcome-email" requires an IEmailSender in its constructor
     And IEmailSender is registered as scoped

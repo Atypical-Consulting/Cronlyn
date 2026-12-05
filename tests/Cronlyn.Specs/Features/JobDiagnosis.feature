@@ -10,7 +10,7 @@ Feature: Job diagnosis
     And I pause the queue "default"
     And I ask why "nightly-report" did not run
     Then the diagnosis finds "Paused" and "QueuePaused"
-    And the "Paused" finding says "The recurring job 'nightly-report' is paused: its occurrences create no execution until it is resumed."
+    And the "Paused" finding says "The recurring job 'nightly-report' is paused by code since 2026-12-04T10:00:00Z: its occurrences create no execution until it is resumed."
 
   Scenario: An occurrence missed while no node was up
     Given "hourly-sync" runs with cron "0 * * * *"
@@ -42,6 +42,14 @@ Feature: Job diagnosis
     Then the diagnosis finds "NoLiveNode"
     And the "NoLiveNode" finding says "'render-video' requires the role gpu, which no live node has."
 
+  Scenario: No live node claims the queue of a job
+    Given the only live node claims the queue "default"
+    And "import-catalog" runs on the queue "bulk"
+    When "import-catalog" is enqueued
+    And I ask why "import-catalog" did not run
+    Then the diagnosis finds "NoLiveNode"
+    And the "NoLiveNode" finding says "'import-catalog' runs on the queue bulk, which no live node claims."
+
   Scenario: Ask about one execution
     Given the current time is 2026-12-04T10:00:00Z
     And "send-sms" is limited to 2 executions per minute
@@ -58,4 +66,4 @@ Feature: Job diagnosis
     Given "nightly-report" runs with cron "0 2 * * *"
     When I pause "nightly-report"
     And an operator opens the page of "nightly-report"
-    Then the page explains "The recurring job 'nightly-report' is paused: its occurrences create no execution until it is resumed."
+    Then the page explains "The recurring job 'nightly-report' is paused by code since 2026-12-04T10:00:00Z: its occurrences create no execution until it is resumed."

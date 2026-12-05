@@ -103,12 +103,12 @@ public sealed class DashboardEventsSteps(CronlynTestContext context, DashboardDr
         await dashboard.RenderAsync<Home>();
     }
 
-    [Then(@"^the health panel lists the ""([^""]+)"" item ""([^""]+)"" with the time it started$")]
+    [Then(@"^the ""Needs attention"" panel lists the ""([^""]+)"" item ""([^""]+)"" with the time it started$")]
     public async Task ThenTheHealthPanelListsTheItem(string kind, string message)
     {
         var first = (await context.FindLatestJobAsync("sync-invoices")).ShouldNotBeNull();
-        var item = dashboard.Page!.FindAll("[data-health-kind]").ShouldHaveSingleItem();
-        item.GetAttribute("data-health-kind").ShouldBe(kind);
+        var item = dashboard.Page!.FindAll($"[data-health='{kind}']").ShouldHaveSingleItem();
+        item.GetAttribute("data-target").ShouldBe("sync-invoices");
         item.QuerySelector("[data-health-message]").ShouldNotBeNull().TextContent.ShouldStartWith(message, Case.Sensitive);
         item.QuerySelector("time[datetime]").ShouldNotBeNull().GetAttribute("datetime")
             .ShouldBe(first.FinishedAt.ShouldNotBeNull().UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));

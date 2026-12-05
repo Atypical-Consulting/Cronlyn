@@ -102,6 +102,8 @@ public static class CronlynModelBuilderExtensions
         recurring.Property(r => r.TimeZone).HasMaxLength(100);
         recurring.Property(r => r.CodeTimeZone).HasMaxLength(100);
         recurring.Property(r => r.UpdatedBy).HasMaxLength(200);
+        recurring.Property(r => r.PauseReason).HasMaxLength(500);
+        recurring.Property(r => r.PausedBy).HasMaxLength(200);
 
         var logs = Table<LogRow>("logs");
         logs.HasKey(l => l.Id);

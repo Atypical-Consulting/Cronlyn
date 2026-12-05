@@ -31,10 +31,14 @@ public interface IJobScheduler
     /// <summary>Gives a registered job type a recurring schedule at runtime (MCP <c>schedule_job</c> with a cron). Recorded in the audit log.</summary>
     Task ScheduleRecurringAsync(string jobName, string cron, string? timeZone = null, JsonElement? payload = null, CancellationToken cancellationToken = default);
 
-    /// <summary>No new execution is created until the recurring job is resumed.</summary>
-    Task PauseRecurringAsync(string name, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// No new execution is created until the recurring job is resumed. The optional <paramref name="reason"/> (at most 500 characters) is stored
+    /// with who paused it and when, and shown with the pause in the dashboard, MCP, the HTTP API and the diagnosis. Recorded in the audit log.
+    /// </summary>
+    /// <exception cref="CronlynException"><see cref="CronlynErrorCodes.InvalidRequest"/>: the reason is longer than 500 characters.</exception>
+    Task PauseRecurringAsync(string name, string? reason = null, CancellationToken cancellationToken = default);
 
-    /// <summary>Occurrences resume from the next one due; those missed while paused are not caught up.</summary>
+    /// <summary>Occurrences resume from the next one due; those missed while paused are not caught up. The pause reason is cleared.</summary>
     Task ResumeRecurringAsync(string name, CancellationToken cancellationToken = default);
 
     /// <summary>Starts an execution now; the next scheduled run does not move.</summary>
@@ -68,14 +72,44 @@ public interface IJobScheduler
     /// </summary>
     Task<JobDiagnosis?> DiagnoseAsync(JobId jobId, CancellationToken cancellationToken = default);
 
-    /// <summary>No job of the queue starts until it is resumed, on any node; running jobs finish, and jobs can still be enqueued in it. Recorded in the audit log.</summary>
-    Task PauseQueueAsync(string queue, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// No job of the queue starts until it is resumed, on any node; running jobs finish, and jobs can still be enqueued in it. The optional
+    /// <paramref name="reason"/> (at most 500 characters) is stored with who paused it and when. Recorded in the audit log.
+    /// </summary>
+    /// <exception cref="CronlynException"><see cref="CronlynErrorCodes.InvalidRequest"/>: the reason is longer than 500 characters.</exception>
+    Task PauseQueueAsync(string queue, string? reason = null, CancellationToken cancellationToken = default);
 
-    /// <summary>The queue's waiting jobs start again, in their usual order. Recorded in the audit log.</summary>
+    /// <summary>The queue's waiting jobs start again, in their usual order. The pause reason is cleared. Recorded in the audit log.</summary>
     Task ResumeQueueAsync(string queue, CancellationToken cancellationToken = default);
 
     /// <summary>The queues this application knows (<see cref="CronlynBuilder.Queues"/>, the queues of its jobs and <c>default</c>), in priority order, and whether each is paused.</summary>
     Task<IReadOnlyList<QueueStatus>> GetQueuesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>The nodes that ever sent a heartbeat, by id: status, roles, the queues each claims, start time and last heartbeat.</summary>
+    Task<IReadOnlyList<NodeInfo>> GetNodesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// What needs attention, most serious first, from what storage holds: jobs with no success within their
+    /// <see cref="JobBuilderExtensions.RequireSuccessWithin{T}"/> window, waiting jobs no live node can run, dead-lettered jobs per job name,
+    /// paused recurring jobs and queues, and nodes marked dead in the last 24 hours; and the overall status.
+    /// </summary>
+    Task<SchedulerHealth> GetHealthAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Changes the due time, the payload (as JSON), or both, of a job that has not started (<see cref="JobState.Scheduled"/> or
+    /// <see cref="JobState.Enqueued"/>); a null argument leaves its field as it is, so a payload cannot be cleared. A due time in the past makes
+    /// the job due now. Returns false, and changes nothing, once the job has started or finished, or when it does not exist. Recorded in the
+    /// audit log.
+    /// </summary>
+    /// <exception cref="System.Text.Json.JsonException">The payload does not match the job's payload type.</exception>
+    Task<bool> UpdateAsync(JobId jobId, DateTimeOffset? runAt = null, JsonElement? payload = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Returns the job once it is finished (succeeded, skipped, expired, cancelled or dead-lettered), or as it is when <paramref name="timeout"/> elapses; null
+    /// when it does not exist or was deleted meanwhile. A job waiting for its next retry has not finished. Reads the storage every second, on
+    /// the registered <see cref="TimeProvider"/>; <paramref name="cancellationToken"/> stops the wait, not the job.
+    /// </summary>
+    Task<JobExecution?> WaitForCompletionAsync(JobId jobId, TimeSpan timeout, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Cancels a job and returns what it did: <see cref="CancelResult.Cancelled"/> for one that had not started (it never runs),
@@ -215,7 +249,10 @@ public sealed record BackfillResult(IReadOnlyList<DateTimeOffset> Occurrences, i
 /// <summary>A queue and whether it is paused (<see cref="IJobScheduler.PauseQueueAsync"/>).</summary>
 /// <param name="Name">The queue's name.</param>
 /// <param name="IsPaused">True while paused: none of its jobs starts.</param>
-public sealed record QueueStatus(string Name, bool IsPaused);
+/// <param name="PauseReason">Why it was paused, while paused; null without a reason.</param>
+/// <param name="PausedBy">Who paused it (an authenticated identity, or <c>code</c>), while paused.</param>
+/// <param name="PausedAt">When it was paused, while paused.</param>
+public sealed record QueueStatus(string Name, bool IsPaused, string? PauseReason = null, string? PausedBy = null, DateTimeOffset? PausedAt = null);
 
 /// <summary>Who performs the actions of the current DI scope, for the audit log. The dashboard and the MCP server set it from the authenticated user.</summary>
 internal sealed class CronlynActor

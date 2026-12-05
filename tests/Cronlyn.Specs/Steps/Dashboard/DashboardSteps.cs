@@ -136,12 +136,16 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
 
     // ---------------------------------------------------------------- actions
 
+    /// <summary>The audit action of the button the operator clicked.</summary>
+    private string? _audited;
+
     [When(@"^an operator clicks ""([^""]+)""$")]
     public async Task WhenAnOperatorClicks(string action)
     {
         var id = context.LastJobId ?? throw new InvalidOperationException("No job in this scenario.");
         var page = await dashboard.RenderAsync<ExecutionPage>((nameof(ExecutionPage.Id), id.ToString()));
         var button = page.FindAll("button").Single(b => b.TextContent.Trim() == action);
+        _audited = action == "Run again" ? "run-again" : action.ToLowerInvariant();
         await button.ClickAsync(new MouseEventArgs());
         var alerts = page.FindAll(".alert");
         alerts.ShouldBeEmpty(alerts is [var alert, ..] ? alert.TextContent : null);
@@ -151,7 +155,7 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
     public async Task ThenTheActionIsRecordedInTheAuditLogWithTheOperatorsIdentity()
     {
         var audit = await context.JobStorage.QueryAuditAsync(new AuditQuery { Target = context.LastJobId!.Value.ToString() });
-        var entry = audit.Items.Where(e => e.Action == "retry").ShouldHaveSingleItem();
+        var entry = audit.Items.Where(e => e.Action == (_audited ?? "retry")).ShouldHaveSingleItem();
         (entry.Actor, entry.Source, entry.Succeeded).ShouldBe((DashboardDriver.Operator, DashboardActions.Source, true));
     }
 

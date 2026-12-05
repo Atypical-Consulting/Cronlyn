@@ -13,6 +13,8 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
     private readonly HashSet<string> _partitioned = [];
     private readonly Dictionary<int, (string Name, string[] Roles)> _nodes = [];
     private List<JobId> _enqueued = [];
+    private readonly Dictionary<int, string[]> _nodeQueues = [];
+    private readonly List<(JobId Id, string Queue)> _queued = [];
 
     [BeforeScenario]
     public async Task UsePostgreSqlAsync()
@@ -26,6 +28,7 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
             {
                 cronlyn.Node.Name = node.Name;
                 cronlyn.Node.Roles = node.Roles;
+                cronlyn.Node.Queues = _nodeQueues.GetValueOrDefault(index);
                 cronlyn.Services.AddSingleton(new TestNodeInfo(node.Name));
             }
         });
@@ -323,6 +326,47 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
             r.Node.ShouldBe(node);
         }
     }
+
+    // ---------------------------------------------------------------- queues per node
+
+    [Given(@"^node ""([^""]+)"" claims the queues? (.+)$")]
+    public void GivenNodeClaimsTheQueues(string node, string list)
+    {
+        var index = _nodes.Count;
+        _nodes[index] = (node, []);
+        _nodeQueues[index] = Quoted(list);
+        context.NodeCount = _nodes.Count;
+    }
+
+    [When(@"^(\d+) jobs are enqueued on each queue$")]
+    public async Task WhenJobsAreEnqueuedOnEachQueue(int count)
+    {
+        context.EnsureJobRegistered(CronlynTestContext.DefaultJobName);
+        await context.EnsureStartedAsync();
+        foreach (var queue in _nodeQueues.Values.SelectMany(q => q))
+        {
+            for (var i = 0; i < count; i++)
+            {
+                _queued.Add((await context.Scheduler.EnqueueAsync(CronlynTestContext.DefaultJobName, options: new EnqueueOptions { Queue = queue }), queue));
+            }
+        }
+
+        await context.WaitUntilIdleAsync();
+    }
+
+    [Then(@"^every (.+) job runs on ""([^""]+)""$")]
+    public void ThenEveryJobOfTheQueuesRunsOn(string list, string node)
+    {
+        var queues = Quoted(list);
+        var jobs = _queued.Where(j => queues.Contains(j.Queue)).Select(j => j.Id).ToList();
+        jobs.Count.ShouldBe(queues.Length * (_queued.Count / _nodeQueues.Values.Sum(q => q.Length)));
+        foreach (var id in jobs)
+        {
+            context.Runs.All.Where(r => r.JobId == id).ShouldHaveSingleItem().Node.ShouldBe(node);
+        }
+    }
+
+    private static string[] Quoted(string list) => [.. list.Split('"').Where((_, i) => i % 2 == 1)];
 
     // ---------------------------------------------------------------- client mode
 

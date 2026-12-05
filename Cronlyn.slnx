@@ -8,6 +8,7 @@
     <Project Path="src/Cronlyn.Dashboard/Cronlyn.Dashboard.csproj" />
     <Project Path="src/Cronlyn.AI/Cronlyn.AI.csproj" />
     <Project Path="src/Cronlyn.Mcp/Cronlyn.Mcp.csproj" />
+    <Project Path="src/Cronlyn.Api/Cronlyn.Api.csproj" />
     <Project Path="src/Cronlyn.Workflows/Cronlyn.Workflows.csproj" />
     <Project Path="src/Cronlyn.Templates/Cronlyn.Templates.csproj" />
   </Folder>

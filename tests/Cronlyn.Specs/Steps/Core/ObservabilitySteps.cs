@@ -270,7 +270,7 @@ public sealed class ObservabilitySteps(CronlynTestContext context, CoreState sta
         }
         else
         {
-            await global::Cronlyn.Engine.QueuePauses.SetAsync(context.SharedInMemoryStorage, queue, true);
+            await global::Cronlyn.Engine.QueuePauses.PauseAsync(context.SharedInMemoryStorage, queue, null, "test", context.Clock.GetUtcNow());
         }
     }
 

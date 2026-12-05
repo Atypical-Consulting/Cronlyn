@@ -29,7 +29,8 @@ else
             <p class="hint">
                 @if (recurring.IsPaused)
                 {
-                    <text>No run while paused. Resume to run it again from the next occurrence.</text>
+                    <span data-recurring-pause>Paused@(recurring.PausedBy is { } by ? $" by {by} " : " ")@Ui.When(recurring.PausedAt, Now)@(recurring.PauseReason is { } reason ? $": {reason}" : null).</span>
+                    <text> No run while paused. Resume to run it again from the next occurrence.</text>
                 }
                 else if (_nextRun is { } next)
                 {
@@ -44,7 +45,12 @@ else
             {
                 <div class="toolbar">
                     <button type="button" class="btn btn-primary" @onclick="@(() => RunAsync(a => a.TriggerAsync(Name)))">@Ui.Icon("play")Trigger</button>
-                    <button type="button" class="btn" disabled="@recurring.IsPaused" @onclick="@(() => RunAsync(a => a.PauseAsync(Name)))">@Ui.Icon("pause")Pause</button>
+                    @if (!recurring.IsPaused)
+                    {
+                        <input name="pauseReason" class="input" autocomplete="off" placeholder="Reason to pause (optional)" aria-label="Reason to pause"
+                               value="@_pauseReason" @onchange="@(e => _pauseReason = e.Value as string)" />
+                    }
+                    <button type="button" class="btn" disabled="@recurring.IsPaused" @onclick="PauseAsync">@Ui.Icon("pause")Pause</button>
                     <button type="button" class="btn" disabled="@(!recurring.IsPaused)" @onclick="@(() => RunAsync(a => a.ResumeAsync(Name)))">@Ui.Icon("play")Resume</button>
                 </div>
                 <form class="schedule-form" aria-label="Change the schedule" @onsubmit="ChangeScheduleAsync">
@@ -140,6 +146,14 @@ else
     private RecurringJob? _recurring;
     private IReadOnlyList<JobExecution> _history = [];
     private string? _cron;
+    private string? _pauseReason;
+
+    private async Task PauseAsync()
+    {
+        var reason = _pauseReason?.Trim();
+        await RunAsync(a => a.PauseAsync(Name, string.IsNullOrEmpty(reason) ? null : reason));
+        _pauseReason = null;
+    }
     private string? _timeZone;
     private string? _formFor;
     private DateTime? _backfillFrom, _backfillTo;

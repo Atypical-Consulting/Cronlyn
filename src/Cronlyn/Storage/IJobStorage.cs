@@ -144,6 +144,15 @@ internal interface IJobStorage
     /// </summary>
     Task<bool> ReplayAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Changes a job that has not started. <b>Atomic</b>, and only from <see cref="JobState.Scheduled"/> or <see cref="JobState.Enqueued"/>
+    /// (returns false otherwise): a non-null <paramref name="dueAt"/> sets <see cref="JobExecution.DueAt"/> and the state
+    /// (<see cref="JobState.Scheduled"/> when after <paramref name="now"/>, else <see cref="JobState.Enqueued"/> due now); a non-null
+    /// <paramref name="payload"/> replaces the payload, written at <paramref name="payloadVersion"/>.
+    /// </summary>
+    Task<bool> UpdatePendingJobAsync(
+        JobId jobId, DateTimeOffset? dueAt, string? payload, int payloadVersion, DateTimeOffset now, CancellationToken cancellationToken = default);
+
     // ---------------------------------------------------------------- nodes
 
     /// <summary>

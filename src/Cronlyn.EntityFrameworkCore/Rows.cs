@@ -79,6 +79,7 @@ internal sealed class NodeRow
 {
     public string NodeId { get; set; } = "";
     public string Roles { get; set; } = "[]";
+    public string? Queues { get; set; }
     public NodeStatus Status { get; set; }
     public long StartedAt { get; set; }
     public long LastHeartbeatAt { get; set; }
@@ -93,6 +94,9 @@ internal sealed class RecurringJobRow
     public string? CodeCron { get; set; }
     public string? CodeTimeZone { get; set; }
     public bool IsPaused { get; set; }
+    public string? PauseReason { get; set; }
+    public string? PausedBy { get; set; }
+    public long? PausedAt { get; set; }
     public long CreatedAt { get; set; }
     public long? LastOccurrence { get; set; }
     public long UpdatedAt { get; set; }

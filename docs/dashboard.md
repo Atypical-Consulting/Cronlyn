@@ -44,6 +44,10 @@ An open dashboard revalidates its user: once the sign-in cookie expires, or a ch
 
 Every action a user may not do (retry, cancel, delete, trigger, pause, resume, change schedule, approve, reject) is hidden **and** refused by the server, so calling it directly does not work either; the refusal is recorded in the audit log. [Rules for single jobs](security.md#rules-for-single-jobs) apply too: a job a rule hides from a user is not listed, and its page shows "not found".
 
+## Needs attention
+
+The home page opens with a **Needs attention** panel: jobs whose alert rules are broken (failing, slow, a missed deadline, no success within their `RequireSuccessWithin` window), waiting jobs no live node can run, dead-lettered jobs per job name, paused recurring jobs and queues (who paused them, when and why), and nodes that died in the last 24 hours, most serious first. Each item links to its page. It is the answer of `IJobScheduler.GetHealthAsync()`, the same as the MCP tool [`get_health`](mcp.md#health) and `GET /cronlyn/api/v1/health`. With nothing to report, the panel says so in one line.
+
 ## Live activity
 
 When a job starts, succeeds or fails, the dashboard shows the new state without a page reload. An open page reads the storage again every second, so it also shows jobs run by other nodes or by another app. A refresh keeps the scroll position, the focus and what you are typing in a form. The top bar shows **Live** while the page is connected, and the number of pending approval requests you may see next to **Approvals**.
@@ -67,7 +71,7 @@ When the filter's state is `DeadLettered`, a user with `jobs:write` also sees **
 
 ## Audit log
 
-The audit page, at `<dashboard path>/audit`, lists the audit log newest first: every action taken from code, the dashboard or the MCP server, with its time, the actor's identity, the source (`code`, `dashboard` or `mcp`), the action, the target, the result and the arguments. It shows 50 entries a page, with an **Older** link to the next page.
+The audit page, at `<dashboard path>/audit`, lists the audit log newest first: every action taken from code, the dashboard, the MCP server or the HTTP API, with its time, the actor's identity, the source (`code`, `dashboard`, `mcp` or `api`), the action, the target, the result and the arguments. It shows 50 entries a page, with an **Older** link to the next page.
 
 It has the same kind of filter as the executions list, also carried by the query string: actor, source, action, target and a time range, for example `/cronlyn/audit?actor=alice@example.com&source=dashboard`. Actor, source, action and target match exactly.
 
@@ -81,13 +85,13 @@ Secrets in log lines, logged exceptions and attempt errors (passwords, keys and 
 
 ## Actions
 
-- **Retry** a dead-lettered job: a new attempt is enqueued. **Retry all** replays every dead-lettered job that matches the filter; see [Search and filter](#search-and-filter).
+- **Retry** a dead-lettered, cancelled, expired or skipped job: a new attempt is enqueued. **Run again** a succeeded job: a new execution of the same job is enqueued with the same payload, and the succeeded one stays as it was. **Retry all** replays every dead-lettered job that matches the filter; see [Search and filter](#search-and-filter).
 - **Cancel** a running or waiting job.
 - **Delete** a job. Delete asks first, in the page: **Delete for good** or **Keep it** (Escape keeps it too).
-- **Trigger** a recurring job now, **pause** or **resume** it, or **change its schedule**; see [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime).
+- **Trigger** a recurring job now, **pause** or **resume** it, or **change its schedule**; see [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime). **Pause** has an optional reason field; a paused job's page shows "Paused by `alice@example.com` 2 h ago: Waiting for the schema migration".
 - **Why it does not run**: a job's page lists what holds it back (paused, queue paused, missed occurrence, holiday, no node with its role, a limit, not due yet), checked every second; see [Why didn't a job run?](execution.md#why-didnt-a-job-run). Read-only.
 - **Backfill** a past range of a recurring job from its page: times in UTC, **Preview** lists how many occurrences the range holds, **Backfill** creates the missing executions; see [Backfill a past range](scheduling.md#backfill-a-past-range).
-- **Pause** or **resume** a whole queue, from the Queues panel of the home page; see [Pause a queue](execution.md#pause-a-queue). The panel lists the queues this app knows, highest priority first.
+- **Pause** or **resume** a whole queue, from the Queues panel of the home page, with an optional reason; see [Pause a queue](execution.md#pause-a-queue). The panel lists the queues this app knows, highest priority first, and shows a paused queue as "Paused by `alice@example.com` 2 h ago: Mail provider outage".
 - **Approve or reject** an approval request: an agent's destructive call, see [MCP server](mcp.md#human-approval), or a workflow's approval step, see [Workflows](workflows.md#wait-for-human-approval). The approval list shows the pending requests, newest first, and each request has its page at `<dashboard path>/approvals/<id>`. Only a user with `approvals:decide` (without `cronlyn.AddSecurity`: a user in the role `CronlynApprover`) sees the **Approve** and **Reject** buttons, with an optional comment, and the server refuses anyone else with `CRN-APPROVAL-FORBIDDEN`.
 - **Explain** a failure, from a failed or dead-lettered execution's page: its summary, probable cause and suggested fixes, written by the registered `IFailureExplainer` (an LLM with `Cronlyn.AI`, rules otherwise, secrets redacted); see [Failure diagnosis](mcp.md#failure-diagnosis). It changes nothing, so `jobs:read` is enough.
 
@@ -97,7 +101,7 @@ Retry and Trigger are the main actions of their page; an action that does not ap
 
 ## Alerts
 
-The home page has an **Alerts** panel when [alerts](alerts.md) are configured. It lists the channels by name and type (Slack, Teams, Webhook), never their URLs. What is wrong ("sync-invoices is failing") shows in the home page's health panel, with the other [health items](alerts.md#what-alerts), each with when it started and a link to the job's page. A user with `jobs:write` sees **Send test alert** next to each channel: it posts a test message at once and shows the channel's answer; it is recorded in the audit log as `send-test-alert`, with the channel's name as its target.
+The home page has an **Alerts** panel when [alerts](alerts.md) are configured. It lists the channels by name and type (Slack, Teams, Webhook), never their URLs. What is wrong ("sync-invoices is failing") shows in the home page's **Needs attention** panel, with the other [health items](alerts.md#what-alerts), each with when it started and a link to the job's page. A user with `jobs:write` sees **Send test alert** next to each channel: it posts a test message at once and shows the channel's answer; it is recorded in the audit log as `send-test-alert`, with the channel's name as its target.
 
 ## LLM cost
 

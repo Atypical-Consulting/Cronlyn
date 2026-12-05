@@ -24,6 +24,12 @@ public sealed class CronlynException : Exception
 
     /// <summary>Precise alternatives, when the error proposes some (for example an ambiguous schedule).</summary>
     public IReadOnlyList<string> Alternatives { get; init; } = [];
+
+    /// <summary>
+    /// With <see cref="CronlynErrorCodes.ApprovalRequired"/>, the id of the approval request the server created: a person approves it in
+    /// the dashboard; null otherwise.
+    /// </summary>
+    public long? ApprovalRequestId { get; init; }
 }
 
 /// <summary>The stable codes of <see cref="CronlynException.Code"/>.</summary>

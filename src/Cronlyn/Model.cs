@@ -243,6 +243,15 @@ public sealed record RecurringJob
     /// <summary>True while paused: no occurrence is created.</summary>
     public bool IsPaused { get; init; }
 
+    /// <summary>Why it was paused, while paused; null without a reason.</summary>
+    public string? PauseReason { get; init; }
+
+    /// <summary>Who paused it (an authenticated identity, or <c>code</c>), while paused.</summary>
+    public string? PausedBy { get; init; }
+
+    /// <summary>When it was paused, while paused.</summary>
+    public DateTimeOffset? PausedAt { get; init; }
+
     /// <summary>When the recurring job was first seeded.</summary>
     public DateTimeOffset CreatedAt { get; init; }
 
@@ -264,6 +273,9 @@ public sealed record NodeInfo
 
     /// <summary>The node's roles; a job that requires a role only runs on nodes with it.</summary>
     public IReadOnlyList<string> Roles { get; init; } = [];
+
+    /// <summary>The only queues the node claims from (<see cref="NodeOptions.Queues"/>); null when it claims from every queue.</summary>
+    public IReadOnlyList<string>? Queues { get; init; }
 
     /// <summary>The node's liveness.</summary>
     public NodeStatus Status { get; init; } = NodeStatus.Active;

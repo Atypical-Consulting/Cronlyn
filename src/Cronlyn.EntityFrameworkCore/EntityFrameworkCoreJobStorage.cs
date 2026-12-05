@@ -204,6 +204,31 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         throw new InvalidOperationException($"Could not claim the idempotency key '{key}' of '{name}' under contention.");
     }
 
+    public async Task<bool> UpdatePendingJobAsync(
+        JobId jobId, DateTimeOffset? dueAt, string? payload, int payloadVersion, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var id = Key(jobId);
+        var t = Ticks(now);
+        long? due = dueAt is { } d ? Math.Max(Ticks(d), t) : null;
+        JobState? state = dueAt is null ? null : due > t ? JobState.Scheduled : JobState.Enqueued;
+        return await Db.Set<JobRow>()
+            .Where(j => j.Id == id && (j.State == JobState.Scheduled || j.State == JobState.Enqueued))
+            .ExecuteUpdateAsync(s =>
+            {
+                if (due is { } dueTicks)
+                {
+                    s.SetProperty(j => j.DueAt, dueTicks);
+                    s.SetProperty(j => j.State, state!.Value);
+                }
+
+                if (payload is not null)
+                {
+                    s.SetProperty(j => j.Payload, payload);
+                    s.SetProperty(j => j.PayloadVersion, payloadVersion);
+                }
+            }, cancellationToken) == 1;
+    }
+
     /// <summary>Gives the holder the new job's payload, due time and tags if it has not started; false when it has (a claim won the row first).</summary>
     private async Task<bool> DebounceAsync(string holderId, NewJob job, CancellationToken cancellationToken)
     {
@@ -883,6 +908,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
     {
         var t = Ticks(now);
         var roles = JsonSerializer.Serialize(node.Roles);
+        var queues = node.Queues is null ? null : JsonSerializer.Serialize(node.Queues);
         long? startedAt = node.StartedAt == default ? null : Ticks(node.StartedAt);
         var nodeId = node.NodeId;
         Task<int> UpdateAsync() => Db.Set<NodeRow>().Where(n => n.NodeId == nodeId).ExecuteUpdateAsync(s =>
@@ -890,6 +916,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             s.SetProperty(n => n.Status, NodeStatus.Active);
             s.SetProperty(n => n.LastHeartbeatAt, t);
             s.SetProperty(n => n.Roles, roles);
+            s.SetProperty(n => n.Queues, queues);
             if (startedAt is { } started)
             {
                 s.SetProperty(n => n.StartedAt, started);
@@ -900,7 +927,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         {
             await InTransactionAsync(async () =>
             {
-                var row = new NodeRow { NodeId = nodeId, Roles = roles, Status = NodeStatus.Active, StartedAt = startedAt ?? t, LastHeartbeatAt = t };
+                var row = new NodeRow { NodeId = nodeId, Roles = roles, Queues = queues, Status = NodeStatus.Active, StartedAt = startedAt ?? t, LastHeartbeatAt = t };
                 return await TryInsertAsync(row, cancellationToken) || await UpdateAsync() == 1;
             }, cancellationToken);
         }
@@ -956,6 +983,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         {
             NodeId = n.NodeId,
             Roles = JsonSerializer.Deserialize<string[]>(n.Roles)!,
+            Queues = n.Queues is null ? null : JsonSerializer.Deserialize<string[]>(n.Queues),
             Status = n.Status,
             StartedAt = Time(n.StartedAt),
             LastHeartbeatAt = Time(n.LastHeartbeatAt),
@@ -1037,7 +1065,13 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
 
             if (update.IsPaused is { } paused)
             {
+                var reason = paused ? update.PauseReason : null;
+                var by = paused ? update.UpdatedBy : null;
+                long? at = paused ? t : null;
                 s.SetProperty(r => r.IsPaused, paused);
+                s.SetProperty(r => r.PauseReason, reason);
+                s.SetProperty(r => r.PausedBy, by);
+                s.SetProperty(r => r.PausedAt, at);
             }
 
             if (last is not null)
@@ -1483,6 +1517,9 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         CodeCron = r.CodeCron,
         CodeTimeZone = r.CodeTimeZone,
         IsPaused = r.IsPaused,
+        PauseReason = r.PauseReason,
+        PausedBy = r.PausedBy,
+        PausedAt = Time(r.PausedAt),
         CreatedAt = Time(r.CreatedAt),
         LastOccurrence = Time(r.LastOccurrence),
         UpdatedAt = Time(r.UpdatedAt),

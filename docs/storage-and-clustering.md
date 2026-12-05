@@ -58,7 +58,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 }
 ```
 
-Your next EF Core migration creates the Cronlyn tables in the `cronlyn` schema. On SQLite and MySQL, whose EF Core providers do not support schemas, the tables get the prefix `cronlyn_` instead. Cronlyn upgrades come with their table changes, which you pick up with a new migration. This preview adds the `tenants` table and the `Tenant` column of `jobs` with its index (tenant fairness, see [Share the workers between tenants](execution.md#share-the-workers-between-tenants)), and the `approvals` table (approval requests, queried by state and paged in storage): approval requests created by earlier previews are not carried over, so decide them before you upgrade. Version 0.2.0 adds the `job_tags` table (one row per [tag](jobs.md#tags), indexed by key and value, so a search by tag reads only the matching jobs) and the `Tags` column of `jobs` (a JSON copy of the job's tags, read with the job). Tags compare exactly, case included: on SQL Server and MySQL, whose default collations ignore case, the key and value columns of `job_tags` get a binary collation (`Latin1_General_100_BIN2`, `utf8mb4_bin`), so `order=A1` and `order=a1` are two tags.
+Your next EF Core migration creates the Cronlyn tables in the `cronlyn` schema. On SQLite and MySQL, whose EF Core providers do not support schemas, the tables get the prefix `cronlyn_` instead. Cronlyn upgrades come with their table changes, which you pick up with a new migration. This preview adds the `tenants` table and the `Tenant` column of `jobs` with its index (tenant fairness, see [Share the workers between tenants](execution.md#share-the-workers-between-tenants)), and the `approvals` table (approval requests, queried by state and paged in storage), the `PauseReason`, `PausedBy` and `PausedAt` columns of `recurring_jobs` (pause reasons) and the `Queues` column of `nodes` (queues per node): approval requests created by earlier previews are not carried over, so decide them before you upgrade. Version 0.2.0 adds the `job_tags` table (one row per [tag](jobs.md#tags), indexed by key and value, so a search by tag reads only the matching jobs) and the `Tags` column of `jobs` (a JSON copy of the job's tags, read with the job). Tags compare exactly, case included: on SQL Server and MySQL, whose default collations ignore case, the key and value columns of `job_tags` get a binary collation (`Latin1_General_100_BIN2`, `utf8mb4_bin`), so `order=A1` and `order=a1` are two tags.
 
 The migration also creates the indexes the nodes' queries need. The one that matters most is on `jobs (State, Queue, DueAt, Id)`: a node reads the jobs it can claim straight from it, already in claim order, so claiming stays fast however many jobs wait. The [queue gauges](observability.md#metrics) read the same index range, the waiting jobs only. The others serve the dashboard's lists (`CreatedAt`, `JobName`), retention (`State, FinishedAt`), dead-node release (`NodeId, State`), overlap checks (`RecurringJobName, State`) and tag searches (`job_tags (Key, Value, JobId)`, one lookup per tag). Concurrency limits use one row per limited job name in the `locks` table, created by the first claim of that job.
 
@@ -135,6 +135,17 @@ cronlyn.AddGeneratePdfJob(job => job.RequireRole("worker"));
 
 A job that requires a role only runs on nodes with that role. A node with the role `web` never runs `generate-pdf`.
 
+### Queues per node
+
+```csharp
+cronlyn.Queues = ["critical", "default", "bulk"]; // priority, on every node
+cronlyn.Node.Queues = ["bulk"];                    // this node claims "bulk" only
+```
+
+A node with `Node.Queues` claims jobs from those queues only, still in the priority order of `cronlyn.Queues`: the list says which queues the node serves, never in which order. Without it (the default), a node claims from every queue it knows. An empty list stops the app at startup: a node that runs no job is a [client](#client-mode). Each node's queues are listed in the dashboard and by the MCP tool `list_nodes`, and the diagnosis reports `NoLiveNode` when no live node claims a waiting job's queue.
+
+Roles and queues answer different questions. A role is what a job needs from a node (a GPU, access to a network zone): set it on the job. A queue per node splits capacity (these nodes serve bulk imports, those serve the API's quick jobs): set it on the node.
+
 ### Client mode
 
 An application that only enqueues jobs, such as a public API that hands work to worker services, registers Cronlyn in client mode:
@@ -148,3 +159,13 @@ builder.Services.AddCronlynClient(cronlyn =>
 ```
 
 The client stores jobs and never runs them itself.
+
+A client can also go through a node's [HTTP API](api.md#remote-client) instead of the database, so it holds no storage credentials:
+
+```csharp
+builder.Services.AddCronlynClient(cronlyn =>
+{
+    cronlyn.UseApi(new Uri("https://jobs.example.com/cronlyn/api"), api => api.ApiKey = builder.Configuration["Cronlyn:ApiKey"]);
+    cronlyn.AddGeneratePdfJob();
+});
+```

@@ -69,6 +69,9 @@ public enum CronlynAction
 
     /// <summary>Reject an approval request about the job. Needs <c>approvals:decide</c>.</summary>
     Reject,
+
+    /// <summary>Change the due time or the payload of a job that has not started (MCP <c>update_job</c>). Needs <c>jobs:write</c>.</summary>
+    Update,
 }
 
 /// <summary>The job an action applies to.</summary>
@@ -243,7 +246,7 @@ public sealed class CronlynAuthorization
     internal List<Func<ClaimsPrincipal, IServiceProvider, CancellationToken, Task<bool>>> DashboardRevalidations { get; } = [];
 
     /// <summary>The schemes the MCP endpoint authenticates with on top of the app's default scheme (API keys).</summary>
-    internal List<string> McpSchemes { get; } = [];
+    internal List<string> RemoteSchemes { get; } = [];
 
     /// <summary>True once <c>cronlyn.AddSecurity(...)</c> is called.</summary>
     internal bool IsConfigured { get; set; }
@@ -306,7 +309,7 @@ public sealed class CronlynAuthorization
     /// types, approvals, change cap) alone do not turn the permission model on.
     /// </summary>
     internal object PermissionSettings()
-        => (Grants.Count, Rules.Count, DashboardSchemes.Count, McpSchemes.Count, DashboardRevalidations.Count, PayloadPermission, DashboardRevalidationInterval);
+        => (Grants.Count, Rules.Count, DashboardSchemes.Count, RemoteSchemes.Count, DashboardRevalidations.Count, PayloadPermission, DashboardRevalidationInterval);
 
     /// <summary>The job types remote callers may schedule (<c>s.ExposeJobs</c>).</summary>
     internal HashSet<string> ExposedJobs { get; } = [with(StringComparer.Ordinal)];

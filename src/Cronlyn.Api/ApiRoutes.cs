@@ -1,0 +1,241 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using Cronlyn.Remote;
+
+namespace Cronlyn.Api;
+
+/// <summary>The type of an argument, to read it from a query string and to describe it in the OpenAPI document.</summary>
+internal enum ArgumentType
+{
+    String,
+    Integer,
+    Boolean,
+    DateTime,
+    Json,
+
+    /// <summary>Tags, key and value: an object of string pairs in a body, <c>tag=key:value</c> (repeatable) in a query string.</summary>
+    Tags,
+}
+
+/// <summary>An answer of a route: the value and its source-generated JSON contract.</summary>
+internal sealed record ApiResult(object Value, JsonTypeInfo TypeInfo);
+
+/// <summary>
+/// One route of the HTTP API: its method and path under <c>/v1</c>, its operation id (the MCP tool's name where there is one), the argument
+/// its <c>{value}</c> becomes (<c>jobId</c>, <c>name</c>, <c>jobName</c>, <c>queue</c> or <c>id</c>), the arguments it accepts (any other is
+/// refused), and what it does.
+/// </summary>
+internal sealed record ApiRoute(
+    string Method, string Path, string OperationId, string Summary, string? RouteArgument, IReadOnlyList<(string Name, ArgumentType Type)> Arguments,
+    Func<ApiCall, CancellationToken, Task<ApiResult>> RunAsync)
+{
+    /// <summary>True for a route that changes something: its arguments come as a JSON body, except <c>DELETE</c>, which reads its query.</summary>
+    public bool HasBody => Method is "POST" or "PATCH";
+}
+
+/// <summary>The arguments of one call, read by name, and the operations to run.</summary>
+internal sealed class ApiCall(RemoteOperations operations, IReadOnlyDictionary<string, JsonElement> arguments)
+{
+    public RemoteOperations Operations => operations;
+
+    public string? String(string name) => Value(name) is { } value
+        ? value.ValueKind == JsonValueKind.String ? value.GetString() : throw Wrong(name, "a string")
+        : null;
+
+    public string Required(string name) => String(name) ?? throw RemoteOperations.Invalid($"'{name}' is required.");
+
+    public int? Integer(string name) => Value(name) is { } value
+        ? value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : throw Wrong(name, "an integer")
+        : null;
+
+    public long RequiredLong(string name) => Value(name) is { ValueKind: JsonValueKind.Number } value && value.TryGetInt64(out var number)
+        ? number
+        : throw Wrong(name, "an integer");
+
+    public bool Boolean(string name) => Value(name) is { } value
+        && (value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value.GetBoolean() : throw Wrong(name, "true or false"));
+
+    public DateTimeOffset? DateTime(string name) => String(name) is { } text
+        ? DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : throw Wrong(name, "an ISO 8601 date and time")
+        : null;
+
+    public TimeSpan? Duration(string name) => String(name) is { } text
+        ? TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out var span) ? span : throw Wrong(name, "a duration such as 00:30:00")
+        : null;
+
+    public TEnum? Enum<TEnum>(string name) where TEnum : struct, Enum => String(name) is { } text
+        ? System.Enum.TryParse<TEnum>(text, ignoreCase: true, out var value) && System.Enum.IsDefined(value)
+            ? value
+            : throw RemoteOperations.Invalid($"'{name}' must be one of {string.Join(", ", System.Enum.GetNames<TEnum>())}.")
+        : null;
+
+    public JsonElement? Json(string name) => Value(name);
+
+    /// <summary>The <c>tags</c> argument, an object of string pairs; null when absent or empty.</summary>
+    public Dictionary<string, string>? Tags()
+    {
+        if (Value("tags") is not { } value)
+        {
+            return null;
+        }
+
+        if (value.ValueKind != JsonValueKind.Object || value.EnumerateObject().Any(p => p.Value.ValueKind != JsonValueKind.String))
+        {
+            throw Wrong("tags", "an object of string pairs, for example {\"order\": \"981\"}");
+        }
+
+        var tags = value.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!, StringComparer.Ordinal);
+        return tags.Count > 0 ? tags : null;
+    }
+
+    public JobFilter Filter() => new()
+    {
+        JobName = String("jobName"),
+        State = Enum<JobState>("state"),
+        Queue = String("queue"),
+        NodeId = String("nodeId"),
+        RecurringJobName = String("recurringJobName"),
+        Tags = Tags(),
+        CreatedAtOrAfter = DateTime("createdAtOrAfter"),
+        CreatedBefore = DateTime("createdBefore"),
+    };
+
+    private JsonElement? Value(string name) => arguments.TryGetValue(name, out var value) && value.ValueKind != JsonValueKind.Null ? value : null;
+
+    private static CronlynException Wrong(string name, string what) => RemoteOperations.Invalid($"'{name}' must be {what}.");
+}
+
+/// <summary>The routes of the HTTP API, version 1. Each one is a <see cref="RemoteOperations"/> call, which the MCP tools make too.</summary>
+internal static class ApiRoutes
+{
+    /// <summary>The largest page of a list (<c>?limit=</c>); 50 by default.</summary>
+    public const int MaxPage = 500;
+
+    private const ArgumentType S = ArgumentType.String;
+    private const ArgumentType I = ArgumentType.Integer;
+    private const ArgumentType B = ArgumentType.Boolean;
+    private const ArgumentType D = ArgumentType.DateTime;
+    private const ArgumentType J = ArgumentType.Json;
+    private const ArgumentType T = ArgumentType.Tags;
+
+    private static readonly (string, ArgumentType)[] Filter =
+        [("jobName", S), ("state", S), ("queue", S), ("nodeId", S), ("recurringJobName", S), ("tags", T), ("createdAtOrAfter", D), ("createdBefore", D)];
+
+    private static readonly (string, ArgumentType)[] Change = [("dryRun", B), ("approvalRequestId", I)];
+
+    private static readonly (string, ArgumentType)[] Bulk = [.. Filter, ("cursor", S), ("limit", I), .. Change];
+
+    private static RemoteJson Json => RemoteJson.Default;
+
+    public static IReadOnlyList<ApiRoute> All { get; } =
+    [
+        new("GET", "/jobs", OperationIds.ListJobs, "Lists jobs, newest first, a page at a time, with filters.", null,
+            [.. Filter, ("cursor", S), ("limit", I)],
+            async (c, ct) => new(await c.Operations.ListJobsAsync(c.Filter(), c.String("cursor"), c.Integer("limit") ?? RemoteOperations.PageSize, MaxPage, ct), Json.JobListPage)),
+        new("POST", "/jobs", OperationIds.ScheduleJob, "Enqueues an exposed job type now, at runAt or after delaySeconds.", null,
+            [("jobName", S), ("payload", J), ("runAt", D), ("delaySeconds", I), ("idempotencyKey", S), ("queue", S), ("tenant", S), ("timeToLive", S), ("debounce", B), ("tags", T), .. Change],
+            async (c, ct) => new(await c.Operations.ScheduleJobAsync(
+                c.Required("jobName"), c.Json("payload"), null, null, c.DateTime("runAt"), c.Integer("delaySeconds"), c.Boolean("dryRun"),
+                new EnqueueOptions
+                {
+                    IdempotencyKey = c.String("idempotencyKey"), Queue = c.String("queue"), Tenant = c.String("tenant"), TimeToLive = c.Duration("timeToLive"),
+                    Debounce = c.Boolean("debounce"), Tags = c.Tags(),
+                },
+                ct), Json.ScheduleJobResult)),
+        new("GET", "/jobs/{id}", OperationIds.GetJob, "One job in full; ?wait= (seconds, at most 60) answers once it is finished or when the wait is over.", "jobId",
+            [("wait", I)],
+            async (c, ct) => new(await c.Operations.GetJobAsync(c.Required("jobId"), c.Integer("wait") ?? 0, ct), Json.JobDetails)),
+        new("PATCH", "/jobs/{id}", OperationIds.UpdateJob, "Moves a job that has not started (runAt) and/or replaces its payload.", "jobId",
+            [("runAt", D), ("payload", J), .. Change],
+            async (c, ct) => new(await c.Operations.UpdateJobAsync(c.Required("jobId"), c.DateTime("runAt"), c.Json("payload"), c.Boolean("dryRun"), ct), Json.UpdateJobResult)),
+        new("DELETE", "/jobs/{id}", OperationIds.DeleteJob, "Deletes a job with its attempts and logs.", "jobId",
+            Change,
+            async (c, ct) => new(await c.Operations.DeleteJobAsync(c.Required("jobId"), c.Boolean("dryRun"), ct), Json.ActionResult)),
+        new("POST", "/jobs/{id}/retry", OperationIds.RetryJob, "Runs a dead-lettered, cancelled, expired or skipped job again.", "jobId",
+            Change,
+            async (c, ct) => new(await c.Operations.RetryJobAsync(c.Required("jobId"), c.Boolean("dryRun"), ct), Json.ActionResult)),
+        new("POST", "/jobs/{id}/cancel", OperationIds.CancelJob, "Cancels a job: Cancelled, Requested (running) or AlreadyFinished.", "jobId",
+            Change,
+            async (c, ct) => new(await c.Operations.CancelJobAsync(c.Required("jobId"), c.Boolean("dryRun"), ct), Json.CancelJobResult)),
+        new("GET", "/jobs/{id}/logs", OperationIds.GetExecutionLogs, "The job's log lines, oldest first, secrets redacted.", "jobId",
+            [("attempt", I), ("cursor", S), ("limit", I)],
+            async (c, ct) => new(await c.Operations.GetExecutionLogsAsync(c.Required("jobId"), c.Integer("attempt"), c.String("cursor"), c.Integer("limit") ?? RemoteOperations.PageSize, ct), Json.ExecutionLogs)),
+        new("GET", "/jobs/{id}/explanation", OperationIds.ExplainFailure, "Why the job failed.", "jobId",
+            [],
+            async (c, ct) => new(await c.Operations.ExplainFailureAsync(c.Required("jobId"), ct), Json.FailureExplanation)),
+        new("GET", "/jobs/{id}/diagnosis", OperationIds.DiagnoseJob, "Why the job has not run.", "jobId",
+            [],
+            async (c, ct) => new(await c.Operations.DiagnoseAsync(null, c.Required("jobId"), ct), Json.DiagnosisResult)),
+        new("POST", "/jobs/retry", OperationIds.RetryJobs, "Runs again the finished jobs that match a filter, 50 per call, oldest first.", null,
+            Bulk,
+            (c, ct) => BulkAsync(c, OperationIds.RetryJobs, ct)),
+        new("POST", "/jobs/cancel", OperationIds.CancelJobs, "Cancels the waiting and running jobs that match a filter, 50 per call, oldest first.", null,
+            Bulk,
+            (c, ct) => BulkAsync(c, OperationIds.CancelJobs, ct)),
+        new("POST", "/jobs/delete", OperationIds.DeleteJobs, "Deletes the jobs that match a filter, 50 per call, oldest first.", null,
+            Bulk,
+            (c, ct) => BulkAsync(c, OperationIds.DeleteJobs, ct)),
+        new("GET", "/job-types", OperationIds.ListJobTypes, "The registered job types, whether they are exposed, their payload's JSON schema and schedules.", null,
+            [],
+            async (c, ct) => new(await c.Operations.ListJobTypesAsync(ct), Json.JobTypeList)),
+        new("GET", "/job-types/{name}/diagnosis", OperationIds.DiagnoseJobType, "Why a job name has not run.", "jobName",
+            [],
+            async (c, ct) => new(await c.Operations.DiagnoseAsync(c.Required("jobName"), null, ct), Json.DiagnosisResult)),
+        new("POST", "/recurring-jobs/{name}/trigger", OperationIds.TriggerJob, "Runs a recurring job now.", "name",
+            Change,
+            async (c, ct) => new(await c.Operations.TriggerJobAsync(c.Required("name"), c.Boolean("dryRun"), ct), Json.TriggerJobResult)),
+        new("POST", "/recurring-jobs/{name}/pause", OperationIds.PauseJob, "Pauses a recurring job, with an optional reason.", "name",
+            [("reason", S), .. Change],
+            async (c, ct) => new(await c.Operations.PauseJobAsync(c.Required("name"), false, c.String("reason"), c.Boolean("dryRun"), ct), Json.ActionResult)),
+        new("POST", "/recurring-jobs/{name}/resume", OperationIds.ResumeJob, "Resumes a recurring job.", "name",
+            Change,
+            async (c, ct) => new(await c.Operations.PauseJobAsync(c.Required("name"), true, null, c.Boolean("dryRun"), ct), Json.ActionResult)),
+        new("POST", "/recurring-jobs/{name}/backfill", OperationIds.BackfillJob, "Creates the missing executions of a past range.", "name",
+            [("from", D), ("to", D), .. Change],
+            async (c, ct) => new(await c.Operations.BackfillJobAsync(
+                c.Required("name"), c.DateTime("from") ?? throw RemoteOperations.Invalid("'from' is required."), c.DateTime("to") ?? throw RemoteOperations.Invalid("'to' is required."),
+                c.Boolean("dryRun"), ct), Json.BackfillJobResult)),
+        new("GET", "/queues", OperationIds.ListQueues, "The queues, their waiting jobs and pauses.", null,
+            [],
+            async (c, ct) => new(await c.Operations.ListQueuesAsync(ct), Json.QueueList)),
+        new("POST", "/queues/{name}/pause", OperationIds.PauseQueue, "Pauses a queue, with an optional reason.", "queue",
+            [("reason", S), .. Change],
+            async (c, ct) => new(await c.Operations.PauseQueueAsync(c.Required("queue"), false, c.String("reason"), c.Boolean("dryRun"), ct), Json.ActionResult)),
+        new("POST", "/queues/{name}/resume", OperationIds.ResumeQueue, "Resumes a queue.", "queue",
+            Change,
+            async (c, ct) => new(await c.Operations.PauseQueueAsync(c.Required("queue"), true, null, c.Boolean("dryRun"), ct), Json.ActionResult)),
+        new("GET", "/nodes", OperationIds.ListNodes, "The nodes, their roles, queues and running jobs.", null,
+            [],
+            async (c, ct) => new(await c.Operations.ListNodesAsync(ct), Json.NodeList)),
+        new("GET", "/health", OperationIds.GetHealth, "What needs attention, most serious first, and an overall status.", null,
+            [],
+            async (c, ct) => new(await c.Operations.GetHealthAsync(ct), Json.HealthResult)),
+        new("GET", "/approvals", OperationIds.ListApprovals, "Approval requests, pending ones by default.", null,
+            [("state", S), ("cursor", S)],
+            async (c, ct) => new(await c.Operations.ListApprovalsAsync(c.Enum<ApprovalState>("state") ?? ApprovalState.Pending, c.String("cursor"), ct), Json.ApprovalList)),
+        new("POST", "/approvals/{id}/approve", OperationIds.Approve, "Approves a request (four-eyes holds).", "id",
+            [("comment", S)],
+            async (c, ct) => new(await c.Operations.DecideAsync(c.RequiredLong("id"), true, c.String("comment"), ct), Json.ApprovalSummary)),
+        new("POST", "/approvals/{id}/reject", OperationIds.Reject, "Rejects a request.", "id",
+            [("comment", S)],
+            async (c, ct) => new(await c.Operations.DecideAsync(c.RequiredLong("id"), false, c.String("comment"), ct), Json.ApprovalSummary)),
+        new("GET", "/audit", OperationIds.ListAudit, "The audit log, newest first.", null,
+            [("actor", S), ("source", S), ("action", S), ("target", S), ("atOrAfter", D), ("before", D), ("cursor", S), ("limit", I)],
+            async (c, ct) => new(await c.Operations.ListAuditAsync(new Cronlyn.Storage.AuditQuery
+            {
+                Actor = c.String("actor"),
+                Source = c.String("source"),
+                Action = c.String("action"),
+                Target = c.String("target"),
+                AtOrAfter = c.DateTime("atOrAfter"),
+                Before = c.DateTime("before"),
+                Cursor = c.String("cursor"),
+                Limit = Math.Clamp(c.Integer("limit") ?? RemoteOperations.PageSize, 1, MaxPage),
+            }, ct), Json.AuditList)),
+    ];
+
+    private static async Task<ApiResult> BulkAsync(ApiCall call, string operation, CancellationToken cancellationToken)
+        => new(await call.Operations.BulkAsync(
+            operation, call.Filter(), call.String("cursor"), call.Integer("limit") ?? RemoteOperations.PageSize, call.Boolean("dryRun"), cancellationToken), Json.BulkResult);
+}

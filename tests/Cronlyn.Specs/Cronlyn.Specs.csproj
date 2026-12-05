@@ -39,6 +39,7 @@
     <ProjectReference Include="..\..\src\Cronlyn.Dashboard\Cronlyn.Dashboard.csproj" />
     <ProjectReference Include="..\..\src\Cronlyn.AI\Cronlyn.AI.csproj" />
     <ProjectReference Include="..\..\src\Cronlyn.Mcp\Cronlyn.Mcp.csproj" />
+    <ProjectReference Include="..\..\src\Cronlyn.Api\Cronlyn.Api.csproj" />
     <ProjectReference Include="..\..\src\Cronlyn.Workflows\Cronlyn.Workflows.csproj" />
     <ProjectReference Include="..\..\src\Cronlyn.Aspire.Hosting\Cronlyn.Aspire.Hosting.csproj" />
     <!-- Runs on the Specs' own job classes (as in a user's project) and is loaded in-process to compile test snippets. -->

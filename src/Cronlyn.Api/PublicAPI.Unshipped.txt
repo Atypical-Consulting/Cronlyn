@@ -1,0 +1,12 @@
+#nullable enable
+Cronlyn.Api.CronlynApiKeys
+const Cronlyn.Api.CronlynApiKeys.Scheme = "CronlynApiKey" -> string!
+static Microsoft.AspNetCore.Builder.CronlynApiEndpointExtensions.MapCronlynApi(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! path = "/cronlyn/api") -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+const Cronlyn.Api.CronlynApiKeys.Header = "X-Api-Key" -> string!
+static Cronlyn.Api.CronlynApiKeys.NewKey() -> string!
+Cronlyn.CronlynApiExtensions
+Microsoft.AspNetCore.Builder.CronlynApiEndpointExtensions
+static Cronlyn.Api.CronlynApiKeys.Hash(string! key) -> string!
+static Cronlyn.CronlynApiExtensions.AddApi(this Cronlyn.CronlynBuilder! cronlyn) -> Cronlyn.CronlynBuilder!
+static Cronlyn.CronlynApiKeyExtensions.AddApiKeys(this Cronlyn.CronlynSecurityBuilder! security, Microsoft.Extensions.Configuration.IConfiguration! configuration) -> Cronlyn.CronlynSecurityBuilder!
+Cronlyn.CronlynApiKeyExtensions

@@ -28,6 +28,9 @@ public sealed partial class CronlynTestContext
     private WebApplication? _mcpHost;
     private McpClient? _mcpClient;
 
+    /// <summary>The clock as the MCP host sees it: it tells when a call in that host waits on the clock.</summary>
+    public HostClock McpClock => field ??= new HostClock(Clock);
+
     /// <summary>The permissions granted to the test agent ("jobs:write", "jobs:delete"); every authenticated agent has "jobs:read".</summary>
     public HashSet<string> AgentPermissions { get; } = [];
 
@@ -40,6 +43,9 @@ public sealed partial class CronlynTestContext
     /// <summary>The path <c>MapCronlynMcp</c> maps.</summary>
     public string McpPattern { get; set; } = "/cronlyn/mcp";
 
+    /// <summary>The path <c>MapCronlynApi</c> maps, in the same host as the MCP endpoint.</summary>
+    public string ApiPattern { get; set; } = "/cronlyn/api";
+
     /// <summary>The job types given to <c>ExposeJobs</c>. Null: every job the scenario registered, as a sample app would.</summary>
     public List<string>? McpExposedJobs { get; set; }
 
@@ -51,6 +57,9 @@ public sealed partial class CronlynTestContext
 
     /// <summary>Applied to the MCP host's <c>AddSecurity</c> after the defaults (exposed jobs, permission claims): approvals, change cap.</summary>
     public List<Action<CronlynSecurityBuilder>> McpConfiguration { get; } = [];
+
+    /// <summary>Applied to the MCP host's <c>AddCronlynClient</c>, after its own settings.</summary>
+    public List<Action<CronlynBuilder>> McpCronlynConfiguration { get; } = [];
 
     /// <summary>
     /// The web app that hosts the MCP endpoint (in-process <see cref="TestServer"/>), started on first use. It runs Cronlyn in client mode
@@ -69,7 +78,7 @@ public sealed partial class CronlynTestContext
         builder.WebHost.UseTestServer();
         builder.Services.AddRouting();
         builder.Services.AddLogging(logging => logging.AddProvider(McpLogs).SetMinimumLevel(LogLevel.Trace));
-        builder.Services.AddSingleton<TimeProvider>(Clock);
+        builder.Services.AddSingleton<TimeProvider>(McpClock);
         builder.Services.AddSingleton(Runs);
         builder.Services.AddSingleton(new TestNodeInfo("mcp"));
         builder.Services.AddSingleton(this);
@@ -88,12 +97,18 @@ public sealed partial class CronlynTestContext
                 Storage(cronlyn);
             }
 
-            foreach (var name in RegisteredJobNames)
+            // Each job as the nodes register it, so its options (a success window, a queue) hold in the host too.
+            foreach (var (name, configure) in _jobs)
             {
-                cronlyn.AddJob<TestJob, JsonObject?>(name, McpJobConfiguration.GetValueOrDefault(name));
+                cronlyn.AddJob<TestJob, JsonObject?>(name, job =>
+                {
+                    configure.ForEach(c => c(job));
+                    McpJobConfiguration.GetValueOrDefault(name)?.Invoke(job);
+                });
             }
 
             cronlyn.AddMcp();
+            cronlyn.AddApi();
 
             // The agent settings alone (exposed job types, approvals, cap) leave the default permissions as they are.
             ApplySecurity(cronlyn, security =>
@@ -111,6 +126,7 @@ public sealed partial class CronlynTestContext
             });
 
             ApplyAIToMcpHost(cronlyn);
+            McpCronlynConfiguration.ForEach(c => c(cronlyn));
         });
 
         if (Storage is null)
@@ -124,6 +140,7 @@ public sealed partial class CronlynTestContext
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapCronlynMcp(McpPattern);
+        app.MapCronlynApi(ApiPattern);
         await app.StartAsync();
         return _mcpHost = app;
     }
@@ -168,6 +185,27 @@ public sealed partial class CronlynTestContext
     }
 
     /// <summary>Calls an MCP tool as the test agent. A refused call is a result with <c>IsError</c>, not an exception.</summary>
+    /// <summary>
+    /// The JSON answer of the last MCP tool call or HTTP API request, so one assertion step checks both: the structured content of a tool
+    /// result (refused when it is an error), or the body of a response (its content is buffered once read).
+    /// </summary>
+    public async Task<JsonObject> LastJsonAsync()
+    {
+        switch (LastResult)
+        {
+            case CallToolResult result:
+                var text = string.Join("\n", result.Content.OfType<TextContentBlock>().Select(t => t.Text));
+                result.IsError.ShouldNotBe(true, text);
+                return JsonNode.Parse(result.StructuredContent?.GetRawText() ?? text)!.AsObject();
+            case HttpResponseMessage response:
+                var body = await response.Content.ReadAsStringAsync();
+                response.IsSuccessStatusCode.ShouldBeTrue(body);
+                return JsonNode.Parse(body)!.AsObject();
+            default:
+                throw new InvalidOperationException($"The last result is {LastResult?.GetType().Name ?? "null"}, not an MCP result or an HTTP response.");
+        }
+    }
+
     public async Task<CallToolResult> CallMcpToolAsync(string tool, IReadOnlyDictionary<string, object?>? arguments = null)
     {
         var client = await GetMcpClientAsync();

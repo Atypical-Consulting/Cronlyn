@@ -316,10 +316,18 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
     public async Task<bool> ReplayAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken)
         => (int)await EvalAsync(RedisScripts.Replay, [Key(jobId), Ticks(now)]) == 1;
 
+    public async Task<bool> UpdatePendingJobAsync(
+        JobId jobId, DateTimeOffset? dueAt, string? payload, int payloadVersion, DateTimeOffset now, CancellationToken cancellationToken)
+        => (int)await EvalAsync(RedisScripts.UpdatePending, [
+            Key(jobId), dueAt is { } due ? Ticks(due) : "", payload ?? "", payload is null ? "0" : "1",
+            payloadVersion.ToString(CultureInfo.InvariantCulture), Ticks(now)]) == 1;
+
     // ---------------------------------------------------------------- nodes
 
     public async Task<IReadOnlyList<JobId>> HeartbeatAsync(NodeInfo node, DateTimeOffset now, CancellationToken cancellationToken)
-        => Ids(await EvalAsync(RedisScripts.Heartbeat, [node.NodeId, JsonSerializer.Serialize(node.Roles), Ticks(now), node.StartedAt == default ? "" : Ticks(node.StartedAt)]));
+        => Ids(await EvalAsync(RedisScripts.Heartbeat, [
+            node.NodeId, JsonSerializer.Serialize(node.Roles), Ticks(now), node.StartedAt == default ? "" : Ticks(node.StartedAt),
+            node.Queues is null ? "" : JsonSerializer.Serialize(node.Queues)]));
 
     public async Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(DateTimeOffset silentSince, DateTimeOffset now, CancellationToken cancellationToken)
         => Ids(await EvalAsync(RedisScripts.MarkDead, [Ticks(silentSince), Ticks(now)]));
@@ -335,6 +343,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         {
             NodeId = h["id"],
             Roles = JsonSerializer.Deserialize<string[]>(h["roles"])!,
+            Queues = h.TryGetValue("queues", out var queues) ? JsonSerializer.Deserialize<string[]>(queues) : null,
             Status = (NodeStatus)int.Parse(h["status"], CultureInfo.InvariantCulture),
             StartedAt = Time(h["started"]),
             LastHeartbeatAt = Time(h["last"]),
@@ -373,6 +382,7 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
             ["last"] = Ticks(update.LastOccurrence),
             ["now"] = Ticks(update.Now),
             ["by"] = update.UpdatedBy,
+            ["reason"] = update.PauseReason,
         };
         return (int)await EvalAsync(RedisScripts.UpdateRecurring, [Json(args)]) == 1;
     }
@@ -658,6 +668,9 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
         CodeCron = h.GetValueOrDefault("codeCron"),
         CodeTimeZone = h.GetValueOrDefault("codeTz"),
         IsPaused = h.GetValueOrDefault("paused") == "1",
+        PauseReason = h.GetValueOrDefault("reason"),
+        PausedBy = h.GetValueOrDefault("pausedBy"),
+        PausedAt = Time(h, "pausedAt"),
         CreatedAt = Time(h["created"]),
         LastOccurrence = Time(h, "last"),
         UpdatedAt = Time(h["updated"]),

@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using Cronlyn.Api;
 using Cronlyn.Dashboard;
 using Cronlyn.Mcp;
 using Cronlyn.Specs.Steps.Dashboard;
@@ -272,7 +273,7 @@ public sealed class SecuritySteps(CronlynTestContext context, DashboardDriver da
     [Then(@"^""([^""]+)"" is still dead-lettered$")]
     public async Task ThenIsStillDeadLettered(string name)
     {
-        var job = await context.Scheduler.GetJobAsync(_jobs[name]);
+        var job = _jobs.TryGetValue(name, out var id) ? await context.Scheduler.GetJobAsync(id) : await context.FindLatestJobAsync(name);
         (job!.State, job.Attempt).ShouldBe((JobState.DeadLettered, 1));
     }
 

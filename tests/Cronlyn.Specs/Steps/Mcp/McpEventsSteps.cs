@@ -24,7 +24,7 @@ public sealed class McpEventsSteps(CronlynTestContext context)
     /// The MCP host puts its jobs in a queue no node takes jobs from (the nodes register it in the default queue), so a scheduled job stays as
     /// the scenario leaves it once the nodes start.
     /// </summary>
-    [Given(@"^the job type ""([^""]+)"" is exposed to MCP$")]
+    [Given(@"^the job type ""([^""]+)"" is exposed to (?:MCP|the HTTP API)$")]
     public void GivenTheJobTypeIsExposed(string name)
     {
         context.EnsureJobRegistered(name);
@@ -51,6 +51,13 @@ public sealed class McpEventsSteps(CronlynTestContext context)
     [When(@"^that job is dead-lettered and the agent calls ""retry_jobs"" with the tags (\{.*\})$")]
     public async Task WhenThatJobIsDeadLetteredAndTheAgentRetries(string tags)
     {
+        await WhenThatJobIsDeadLettered();
+        await WhenTheAgentCallsWithTheTags(McpToolNames.RetryJobs, tags);
+    }
+
+    [When(@"^that job is dead-lettered$")]
+    public async Task WhenThatJobIsDeadLettered()
+    {
         // No node takes the job's queue: one attempt is claimed and failed through the storage SPI.
         var job = (await Storage.GetJobAsync(context.LastJobId!.Value)).ShouldNotBeNull();
         var now = context.Clock.GetUtcNow();
@@ -58,7 +65,6 @@ public sealed class McpEventsSteps(CronlynTestContext context)
         lease.Job.Id.ShouldBe(job.Id);
         (await Storage.CompleteAttemptAsync(lease, new AttemptCompletion { Outcome = AttemptOutcome.Failed, NewState = JobState.DeadLettered, FinishedAt = now })).ShouldBeTrue();
         context.Clock.Advance(TimeSpan.FromSeconds(1));
-        await WhenTheAgentCallsWithTheTags(McpToolNames.RetryJobs, tags);
     }
 
     [When(@"^the agent calls ""([^""]+)"" for that execution$")]
@@ -68,22 +74,23 @@ public sealed class McpEventsSteps(CronlynTestContext context)
     [Then(@"^exactly (\d+) items? (?:is|are) returned, the ""([^""]+)"" job tagged ""([^""]+)"" = ""([^""]+)""$")]
     public async Task ThenExactlyItemsAreReturned(int count, string name, string key, string value)
     {
-        var items = Structured(context.ResultAs<CallToolResult>())["items"]!.AsArray();
+        var items = (await context.LastJsonAsync())["items"]!.AsArray();
         items.Count.ShouldBe(count);
         var item = items.ShouldHaveSingleItem()!;
         item["name"]!.GetValue<string>().ShouldBe(name);
         var job = (await Storage.GetJobAsync(JobId.Parse(item["id"]!.GetValue<string>(), CultureInfo.InvariantCulture))).ShouldNotBeNull();
         job.Tags.GetValueOrDefault(key).ShouldBe(value);
+        context.LastJobId = job.Id;
     }
 
     [Then(@"^the result has the tags (\{.*\})$")]
-    public void ThenTheResultHasTheTags(string tags)
-        => Structured(context.ResultAs<CallToolResult>())["tags"]!.ToJsonString().ShouldBe(JsonNode.Parse(tags)!.ToJsonString());
+    public async Task ThenTheResultHasTheTags(string tags)
+        => (await context.LastJsonAsync())["tags"]!.ToJsonString().ShouldBe(JsonNode.Parse(tags)!.ToJsonString());
 
     [Then(@"^its attempt (\d+) has the summary ""([^""]+)"" and the metrics (\{.*\})$")]
-    public void ThenItsAttemptHasTheRunReport(int number, string summary, string metrics)
+    public async Task ThenItsAttemptHasTheRunReport(int number, string summary, string metrics)
     {
-        var attempt = Structured(context.ResultAs<CallToolResult>())["attempts"]!.AsArray().Single(a => a!["number"]!.GetValue<int>() == number)!;
+        var attempt = (await context.LastJsonAsync())["attempts"]!.AsArray().Single(a => a!["number"]!.GetValue<int>() == number)!;
         attempt["summary"]!.GetValue<string>().ShouldBe(summary);
         attempt["metrics"]!.AsObject().ToDictionary(m => m.Key, m => m.Value!.GetValue<double>())
             .ShouldBe(JsonSerializer.Deserialize<Dictionary<string, double>>(metrics)!, ignoreOrder: true);
@@ -92,7 +99,7 @@ public sealed class McpEventsSteps(CronlynTestContext context)
     [Then(@"^(\d+) jobs? (?:is|are) replayed$")]
     public async Task ThenJobsAreReplayed(int count)
     {
-        var ids = Structured(context.ResultAs<CallToolResult>())["jobIds"]!.AsArray().Select(i => i!.GetValue<string>()).ToList();
+        var ids = (await context.LastJsonAsync())["jobIds"]!.AsArray().Select(i => i!.GetValue<string>()).ToList();
         ids.Count.ShouldBe(count);
         ids.ShouldBe([context.LastJobId!.Value.ToString()]);
         ((await Storage.GetJobAsync(context.LastJobId.Value))?.State).ShouldBe(JobState.Enqueued);

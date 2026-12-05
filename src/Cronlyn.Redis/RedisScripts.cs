@@ -346,6 +346,19 @@ internal static class RedisScripts
         return 1
         """;
 
+    /// <summary>ARGV: id, due time (empty: unchanged), payload (empty with ARGV[4] '0': unchanged), has payload ('1'/'0'), payload version, now. Returns 1 when changed.</summary>
+    public const string UpdatePending = Prelude + """
+        local j = load(ARGV[1])
+        if not j or not (j.state == '0' or j.state == '1') then return 0 end
+        local changes = {}
+        if ARGV[2] ~= '' then
+          if tonumber(ARGV[2]) > tonumber(ARGV[6]) then changes.state = '0'; changes.due = ARGV[2] else changes.state = '1'; changes.due = ARGV[6] end
+        end
+        if ARGV[4] == '1' then changes.payload = ARGV[3]; changes.pv = ARGV[5] end
+        update(ARGV[1], j, changes)
+        return 1
+        """;
+
     /// <summary>ARGV: now. Returns how many jobs moved.</summary>
     public const string Promote = Prelude + """
         local moved = 0
@@ -425,6 +438,7 @@ internal static class RedisScripts
     public const string Heartbeat = Prelude + """
         local key = P .. 'node:' .. ARGV[1]
         redis.call('HSET', key, 'id', ARGV[1], 'roles', ARGV[2], 'status', '0', 'last', ARGV[3])
+        if ARGV[5] ~= '' then redis.call('HSET', key, 'queues', ARGV[5]) else redis.call('HDEL', key, 'queues') end
         if ARGV[4] ~= '' then redis.call('HSET', key, 'started', ARGV[4]) else redis.call('HSETNX', key, 'started', ARGV[3]) end
         redis.call('SADD', P .. 'nodes', ARGV[1])
         local out = {}
@@ -494,6 +508,13 @@ internal static class RedisScripts
         if nn(u.cron) then redis.call('HSET', key, 'cron', u.cron) end
         if nn(u.tz) then redis.call('HSET', key, 'tz', u.tz) end
         if nn(u.paused) then redis.call('HSET', key, 'paused', u.paused) end
+        if u.paused == '1' then
+          redis.call('HSET', key, 'pausedAt', u.now)
+          if nn(u.reason) then redis.call('HSET', key, 'reason', u.reason) else redis.call('HDEL', key, 'reason') end
+          if nn(u.by) then redis.call('HSET', key, 'pausedBy', u.by) else redis.call('HDEL', key, 'pausedBy') end
+        elseif u.paused == '0' then
+          redis.call('HDEL', key, 'reason', 'pausedBy', 'pausedAt')
+        end
         if nn(u.last) then redis.call('HSET', key, 'last', u.last) end
         redis.call('HSET', key, 'updated', u.now)
         if nn(u.by) then redis.call('HSET', key, 'by', u.by) else redis.call('HDEL', key, 'by') end

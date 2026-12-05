@@ -109,6 +109,10 @@ internal sealed class InstrumentedJobStorage(IJobStorage inner) : IJobStorage
 
     public Task<bool> ReplayAsync(JobId jobId, DateTimeOffset now, CancellationToken cancellationToken = default) => RunAsync("replay", () => Inner.ReplayAsync(jobId, now, cancellationToken));
 
+    public Task<bool> UpdatePendingJobAsync(
+        JobId jobId, DateTimeOffset? dueAt, string? payload, int payloadVersion, DateTimeOffset now, CancellationToken cancellationToken = default)
+        => RunAsync("update_pending_job", () => Inner.UpdatePendingJobAsync(jobId, dueAt, payload, payloadVersion, now, cancellationToken));
+
     public Task<IReadOnlyList<JobId>> HeartbeatAsync(NodeInfo node, DateTimeOffset now, CancellationToken cancellationToken = default)
         => RunAsync("heartbeat", () => Inner.HeartbeatAsync(node, now, cancellationToken));
 

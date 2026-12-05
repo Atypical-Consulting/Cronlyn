@@ -208,12 +208,12 @@ internal sealed partial class AlertMonitor(
         return next is { } n && n < NextCheckAt ? NextCheckAt : next;
     }
 
-    private Task OpenOrRecoverAsync(IJobStorage storage, HealthItem? item, string stateKey, string jobName, IReadOnlyList<AlertChannel> channels, CancellationToken cancellationToken)
+    private Task OpenOrRecoverAsync(IJobStorage storage, AlertItem? item, string stateKey, string jobName, IReadOnlyList<AlertChannel> channels, CancellationToken cancellationToken)
         => item is not null
             ? OpenAsync(storage, item, channels, cancellationToken)
             : RecoverAsync(storage, stateKey, channels, _ => $"{jobName} recovered.", cancellationToken);
 
-    private async Task OpenAsync(IJobStorage storage, HealthItem item, IReadOnlyList<AlertChannel> channels, CancellationToken cancellationToken)
+    private async Task OpenAsync(IJobStorage storage, AlertItem item, IReadOnlyList<AlertChannel> channels, CancellationToken cancellationToken)
     {
         // Read before claiming: a problem already open stays one incident, whatever id a node computes for it now.
         if (!string.IsNullOrEmpty(await storage.GetValueAsync(AlertRules.Scope, item.StateKey, cancellationToken)))

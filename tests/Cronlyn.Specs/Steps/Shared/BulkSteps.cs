@@ -37,6 +37,7 @@ public sealed class BulkSteps(CronlynTestContext context)
     }
 
     [Given(@"^(\d+) ""([^""]+)"" jobs were created one second apart$")]
+    [Given(@"^there are (\d+) ""([^""]+)"" executions$")]
     public async Task GivenJobsCreatedOneSecondApart(int count, string name)
     {
         var first = context.Clock.GetUtcNow().AddSeconds(-count);
@@ -96,7 +97,17 @@ public sealed class BulkSteps(CronlynTestContext context)
     {
         foreach (var job in _jobs.Where(j => j.Name == name))
         {
-            ((await context.JobStorage.GetJobAsync(job.Id))?.State).ShouldBe(JobState.Enqueued);
+            ((await ReplaySteps.StorageOf(context).GetJobAsync(job.Id))?.State).ShouldBe(JobState.Enqueued);
+        }
+    }
+
+    [Then(@"^the (\d+) jobs are cancelled$")]
+    public async Task ThenTheJobsAreAllCancelled(int count)
+    {
+        _jobs.Count.ShouldBe(count);
+        foreach (var job in _jobs)
+        {
+            ((await ReplaySteps.StorageOf(context).GetJobAsync(job.Id))?.State).ShouldBe(JobState.Cancelled);
         }
     }
 
@@ -106,7 +117,7 @@ public sealed class BulkSteps(CronlynTestContext context)
         _jobs.Count.ShouldBe(count);
         foreach (var job in _jobs)
         {
-            ((await context.JobStorage.GetJobAsync(job.Id))?.State).ShouldBe(JobState.Enqueued);
+            ((await ReplaySteps.StorageOf(context).GetJobAsync(job.Id))?.State).ShouldBe(JobState.Enqueued);
         }
     }
 

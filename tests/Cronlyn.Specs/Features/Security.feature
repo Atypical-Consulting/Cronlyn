@@ -73,9 +73,9 @@ Feature: Security
 
   Scenario: An API key is refused by the dashboard when keys are the app's only scheme
     Given an app whose only authentication scheme is Cronlyn's API keys, with the key "ci-pipeline" for "jobs:read, jobs:write"
-    When a client sends the key "ci-pipeline" to the dashboard, to an endpoint of the app and to the MCP endpoint
+    When a client sends the key "ci-pipeline" to the dashboard, to an endpoint of the app, to the MCP endpoint and to the HTTP API
     Then the dashboard and the app's endpoint refuse it with HTTP 401
-    And the MCP endpoint accepts it
+    And the MCP endpoint and the HTTP API accept it
 
   Scenario Outline: A request with forwarding headers is not treated as local
     Given no security is configured
