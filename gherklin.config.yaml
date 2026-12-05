@@ -21,7 +21,8 @@ rules:
       exampleTableBody: 7
       dataTable: 7
   # Tags become xUnit Category traits (CLAUDE.md): a typo would silently move a scenario out of its filter.
-  allowed-tags: [error, ["@v1", "@v2", "@ai", "@infra", "@slow", "@example"]]
+  # @python: scenarios that run real python3 processes (they skip without python3 on PATH).
+  allowed-tags: [error, ["@v1", "@v2", "@ai", "@infra", "@slow", "@example", "@python"]]
   aligned-datatables: error
   new-line-at-eof: error
   no-trailing-spaces: error
