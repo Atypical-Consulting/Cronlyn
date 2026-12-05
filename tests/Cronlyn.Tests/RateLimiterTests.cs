@@ -1,0 +1,46 @@
+using Cronlyn.Engine;
+using Cronlyn.Storage;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Cronlyn.Tests;
+
+/// <summary>The fixed-window counters behind <c>RateLimit</c> (docs/execution.md "Rate limits"): aligned on the UTC clock, never over the limit.</summary>
+public class RateLimiterTests
+{
+    [Fact]
+    public void A_window_starts_on_the_utc_clock()
+        => RateLimiter.WindowStart(new DateTimeOffset(2026, 12, 4, 11, 7, 42, TimeSpan.FromHours(1)), TimeSpan.FromMinutes(5))
+            .ShouldBe(new DateTimeOffset(2026, 12, 4, 10, 5, 0, TimeSpan.Zero));
+
+    [Fact]
+    public async Task A_unit_over_the_limit_is_given_back_and_throttled_until_the_window_ends()
+    {
+        IJobStorage storage = new InMemoryJobStorage();
+        var start = new DateTimeOffset(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
+        var counter = RateLimiter.Counter("job:report", "*", start);
+
+        await RateLimiter.TakeAsync(storage, counter, 2, start, TimeSpan.FromMinutes(1), "held back");
+        await RateLimiter.TakeAsync(storage, counter, 2, start, TimeSpan.FromMinutes(1), "held back");
+        var throttled = await Should.ThrowAsync<JobThrottledException>(() => RateLimiter.TakeAsync(storage, counter, 2, start, TimeSpan.FromMinutes(1), "held back"));
+
+        (counter, throttled.RetryAt, throttled.Reason, throttled.Message).ShouldBe(($"cronlyn:rate:job:report:*:{start.UtcTicks}", start.AddMinutes(1), "rate-limit", "held back"));
+        (await RateLimiter.AddAsync(storage, counter, 0, start, TimeSpan.FromMinutes(1))).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task An_execution_over_its_job_rate_limit_waits_for_the_next_window_without_using_a_retry()
+    {
+        await using var host = await TestHost.StartAsync(cronlyn => cronlyn.AddHourlyJob(job => job.RateLimit(1, TimeSpan.FromMinutes(1))), start: false);
+        var first = await host.Jobs.EnqueueAsync<Hourly>(cancellationToken: TestContext.Current.CancellationToken);
+        var second = await host.Jobs.EnqueueAsync<Hourly>(cancellationToken: TestContext.Current.CancellationToken);
+        await host.StartNodeAsync();
+        await host.RunUntilDoneAsync(maxClockMoves: 0);
+
+        var jobs = await Task.WhenAll(host.Storage.GetJobAsync(first), host.Storage.GetJobAsync(second));
+        var throttled = jobs.Single(j => j!.State != JobState.Succeeded)!;
+        var attempt = (await host.Storage.GetAttemptsAsync(throttled.Id)).Single();
+
+        (jobs.Count(j => j!.State == JobState.Succeeded), throttled.State, throttled.DueAt).ShouldBe((1, JobState.Scheduled, TestHost.Start.AddMinutes(1)));
+        (attempt.Outcome, attempt.CountsTowardRetries, attempt.Metadata[RateLimiter.ThrottledKey]).ShouldBe((AttemptOutcome.Throttled, false, "rate-limit"));
+    }
+}

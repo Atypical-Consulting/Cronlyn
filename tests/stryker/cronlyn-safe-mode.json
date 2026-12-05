@@ -7,6 +7,7 @@
       "../../tests/Cronlyn.Tests/Cronlyn.Tests.csproj"
     ],
     "test-runner": "mtp",
+    "language-version": "Preview",
     "coverage-analysis": "perTest",
     "mutate": [
       "**/Engine/CronlynHostedService.cs{304..376}",
