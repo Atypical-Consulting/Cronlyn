@@ -207,4 +207,4 @@ The workflow waits in `WaitingForEvent` without occupying a worker. An event pub
 
 ### Storage
 
-Workflows need nothing more from the storage provider: the run, its step results, its approval requests and published events live in the provider's key-value store, so every provider supports them.
+Workflows need nothing more from the storage provider: the run, its step results, its approval requests and published events live in the provider's key-value store, so every provider supports them. A run that succeeded is deleted with the finished executions, after the [retention](storage-and-clustering.md#retention) period; a failed one is kept until it is replayed.

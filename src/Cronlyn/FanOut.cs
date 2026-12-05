@@ -171,7 +171,7 @@ public sealed class FanOutScheduler
     internal static string MergeKey(Guid id) => $"{KeyPrefix}{id:N}:merge";
 
     internal Task SaveAsync(FanOutStatus status, CancellationToken cancellationToken)
-        => _storage.SetValueAsync(Scope, status.Id.ToString("N"), JsonSerializer.Serialize(status, FanOutJsonContext.Default.FanOutStatus), null, cancellationToken);
+        => _storage.SetValueAsync(Scope, status.Id.ToString("N"), JsonSerializer.Serialize(status, FanOutJsonContext.Default.FanOutStatus), status.State == FanOutState.Running ? null : _clock.GetUtcNow(), cancellationToken);
 }
 
 /// <summary>Registers fan-out/fan-in on <see cref="CronlynBuilder"/>.</summary>

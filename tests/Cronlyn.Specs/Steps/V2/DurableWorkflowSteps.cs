@@ -250,6 +250,19 @@ public sealed partial class DurableWorkflowSteps(CronlynTestContext context, V2S
         (await scenario.GetWorkflowAsync()).State.ShouldBe(WorkflowState.Succeeded);
     }
 
+    [Then(@"^the workflow run is still stored$")]
+    public async Task ThenTheWorkflowRunIsStillStored() => (await scenario.GetWorkflowAsync()).State.ShouldBe(WorkflowState.Succeeded);
+
+    [Then(@"^the workflow run, its steps and its event waiter are no longer stored$")]
+    public async Task ThenTheWorkflowRunItsStepsAndItsEventWaiterAreNoLongerStored()
+    {
+        var id = scenario.WorkflowId!;
+        (await scenario.Workflows.GetAsync(id)).ShouldBeNull();
+        (await context.JobStorage.GetValueAsync($"cronlyn:workflow:{id}", "step:ship-order")).ShouldBeNull();
+        (await context.JobStorage.GetValueAsync($"cronlyn:workflow:{id}", "step:event:payment-confirmed:order-981")).ShouldBeNull();
+        (await context.JobStorage.GetValueAsync("cronlyn:workflow-events", "waiter:payment-confirmed:order-981")).ShouldBeNull();
+    }
+
     private static List<string> Quoted(string text) => [.. QuotedPattern().Matches(text).Select(m => m.Groups[1].Value)];
 
     [GeneratedRegex(@"""([^""]+)""")]

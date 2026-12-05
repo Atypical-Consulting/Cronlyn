@@ -63,3 +63,12 @@ Feature: Durable workflows
     Then the workflow job is dead-lettered with the error code "CRN-WORKFLOW-VERSION-MISSING" after 1 attempt
     And the workflow state is "Failed"
     And the workflow records "Failed"
+
+  Scenario: Delete a finished run's state with the finished executions
+    Given a workflow step waits for event "payment-confirmed" with correlation id "order-981"
+    When an event "payment-confirmed" with correlation id "order-981" is published
+    Then the workflow resumes with the event payload
+    When the clock advances by 29 days
+    Then the workflow run is still stored
+    When the clock advances by 2 days
+    Then the workflow run, its steps and its event waiter are no longer stored

@@ -152,6 +152,9 @@ public sealed class FanOutSteps(CronlynTestContext context, V2Scenario scenario)
     public async Task ThenTheFanOutStateIs(string state)
         => (await FanOuts.GetAsync(scenario.FanOutId!.Value)).ShouldNotBeNull().State.ShouldBe(Enum.Parse<FanOutState>(state));
 
+    [Then(@"^the fan-out is no longer stored$")]
+    public async Task ThenTheFanOutIsNoLongerStored() => (await FanOuts.GetAsync(scenario.FanOutId!.Value)).ShouldBeNull();
+
     private InvalidOperationException? _refusal;
     private List<int> _started = [];
 
