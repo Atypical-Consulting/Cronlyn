@@ -333,7 +333,10 @@ public sealed class ResultDeliverySteps(CronlynTestContext context, ResultDelive
                 return;
             }
 
+            // The attempt's end woke the node's loop, whose cycle may still run on the time before this move: it claims nothing, then arms its
+            // poll on the new time, which never comes due. A wake makes the loop run one more cycle, on the new time, that claims the retry.
             context.Clock.SetUtcNow(failed.DueAt);
+            context.FirstNode.Engine.Wake();
         }
     }
 

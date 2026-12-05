@@ -160,11 +160,13 @@ public abstract class LivePage : ComponentBase, IDisposable
     /// says what it did in a toast of its own, or its error, redacted.
     /// </summary>
     private protected void ShowToast(string message, (string Action, Func<Task> Inverse, string Done)? inverse = null)
-        => ShowToast(message, inverse is var (action, act, done) ? (action, async () =>
-        {
-            await act();
-            return done;
-        }) : null);
+        => ShowToast(message, inverse is var (action, act, done) ? (action, () => InverseThenAsync(act, done)) : null);
+
+    private static async Task<string> InverseThenAsync(Func<Task> inverse, string done)
+    {
+        await inverse();
+        return done;
+    }
 
     /// <summary>The toast, whose inverse action returns what it did (a count it only knows once done), shown in a toast of its own.</summary>
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Whatever the inverse action throws is shown to the operator in a toast, redacted.")]

@@ -136,7 +136,7 @@ public sealed partial class ScriptedChatClient : IChatClient
     private static string Explain(string facts)
     {
         var lines = facts.Split('\n', StringSplitOptions.TrimEntries);
-        var attempts = lines.Count(l => l.StartsWith('#', StringComparison.Ordinal));
+        var attempts = lines.Count(l => l is ['#', ..]);
         var group = lines.FirstOrDefault(l => l.StartsWith("- ", StringComparison.Ordinal))?[2..] ?? "an unknown error";
         var cause = lines.FirstOrDefault(l => l.StartsWith("Rule-based probable cause:", StringComparison.Ordinal))?["Rule-based probable cause:".Length..].Trim();
         return Json(new

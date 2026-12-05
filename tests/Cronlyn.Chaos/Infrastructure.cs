@@ -72,7 +72,7 @@ public static class Infrastructure
         if (provider == "Redis")
         {
             var parts = connectionString.Split(',');
-            parts[0] = $"{parts[0][..parts[0].LastIndexOf(':', StringComparison.Ordinal)]}:{port}";
+            parts[0] = $"{parts[0][..parts[0].AsSpan().LastIndexOf(':')]}:{port}";
             return string.Join(',', parts);
         }
 
