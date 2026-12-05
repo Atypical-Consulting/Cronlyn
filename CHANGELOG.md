@@ -1,5 +1,82 @@
 # Changelog
 
+## [0.2.0](https://github.com/Atypical-Consulting/Cronlyn/compare/v0.1.0...v0.2.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** several recurring jobs per job, schedule kinds, calendars and overlap policies ([#23](https://github.com/Atypical-Consulting/Cronlyn/issues/23))
+* **mcp:** schedule recurring jobs with a schedule and a recurring job name, and add list_recurring_jobs and remove_recurring_job
+* **core:** ScheduleRecurringAsync and UpdateRecurringAsync are removed (use AddOrUpdateRecurringAsync); RecurringJob loses Cron, TimeZone, CodeCron and CodeTimeZone (use Schedule); the recurring parameters are renamed recurringJobName; DiagnosisCheck.Holiday becomes CalendarSkipped; MCP schedule_job takes schedule and recurringJobName instead of cron and timeZone, and get_job returns schedule; startup no longer removes recurring jobs created at runtime; the next EF Core migration adds the recurring job columns and indexes and the jobs Overlap column, and locks.Name grows to 250 characters.
+* **core:** add pending job updates, waits, health, pause reasons, delegate jobs and queues per node
+* **dashboard:** PauseRecurringAsync and PauseQueueAsync take an optional reason before the cancellation token; QueueStatus gains PauseReason, PausedBy and PausedAt; EF Core apps need a migration for the new columns.
+* **core:** the storage layer (IJobStorage and its records), the job registry and the DI plumbing are internal; the dashboard components moved to Cronlyn.Dashboard.Internal.
+* **core:** CRN-MCP-* codes are renamed CRN-FORBIDDEN, CRN-RATE-LIMITED, CRN-APPROVAL-INVALID and CRN-JOB-NOT-EXPOSED; input errors throw CronlynException instead of ArgumentException or InvalidOperationException.
+* **core:** AddCronlynDashboard() becomes cronlyn.AddDashboard(), Security(...) becomes AddSecurity(...), MCP options move into AddSecurity and AddMcp; Map* methods take a path parameter.
+* **core:** CancelAsync returns CancelResult, RetryAsync returns bool, DiagnoseAsync(JobId) returns null for an unknown job.
+* **core:** RetryFilter is replaced by JobFilter, GetExecutionsAsync by the paged QueryJobsAsync, and bulk calls page with a cursor.
+* **core:** Debounce = true without IdempotencyKey throws instead of being ignored.
+* **core:** fluent JobBuilder options are generic extension methods (binary break).
+
+### Features
+
+* **api:** add the Cronlyn.Api HTTP API, the UseApi remote client and operations tools ([#22](https://github.com/Atypical-Consulting/Cronlyn/issues/22)) ([3826738](https://github.com/Atypical-Consulting/Cronlyn/commit/382673845782d0db6a2f508593a08fbbc33cec90))
+* **api:** filter and schedule jobs by tag, and return run reports from get_job ([3826738](https://github.com/Atypical-Consulting/Cronlyn/commit/382673845782d0db6a2f508593a08fbbc33cec90))
+* **api:** manage recurring jobs over the http api and the remote client ([7b2eecc](https://github.com/Atypical-Consulting/Cronlyn/commit/7b2eecc8131384538a007e0517c0f319e646532a))
+* **core:** add alerts to Slack, Microsoft Teams and signed webhooks for failing, slow, missed-deadline and no-recent-success jobs, deduplicated across nodes ([9755e86](https://github.com/Atypical-Consulting/Cronlyn/commit/9755e8675dd45a8fc4d8f7be587ac672a21ef5e6))
+* **core:** add enqueue filters, job events, tags, run reports and alerts ([#19](https://github.com/Atypical-Consulting/Cronlyn/issues/19)) ([9755e86](https://github.com/Atypical-Consulting/Cronlyn/commit/9755e8675dd45a8fc4d8f7be587ac672a21ef5e6))
+* **core:** add pending job updates, waits, health, pause reasons, delegate jobs and queues per node ([3826738](https://github.com/Atypical-Consulting/Cronlyn/commit/382673845782d0db6a2f508593a08fbbc33cec90))
+* **core:** add run reports (JobContext.Summary and SetMetric), saved with the attempt and redacted ([9755e86](https://github.com/Atypical-Consulting/Cronlyn/commit/9755e8675dd45a8fc4d8f7be587ac672a21ef5e6))
+* **core:** add start delay, running, misfired, oldest due age, storage duration and alert metrics, and storage spans ([9755e86](https://github.com/Atypical-Consulting/Cronlyn/commit/9755e8675dd45a8fc4d8f7be587ac672a21ef5e6))
+* **core:** give every remote and input error a code of CronlynErrorCodes ([0469679](https://github.com/Atypical-Consulting/Cronlyn/commit/046967972db216c073e6aa197765bcfc4754b3de))
+* **core:** keep the payload type through fluent job options ([0469679](https://github.com/Atypical-Consulting/Cronlyn/commit/046967972db216c073e6aa197765bcfc4754b3de))
+* **core:** query and change jobs in bulk with JobFilter ([0469679](https://github.com/Atypical-Consulting/Cronlyn/commit/046967972db216c073e6aa197765bcfc4754b3de))
+* **core:** register features with Add* and set agent policies in AddSecurity ([0469679](https://github.com/Atypical-Consulting/Cronlyn/commit/046967972db216c073e6aa197765bcfc4754b3de))
+* **core:** report failing, slow and late jobs in the scheduler health ([3826738](https://github.com/Atypical-Consulting/Cronlyn/commit/382673845782d0db6a2f508593a08fbbc33cec90))
+* **core:** reshape the public API for 0.2.0 ([#16](https://github.com/Atypical-Consulting/Cronlyn/issues/16)) ([0469679](https://github.com/Atypical-Consulting/Cronlyn/commit/046967972db216c073e6aa197765bcfc4754b3de))
+* **core:** return what CancelAsync, RetryAsync and DiagnoseAsync did ([0469679](https://github.com/Atypical-Consulting/Cronlyn/commit/046967972db216c073e6aa197765bcfc4754b3de))
+* **core:** several recurring jobs per job, schedule kinds, calendars and overlap policies ([#23](https://github.com/Atypical-Consulting/Cronlyn/issues/23)) ([7b2eecc](https://github.com/Atypical-Consulting/Cronlyn/commit/7b2eecc8131384538a007e0517c0f319e646532a))
+* **core:** ship every package for .NET 10 as well as .NET 11 ([#13](https://github.com/Atypical-Consulting/Cronlyn/issues/13)) ([03b7d5e](https://github.com/Atypical-Consulting/Cronlyn/commit/03b7d5e18a31013a2279d82d43e246eb60030e52))
+* **dashboard:** add needs attention, pause reasons and run again ([3826738](https://github.com/Atypical-Consulting/Cronlyn/commit/382673845782d0db6a2f508593a08fbbc33cec90))
+* **dashboard:** search by tag, show run reports, health and alert panels, and send a test alert ([9755e86](https://github.com/Atypical-Consulting/Cronlyn/commit/9755e8675dd45a8fc4d8f7be587ac672a21ef5e6))
+* **dashboard:** show and manage several recurring jobs per job ([7b2eecc](https://github.com/Atypical-Consulting/Cronlyn/commit/7b2eecc8131384538a007e0517c0f319e646532a))
+* **efcore:** register the application's DbContext with AddDbContextPool ([#18](https://github.com/Atypical-Consulting/Cronlyn/issues/18)) ([fe8e86e](https://github.com/Atypical-Consulting/Cronlyn/commit/fe8e86ee5b2070bbdef759153ca4ea1a31a74ec8))
+* **efcore:** store several recurring jobs per job with claims, calendars and overlap policies ([7b2eecc](https://github.com/Atypical-Consulting/Cronlyn/commit/7b2eecc8131384538a007e0517c0f319e646532a))
+* **efcore:** store tags in a job_tags table, with a binary collation on SQL Server and MySQL so tags that differ only by case stay different ([9755e86](https://github.com/Atypical-Consulting/Cronlyn/commit/9755e8675dd45a8fc4d8f7be587ac672a21ef5e6))
+* **generators:** check H, L, W and # cron forms, RecurringSchedule crons and recurring payloads ([7b2eecc](https://github.com/Atypical-Consulting/Cronlyn/commit/7b2eecc8131384538a007e0517c0f319e646532a))
+* **mcp:** add update, trigger, cancel, job type, queue, node and health tools ([3826738](https://github.com/Atypical-Consulting/Cronlyn/commit/382673845782d0db6a2f508593a08fbbc33cec90))
+* **mcp:** filter and schedule jobs by tag, and return run reports from get_job ([9755e86](https://github.com/Atypical-Consulting/Cronlyn/commit/9755e8675dd45a8fc4d8f7be587ac672a21ef5e6))
+* **mcp:** schedule recurring jobs with a schedule and a recurring job name, and add list_recurring_jobs and remove_recurring_job ([7b2eecc](https://github.com/Atypical-Consulting/Cronlyn/commit/7b2eecc8131384538a007e0517c0f319e646532a))
+* **redis:** store several recurring jobs per job with claims and overlap policies ([7b2eecc](https://github.com/Atypical-Consulting/Cronlyn/commit/7b2eecc8131384538a007e0517c0f319e646532a))
+* **redis:** store tags in one sorted set per tag pair ([9755e86](https://github.com/Atypical-Consulting/Cronlyn/commit/9755e8675dd45a8fc4d8f7be587ac672a21ef5e6))
+* **templates:** register the worker's DbContext with AddDbContextPool ([fe8e86e](https://github.com/Atypical-Consulting/Cronlyn/commit/fe8e86ee5b2070bbdef759153ca4ea1a31a74ec8))
+
+
+### Bug Fixes
+
+* **core:** arm the outcome retry before logging OutcomeNotRecorded so a node never misses it ([9755e86](https://github.com/Atypical-Consulting/Cronlyn/commit/9755e8675dd45a8fc4d8f7be587ac672a21ef5e6))
+* **core:** judge job health on every recurring job of a job type ([7b2eecc](https://github.com/Atypical-Consulting/Cronlyn/commit/7b2eecc8131384538a007e0517c0f319e646532a))
+* **core:** leave NotDueYet out of the diagnosis of a postponed execution ([7b2eecc](https://github.com/Atypical-Consulting/Cronlyn/commit/7b2eecc8131384538a007e0517c0f319e646532a))
+* **core:** refuse Debounce without an idempotency key ([0469679](https://github.com/Atypical-Consulting/Cronlyn/commit/046967972db216c073e6aa197765bcfc4754b3de))
+* **dashboard:** never turn an interval schedule into a cron ([7b2eecc](https://github.com/Atypical-Consulting/Cronlyn/commit/7b2eecc8131384538a007e0517c0f319e646532a))
+* **dashboard:** render the dashboard's own reconnect dialog ([#24](https://github.com/Atypical-Consulting/Cronlyn/issues/24)) ([ea86b2c](https://github.com/Atypical-Consulting/Cronlyn/commit/ea86b2c7d7e8cc947ab3376e5564703a4d987cb3))
+* **dashboard:** stop the top bar saying live while disconnected ([ea86b2c](https://github.com/Atypical-Consulting/Cronlyn/commit/ea86b2c7d7e8cc947ab3376e5564703a4d987cb3))
+* **mcp:** let every tool that changes something require approval ([0469679](https://github.com/Atypical-Consulting/Cronlyn/commit/046967972db216c073e6aa197765bcfc4754b3de))
+* **redis:** track the waiting jobs 0.1 wrote so CancelPrevious cancels them ([7b2eecc](https://github.com/Atypical-Consulting/Cronlyn/commit/7b2eecc8131384538a007e0517c0f319e646532a))
+
+
+### Performance Improvements
+
+* **core:** read the paused queues once per poll, not at every cycle ([1847093](https://github.com/Atypical-Consulting/Cronlyn/commit/18470939c8853349ebb23451688670f154609eb0))
+* **core:** stop allocating a closure per candidate in the in-memory claim ([#29](https://github.com/Atypical-Consulting/Cronlyn/issues/29)) ([d9a42b2](https://github.com/Atypical-Consulting/Cronlyn/commit/d9a42b2241d23ef3d0517584ee1dbec768db0934))
+* **core:** wake a node to a claim alone after an enqueue ([1847093](https://github.com/Atypical-Consulting/Cronlyn/commit/18470939c8853349ebb23451688670f154609eb0))
+* **efcore:** claim the locked jobs and insert their attempts in one command ([1847093](https://github.com/Atypical-Consulting/Cronlyn/commit/18470939c8853349ebb23451688670f154609eb0))
+* **efcore:** enqueue a job without keys or tenant outside a transaction ([1847093](https://github.com/Atypical-Consulting/Cronlyn/commit/18470939c8853349ebb23451688670f154609eb0))
+* **efcore:** read a queue's tenants only when its claim finds nothing ([1847093](https://github.com/Atypical-Consulting/Cronlyn/commit/18470939c8853349ebb23451688670f154609eb0))
+* **efcore:** read claim candidates in one statement, every tenant at once ([1847093](https://github.com/Atypical-Consulting/Cronlyn/commit/18470939c8853349ebb23451688670f154609eb0))
+* **efcore:** read table and column names from the model once per model ([1847093](https://github.com/Atypical-Consulting/Cronlyn/commit/18470939c8853349ebb23451688670f154609eb0))
+* speed up the claim, enqueue and wake-up paths ([#17](https://github.com/Atypical-Consulting/Cronlyn/issues/17)) ([1847093](https://github.com/Atypical-Consulting/Cronlyn/commit/18470939c8853349ebb23451688670f154609eb0))
+
 ## [0.1.0](https://github.com/Atypical-Consulting/Cronlyn/compare/v0.1.0-preview.0...v0.1.0) (2026-12-05)
 
 

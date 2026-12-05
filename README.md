@@ -118,7 +118,7 @@ Prefer a ready-made project? The template creates a worker with a sample job, SQ
 
 <!-- x-release-please-start-version -->
 ```bash
-dotnet new install Cronlyn.Templates::0.1.0
+dotnet new install Cronlyn.Templates::0.2.0
 dotnet new cronlyn-worker -n Acme.Jobs
 cd Acme.Jobs
 dotnet new cronlyn-job -n SendReport
