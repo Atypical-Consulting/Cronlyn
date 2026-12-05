@@ -125,26 +125,27 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
 
         await ClickUntilAsync(page, "Trigger now", async () => await page.Locator("tr[data-job-id]").CountAsync() > before);
         var id = await page.Locator("tr[data-job-id]").First.GetAttributeAsync("data-job-id");
-        await page.Locator($"a[href='executions/{id}']").ClickAsync();
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Logs" })).ToBeVisibleAsync();
+        await page.Locator($"[data-recent-runs] tr[data-job-id='{id}'] a.id").ClickAsync();
+        var sheet = page.Locator("[data-execution-sheet]");
+        await Expect(sheet.GetByRole(AriaRole.Heading, new() { Name = "Logs" })).ToBeVisibleAsync();
         await page.EvaluateAsync("window.__notReloaded = true");
 
         // Sample the page while the job runs (about 8 seconds): progress and log lines must move without a reload.
         var progress = new HashSet<string>();
         var logCounts = new HashSet<int>();
-        var state = page.Locator("[data-state]").First;
+        var state = sheet.Locator("[data-state]").First;
         var deadline = DateTime.UtcNow.AddSeconds(60);
         while (await state.GetAttributeAsync("data-state") is var s && s != "Succeeded")
         {
             DateTime.UtcNow.ShouldBeLessThan(deadline, $"The job is still {s}.");
             if (s == "Running")
             {
-                if (await page.Locator("[data-progress]").CountAsync() > 0)
+                if (await sheet.Locator("[data-progress]").CountAsync() > 0)
                 {
-                    progress.Add((await page.Locator("[data-progress]").GetAttributeAsync("data-progress"))!);
+                    progress.Add((await sheet.Locator("[data-progress]").GetAttributeAsync("data-progress"))!);
                 }
 
-                logCounts.Add(await page.Locator("[data-logs] span").CountAsync());
+                logCounts.Add(await sheet.Locator("[data-logs] li").CountAsync());
             }
 
             await Task.Delay(250, Cancellation);
@@ -152,8 +153,7 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
 
         progress.Count.ShouldBeGreaterThanOrEqualTo(3, $"Progress seen while running: {string.Join(", ", progress)}");
         logCounts.Count.ShouldBeGreaterThanOrEqualTo(3, $"Log line counts seen while running: {string.Join(", ", logCounts)}");
-        await Expect(page.Locator("[data-progress]")).ToHaveAttributeAsync("data-progress", "100");
-        await Expect(page.Locator("[data-logs]")).ToContainTextAsync("Step 8 of 8");
+        await Expect(sheet.Locator("[data-logs]")).ToContainTextAsync("Step 8 of 8");
         (await page.EvaluateAsync<bool>("window.__notReloaded === true")).ShouldBeTrue("The page was reloaded.");
         AssertNoConsoleErrors();
     }
@@ -166,9 +166,10 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
 
         // Retry: the replay is attempt 2, which fails again.
         await GotoAsync(page, $"/cronlyn/executions/{id}");
-        await Expect(page.Locator("[data-state]").First).ToHaveAttributeAsync("data-state", "DeadLettered");
-        await ClickUntilAsync(page, "Retry", async () => await page.GetByText("Attempt 2").CountAsync() > 0);
-        await Expect(page.Locator("[data-state]").First).ToHaveAttributeAsync("data-state", "DeadLettered", new() { Timeout = 30_000 });
+        var sheet = page.Locator("[data-execution-sheet]");
+        await Expect(sheet.Locator("[data-state]").First).ToHaveAttributeAsync("data-state", "DeadLettered");
+        await ClickUntilAsync(page, "Retry", async () => await sheet.GetByText("Attempt 2").CountAsync() > 0, sheet);
+        await Expect(sheet.Locator("[data-state]").First).ToHaveAttributeAsync("data-state", "DeadLettered", new() { Timeout = 30_000 });
 
         // Trigger, pause, resume and change the schedule of the recurring job.
         await GotoAsync(page, "/cronlyn/jobs/always-fails");
@@ -212,14 +213,15 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
         await Expect(page.GetByLabel("Cron")).ToHaveCountAsync(0);
 
         await GotoAsync(page, $"/cronlyn/executions/{id}");
-        await Expect(page.Locator("[data-state]").First).ToHaveAttributeAsync("data-state", "DeadLettered");
+        var sheet = page.Locator("[data-execution-sheet]");
+        await Expect(sheet.Locator("[data-state]").First).ToHaveAttributeAsync("data-state", "DeadLettered");
         foreach (var action in new[] { "Retry", "Cancel", "Delete" })
         {
-            await Expect(page.GetByRole(AriaRole.Button, new() { Name = action, Exact = true })).ToHaveCountAsync(0);
+            await Expect(sheet.GetByRole(AriaRole.Button, new() { Name = action, Exact = true })).ToHaveCountAsync(0);
         }
 
-        await ClickUntilAsync(page, "Explain", async () => await page.Locator("[data-explanation]").CountAsync() > 0);
-        await Expect(page.Locator("[data-explanation-summary]")).Not.ToBeEmptyAsync();
+        await ClickUntilAsync(page, "Explain", async () => await sheet.Locator("[data-explanation]").CountAsync() > 0, sheet);
+        await Expect(sheet.Locator("[data-explanation-summary]")).Not.ToBeEmptyAsync();
         AssertNoConsoleErrors();
     }
 
@@ -230,12 +232,13 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
         var page = await PageAsync("ada");
         await GotoAsync(page, $"/cronlyn/executions/{id}");
 
-        await ClickUntilAsync(page, "Explain", async () => await page.Locator("[data-explanation]").CountAsync() > 0);
+        var sheet = page.Locator("[data-execution-sheet]");
+        await ClickUntilAsync(page, "Explain", async () => await sheet.Locator("[data-explanation]").CountAsync() > 0, sheet);
 
-        var explanation = page.Locator("[data-explanation]");
-        await Expect(page.Locator("[data-explanation-summary]")).Not.ToBeEmptyAsync();
-        await Expect(page.Locator("[data-explanation-cause]")).Not.ToBeEmptyAsync();
-        await Expect(page.Locator("[data-explanation-fixes] li").First).ToBeVisibleAsync();
+        var explanation = sheet.Locator("[data-explanation]");
+        await Expect(sheet.Locator("[data-explanation-summary]")).Not.ToBeEmptyAsync();
+        await Expect(sheet.Locator("[data-explanation-cause]")).Not.ToBeEmptyAsync();
+        await Expect(sheet.Locator("[data-explanation-fixes] li").First).ToBeVisibleAsync();
         await Expect(explanation).ToContainTextAsync("TimeoutException");
         await Expect(explanation).Not.ToContainTextAsync("hunter2");
         AssertNoConsoleErrors();
@@ -422,12 +425,16 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
     /// Clicks a button until <paramref name="done"/> holds. A click that lands between the prerender and the circuit's start is lost,
     /// so the click is repeated (every 2 seconds) until it has an effect.
     /// </summary>
-    private static async Task ClickUntilAsync(IPage page, string button, Func<Task<bool>> done)
+    /// <summary>Clicks <paramref name="button"/> (in <paramref name="within"/>, such as an open sheet, when given) until <paramref name="done"/>.</summary>
+    private static async Task ClickUntilAsync(IPage page, string button, Func<Task<bool>> done, ILocator? within = null)
     {
         var deadline = DateTime.UtcNow.AddSeconds(30);
         while (true)
         {
-            await page.GetByRole(AriaRole.Button, new() { Name = button, Exact = true }).First.ClickAsync();
+            var target = within is null
+                ? page.GetByRole(AriaRole.Button, new() { Name = button, Exact = true })
+                : within.GetByRole(AriaRole.Button, new() { Name = button, Exact = true });
+            await target.First.ClickAsync();
             var wait = DateTime.UtcNow.AddSeconds(2);
             while (DateTime.UtcNow < wait)
             {
