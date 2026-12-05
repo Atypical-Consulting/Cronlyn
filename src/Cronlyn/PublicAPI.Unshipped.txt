@@ -166,7 +166,6 @@ override Cronlyn.BackfillResult.GetHashCode() -> int
 override Cronlyn.BackfillResult.ToString() -> string!
 static Cronlyn.BackfillResult.operator !=(Cronlyn.BackfillResult? left, Cronlyn.BackfillResult? right) -> bool
 static Cronlyn.BackfillResult.operator ==(Cronlyn.BackfillResult? left, Cronlyn.BackfillResult? right) -> bool
-Cronlyn.IJobScheduler.DiagnoseAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.JobDiagnosis!>!
 Cronlyn.IJobScheduler.DiagnoseAsync(string! jobName, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.JobDiagnosis!>!
 Cronlyn.DiagnosisCheck
 Cronlyn.DiagnosisCheck.ConcurrencyLimit = 6 -> Cronlyn.DiagnosisCheck
@@ -253,3 +252,22 @@ Cronlyn.CronlynSecurityBuilder.MaxChangesPerMinute.get -> int?
 Cronlyn.CronlynSecurityBuilder.MaxChangesPerMinute.set -> void
 Cronlyn.CronlynSecurityBuilder.RequireApproval(params Cronlyn.CronlynAction[]! actions) -> Cronlyn.CronlynSecurityBuilder!
 Cronlyn.CronlynSecurityBuilder.ExposeJobs(params string![]! jobNames) -> Cronlyn.CronlynSecurityBuilder!
+*REMOVED*Cronlyn.IJobScheduler.RetryAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+*REMOVED*Cronlyn.Storage.CancelResult.Requested = 2 -> Cronlyn.Storage.CancelResult
+*REMOVED*Cronlyn.Storage.CancelResult
+*REMOVED*Cronlyn.Storage.CancelResult.Cancelled = 1 -> Cronlyn.Storage.CancelResult
+*REMOVED*Cronlyn.Storage.CancelResult.AlreadyFinished = 3 -> Cronlyn.Storage.CancelResult
+*REMOVED*Cronlyn.Storage.IJobStorage.RequestCancellationAsync(Cronlyn.JobId jobId, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Storage.CancelResult>!
+*REMOVED*Cronlyn.IJobScheduler.CancelAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+*REMOVED*Cronlyn.Storage.InMemoryJobStorage.RequestCancellationAsync(Cronlyn.JobId jobId, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Storage.CancelResult>!
+*REMOVED*Cronlyn.Storage.CancelResult.NotFound = 0 -> Cronlyn.Storage.CancelResult
+Cronlyn.Storage.InMemoryJobStorage.RequestCancellationAsync(Cronlyn.JobId jobId, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.CancelResult>!
+Cronlyn.CancelResult.NotFound = 0 -> Cronlyn.CancelResult
+Cronlyn.Storage.IJobStorage.RequestCancellationAsync(Cronlyn.JobId jobId, System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.CancelResult>!
+Cronlyn.CancelResult.Requested = 2 -> Cronlyn.CancelResult
+Cronlyn.CancelResult.Cancelled = 1 -> Cronlyn.CancelResult
+Cronlyn.CancelResult.AlreadyFinished = 3 -> Cronlyn.CancelResult
+Cronlyn.IJobScheduler.DiagnoseAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.JobDiagnosis?>!
+Cronlyn.IJobScheduler.CancelAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.CancelResult>!
+Cronlyn.CancelResult
+Cronlyn.IJobScheduler.RetryAsync(Cronlyn.JobId jobId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!

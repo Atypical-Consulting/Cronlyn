@@ -280,7 +280,7 @@ public sealed class InMemoryJobStorage : IJobStorage
     {
         lock (_lock)
         {
-            if (!_jobs.TryGetValue(jobId, out var stored) || stored.Job.State != JobState.DeadLettered)
+            if (!_jobs.TryGetValue(jobId, out var stored) || stored.Job.State is not (JobState.DeadLettered or JobState.Cancelled or JobState.Expired or JobState.Skipped))
             {
                 return Task.FromResult(false);
             }
@@ -293,6 +293,7 @@ public sealed class InMemoryJobStorage : IJobStorage
                 RetryBudgetStart = stored.Job.Attempt,
                 ErrorCode = null,
                 CancelRequested = false,
+                ExpiresAt = null,
             };
             return Task.FromResult(true);
         }

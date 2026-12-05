@@ -150,14 +150,10 @@ internal sealed class DashboardActions(
 
             await foreach (var id in RetryableAsync(filter, await AccessAsync()))
             {
-                try
+                // A job replayed or deleted by someone else since the query is skipped.
+                if (await scheduler.RetryAsync(id))
                 {
-                    await scheduler.RetryAsync(id);
                     count++;
-                }
-                catch (InvalidOperationException)
-                {
-                    // Replayed or deleted by someone else since the query.
                 }
             }
         });

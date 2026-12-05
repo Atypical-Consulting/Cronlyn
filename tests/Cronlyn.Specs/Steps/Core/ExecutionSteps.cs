@@ -79,8 +79,9 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     public async Task WhenIRetry(string name)
     {
         var id = context.LastJobId!.Value;
-        (await context.Scheduler.GetJobAsync(id))!.JobName.ShouldBe(name);
-        await context.Scheduler.RetryAsync(id);
+        var scheduler = (await context.EnsureStartedAsync()).Scheduler;
+        (await scheduler.GetJobAsync(id))!.JobName.ShouldBe(name);
+        context.LastResult = await scheduler.RetryAsync(id);
         context.ExpectedAudit = ("retry", id.ToString());
     }
 

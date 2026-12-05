@@ -167,7 +167,7 @@ internal sealed class CronlynMcpTools(
     }
 
     [McpServerTool(Name = McpToolNames.RetryJob, Idempotent = true, UseStructuredContent = true)]
-    [Description("Replays a dead-lettered job with a fresh retry budget. dryRun=true changes nothing and returns the validation result.")]
+    [Description("Runs a dead-lettered, cancelled, expired or skipped job again, with a fresh retry budget. dryRun=true changes nothing and returns the validation result.")]
     [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "approvalRequestId is part of the tool schema; the approval filter reads it from the call arguments.")]
     public async Task<ActionResult> RetryJobAsync(
         [Description("The job id.")] string jobId,
@@ -176,8 +176,16 @@ internal sealed class CronlynMcpTools(
         CancellationToken cancellationToken = default)
     {
         var job = await FindJobAsync(jobId, cancellationToken);
-        string[] errors = job.State == JobState.DeadLettered ? [] : [$"Only a dead-lettered job can be replayed; this one is {job.State}."];
-        return await ActAsync(job.Id.ToString(), errors, dryRun, () => scheduler.RetryAsync(job.Id, cancellationToken), CronlynErrorCodes.JobState);
+        string[] errors = job.State is JobState.DeadLettered or JobState.Cancelled or JobState.Expired or JobState.Skipped
+            ? []
+            : [$"Only a dead-lettered, cancelled, expired or skipped job can run again; this one is {job.State}."];
+        return await ActAsync(job.Id.ToString(), errors, dryRun, async () =>
+        {
+            if (!await scheduler.RetryAsync(job.Id, cancellationToken))
+            {
+                throw new CronlynException(CronlynErrorCodes.JobState, $"The job {job.Id} changed state before it could run again.", "Check its current state with get_job.");
+            }
+        }, CronlynErrorCodes.JobState);
     }
 
     [McpServerTool(Name = McpToolNames.DiagnoseJob, ReadOnly = true, UseStructuredContent = true)]
@@ -188,7 +196,7 @@ internal sealed class CronlynMcpTools(
         CancellationToken cancellationToken = default)
     {
         var diagnosis = jobId is not null
-            ? await scheduler.DiagnoseAsync((await FindJobAsync(jobId, cancellationToken)).Id, cancellationToken)
+            ? await scheduler.DiagnoseAsync(ParseJobId(jobId), cancellationToken) ?? throw NotFound($"No job with id '{jobId}'.")
             : await scheduler.DiagnoseAsync(jobName ?? throw Invalid("Pass jobName or jobId."), cancellationToken);
         return new DiagnosisResult(
             diagnosis.JobName, diagnosis.JobId?.ToString(), [.. diagnosis.Findings.Select(f => new DiagnosisItem(f.Check.ToString(), redactor.Redact(f.Message)))]);
@@ -399,14 +407,10 @@ internal sealed class CronlynMcpTools(
                 continue;
             }
 
-            try
+            // A job replayed (or deleted) by someone else since the query is skipped.
+            if (await scheduler.RetryAsync(job.Id, cancellationToken))
             {
-                await scheduler.RetryAsync(job.Id, cancellationToken);
                 replayed.Add(job.Id.ToString());
-            }
-            catch (InvalidOperationException)
-            {
-                // Replayed (or deleted) by someone else since the query: nothing to do.
             }
         }
 

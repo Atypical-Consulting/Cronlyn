@@ -122,11 +122,10 @@ internal sealed class JobScheduler(
         return JobDiagnoser.DiagnoseAsync(storage, Registry, timeProvider.GetUtcNow(), jobName, null, cancellationToken);
     }
 
-    public async Task<JobDiagnosis> DiagnoseAsync(JobId jobId, CancellationToken cancellationToken = default)
-    {
-        var job = await storage.GetJobAsync(jobId, cancellationToken) ?? throw new InvalidOperationException($"No execution has the id {jobId}.");
-        return await JobDiagnoser.DiagnoseAsync(storage, Registry, timeProvider.GetUtcNow(), job.JobName, job, cancellationToken);
-    }
+    public async Task<JobDiagnosis?> DiagnoseAsync(JobId jobId, CancellationToken cancellationToken = default)
+        => await storage.GetJobAsync(jobId, cancellationToken) is { } job
+            ? await JobDiagnoser.DiagnoseAsync(storage, Registry, timeProvider.GetUtcNow(), job.JobName, job, cancellationToken)
+            : null;
 
     public async Task<BackfillResult> BackfillAsync(string name, DateTimeOffset first, DateTimeOffset last, bool dryRun = false, CancellationToken cancellationToken = default)
     {
@@ -201,7 +200,7 @@ internal sealed class JobScheduler(
         return queues;
     }
 
-    public async Task CancelAsync(JobId jobId, CancellationToken cancellationToken = default)
+    public async Task<CancelResult> CancelAsync(JobId jobId, CancellationToken cancellationToken = default)
     {
         var result = await storage.RequestCancellationAsync(jobId, timeProvider.GetUtcNow(), cancellationToken);
         if (result == CancelResult.Requested)
@@ -210,18 +209,19 @@ internal sealed class JobScheduler(
         }
 
         await AuditAsync("cancel", jobId.ToString(), null, cancellationToken, result.ToString(), result is CancelResult.Cancelled or CancelResult.Requested);
+        return result;
     }
 
-    public async Task RetryAsync(JobId jobId, CancellationToken cancellationToken = default)
+    public async Task<bool> RetryAsync(JobId jobId, CancellationToken cancellationToken = default)
     {
         var replayed = await storage.ReplayAsync(jobId, timeProvider.GetUtcNow(), cancellationToken);
-        await AuditAsync("retry", jobId.ToString(), null, cancellationToken, replayed ? "replayed" : "not dead-lettered", replayed);
-        if (!replayed)
+        await AuditAsync("retry", jobId.ToString(), null, cancellationToken, replayed ? "replayed" : "not replayable", replayed);
+        if (replayed)
         {
-            throw new InvalidOperationException($"Job {jobId} is not dead-lettered; only dead-lettered jobs can be replayed.");
+            engine.Wake();
         }
 
-        engine.Wake();
+        return replayed;
     }
 
     public async Task<bool> DeleteAsync(JobId jobId, CancellationToken cancellationToken = default)

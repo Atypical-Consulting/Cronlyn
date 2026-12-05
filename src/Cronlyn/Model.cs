@@ -23,6 +23,19 @@ public enum JobState
     DeadLettered,
 }
 
+/// <summary>What <see cref="IJobScheduler.CancelAsync"/> did.</summary>
+public enum CancelResult
+{
+    /// <summary>No job has this id.</summary>
+    NotFound,
+    /// <summary>The job had not started and is now cancelled.</summary>
+    Cancelled,
+    /// <summary>The job is running; its node will signal the token.</summary>
+    Requested,
+    /// <summary>The job had already finished.</summary>
+    AlreadyFinished,
+}
+
 /// <summary>The outcome of one attempt. <see cref="TimedOut"/> is an attempt outcome, not a job state.</summary>
 public enum AttemptOutcome
 {

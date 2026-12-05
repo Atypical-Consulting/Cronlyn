@@ -143,19 +143,6 @@ public sealed record AttemptCompletion
     public IReadOnlyList<NewJob> FollowUpJobs { get; init; } = [];
 }
 
-/// <summary>The outcome of <see cref="IJobStorage.RequestCancellationAsync"/>.</summary>
-public enum CancelResult
-{
-    /// <summary>No job has this id.</summary>
-    NotFound,
-    /// <summary>The job had not started and is now cancelled.</summary>
-    Cancelled,
-    /// <summary>The job is running; its node will signal the token.</summary>
-    Requested,
-    /// <summary>The job had already finished.</summary>
-    AlreadyFinished,
-}
-
 /// <summary>A recurring job as written in code, seeded at startup through <see cref="IJobStorage.SeedRecurringJobAsync"/>.</summary>
 public sealed record RecurringJobSeed
 {

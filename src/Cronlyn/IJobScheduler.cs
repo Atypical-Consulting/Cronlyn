@@ -65,9 +65,11 @@ public interface IJobScheduler
     /// </summary>
     Task<JobDiagnosis> DiagnoseAsync(string jobName, CancellationToken cancellationToken = default);
 
-    /// <summary>Why this execution has not run, or does not run yet: the checks of <see cref="DiagnoseAsync(string, CancellationToken)"/>, about this execution. Read-only.</summary>
-    /// <exception cref="InvalidOperationException">No execution has this id.</exception>
-    Task<JobDiagnosis> DiagnoseAsync(JobId jobId, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Why this execution has not run, or does not run yet: the checks of <see cref="DiagnoseAsync(string, CancellationToken)"/>, about this
+    /// execution; null when no execution has this id. Read-only.
+    /// </summary>
+    Task<JobDiagnosis?> DiagnoseAsync(JobId jobId, CancellationToken cancellationToken = default);
 
     /// <summary>No job of the queue starts until it is resumed, on any node; running jobs finish, and jobs can still be enqueued in it. Recorded in the audit log.</summary>
     Task PauseQueueAsync(string queue, CancellationToken cancellationToken = default);
@@ -78,11 +80,19 @@ public interface IJobScheduler
     /// <summary>The queues this application knows (<see cref="CronlynBuilder.Queues"/>, the queues of its jobs and <c>default</c>), in priority order, and whether each is paused.</summary>
     Task<IReadOnlyList<QueueStatus>> GetQueuesAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Cancels a job: one that has not started never runs; a running one has its token signalled within a second, on any node.</summary>
-    Task CancelAsync(JobId jobId, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Cancels a job and returns what it did: <see cref="CancelResult.Cancelled"/> for one that had not started (it never runs),
+    /// <see cref="CancelResult.Requested"/> for a running one (its token is signalled within a second, on any node), or
+    /// <see cref="CancelResult.AlreadyFinished"/> or <see cref="CancelResult.NotFound"/>, which change nothing. Recorded in the audit log.
+    /// </summary>
+    Task<CancelResult> CancelAsync(JobId jobId, CancellationToken cancellationToken = default);
 
-    /// <summary>Replays a dead-lettered job with a fresh retry budget. <see cref="JobContext.Attempt"/> keeps counting.</summary>
-    Task RetryAsync(JobId jobId, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Runs a dead-lettered, cancelled, expired or skipped job again, with a fresh retry budget and no time-to-live left
+    /// (<see cref="JobContext.Attempt"/> keeps counting). Returns false, and changes nothing, for any other state or an unknown id: a succeeded
+    /// job is never replayed in place. Recorded in the audit log.
+    /// </summary>
+    Task<bool> RetryAsync(JobId jobId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Replays every dead-lettered job that matches <paramref name="filter"/>, each as <see cref="RetryAsync"/> does (a fresh retry budget, one
