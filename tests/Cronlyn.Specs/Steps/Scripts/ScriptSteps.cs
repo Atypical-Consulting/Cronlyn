@@ -12,30 +12,36 @@ using Reqnroll.UnitTestProvider;
 namespace Cronlyn.Specs.Steps.Scripts;
 
 /// <summary>
-/// PythonJobs.feature: real python3 processes on the stdlib-only scripts of <c>Fixtures/python</c>, under the scenario's fake clock. Scoped to
-/// the feature, so its "N seconds pass" moves the clock without waiting for idle (a running script keeps the node busy).
+/// PythonJobs.feature and NodeJobs.feature: real python3 and node processes on the dependency-free scripts of <c>Fixtures/python</c> and
+/// <c>Fixtures/node</c>, under the scenario's fake clock. Both features share the script runner, so they share these steps. Scoped to the two
+/// features, so their "N seconds pass" moves the clock without waiting for idle (a running script keeps the node busy).
 /// </summary>
 [Binding]
 [Scope(Feature = "Python jobs")]
-public sealed class PythonSteps(CronlynTestContext context, IUnitTestRuntimeProvider runtime)
+[Scope(Feature = "Node.js jobs")]
+public sealed class ScriptSteps(CronlynTestContext context, IUnitTestRuntimeProvider runtime, FeatureContext feature)
 {
-    private static readonly string Fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures", "python");
+    private readonly bool _node = feature.FeatureInfo.Title == "Node.js jobs";
 
     private readonly Dictionary<string, (string Script, List<Action<JobBuilder>> Configure, JsonObject? Payload)> _jobs = [with(StringComparer.Ordinal)];
     private readonly ScriptLogs _logs = new();
+    /// <summary>Python: the interpreter, or null for uv. Node.js: <c>NodePath</c>, or null for the default.</summary>
     private string? _interpreter;
     private TimeSpan? _stopGracePeriod;
     private bool _configured;
     private (int Script, int Child)? _pids;
     private Task? _stop;
 
+    private string Fixtures => Path.Combine(AppContext.BaseDirectory, "Fixtures", _node ? "node" : "python");
+
     [BeforeScenario]
-    public void SkipWithoutPython()
+    public void SkipWithoutTheRuntime()
     {
+        var executable = _node ? "node" : "python3";
         var path = Environment.GetEnvironmentVariable("PATH") ?? "";
-        if (!path.Split(Path.PathSeparator).Any(dir => File.Exists(Path.Combine(dir, OperatingSystem.IsWindows() ? "python3.exe" : "python3"))))
+        if (!path.Split(Path.PathSeparator).Any(dir => File.Exists(Path.Combine(dir, OperatingSystem.IsWindows() ? executable + ".exe" : executable))))
         {
-            runtime.TestIgnore("python3 is not on PATH: the Python job scenarios run real python3 processes.");
+            runtime.TestIgnore($"{executable} is not on PATH: the {feature.FeatureInfo.Title} scenarios run real {executable} processes.");
         }
     }
 
@@ -48,21 +54,24 @@ public sealed class PythonSteps(CronlynTestContext context, IUnitTestRuntimeProv
         _interpreter = interpreter;
     }
 
+    [Given(@"^Node\.js jobs use the executable ""([^""]+)""$")]
+    public void GivenNodeJobsUseTheExecutable(string executable) => GivenPythonJobsUseTheInterpreter(executable);
+
     [Given(@"^Python jobs use the default runner$")]
     public void GivenPythonJobsUseTheDefaultRunner() => _interpreter = null;
 
-    [Given(@"^Python jobs give a stopped script (\d+) seconds to exit$")]
+    [Given(@"^(?:Python|Node\.js) jobs give a stopped script (\d+) seconds to exit$")]
     public void GivenAStopGracePeriod(int seconds) => _stopGracePeriod = TimeSpan.FromSeconds(seconds);
 
-    /// <summary>The rest of the text describes the fixture; for <c>sleep_forever.py</c> it says what SIGTERM does (its payload).</summary>
-    [Given(@"^a Python job ""([^""]+)"" runs the script ""([^""]+)""(.*)$")]
-    public void GivenAPythonJob(string name, string script, string behaviour)
+    /// <summary>The rest of the text describes the fixture; for a script that runs until stopped it says what SIGTERM does (its payload).</summary>
+    [Given(@"^an? (?:Python|Node\.js) job ""([^""]+)"" runs the script ""([^""]+)""(.*)$")]
+    public void GivenAScriptJob(string name, string script, string behaviour)
     {
         EnsureConfigured();
         var onSigterm = behaviour.Contains("ignores SIGTERM", StringComparison.Ordinal) ? "ignore"
             : behaviour.Contains("keeps running", StringComparison.Ordinal) ? "continue"
             : "exit";
-        _jobs[name] = (script, [], script == "sleep_forever.py" ? new JsonObject { ["onSigterm"] = onSigterm } : null);
+        _jobs[name] = (script, [], RunsUntilStopped(script) ? new JsonObject { ["onSigterm"] = onSigterm } : null);
     }
 
     [Given(@"^the job ""([^""]+)"" retries (\d+) times$")]
@@ -87,7 +96,7 @@ public sealed class PythonSteps(CronlynTestContext context, IUnitTestRuntimeProv
     [When(@"^the job ""([^""]+)"" runs$")]
     public async Task WhenTheJobRuns(string name)
     {
-        if (_jobs[name].Script == "sleep_forever.py")
+        if (RunsUntilStopped(_jobs[name].Script))
         {
             await StartRunningAsync(name);
             return;
@@ -170,6 +179,19 @@ public sealed class PythonSteps(CronlynTestContext context, IUnitTestRuntimeProv
         message.ShouldContain("set python.Interpreter", Case.Sensitive);
     }
 
+    [Then(@"^the attempt error names ""([^""]+)"" and says to install Node\.js or set node\.NodePath$")]
+    public async Task ThenTheAttemptErrorNamesNode(string command)
+    {
+        var message = (await FirstAttemptAsync()).ExceptionMessage.ShouldNotBeNull();
+        message.ShouldContain($"'{command}'", Case.Sensitive);
+        message.ShouldContain("Install Node.js", Case.Sensitive);
+        message.ShouldContain("set node.NodePath", Case.Sensitive);
+    }
+
+    [Then(@"^the attempt error contains ""([^""]+)""$")]
+    public async Task ThenTheAttemptErrorContains(string text)
+        => (await FirstAttemptAsync()).ExceptionMessage.ShouldNotBeNull().ShouldContain(text, Case.Sensitive);
+
     [Then(@"^the job is retried$")]
     public async Task ThenTheJobIsRetried()
     {
@@ -247,6 +269,17 @@ public sealed class PythonSteps(CronlynTestContext context, IUnitTestRuntimeProv
     public Task ThenTheProcessStartedIs(string command, string first, string second, string script)
         => ThenTheLogsContain(LogLevel.Information, $"Starting {command} {first} {second} {Path.Combine(Fixtures, script)}");
 
+    [Then(@"^the process started is ""([^""]+)"" with the full path of ""([^""]+)"" as its only argument$")]
+    public async Task ThenTheProcessStartedHasOnlyTheScriptPath(string command, string script)
+    {
+        // The runner logs the command and its arguments joined by spaces: the whole line, matched exactly, leaves room for no other argument.
+        await ThenTheLogsContain(LogLevel.Information, $"Starting {command} {Path.Combine(Fixtures, script)}");
+        if (script.StartsWith("echo-payload", StringComparison.Ordinal))
+        {
+            await ThenTheLogsContain(LogLevel.Information, "argv: []");
+        }
+    }
+
     [Then(@"^the script receives SIGTERM$")]
     public Task ThenTheScriptReceivesSigterm() => _logs.WaitForAsync(e => e.Message == "stopping", "the script printed \"stopping\" on SIGTERM");
 
@@ -268,11 +301,12 @@ public sealed class PythonSteps(CronlynTestContext context, IUnitTestRuntimeProv
         context.AgentPermissions.Add("jobs:write");
     }
 
-    [Given(@"^""([^""]+)"" is a Python job running the script ""([^""]+)""$")]
-    public void GivenIsAPythonJob(string name, string script)
+    [Given(@"^""([^""]+)"" is a (?:Python|Node\.js) job running the script ""([^""]+)""$")]
+    public void GivenIsAScriptJob(string name, string script)
     {
-        GivenAPythonJob(name, script, "");
-        context.McpCronlynConfiguration.Add(cronlyn => cronlyn.AddPythonJob(name, Path.Combine(Fixtures, script)));
+        GivenAScriptJob(name, script, "");
+        var path = Path.Combine(Fixtures, script);
+        context.McpCronlynConfiguration.Add(cronlyn => _ = _node ? cronlyn.AddNodeJob(name, path) : cronlyn.AddPythonJob(name, path));
     }
 
     [When(@"^an agent calls ""([^""]+)"" for ""([^""]+)"" with the arguments (\{.*\})$")]
@@ -316,6 +350,21 @@ public sealed class PythonSteps(CronlynTestContext context, IUnitTestRuntimeProv
         context.ServiceConfiguration.Add(services => services.AddSingleton<ILoggerProvider>(_logs));
         context.CronlynConfiguration.Add(cronlyn =>
         {
+            if (_node)
+            {
+                cronlyn.AddNode(node =>
+                {
+                    node.NodePath = _interpreter ?? node.NodePath;
+                    node.StopGracePeriod = _stopGracePeriod ?? node.StopGracePeriod;
+                });
+                foreach (var (name, (script, configure, _)) in _jobs)
+                {
+                    cronlyn.AddNodeJob(name, Path.Combine(Fixtures, script), job => configure.ForEach(c => c(job)));
+                }
+
+                return;
+            }
+
             cronlyn.AddPython(python =>
             {
                 python.Interpreter = _interpreter;
@@ -331,6 +380,8 @@ public sealed class PythonSteps(CronlynTestContext context, IUnitTestRuntimeProv
         });
     }
 
+    private static bool RunsUntilStopped(string script) => script is "sleep_forever.py" or "wait-forever.mjs";
+
     private async Task EnqueueAsync(string name, JsonObject? payload, string? json = null)
     {
         await context.EnsureStartedAsync();
@@ -338,7 +389,7 @@ public sealed class PythonSteps(CronlynTestContext context, IUnitTestRuntimeProv
         context.LastJobId = await context.Scheduler.EnqueueAsync(name, element);
     }
 
-    /// <summary>Enqueues a sleep_forever job and returns once the script printed its process ids: it is running, waiting to be stopped.</summary>
+    /// <summary>Enqueues a job whose script runs until stopped and returns once the script printed its process ids: it is running, waiting to be stopped.</summary>
     private async Task StartRunningAsync(string name)
     {
         await EnqueueAsync(name, _jobs[name].Payload);
