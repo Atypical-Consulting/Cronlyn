@@ -124,6 +124,7 @@ public sealed class FanOutScheduler
         var batch = payloads.Select((p, i) => (branch, branch.SerializePayload(p), (EnqueueOptions?)new EnqueueOptions { IdempotencyKey = $"{KeyPrefix}{id:N}:{i}" })).ToList();
         var branches = (await Scheduler.EnqueueBatchAsync(batch, cancellationToken)).Select(r => r.Id).ToList();
         await SaveAsync(new FanOutStatus { Id = id, State = FanOutState.Running, Policy = policy, MergeJobName = merge.Name, Branches = branches }, cancellationToken);
+        await FanInJob.WatchAsync(Jobs, id, _clock.GetUtcNow());
         return id;
     }
 
@@ -169,6 +170,9 @@ public sealed class FanOutScheduler
             && Guid.TryParse(idempotencyKey.AsSpan(KeyPrefix.Length, 32), out var id) ? id : null;
 
     internal static string MergeKey(Guid id) => $"{KeyPrefix}{id:N}:merge";
+
+    /// <summary>One watch check per fan-out and <paramref name="interval"/>: whoever asks during the same interval gets the same check.</summary>
+    internal static string WatchKey(Guid id, DateTimeOffset at, TimeSpan interval) => $"{KeyPrefix}{id:N}:watch:{at.UtcTicks / interval.Ticks}";
 
     internal Task SaveAsync(FanOutStatus status, CancellationToken cancellationToken)
         => _storage.SetValueAsync(Scope, status.Id.ToString("N"), JsonSerializer.Serialize(status, FanOutJsonContext.Default.FanOutStatus), status.State == FanOutState.Running ? null : _clock.GetUtcNow(), cancellationToken);
@@ -223,6 +227,9 @@ internal sealed class FanInJob(IJobStorage storage, IJobScheduler jobs, FanOutSc
 {
     // ponytail: bridges the gap between a branch's middleware and the engine storing its outcome by re-checking with a doubling delay, at most 8 times.
     private static readonly TimeSpan RecheckDelay = TimeSpan.FromSeconds(1);
+
+    // ponytail: a running fan-out is polled once a minute; hooks on expiry, cancel, delete and payload failure if a minute of latency matters.
+    private static readonly TimeSpan WatchInterval = TimeSpan.FromMinutes(1);
     private const int MaxTries = 8;
 
     public async Task ExecuteAsync(FanInCheck check, JobContext context, CancellationToken cancellationToken)
@@ -247,15 +254,13 @@ internal sealed class FanInJob(IJobStorage storage, IJobScheduler jobs, FanOutSc
             return;
         }
 
-        var branches = new List<JobExecution?>(status.Branches.Count);
-        foreach (var id in status.Branches)
-        {
-            branches.Add(await storage.GetJobAsync(id, cancellationToken));
-        }
-
+        var found = (await storage.GetJobsAsync(status.Branches, cancellationToken)).ToDictionary(j => j.Id);
+        var branches = status.Branches.Select(found.GetValueOrDefault).ToList();
         if (branches.Any(b => b is { State: JobState.Scheduled or JobState.Enqueued or JobState.Running }))
         {
-            return; // a later branch execution asks again
+            // A later branch execution asks again; the watch asks in a minute, for a branch that ends without one.
+            await WatchAsync(jobs, status.Id, clock.GetUtcNow());
+            return;
         }
 
         var failed = status.Branches.Where((_, i) => branches[i]?.State != JobState.Succeeded).ToList();
@@ -271,12 +276,24 @@ internal sealed class FanInJob(IJobStorage storage, IJobScheduler jobs, FanOutSc
         await fanOuts.SaveAsync(status with { State = FanOutState.Succeeded, FailedBranches = failed, MergeJobId = mergeId }, cancellationToken);
     }
 
-    internal static Task EnqueueCheckAsync(IJobScheduler jobs, FanInCheck check, DateTimeOffset? at = null)
+    internal static Task EnqueueCheckAsync(IJobScheduler jobs, FanInCheck check, DateTimeOffset? at = null, string? idempotencyKey = null)
     {
         var payload = JsonSerializer.SerializeToElement(check, FanOutJsonContext.Default.FanInCheck);
+        var options = idempotencyKey is null ? null : new EnqueueOptions { IdempotencyKey = idempotencyKey };
         return at is { } runAt
-            ? jobs.ScheduleAsync(FanOutScheduler.FanInJobName, payload, runAt)
-            : jobs.EnqueueAsync(FanOutScheduler.FanInJobName, payload);
+            ? jobs.ScheduleAsync(FanOutScheduler.FanInJobName, payload, runAt, options)
+            : jobs.EnqueueAsync(FanOutScheduler.FanInJobName, payload, options);
+    }
+
+    /// <summary>
+    /// Checks the fan-out again a minute from <paramref name="now"/>, once per minute however many ask. A branch can end without an
+    /// execution of its own, so without the middleware's check: expired, cancelled or deleted while it waits, or dead-lettered before it
+    /// starts (a payload with no migration path). The watch settles the fan-out then; it stops once the fan-out is no longer running.
+    /// </summary>
+    internal static Task WatchAsync(IJobScheduler jobs, Guid fanOutId, DateTimeOffset now)
+    {
+        var at = now + WatchInterval;
+        return EnqueueCheckAsync(jobs, new FanInCheck(fanOutId, null, 0, 0), at, FanOutScheduler.WatchKey(fanOutId, at, WatchInterval));
     }
 
     /// <summary>Checks again after 1 s, then 2, 4, 8, 16 and 32 s: about two minutes in 8 checks, where the gap is usually closed by the first.</summary>

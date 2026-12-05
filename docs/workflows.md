@@ -35,7 +35,7 @@ A fan-out splits work into parallel jobs, for example a catalog into 10 batches.
 cronlyn.AddFanOut();
 ```
 
-It is opt-in because it adds a middleware that reads each finished job from storage to see whether it belongs to a fan-out. After each branch execution, an internal job, `cronlyn-fan-in`, checks the branches and enqueues the merge job when the fan-in condition is met.
+It is opt-in because it adds a middleware that reads each finished job from storage to see whether it belongs to a fan-out. After each branch execution, an internal job, `cronlyn-fan-in`, checks the branches and enqueues the merge job when the fan-in condition is met. It also checks once a minute while the fan-out runs, because a branch can end without an execution of its own: cancelled, expired or deleted while it waits, or dead-lettered before it starts because its payload has no migration path. Such a branch settles the fan-out within a minute.
 
 Each branch is an `IJob<TPayload, TResult>`; the merge job takes an array of `TResult`:
 
@@ -70,7 +70,7 @@ The fan-in policy decides when the merge job runs:
 
 | Policy | Merge job |
 | --- | --- |
-| `AllMustSucceed` (default) | Runs once every branch has succeeded. If one branch is dead-lettered, it never runs and the fan-out is `Failed`, with the failing branch in `FailedBranches`. |
+| `AllMustSucceed` (default) | Runs once every branch has succeeded. If one branch does not succeed (dead-lettered, cancelled, expired or deleted), it never runs and the fan-out is `Failed`, with that branch in `FailedBranches`. |
 | `AllComplete` | Runs once every branch has finished; a branch that did not succeed gives `null` in its place. |
 
 `FanOutStatus` has the fan-out's `State` (`Running`, `Succeeded` once the merge job is enqueued, `Failed`, `Cancelled`), its `Branches` (job ids, in the order of the payloads), its `FailedBranches` and its `MergeJobId`. Each branch is an ordinary job: it follows its own retry policy, and a dead-lettered branch can be replayed from the dashboard. The merge job is enqueued at most once, even when several branches finish at the same time.
