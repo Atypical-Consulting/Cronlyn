@@ -110,16 +110,20 @@ internal static partial class Ui
             return time.UtcDateTime.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
         }
 
-        // Seconds only while they matter (under a minute), minutes only under a day: "32 min ago", not "32 min 6 s ago".
-        var text = span switch
-        {
-            { TotalMinutes: < 1 } => $"{(int)span.TotalSeconds} s",
-            { TotalHours: < 1 } => $"{span.Minutes} min",
-            { TotalDays: < 1 } => span.Minutes == 0 ? $"{span.Hours} h" : $"{span.Hours} h {span.Minutes} min",
-            _ => span.Hours == 0 ? $"{(int)span.TotalDays} d" : $"{(int)span.TotalDays} d {span.Hours} h",
-        };
+        var text = Elapsed(span);
         return past ? $"{text} ago" : $"in {text}";
     }
+
+    /// <summary>
+    /// A time span as people say it: seconds only while they matter (under a minute), minutes only under a day: "32 min", not "32 min 6 s".
+    /// </summary>
+    public static string Elapsed(TimeSpan span) => span switch
+    {
+        { TotalMinutes: < 1 } => $"{(int)span.TotalSeconds} s",
+        { TotalHours: < 1 } => $"{span.Minutes} min",
+        { TotalDays: < 1 } => span.Minutes == 0 ? $"{span.Hours} h" : $"{span.Hours} h {span.Minutes} min",
+        _ => span.Hours == 0 ? $"{(int)span.TotalDays} d" : $"{(int)span.TotalDays} d {span.Hours} h",
+    };
 
     /// <summary>A duration in its two largest units: "850 ms", "4.2 s", "3 min 4 s", "2 h 5 min", "3 d 4 h".</summary>
     public static string Duration(TimeSpan span) => span switch

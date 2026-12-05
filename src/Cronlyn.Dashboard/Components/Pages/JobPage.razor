@@ -17,7 +17,7 @@
         {
             @if (_failing is { } failing)
             {
-                <span class="chip s-dead-lettered" data-health-chip>@Ui.Icon("octagon-x")Failing for @Ui.Duration(Now - (failing.At ?? Now))</span>
+                <span class="chip s-dead-lettered" data-health-chip>@Ui.Icon("octagon-x")Failing for @Ui.Elapsed(Now - (failing.At ?? Now))</span>
             }
             else
             {
@@ -111,7 +111,7 @@ else
         <div class="kpi" data-kpi="Success rate">
             <span class="l">Success rate</span>
             <span class="v">@SuccessRate@if (SuccessRate != "–") { <small> %</small> }</span>
-            <span class="c">last @_runs.Count runs</span>
+            <span class="c">@(_runs.Count == 1 ? "last run" : $"last {_runs.Count} runs")</span>
         </div>
         <div class="kpi" data-kpi="Duration p50">
             <span class="l">Duration p50</span>
