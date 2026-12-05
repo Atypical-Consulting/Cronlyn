@@ -17,7 +17,7 @@ public sealed class HostClock(TestClock clock) : TimeProvider
         {
             lock (_timers)
             {
-                return _timers.Exists(t => !t.Disposed);
+                return _timers.Exists(t => t.IsPending);
             }
         }
     }

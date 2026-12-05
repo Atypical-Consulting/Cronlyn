@@ -120,6 +120,13 @@ public sealed class TestClock(DateTimeOffset start) : FakeTimeProvider(start)
         /// <summary>True once its owner disposed it (a delay that completed or was cancelled).</summary>
         public bool Disposed => _disposed;
 
+        /// <summary>
+        /// True while the timer is armed and not yet due (from its creation; <see cref="Change"/> is not tracked): what holds it up is the
+        /// clock. A due timer that is not disposed yet is not pending: another thread may still be firing it, since an
+        /// <see cref="FakeTimeProvider.Advance"/> made meanwhile moves the time without firing anything.
+        /// </summary>
+        public bool IsPending => !_disposed && (Due < TimeSpan.Zero || clock.GetUtcNow() < ArmedAt + Due);
+
         /// <inheritdoc />
         public bool Change(TimeSpan dueTime, TimeSpan period) => inner.Change(dueTime, period);
 
