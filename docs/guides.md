@@ -17,6 +17,7 @@ The other pages are organised by feature. This one starts from what you want to 
 | Change or pause a schedule without redeploying | [Manage recurring jobs at runtime](scheduling.md#manage-recurring-jobs-at-runtime) |
 | Read schedules from `appsettings.json` | [Recurring jobs from configuration](scheduling.md#recurring-jobs-from-configuration) |
 | Run a Python script with pandas every weekday evening | [Python jobs](python-jobs.md#register-a-python-job) |
+| Run a Node.js script that calls a SaaS API through its npm SDK every 15 minutes | [Node.js jobs](node-jobs.md#register-a-nodejs-job) |
 
 ## Make jobs reliable
 
