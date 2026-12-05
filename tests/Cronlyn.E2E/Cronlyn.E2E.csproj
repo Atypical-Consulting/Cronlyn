@@ -22,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The live LLM smoke tests and the Python job test run in-process. -->
+    <!-- The live LLM smoke tests and the Python and Node.js job tests run in-process. -->
     <ProjectReference Include="..\..\src\Cronlyn\Cronlyn.csproj" />
     <ProjectReference Include="..\..\src\Cronlyn.AI\Cronlyn.AI.csproj" />
     <ProjectReference Include="..\..\src\Cronlyn.Scripts\Cronlyn.Scripts.csproj" />
@@ -36,7 +36,7 @@
     <!-- Copied into the generated app (test users and test jobs), not compiled here. -->
     <Compile Remove="App\**" />
     <None Include="App\**" CopyToOutputDirectory="PreserveNewest" />
-    <!-- The PEP 723 script PythonTests runs through uv. -->
+    <!-- The PEP 723 script PythonTests runs through uv, and the jobs folder NodeTests installs with npm ci. -->
     <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
