@@ -40,7 +40,7 @@ void Configure(CronlynBuilder c, bool recurring)
     }
     else
     {
-        c.Services.AddDbContext<ChaosDbContext>(ConfigureDb);
+        c.Services.AddDbContextPool<ChaosDbContext>(ConfigureDb); // as Cronlyn's docs show
         c.UseEntityFrameworkCore<ChaosDbContext>();
     }
 

@@ -227,7 +227,7 @@ internal sealed class CronlynContender : Contender
         {
             var builder = Host.CreateApplicationBuilder();
             builder.Logging.SetMinimumLevel(LogLevel.Warning);
-            builder.Services.AddDbContext<CronlynTestDbContext>(Db);
+            builder.Services.AddDbContextPool<CronlynTestDbContext>(Db);
             builder.Services.AddCronlyn(c =>
             {
                 c.UseEntityFrameworkCore<CronlynTestDbContext>();
@@ -242,7 +242,7 @@ internal sealed class CronlynContender : Contender
         {
             var services = new ServiceCollection();
             services.AddLogging();
-            services.AddDbContext<CronlynTestDbContext>(Db);
+            services.AddDbContextPool<CronlynTestDbContext>(Db);
             services.AddCronlynClient(c => c.UseEntityFrameworkCore<CronlynTestDbContext>().AddBenchNoOpJob());
             _client = services.BuildServiceProvider();
             _services = _client;
