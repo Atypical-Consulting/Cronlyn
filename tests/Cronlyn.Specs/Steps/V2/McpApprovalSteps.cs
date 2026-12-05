@@ -13,8 +13,20 @@ public sealed class McpApprovalSteps(CronlynTestContext context, V2Scenario scen
     public async Task GivenThePolicyRequiresApprovalFor(string tool)
     {
         context.McpConfiguration.Add(mcp => mcp.RequireApproval(tool));
-        await context.EnqueueAsync(Job); // the job the agent will try to delete
-        await context.WaitUntilIdleAsync();
+        if (tool == Cronlyn.Mcp.McpToolNames.DeleteJob)
+        {
+            await context.EnqueueAsync(Job); // the job the agent will try to delete
+            await context.WaitUntilIdleAsync();
+        }
+    }
+
+    [Then(@"^no job is replayed$")]
+    public async Task ThenNoJobIsReplayed()
+    {
+        var jobs = (await context.JobStorage.QueryJobsAsync(new Cronlyn.Storage.JobQuery { JobName = "sync-invoices", Limit = 500 })).Items;
+        jobs.ShouldNotBeEmpty();
+        jobs.ShouldAllBe(j => j.State == JobState.DeadLettered);
+        (await context.JobStorage.QueryAuditAsync(new Cronlyn.Storage.AuditQuery { Action = "retry", Limit = 500 })).Items.ShouldBeEmpty();
     }
 
     [Then(@"^the job is not deleted$")]
@@ -32,12 +44,13 @@ public sealed class McpApprovalSteps(CronlynTestContext context, V2Scenario scen
         await dashboard.AssertApprovalListedAsync(approval.Id, approval.Link);
     }
 
-    [Then(@"^the tool returns the approval request id$")]
+    [Then(@"^the tool returns (?:the|an) approval request id$")]
     public async Task ThenTheToolReturnsTheApprovalRequestId()
     {
         var result = context.ResultAs<CallToolResult>();
         result.IsError.ShouldNotBe(true, string.Join("\n", result.Content.OfType<TextContentBlock>().Select(t => t.Text)));
         var id = JsonNode.Parse(result.StructuredContent!.Value.GetRawText())!["approvalRequestId"]!.GetValue<long>();
+        await context.EnsureStartedAsync(); // the approvals are read through a node, over the storage the MCP host wrote them to
         id.ShouldBe((await scenario.Approvals.ListAsync()).ShouldHaveSingleItem().Id);
     }
 }

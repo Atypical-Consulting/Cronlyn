@@ -94,6 +94,7 @@ internal sealed class CronlynMcpTools(
 
     [McpServerTool(Name = McpToolNames.ScheduleJob, UseStructuredContent = true)]
     [Description("Enqueues, delays or schedules an exposed job type. Give at most one of cron, runAt and delaySeconds; none enqueues it now. dryRun=true changes nothing and returns the validation result and, for a cron, the next 5 occurrences.")]
+    [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "approvalRequestId is part of the tool schema; the approval filter reads it from the call arguments.")]
     public async Task<ScheduleJobResult> ScheduleJobAsync(
         [Description("The job type (its registered name).")] string jobName,
         [Description("The payload, as JSON.")] JsonElement? payload = null,
@@ -102,6 +103,7 @@ internal sealed class CronlynMcpTools(
         [Description("Run once at this instant.")] DateTimeOffset? runAt = null,
         [Description("Run once after this many seconds.")] int? delaySeconds = null,
         [Description("Validate and simulate only; nothing is scheduled.")] bool dryRun = false,
+        [Description("The id of an approved approval request, when the operator's policy requires approval for this tool.")] long? approvalRequestId = null,
         CancellationToken cancellationToken = default)
     {
         if (!options.ExposedJobs.Contains(jobName, StringComparer.Ordinal))
@@ -195,11 +197,13 @@ internal sealed class CronlynMcpTools(
 
     [McpServerTool(Name = McpToolNames.BackfillJob, Idempotent = true, UseStructuredContent = true)]
     [Description("Creates one execution per occurrence of a recurring job between from and to (both included, both in the past, at most 1000). An occurrence that already has an execution gets none, so calling it again creates nothing. dryRun=true lists the occurrences and creates nothing.")]
+    [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "approvalRequestId is part of the tool schema; the approval filter reads it from the call arguments.")]
     public async Task<BackfillJobResult> BackfillJobAsync(
         [Description("The recurring job's name.")] string name,
         [Description("The start of the range, ISO 8601, included.")] DateTimeOffset from,
         [Description("The end of the range, ISO 8601, included; not in the future.")] DateTimeOffset to,
         [Description("List the occurrences only; nothing is created.")] bool dryRun = false,
+        [Description("The id of an approved approval request, when the operator's policy requires approval for this tool.")] long? approvalRequestId = null,
         CancellationToken cancellationToken = default)
     {
         if (await storage.GetRecurringJobAsync(name, cancellationToken) is null)
@@ -328,6 +332,7 @@ internal sealed class CronlynMcpTools(
 
     [McpServerTool(Name = McpToolNames.RetryJobs, Idempotent = true, UseStructuredContent = true)]
     [Description("Replays the dead-lettered jobs that match the filters, oldest first, at most 50 per call with a fresh retry budget each. Call again while 'remaining' is above 0. dryRun=true changes nothing and lists the jobs that would be replayed.")]
+    [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "approvalRequestId is part of the tool schema; the approval filter reads it from the call arguments.")]
     public async Task<BulkRetryResult> RetryJobsAsync(
         [Description("Only jobs of this job name.")] string? jobName = null,
         [Description("Only jobs in this queue.")] string? queue = null,
@@ -335,6 +340,7 @@ internal sealed class CronlynMcpTools(
         [Description("Only jobs created before this instant.")] DateTimeOffset? createdBefore = null,
         [Description("Jobs per call, 1 to 50.")] int limit = PageSize,
         [Description("List only; nothing changes.")] bool dryRun = false,
+        [Description("The id of an approved approval request, when the operator's policy requires approval for this tool.")] long? approvalRequestId = null,
         CancellationToken cancellationToken = default)
     {
         var query = new JobQuery
@@ -414,7 +420,8 @@ internal sealed record DiagnosisResult(string JobName, string? JobId, IReadOnlyL
 internal sealed record DiagnosisItem(string Check, string Message);
 
 /// <summary>The result of <c>backfill_job</c>: the range's occurrences and how many executions were created (0 for a dry run).</summary>
-internal sealed record BackfillJobResult(string Name, bool DryRun, IReadOnlyList<DateTimeOffset> Occurrences, int Created);
+/// <remarks>With <see cref="ApprovalRequestId"/>, the call needs a human approval first and nothing was created.</remarks>
+internal sealed record BackfillJobResult(string Name, bool DryRun, IReadOnlyList<DateTimeOffset> Occurrences, int Created, long? ApprovalRequestId = null);
 
 internal sealed record JobDetails(
     string Id, string Name, JobState State, string Queue, string? Payload, DateTimeOffset CreatedAt, DateTimeOffset DueAt,
@@ -430,14 +437,16 @@ internal sealed record ExecutionLogs(string JobId, IReadOnlyList<ExecutionLogLin
 internal sealed record ExecutionLogLine(int Attempt, DateTimeOffset Timestamp, string Level, string? Category, string Message, string? Exception);
 
 /// <summary>The result of <c>schedule_job</c>. With <see cref="DryRun"/>, nothing was scheduled.</summary>
-internal sealed record ScheduleJobResult(bool DryRun, bool Valid, IReadOnlyList<string> Errors, string? JobId, IReadOnlyList<DateTimeOffset> NextOccurrences);
+/// <remarks>With <see cref="ApprovalRequestId"/>, the call needs a human approval first and nothing was scheduled.</remarks>
+internal sealed record ScheduleJobResult(bool DryRun, bool Valid, IReadOnlyList<string> Errors, string? JobId, IReadOnlyList<DateTimeOffset> NextOccurrences, long? ApprovalRequestId = null);
 
 /// <summary>The result of <c>retry_job</c>, <c>pause_job</c> and <c>delete_job</c>. With <see cref="DryRun"/>, nothing changed.</summary>
 /// <remarks>With <see cref="ApprovalRequestId"/>, the call needs a human approval first and nothing changed.</remarks>
 internal sealed record ActionResult(string Target, bool DryRun, bool Valid, IReadOnlyList<string> Errors, long? ApprovalRequestId = null);
 
 /// <summary>The result of <c>retry_jobs</c>: the jobs replayed by this call (with <see cref="DryRun"/>, the jobs that would be), and how many more match.</summary>
-internal sealed record BulkRetryResult(bool DryRun, IReadOnlyList<string> JobIds, long Remaining);
+/// <remarks>With <see cref="ApprovalRequestId"/>, the call needs a human approval first and nothing was replayed.</remarks>
+internal sealed record BulkRetryResult(bool DryRun, IReadOnlyList<string> JobIds, long Remaining, long? ApprovalRequestId = null);
 
 /// <summary>A page of <c>list_approvals</c>: pass <see cref="NextCursor"/> back for the next page; null on the last page.</summary>
 internal sealed record ApprovalList(IReadOnlyList<ApprovalSummary> Items, string? NextCursor);

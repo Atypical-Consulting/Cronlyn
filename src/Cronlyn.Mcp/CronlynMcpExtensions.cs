@@ -206,11 +206,18 @@ namespace Cronlyn
                 Target = target,
                 Arguments = canonical,
             }, cancellationToken);
-            var pending = new ActionResult(target ?? "", DryRun: false, Valid: true, [], approval.Id);
+            // The tool's own result shape, so the structured content matches the tool's output schema.
+            object pending = tool switch
+            {
+                McpToolNames.ScheduleJob => new ScheduleJobResult(DryRun: false, Valid: true, [], JobId: null, [], approval.Id),
+                McpToolNames.BackfillJob => new BackfillJobResult(target ?? "", DryRun: false, [], Created: 0, approval.Id),
+                McpToolNames.RetryJobs => new BulkRetryResult(DryRun: false, [], Remaining: 0, approval.Id),
+                _ => new ActionResult(target ?? "", DryRun: false, Valid: true, [], approval.Id),
+            };
             return new CallToolResult
             {
                 Content = [new TextContentBlock { Text = $"Approval request {approval.Id} was created; nothing changed. Once a user approves it, call {tool} again with the same arguments and approvalRequestId={approval.Id}." }],
-                StructuredContent = JsonSerializer.SerializeToElement(pending, CronlynMcpTools.SerializerOptions),
+                StructuredContent = JsonSerializer.SerializeToElement(pending, pending.GetType(), CronlynMcpTools.SerializerOptions),
             };
         }
 

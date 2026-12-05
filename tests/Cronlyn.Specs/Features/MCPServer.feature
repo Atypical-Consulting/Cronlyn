@@ -205,16 +205,16 @@ Feature: MCP server
     And each item contains only the job id, name, state and next run time
 
   Scenario: Every tool that changes something can require approval
-    Given the security requires approval for the action "Retry"
-    And 3 "sync-invoices" jobs are dead-lettered
+    Given 3 "sync-invoices" jobs are dead-lettered
+    And the policy requires approval for "retry_jobs"
     And the agent has the permission "jobs:write"
     When the agent calls "retry_jobs" for "sync-invoices"
     Then no job is replayed
     And the tool returns an approval request id
 
   Scenario: Scheduling a job can require approval
-    Given the security requires approval for the action "Schedule"
-    And the security exposes job types "send-reminder" only
+    Given the policy requires approval for "schedule_job"
+    And the MCP server exposes job types "send-reminder" only
     And the agent has the permission "jobs:write"
     When the agent calls "schedule_job" for "send-reminder"
     Then nothing is scheduled
@@ -234,7 +234,7 @@ Feature: MCP server
   Scenario: A backfill can require approval
     Given the current time is 2026-12-04T10:00:00Z
     And "hourly-sync" runs with cron "0 * * * *"
-    And the security requires approval for the action "Trigger"
+    And the policy requires approval for "backfill_job"
     And the agent has the permission "jobs:write"
     When the agent calls "backfill_job" for "hourly-sync" from 2026-12-04T05:00:00Z to 2026-12-04T08:00:00Z with dryRun=false
     Then "hourly-sync" has no execution
