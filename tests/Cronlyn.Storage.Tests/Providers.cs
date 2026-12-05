@@ -249,4 +249,37 @@ public abstract partial class EntityFrameworkCoreStorageTests : StorageContractT
         (await check.ServiceProvider.GetRequiredService<IJobStorage>().GetJobAsync(job.Id, ct)).ShouldNotBeNull();
         (await check.ServiceProvider.GetRequiredService<CronlynTestDbContext>().Orders.ToListAsync(ct)).ShouldBeEmpty();
     }
+
+    /// <summary>
+    /// A claim locks only the jobs it takes, whatever plan the database would pick: a plan that found the jobs by name and sorted them by due
+    /// time kept every job of those names locked until the claim committed, so another node got an empty batch while jobs were due (#48).
+    /// Many waiting jobs of another name make that plan the cheaper one.
+    /// </summary>
+    [Fact]
+    public async Task A_claim_locks_only_the_jobs_it_takes_when_jobs_of_other_names_fill_the_queue()
+    {
+        if (Provider == "SQLite")
+        {
+            throw SkipException.ForSkip("SQLite has one writer at a time: a second claim waits for the first by design.");
+        }
+
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = await ServicesAsync();
+        var due = Enumerable.Range(0, 20).Select(i => Job(due: T0.AddMilliseconds(i))).ToList();
+        var others = Enumerable.Range(0, 2000).Select(i => Job("bulk", due: T0.AddSeconds(1).AddMilliseconds(i))).ToList();
+        await using var holder = services.CreateAsyncScope();
+        var holderStorage = holder.ServiceProvider.GetRequiredService<IJobStorage>();
+        await holderStorage.EnqueueBatchAsync([.. due, .. others], ct);
+
+        await using var transaction = await holder.ServiceProvider.GetRequiredService<CronlynTestDbContext>().Database.BeginTransactionAsync(ct);
+        (await holderStorage.AcquireBatchAsync(Acquire("node-1", T0.AddMinutes(1)), 1, ct)).Single().Job.Id.ShouldBe(due[0].Id);
+
+        await using var other = services.CreateAsyncScope();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10)); // a claim that waited for the held row would run into it
+        var leases = await other.ServiceProvider.GetRequiredService<IJobStorage>().AcquireBatchAsync(Acquire("node-2", T0.AddMinutes(1)), 20, timeout.Token);
+
+        leases.Select(l => l.Job.Id).ShouldBe(due.Skip(1).Select(j => j.Id));
+        await transaction.CommitAsync(ct);
+    }
 }

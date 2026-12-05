@@ -729,7 +729,8 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
     /// </summary>
     private Task<List<JobRow>> LockCandidatesAsync(string queue, IReadOnlyCollection<string> names, IReadOnlyCollection<string> roles, long now, IReadOnlyList<CandidatePart> parts, int take, CancellationToken cancellationToken, bool unlessTenants = false)
     {
-        var (table, column) = Table<JobRow>();
+        var mapping = Mapping<JobRow>();
+        var (table, column) = (mapping.Table, mapping.Column);
         var args = new List<object>();
         string P(object value)
         {
@@ -764,6 +765,9 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         var selects = new List<string>();
         foreach (var part in parts)
         {
+            // The claim index is named, not left to the optimizer: on another index (the job names) the plan would read and sort every job of
+            // those names, and keep each row it read locked until commit, so the other nodes would skip them all and claim nothing (#48).
+            var index = mapping.Index(part.Tenant is null ? "State,Queue,DueAt,Id" : "State,Queue,Tenant,DueAt,Id");
             var partWhere = where;
             if (part.Tenant is { } tenant)
             {
@@ -781,9 +785,10 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
                 var filter = $"{state} = {range.State} AND {partWhere}{range.Extra}";
                 selects.Add(Dialect switch
                 {
-                    // FORCESEEK keeps the plan on the (State, Queue, DueAt, Id) index, in order: a scan and a sort would lock every waiting job.
-                    SqlDialect.SqlServer => $"SELECT TOP ({limit}) * FROM {table} WITH (UPDLOCK, ROWLOCK, READPAST, FORCESEEK) WHERE {filter} ORDER BY {dueAt}, {id}",
-                    SqlDialect.PostgreSql or SqlDialect.MySql => $"SELECT * FROM {table} WHERE {filter} ORDER BY {dueAt}, {id} LIMIT {limit} FOR UPDATE SKIP LOCKED",
+                    // INDEX and FORCESEEK keep the plan on a seek of the claim index, in order: a scan and a sort would lock every waiting job.
+                    SqlDialect.SqlServer => $"SELECT TOP ({limit}) * FROM {table} WITH (UPDLOCK, ROWLOCK, READPAST, INDEX({index}), FORCESEEK) WHERE {filter} ORDER BY {dueAt}, {id}",
+                    SqlDialect.MySql => $"SELECT * FROM {table} FORCE INDEX ({index}) WHERE {filter} ORDER BY {dueAt}, {id} LIMIT {limit} FOR UPDATE SKIP LOCKED",
+                    SqlDialect.PostgreSql => $"SELECT * FROM {table} WHERE {filter} ORDER BY {dueAt}, {id} LIMIT {limit} FOR UPDATE SKIP LOCKED",
                     _ => $"SELECT * FROM {table} WHERE {filter} ORDER BY {dueAt}, {id} LIMIT {limit}",
                 });
             }
@@ -1508,18 +1513,24 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         var sql = db.GetService<ISqlGenerationHelper>();
         var table = sql.DelimitIdentifier(store.Name, store.Schema);
         var columns = entity.GetProperties().ToDictionary(p => p.Name, p => sql.DelimitIdentifier(p.GetColumnName(store)!), StringComparer.Ordinal);
+        var indexes = entity.GetIndexes().DistinctBy(IndexKey, StringComparer.Ordinal).ToDictionary(IndexKey, i => sql.DelimitIdentifier(i.GetDatabaseName(store)!), StringComparer.Ordinal);
         var inserted = entity.GetProperties().Where(p => p.ValueGenerated == ValueGenerated.Never).ToArray();
-        return new RowMapping(table, columns, inserted, $"INSERT INTO {table} ({string.Join(", ", inserted.Select(p => columns[p.Name]))}) VALUES ");
+        return new RowMapping(table, columns, indexes, inserted, $"INSERT INTO {table} ({string.Join(", ", inserted.Select(p => columns[p.Name]))}) VALUES ");
     }, Db);
 
     private static readonly ConditionalWeakTable<IModel, ConcurrentDictionary<Type, RowMapping>> Mappings = [];
 
-    /// <summary>A row type's delimited table and column names, the properties an INSERT writes and the start of that INSERT.</summary>
-    private sealed class RowMapping(string table, Dictionary<string, string> columns, IProperty[] inserted, string insertInto)
+    private static string IndexKey(IIndex index) => string.Join(",", index.Properties.Select(p => p.Name));
+
+    /// <summary>A row type's delimited table, column and index names, the properties an INSERT writes and the start of that INSERT.</summary>
+    private sealed class RowMapping(string table, Dictionary<string, string> columns, Dictionary<string, string> indexes, IProperty[] inserted, string insertInto)
     {
         public string Table { get; } = table;
 
         public Func<string, string> Column { get; } = property => columns[property];
+
+        /// <summary>The delimited name of the index on these properties, comma-separated in key order (<c>"State,Queue,DueAt,Id"</c>).</summary>
+        public Func<string, string> Index { get; } = properties => indexes[properties];
 
         public IProperty[] Inserted { get; } = inserted;
 
