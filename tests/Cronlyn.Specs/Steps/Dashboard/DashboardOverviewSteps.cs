@@ -30,6 +30,8 @@ public sealed partial class DashboardOverviewSteps(CronlynTestContext context, D
     [Given(@"^(\d+) executions of ""([^""]+)"" are running and (\d+) wait in the queue ""([^""]+)""$")]
     public async Task GivenRunningAndWaiting(int running, string name, int waiting, string queue)
     {
+        // A waiting job is claimable whatever its due time: at most `running` at a time keeps the started node from claiming the waiting ones.
+        context.RegisterJob(name, job => job.MaxConcurrency = running);
         await StoreRunningAsync(name, running);
         await StoreWaitingAsync(name, waiting, queue);
     }
@@ -395,12 +397,12 @@ public sealed partial class DashboardOverviewSteps(CronlynTestContext context, D
         }
     }
 
-    /// <summary>Due tomorrow: they wait in their queue, and no node claims them while the scenario's clock stands still.</summary>
+    /// <summary>Waiting in their queue: no node claims them while their job is unregistered or at its <c>MaxConcurrency</c>.</summary>
     private async Task StoreWaitingAsync(string name, int count, string queue)
     {
         var now = context.Clock.GetUtcNow();
         await ReplaySteps.StorageOf(context).EnqueueBatchAsync([.. Enumerable.Range(0, count).Select(_ =>
-            new NewJob { Id = new JobId(Guid.CreateVersion7(now)), JobName = name, State = JobState.Enqueued, Queue = queue, CreatedAt = now, DueAt = now.AddDays(1) })]);
+            new NewJob { Id = new JobId(Guid.CreateVersion7(now)), JobName = name, State = JobState.Enqueued, Queue = queue, CreatedAt = now, DueAt = now })]);
     }
 
     /// <summary>Stored already finished, in one batch: the counts are what the overview reads.</summary>
