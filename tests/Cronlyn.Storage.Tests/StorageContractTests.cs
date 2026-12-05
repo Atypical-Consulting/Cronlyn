@@ -1416,6 +1416,40 @@ public abstract class StorageContractTests
         (await h.Storage.QueryRecurringJobsAsync(null, null, 10, Ct)).Items.Select(r => r.Name).ShouldBe(["nightly"]);
     }
 
+    /// <summary>The 0.1 upgrade shim (remove in 0.3): the waiting jobs 0.1 wrote are cancelled by a CancelPrevious insert once a node has started.</summary>
+    [Fact]
+    public async Task Waiting_jobs_written_by_0_1_are_cancelled_by_a_CancelPrevious_insert_after_a_node_starts()
+    {
+        await using var h = await CreateAsync();
+        if (h.WriteLegacyWaitingJobsAsync is not { } toLegacy)
+        {
+            throw SkipException.ForSkip("Nothing stored by 0.1 to upgrade.");
+        }
+
+        var scheduled = Job(state: JobState.Scheduled, due: T0.AddHours(1)) with { RecurringJobName = "job", OccurrenceKey = "job@1" };
+        var enqueued = Job() with { RecurringJobName = "job", OccurrenceKey = "job@2" };
+        var finished = Job(state: JobState.Skipped) with { RecurringJobName = "job", OccurrenceKey = "job@3" };
+        foreach (var job in (NewJob[])[scheduled, enqueued, finished])
+        {
+            await h.Storage.EnqueueAsync(job, Ct);
+        }
+
+        await toLegacy("job");
+        await h.NewNode().HeartbeatAsync(new NodeInfo { NodeId = "node-1" }, T0, Ct); // a 0.2 node starts
+
+        var next = Job(created: T0.AddMinutes(5)) with { RecurringJobName = "job", OccurrenceKey = "job@4", Overlap = OverlapPolicy.CancelPrevious };
+        (await h.Storage.EnqueueAsync(next, Ct)).Created.ShouldBeTrue();
+
+        foreach (var id in (JobId[])[scheduled.Id, enqueued.Id])
+        {
+            var cancelled = await h.Storage.GetJobAsync(id, Ct);
+            (cancelled!.State, cancelled.FinishedAt).ShouldBe((JobState.Cancelled, (DateTimeOffset?)T0.AddMinutes(5)));
+        }
+
+        (await h.Storage.GetJobAsync(finished.Id, Ct))!.State.ShouldBe(JobState.Skipped);
+        (await h.Storage.GetJobAsync(next.Id, Ct))!.State.ShouldBe(JobState.Enqueued);
+    }
+
     // ---------------------------------------------------------------- logs, progress, audit
 
     [Fact]

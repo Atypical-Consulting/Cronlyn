@@ -27,6 +27,9 @@ public sealed class StorageHarness : IAsyncDisposable
     /// <summary>Writes a recurring job as 0.1 stored it (after the 0.2 migration, for EF Core); null for a provider with nothing to upgrade.</summary>
     internal Func<LegacyRecurringJob, Task>? WriteLegacyRecurringJobAsync { get; private init; }
 
+    /// <summary>Turns the stored waiting jobs of a recurring job into what 0.1 wrote; null for a provider whose layout 0.2 did not change.</summary>
+    internal Func<string, Task>? WriteLegacyWaitingJobsAsync { get; private init; }
+
     internal IJobStorage NewNode() => _newNode();
 
     private T Own<T>(T disposable) where T : IAsyncDisposable
@@ -120,6 +123,12 @@ public sealed class StorageHarness : IAsyncDisposable
             };
             await redis.HashSetAsync("{cronlyn}:rec:" + legacy.Name, [.. fields.Where(f => f.Value is not null).Select(f => new HashEntry(f.Key, f.Value))]);
             await redis.SetAddAsync("{cronlyn}:recs", legacy.Name);
+        },
+        // 0.1 kept no set of the waiting jobs of a recurring job.
+        WriteLegacyWaitingJobsAsync = async recurringJobName =>
+        {
+            await using var connection = await connect();
+            await connection.GetDatabase().KeyDeleteAsync("{cronlyn}:recwait:" + recurringJobName);
         },
     };
 

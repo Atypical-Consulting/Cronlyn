@@ -44,6 +44,8 @@ Every Cronlyn key starts with `{cronlyn}:`. The braces are a Redis hash tag: on 
 
 The trade-off: on a cluster, Cronlyn's data sits on one primary and its replicas. The cluster gives Cronlyn failover, not more capacity; share the cluster with your other data, or give Cronlyn a small primary of its own. A Redis Cluster has a single database, so do not use `defaultDatabase` with it.
 
+Upgrading from 0.1 needs no step on Redis. 0.2 keeps, for each recurring job, the set of its waiting (scheduled or enqueued) jobs, which a [`CancelPrevious`](scheduling.md#overlapping-runs) occurrence cancels; at each start, a 0.2 node adds the waiting jobs 0.1 wrote to those sets, in batches of 500 so Redis is never blocked for long. The recurring jobs 0.1 wrote are converted by their first query or write.
+
 After upgrading from 0.1, jobs already waiting appear in the `cronlyn.queue.*` gauges once they change state: the per-queue index those gauges read is kept from 0.2 on, and is not rebuilt for older jobs.
 
 ## EF Core migrations

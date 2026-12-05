@@ -513,6 +513,19 @@ internal static class RedisScripts
         return 0
         """;
 
+    /// <summary>
+    /// The 0.1 upgrade shim (remove in 0.3). ARGV: job ids. Puts each one that is still waiting (scheduled or enqueued) and has a recurring
+    /// job in <c>recwait:{rec}</c>, as the enqueue script does: 0.1 did not keep that set, so a CancelPrevious insert would miss its jobs.
+    /// </summary>
+    public const string IndexWaiting = """
+        local P = KEYS[1]
+        for _, id in ipairs(ARGV) do
+          local f = redis.call('HMGET', P .. 'job:' .. id, 'state', 'rec')
+          if (f[1] == '0' or f[1] == '1') and f[2] then redis.call('SADD', P .. 'recwait:' .. f[2], id) end
+        end
+        return 0
+        """;
+
     // Recurring jobs: a hash per name and its indexes. A 0.1 hash (no 'sched', no 'rev') is read as revision 1 and indexed by its next write;
     // the 0.1 set of names, 'recs', is moved into 'recnames' by the first query.
     private const string RecurringPrelude = """
