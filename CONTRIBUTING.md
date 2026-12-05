@@ -73,7 +73,7 @@ Releases are automated by [release-please](https://github.com/googleapis/release
 1. Every push to `main` updates a release pull request, "chore(main): release X", built from the Conventional Commits since the last release: before 1.0, `feat` bumps the minor version and `fix` the patch version, `build`, `ci`, `docs`, `test` and `chore` do not open one. The release pull request writes `CHANGELOG.md`, the version in `src/Directory.Build.props` and the install commands in the READMEs. Never edit those by hand.
 2. Merging it tags `vX.Y.Z`, creates the GitHub release, and the `publish` job builds, tests, packs, pushes every `.nupkg` and `.snupkg` to nuget.org, and attaches them to the GitHub release. The `demo-image` job pushes the demo's container image to `ghcr.io/atypical-consulting/cronlyn-demo`, tagged with the version and `latest`, for `linux/amd64` and `linux/arm64`.
 
-The first release is `0.1.0`, set with `release-as` in `release-please-config.json`; remove `release-as` once it is out, or every later release pull request stays at `0.1.0`. Its changelog starts at `bootstrap-sha` in the same file.
+The first release, `0.1.0`, was set with `release-as` in `release-please-config.json`, since removed. To force a version again, add `release-as` back for one release and remove it once that release is out, or every later release pull request stays at that version.
 
 ### One-time setup (maintainers)
 

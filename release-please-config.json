@@ -11,8 +11,7 @@
         "src/Directory.Build.props",
         "README.md",
         "src/Cronlyn.Templates/README.md"
-      ],
-      "release-as": "0.1.0"
+      ]
     }
   }
 }
