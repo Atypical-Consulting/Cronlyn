@@ -10,25 +10,33 @@ namespace Cronlyn.Tests;
 /// The retry time an alert delivery publishes (<see cref="AlertSender.NextRetryAt"/>) is never earlier than the timer it waits on, even when
 /// the clock moves while that timer is being armed: a test clock moved to the published time always fires the retry.
 /// </summary>
+/// <remarks>
+/// Nothing signals the publication itself (a hand-off between threads, not a wait on the clock), so the test spins on it, bounded, as
+/// <c>CronlynTestContext.WaitUntilIdleAsync</c> does on <c>AlertMonitor.IsBusy</c>; no fake time passes while it spins.
+/// </remarks>
 public class AlertSenderRetryTests
 {
     private static readonly DateTimeOffset Start = new(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
 
-    [Fact]
-    public async Task A_retry_fires_at_the_published_time_when_the_clock_moves_while_its_timer_is_armed()
+    [Theory]
+    [InlineData(false, 2)] // the clock reaches the retry time before the timer exists: the original stall
+    [InlineData(true, 1)] // the clock moves after the timer is armed, before the time is published
+    public async Task A_retry_fires_at_the_published_time_when_the_clock_moves_while_its_timer_is_armed(bool afterArming, int minutes)
     {
         var clock = new TestClock(Start);
         var endpoint = new FailOnceEndpoint(clock);
         var sender = new AlertSender(
-            new StubTransport(endpoint), new CronlynBuilder(new ServiceCollection(), isClient: false), new MovesWhileArming(clock), NullLogger<AlertSender>.Instance);
+            new StubTransport(endpoint),
+            new CronlynBuilder(new ServiceCollection(), isClient: false),
+            new MovesWhileArming(clock, TimeSpan.FromMinutes(minutes), afterArming),
+            NullLogger<AlertSender>.Instance);
 
         sender.Deliver(new AlertChannel("ops", AlertChannelType.Slack, new Uri("https://hooks.example.test/ops"), null), Message);
 
-        // The first post fails; the delivery arms its retry timer and publishes when it is due. Nothing signals the publication itself
-        // (a hand-off between threads, not a wait on the clock), so this spins on the condition, bounded.
+        // The first post fails; the delivery arms its retry timer, then publishes when it is due.
         var retry = await clock.TimerAsync(t => t.Due == AlertSender.RetryInterval, "the delivery arms its retry timer");
         SpinWait.SpinUntil(() => !sender.IsPosting, TimeSpan.FromSeconds(30)).ShouldBeTrue("the delivery never published a retry time later than now");
-        sender.NextRetryAt.ShouldBe(retry.ArmedAt + retry.Due);
+        sender.NextRetryAt!.Value.ShouldBeGreaterThanOrEqualTo(retry.ArmedAt + retry.Due);
 
         clock.SetUtcNow(sender.NextRetryAt!.Value);
 
@@ -38,8 +46,8 @@ public class AlertSenderRetryTests
 
     private static AlertMessage Message => new("failing", "incident-1", null, "sync-invoices", null, Start, null, "sync-invoices keeps failing");
 
-    /// <summary>Moves the clock by <see cref="AlertSender.RetryInterval"/> the first time a retry timer is created, before arming it.</summary>
-    private sealed class MovesWhileArming(TestClock clock) : TimeProvider
+    /// <summary>Moves the clock by <paramref name="by"/> the first time a retry timer is created, before or after arming it.</summary>
+    private sealed class MovesWhileArming(TestClock clock, TimeSpan by, bool afterArming) : TimeProvider
     {
         private int _moved;
 
@@ -53,12 +61,19 @@ public class AlertSenderRetryTests
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
-            if (dueTime == AlertSender.RetryInterval && Interlocked.Exchange(ref _moved, 1) == 0)
+            var move = dueTime == AlertSender.RetryInterval && Interlocked.Exchange(ref _moved, 1) == 0;
+            if (move && !afterArming)
             {
-                clock.Advance(AlertSender.RetryInterval);
+                clock.Advance(by);
             }
 
-            return clock.CreateTimer(callback, state, dueTime, period);
+            var timer = clock.CreateTimer(callback, state, dueTime, period);
+            if (move && afterArming)
+            {
+                clock.Advance(by);
+            }
+
+            return timer;
         }
     }
 
