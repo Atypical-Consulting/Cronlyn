@@ -67,6 +67,7 @@ The other pages are organised by feature. This one starts from what you want to 
 | Start and follow jobs from another service over HTTP | [Routes](api.md#routes) and [Remote client](api.md#remote-client) |
 | Run a job when Shopify, GitHub, Stripe or another system sends a webhook, once per delivery | [Trigger a job from a webhook](integrations.md#trigger-a-job-from-a-webhook) |
 | Run a job for each new ticket, row, mail or file of a system that cannot call a webhook | [Trigger a job by polling](integrations.md#trigger-a-job-by-polling) |
+| Process each file a partner drops in a folder once, even with several nodes | [Trigger a job when a file lands](integrations.md#trigger-a-job-when-a-file-lands) |
 | Send a job's result to an ERP or a partner API, retried until it is accepted | [Send a job's result](integrations.md#send-a-jobs-result) |
 
 ## Move from another scheduler
