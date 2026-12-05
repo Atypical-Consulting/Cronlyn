@@ -13,14 +13,20 @@
             <a href="audit" aria-current="@Current("audit")">Audit log</a>
         </nav>
         <div class="top-end">
-            @if (RendererInfo.IsInteractive)
-            {
-                <span class="live" title="The page reads the storage again every second">Live</span>
-            }
-            else
-            {
-                <span class="live live-off" title="Waiting for the live connection">Connecting</span>
-            }
+            @* One label shows at a time: Live (Connecting before the circuit starts), or, when App.razor.js marks the connection on
+               <html data-cronlyn-connection>, Reconnecting or Offline. The page cannot re-render while it is disconnected, so CSS switches them. *@
+            <span class="live@(RendererInfo.IsInteractive ? null : " live-off")" data-connection-indicator>
+                @if (RendererInfo.IsInteractive)
+                {
+                    <span class="live-on" title="The page reads the storage again every second">Live</span>
+                }
+                else
+                {
+                    <span class="live-on" title="Waiting for the live connection">Connecting</span>
+                }
+                <span class="live-reconnecting" title="The live connection dropped: the page tries to reconnect">Reconnecting</span>
+                <span class="live-lost" title="The page is not connected to the server and no longer updates">Offline</span>
+            </span>
             <button type="button" class="icon-btn theme" data-theme-toggle>
                 <span class="to-dark">@Ui.Icon("moon")<span class="sr-only">Switch to the dark theme</span></span>
                 <span class="to-light">@Ui.Icon("sun")<span class="sr-only">Switch to the light theme</span></span>

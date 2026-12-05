@@ -50,7 +50,7 @@ The home page opens with a **Needs attention** panel: jobs whose alert rules are
 
 ## Live activity
 
-When a job starts, succeeds or fails, the dashboard shows the new state without a page reload. An open page reads the storage again every second, so it also shows jobs run by other nodes or by another app. A refresh keeps the scroll position, the focus and what you are typing in a form. The top bar shows **Live** while the page is connected, and the number of pending approval requests you may see next to **Approvals**.
+When a job starts, succeeds or fails, the dashboard shows the new state without a page reload. An open page reads the storage again every second, so it also shows jobs run by other nodes or by another app. A refresh keeps the scroll position, the focus and what you are typing in a form. The top bar shows **Live** while the page is connected (**Reconnecting** while the connection is retried, **Offline** once it gives up or the session is paused), and the number of pending approval requests you may see next to **Approvals**. When the live connection drops (the app stops or restarts), a dialog says so and tries again on its own; if it gives up, **Retry** tries once more, and after a server restart **Reload the page** opens a fresh session.
 
 ## Reading the pages
 
