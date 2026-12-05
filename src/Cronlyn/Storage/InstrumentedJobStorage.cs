@@ -6,9 +6,14 @@ namespace Cronlyn.Storage;
 /// <summary>
 /// Times every storage call into <c>cronlyn.storage.duration</c>, and traces it as a <c>cronlyn.storage.&lt;operation&gt;</c> span when a trace is
 /// current (a job's execution, a request): the polling loop, which runs with no current activity, makes no span.
+/// A scoped storage (EF Core) runs its calls one at a time: they share the scope's DbContext, which runs one command at a time, and the
+/// dashboard's sidebar and page load at once in one scope.
 /// </summary>
-internal sealed class InstrumentedJobStorage(IJobStorage inner) : IJobStorage
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "SemaphoreSlim needs Dispose only once its AvailableWaitHandle is read; it never is.")]
+internal sealed class InstrumentedJobStorage(IJobStorage inner, bool oneAtATime = false) : IJobStorage
 {
+    private readonly SemaphoreSlim? _turn = oneAtATime ? new(1, 1) : null;
+
     internal IJobStorage Inner { get; } = inner;
 
     /// <summary>Wraps every registered <see cref="IJobStorage"/> in this decorator, keeping its lifetime (EF Core's storage is scoped).</summary>
@@ -31,10 +36,28 @@ internal sealed class InstrumentedJobStorage(IJobStorage inner) : IJobStorage
         var inner = descriptor.ImplementationInstance as IJobStorage
             ?? descriptor.ImplementationFactory?.Invoke(services) as IJobStorage
             ?? (IJobStorage)ActivatorUtilities.CreateInstance(services, descriptor.ImplementationType!);
-        return inner is InstrumentedJobStorage ? inner : new InstrumentedJobStorage(inner);
+        return inner is InstrumentedJobStorage ? inner : new InstrumentedJobStorage(inner, descriptor.Lifetime == ServiceLifetime.Scoped);
     }
 
-    private static async Task<T> RunAsync<T>(string operation, Func<Task<T>> call)
+    private async Task<T> RunAsync<T>(string operation, Func<Task<T>> call)
+    {
+        if (_turn is null)
+        {
+            return await TimeAsync(operation, call);
+        }
+
+        await _turn.WaitAsync();
+        try
+        {
+            return await TimeAsync(operation, call);
+        }
+        finally
+        {
+            _turn.Release();
+        }
+    }
+
+    private static async Task<T> TimeAsync<T>(string operation, Func<Task<T>> call)
     {
         var started = Stopwatch.GetTimestamp();
         using var activity = Activity.Current is null ? null : CronlynTelemetry.ActivitySource.StartActivity("cronlyn.storage." + operation, ActivityKind.Client);
@@ -63,7 +86,7 @@ internal sealed class InstrumentedJobStorage(IJobStorage inner) : IJobStorage
         }
     }
 
-    private static async Task RunAsync(string operation, Func<Task> call) => await RunAsync(operation, async () =>
+    private async Task RunAsync(string operation, Func<Task> call) => await RunAsync(operation, async () =>
     {
         await call();
         return true;
