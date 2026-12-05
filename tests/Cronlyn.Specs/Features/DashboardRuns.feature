@@ -21,7 +21,7 @@ Feature: Dashboard runs and dead letters
     And the "extract-invoice" row shows the state "Dead-lettered" with the code "CRN-LLM-INVALID-OUTPUT", the queue "default", the attempt "3", created "5 min ago" and the duration "4.2 s"
     And the "import-catalog" row shows the state "Succeeded", the queue "bulk", the attempt "1", created "10 min ago" and the duration "12 s"
     And the job name "extract-invoice" links to "/cronlyn/jobs/extract-invoice"
-    And the execution id of "extract-invoice" reads its first 8 and last 4 characters joined by "…" and links to "/cronlyn/executions/" followed by its id
+    And the execution id of "extract-invoice" reads its first 8 and last 4 characters joined by "…" and links to "/cronlyn/runs?run=" followed by its id
 
   Scenario: The state tabs count executions through Humanizer, with the exact value on hover
     And 2400 succeeded executions of "heartbeat"

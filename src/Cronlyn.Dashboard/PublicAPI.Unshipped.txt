@@ -286,7 +286,6 @@ Cronlyn.Dashboard.Internal.Job.WhyPanel.Recurring.set -> void
 Cronlyn.Dashboard.Internal.Job.WhyPanel.WhyPanel() -> void
 Cronlyn.Dashboard.Internal.PageHeader.Actions.get -> Microsoft.AspNetCore.Components.RenderFragment?
 Cronlyn.Dashboard.Internal.PageHeader.Actions.set -> void
-<<<<<<< HEAD
 ~override Cronlyn.Dashboard.Internal.Pages.WorkersPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override Cronlyn.Dashboard.Internal.WorkerSheet.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 Cronlyn.Dashboard.Internal.Pages.WorkersPage
@@ -386,7 +385,6 @@ Cronlyn.Dashboard.Internal.PageHeader.ChildContent.set -> void
 ~override Cronlyn.Dashboard.Internal.Overview.NextRuns.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override Cronlyn.Dashboard.Internal.Overview.QueuesPanel.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override Cronlyn.Dashboard.Internal.Overview.ThroughputPanel.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
-=======
 Cronlyn.Dashboard.Internal.ExecutionSheet
 Cronlyn.Dashboard.Internal.ExecutionSheet.ExecutionSheet() -> void
 ~override Cronlyn.Dashboard.Internal.ExecutionSheet.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
@@ -397,4 +395,3 @@ Cronlyn.Dashboard.Internal.ExecutionActions.CanWrite.get -> bool
 Cronlyn.Dashboard.Internal.ExecutionActions.CanWrite.set -> void
 Cronlyn.Dashboard.Internal.Pages.ExecutionPage.Run.get -> string?
 Cronlyn.Dashboard.Internal.Pages.ExecutionPage.Run.set -> void
->>>>>>> e31bd89 (feat(dashboard): open an execution in a side sheet and act on it, with the inverse in a toast)
