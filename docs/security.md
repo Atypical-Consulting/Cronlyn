@@ -26,7 +26,7 @@ builder.Services.AddCronlyn(cronlyn => cronlyn.AddSecurity(s =>
 | Permission | Name | Grants |
 | --- | --- | --- |
 | `JobsRead` | `jobs:read` | Open the dashboard; see jobs, executions, logs, failure explanations, diagnoses, queues, nodes and health; the MCP read tools and the API's `GET` routes (the audit log excepted) |
-| `JobsWrite` | `jobs:write` | Schedule, update, retry (one or in bulk), cancel (one or in bulk), trigger, pause and resume jobs, change schedules |
+| `JobsWrite` | `jobs:write` | Schedule, update, retry (one or in bulk), cancel (one or in bulk), trigger, pause and resume jobs, change and remove recurring jobs |
 | `JobsDelete` | `jobs:delete` | Delete jobs (one or in bulk) |
 | `ApprovalsDecide` | `approvals:decide` | Approve or reject approval requests, in the dashboard or with `ApprovalService` |
 | `AuditRead` | `audit:read` | Read the dashboard's [audit page](dashboard.md#audit-log) and `GET /v1/audit` |
@@ -43,7 +43,8 @@ Each action needs one permission:
 | `Cancel` | `jobs:write` | Cancel | `cancel_job`, `cancel_jobs` | `.../cancel` |
 | `Trigger` | `jobs:write` | Trigger, Backfill | `trigger_job`, `backfill_job` | `.../trigger`, `.../backfill` |
 | `Pause`, `Resume` | `jobs:write` | Pause, Resume (a recurring job or a queue) | `pause_job`, `pause_queue` (`resume: true`) | `.../pause`, `.../resume` |
-| `ChangeSchedule` | `jobs:write` | Change schedule | | |
+| `ChangeSchedule` | `jobs:write` | Change schedule | `schedule_job` on an existing recurring job | `PUT /v1/recurring-jobs/{name}` on an existing one |
+| `Unschedule` | `jobs:write` | Remove a recurring job | | |
 | `Delete` | `jobs:delete` | Delete | `delete_job` | `DELETE /v1/jobs/{id}`, `POST /v1/jobs/delete` |
 | `Approve`, `Reject` | `approvals:decide` | Approve, Reject | | `.../approve`, `.../reject`; in code, `ApprovalService.ApproveAsync`, `RejectAsync` |
 
@@ -140,6 +141,7 @@ Set at least `Authority`, `ClientId` and `ClientSecret` in the delegate, and reg
 | `Name` | The job's name; for a workflow's approval request, the workflow's name; `*` when a whole queue is paused or resumed |
 | `Queue` | The execution's queue, or for a job type or a recurring job the queue of its registration (`default` when none is set). Null when unknown: a recurring job that never ran, seen from an app that does not register it (a dashboard hosted apart from the workers), or a deleted execution in the audit log |
 | `Id` | The execution's id, when the action is about one execution |
+| `RecurringJobId` | The recurring job's id, when the action is about one recurring job (schedule, change, remove, pause, resume, trigger, backfill) |
 
 Write rules that fail closed: treat a null `Queue` as the most protected queue, as `job.Queue is not (null or "billing")` does above. `job.Queue != "billing"` would let anyone act on a billing recurring job whose queue Cronlyn cannot resolve.
 

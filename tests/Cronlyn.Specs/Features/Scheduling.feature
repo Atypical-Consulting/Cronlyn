@@ -10,6 +10,14 @@ Feature: Scheduling
     Then the enqueue call returns a job id
     And "send-welcome-email" has run 1 time
 
+  Scenario: Schedule a job that takes no payload for later
+    Given the current time is 2026-12-04T10:00:00Z
+    And "cleanup" takes no payload
+    When I schedule "cleanup" without a payload to run in 2 hours
+    Then the job state is "Scheduled"
+    When the clock advances to 2026-12-04T12:00:00Z
+    Then "cleanup" has run 1 time
+
   Scenario: Schedule a delayed job
     Given the current time is 2026-12-04T10:00:00Z
     When I schedule "send-reminder" to run in 2 hours
@@ -44,18 +52,18 @@ Feature: Scheduling
     When clocks go back on 2026-10-25
     Then "quarter-sync" runs 8 times during the repeated hour from 02:00 to 03:00 local time
 
-  Scenario Outline: An interval that does not divide its minute, hour or day is unrecognized
+  Scenario Outline: An interval that does not divide its minute, hour or day becomes a fixed interval
     Given no IChatClient is configured
     When I parse the schedule "<phrase>"
-    Then parsing fails with code "CRN-SCHED-UNRECOGNIZED"
+    Then the result is the interval "<interval>" with no cron
 
     Examples:
-      | phrase           |
-      | every 45 minutes |
-      | every 90 minutes |
-      | every 7 seconds  |
-      | every 5 hours    |
-      | every 24 hours   |
+      | phrase           | interval   |
+      | every 45 minutes | 00:45:00   |
+      | every 90 minutes | 01:30:00   |
+      | every 7 seconds  | 00:00:07   |
+      | every 5 hours    | 05:00:00   |
+      | every 24 hours   | 1.00:00:00 |
 
   Scenario Outline: Misfire policy after downtime
     Given "hourly-sync" runs with cron "0 * * * *"
@@ -65,10 +73,10 @@ Feature: Scheduling
     Then <runs> catch-up executions are created
 
     Examples:
-      | policy     | runs |
-      | Skip       | 0    |
-      | RunOnce    | 1    |
-      | RunAll     | 3    |
+      | policy  | runs |
+      | Skip    | 0    |
+      | RunOnce | 1    |
+      | RunAll  | 3    |
 
   Scenario Outline: An occurrence is misfired only when it is more than 1 minute late
     Given "hourly-sync" runs with cron "0 * * * *"
@@ -81,6 +89,50 @@ Feature: Scheduling
       | restart  | runs |
       | 11:01:00 | 1    |
       | 11:01:01 | 0    |
+
+  Scenario Outline: The misfire threshold can be set for the whole application
+    Given "hourly-sync" runs with cron "0 * * * *"
+    And the misfire threshold is 5 minutes
+    And the application was down from 10:59:00 to <restart>
+    And the misfire policy is "Skip"
+    When the application restarts
+    Then <runs> executions are created for the 11:00 occurrence
+
+    Examples:
+      | restart  | runs |
+      | 11:05:00 | 1    |
+      | 11:05:01 | 0    |
+
+  Scenario: The misfire threshold of a recurring job wins over the application's
+    Given the misfire threshold is 5 minutes
+    And "hourly-sync" runs with cron "0 * * * *" and a misfire threshold of 15 minutes
+    And the application was down from 10:59:00 to 11:14:00
+    And the misfire policy is "Skip"
+    When the application restarts
+    Then 1 executions are created for the 11:00 occurrence
+
+  Scenario: Allow overlapping runs
+    Given "hourly-sync" runs with cron "0 * * * *"
+    And "hourly-sync" has the overlap policy "Allow"
+    And the 10:00 run is still running at 11:00
+    When the 11:00 occurrence is due
+    Then the 11:00 occurrence starts at 11:00 while the 10:00 run is still running
+
+  Scenario: Buffer one occurrence while the previous run is still running
+    Given "hourly-sync" runs with cron "0 * * * *"
+    And "hourly-sync" has the overlap policy "BufferOne"
+    And the 10:00 run needs until 12:30
+    When the clock advances to 2026-12-04T13:00:00Z
+    Then the 11:00 occurrence started at 12:30
+    And the 12:00 occurrence is recorded as "Skipped"
+
+  Scenario: Cancel the previous run when the next occurrence is due
+    Given "hourly-sync" runs with cron "0 * * * *"
+    And "hourly-sync" has the overlap policy "CancelPrevious"
+    And the 10:00 run is still running at 11:00 and stops when it is cancelled
+    When the 11:00 occurrence is due
+    Then the 10:00 execution is "Cancelled"
+    And the 11:00 occurrence starts at 11:00, once the 10:00 run has stopped
 
   Scenario: A node polls the storage and heartbeats every second
     Given the current time is 2026-12-04T10:00:00Z
@@ -113,26 +165,6 @@ Feature: Scheduling
     When I pause "nightly-report" with a reason of 501 characters
     Then a CronlynException is thrown with code "CRN-INVALID-REQUEST"
     And "nightly-report" is not paused
-
-  Scenario: Skip a recurring job on given dates
-    Given the current time is 2026-12-24T12:00:00Z
-    And "nightly-report" runs with cron "0 2 * * *", except on 2026-12-25
-    When the clock advances to 2026-12-26T12:00:00Z
-    Then "nightly-report" has run 1 time
-    And the occurrence of 2026-12-25 is recorded as Skipped with the reason "holiday 2026-12-25"
-
-  Scenario: Skip a recurring job on the dates of a shared calendar
-    Given the current time is 2026-12-24T12:00:00Z
-    And the calendar "be-holidays" holds 2026-12-25 and 2027-01-01
-    And "nightly-report" runs with cron "0 2 * * *" in time zone "Europe/Brussels", except on the dates of "be-holidays"
-    When the clock advances to 2026-12-26T12:00:00Z
-    Then "nightly-report" has run 1 time
-    And the occurrence of 2026-12-25 is recorded as Skipped with the reason "holiday 2026-12-25 in calendar 'be-holidays'"
-
-  Scenario: A recurring job that names an unknown calendar does not start
-    Given "nightly-report" runs with cron "0 2 * * *", except on the dates of "be-holidays"
-    When the application tries to start
-    Then the start fails with a message naming the calendar "be-holidays"
 
   Scenario: Backfill a past range
     Given the current time is 2026-12-04T10:00:00Z

@@ -31,6 +31,7 @@ cronlyn.AddSyncInvoicesJob(job => job.Retry = RetryPolicy
 - `jitter: 0.2` varies each delay randomly by up to 20% either way: the first delay is between 1.6 and 2.4 seconds.
 - Every exception is retried, except those marked with `DoNotRetry`. Such an exception sends the job to `DeadLettered` at once, without retrying.
 - After the last attempt, the job is `DeadLettered`.
+- A retry that would fall in a time one of the job's [calendars](scheduling.md#holidays-and-calendars) blocks waits for the next allowed instant, whether the calendar skips or postpones.
 - LLM jobs have their own rules: a `CRN-LLM-*` failure sends the job to `DeadLettered` without retrying, and an attempt refused with HTTP 429 does not count; see [LLM jobs](llm-jobs.md#provider-rate-limits-http-429).
 
 Without `job.Retry`, a job uses 5 attempts, exponential from 2 seconds, with 20% jitter, and retries every exception.
@@ -228,15 +229,17 @@ foreach (var finding in diagnosis.Findings)
 }
 ```
 
-`DiagnoseAsync` answers from what storage holds, without changing anything. Asked for a job name, it looks at the recurring job, if any, and at the job's latest waiting execution (or its latest one); asked for an execution id, at that execution. Each finding names its check and says what it found, with the times and limits involved, the most blocking first. No finding means nothing holds the job back.
+`DiagnoseAsync` answers from what storage holds, without changing anything. Asked for a job name, it looks at the job's [recurring jobs](scheduling.md#recurring-jobs-and-their-ids), if any (each finding about one names its id), and at the job's latest waiting execution (or its latest one); asked for an execution id, at that execution. Each finding names its check and says what it found, with the times and limits involved, the most blocking first. No finding means nothing holds the job back.
 
 | Check | Found when |
 | --- | --- |
 | `Paused` | The recurring job is paused; the finding gives who paused it, when, and the reason |
 | `QueuePaused` | The job's [queue is paused](#pause-a-queue), with its reason |
-| `Misfired` | The recurring job's last occurrence has no execution: missed while no node was up, and not caught up by the [misfire policy](scheduling.md#misfires) |
+| `Misfired` | The recurring job's last occurrence has no execution: missed while no node was up, found later than its misfire threshold, and not caught up by the [misfire policy](scheduling.md#misfires) |
 | `OverlapSkipped` | The last occurrence was skipped because the previous run was still running |
-| `Holiday` | The last occurrence fell on a [date the job skips](scheduling.md#holidays-and-calendars) |
+| `CalendarSkipped` | The last occurrence fell on a time one of its [calendars](scheduling.md#holidays-and-calendars) skips |
+| `Postponed` | The execution, or the recurring job's last occurrence, is postponed by a calendar to a later time |
+| `Ended` | The recurring job has ended: its `EndAt` has passed or it reached its `MaxOccurrences` |
 | `NoLiveNode` | No node is alive, none has the roles the job requires, or none [claims its queue](storage-and-clustering.md#queues-per-node) |
 | `ConcurrencyLimit` | The job already runs its `MaxConcurrency` executions |
 | `RateLimit` | The job's [rate limit](#rate-limits) is reached for the current window, or held its last attempt back |

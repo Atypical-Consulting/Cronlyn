@@ -28,6 +28,30 @@ Feature: Natural language schedules
       | every weekday at 17:45 New York time | 45 17 * * 1-5 | America/New_York |
       | every Monday at noon UTC             | 0 12 * * 1    | UTC              |
 
+  Scenario Outline: Parse phrases cron needs extras for, without any LLM
+    Given no IChatClient is configured
+    When I parse the schedule "<phrase>"
+    Then the result is cron "<cron>" with time zone "UTC"
+
+    Examples:
+      | phrase                                     | cron        |
+      | on the second Monday of every month at 8am | 0 8 * * 1#2 |
+      | on the first Monday of every month at 8am  | 0 8 * * 1#1 |
+      | on the last day of every month at 18:00    | 0 18 L * *  |
+      | on the last Friday of every month at 17:00 | 0 17 * * 5L |
+
+  Scenario Outline: Parse intervals of days and weeks, without any LLM
+    Given the current time is 2026-12-04T10:00:00Z
+    And no IChatClient is configured
+    When I parse the schedule "<phrase>"
+    Then the result is the interval "<interval>" starting at <start> in time zone "<time zone>"
+
+    Examples:
+      | phrase                                         | interval    | start                     | time zone       |
+      | every 3 days at 09:00                          | 3.00:00:00  | 2026-12-05T09:00:00Z      | UTC             |
+      | every 2 weeks on Monday at 09:00               | 14.00:00:00 | 2026-12-07T09:00:00Z      | UTC             |
+      | every 2 weeks on Monday at 09:00 Brussels time | 14.00:00:00 | 2026-12-07T09:00:00+01:00 | Europe/Brussels |
+
   Scenario: Reject an ambiguous schedule
     Given no IChatClient is configured
     When I parse the schedule "twice a month"
@@ -41,11 +65,21 @@ Feature: Natural language schedules
 
   Scenario: Fall back to the LLM for a phrase the rules do not recognize
     Given an IChatClient is registered for the model alias "default"
-    And the model translates "on the first Monday of every month at 8am" to cron "0 8 1-7 * 1"
-    When I parse the schedule "on the first Monday of every month at 8am"
-    Then the result is cron "0 8 1-7 * 1"
+    And the model translates "on the 1st and the 15th of every month at 8am" to cron "0 8 1,15 * *"
+    When I parse the schedule "on the 1st and the 15th of every month at 8am"
+    Then the result is cron "0 8 1,15 * *"
     And the result includes the next 5 occurrences for confirmation
 
-  Scenario: Describe a cron expression in plain English
-    When I describe the cron "0 2 * * 0"
-    Then the description is "Every Sunday at 02:00"
+  Scenario Outline: Describe a cron expression in plain English
+    When I describe the cron "<cron>"
+    Then the description is "<description>"
+
+    Examples:
+      | cron        | description                                  |
+      | 0 2 * * 0   | Every Sunday at 02:00                        |
+      | 0 8 * * 1#2 | On the second Monday of every month at 08:00 |
+      | 0 18 L * *  | On the last day of every month at 18:00      |
+
+  Scenario: Describe a fixed interval in plain English
+    When I describe the schedule with the interval "00:45:00"
+    Then the description is "Every 45 minutes"

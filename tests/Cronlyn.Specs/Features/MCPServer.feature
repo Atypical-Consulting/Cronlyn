@@ -44,6 +44,30 @@ Feature: MCP server
     Then "send-reminder" is scheduled with the cron "0 9 * * 1-5"
     And the audit log records the authenticated caller's identity, the tool, the arguments and the result
 
+  Scenario: Schedule a recurring job with its own id and an interval
+    Given the current time is 2026-12-04T10:00:00Z
+    And the agent has the permission "jobs:write"
+    When the agent calls "schedule_job" for "send-reminder" with the recurring job id "reminder-42", the schedule { "interval": "00:45:00" } and the payload { "userId": 42 }
+    Then the response says "created"
+    And the recurring job "reminder-42" runs "send-reminder" every 45 minutes with the payload { "userId": 42 }
+    When the agent calls "schedule_job" for "send-reminder" with the recurring job id "reminder-42", the schedule { "interval": "00:45:00" } and the payload { "userId": 42 }
+    Then the response says "unchanged"
+
+  Scenario: A dry run lists the occurrences a calendar leaves
+    Given the current time is 2026-12-23T12:00:00Z
+    And the calendar "be-holidays" holds 2026-12-25 and 2027-01-01
+    And the agent has the permission "jobs:write"
+    When the agent calls "schedule_job" for "send-reminder" with the schedule { "cron": "0 9 * * *", "skipOn": "be-holidays" } and dryRun=true
+    Then nothing is scheduled
+    And the response lists the occurrences 2026-12-24T09:00:00Z, 2026-12-26T09:00:00Z, 2026-12-27T09:00:00Z, 2026-12-28T09:00:00Z and 2026-12-29T09:00:00Z
+
+  Scenario: An agent cannot move a recurring job id to another job type
+    Given the agent has the permission "jobs:write"
+    And the recurring job "customer-42" runs "send-reminder" with cron "0 6 * * *"
+    When the agent calls "schedule_job" for "generate-report" with the recurring job id "customer-42" and the schedule { "cron": "0 6 * * *" }
+    Then the call is refused with code "CRN-RECURRING-CONFLICT"
+    And the recurring job "customer-42" still runs "send-reminder"
+
   Scenario: Retry a dead-lettered job
     Given "sync-invoices" is dead-lettered
     And the agent has the permission "jobs:write"

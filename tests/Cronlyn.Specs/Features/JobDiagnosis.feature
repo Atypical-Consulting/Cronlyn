@@ -25,8 +25,25 @@ Feature: Job diagnosis
     And "nightly-report" runs with cron "0 2 * * *", except on 2026-12-25
     When the clock advances to 2026-12-25T12:00:00Z
     And I ask why "nightly-report" did not run
-    Then the diagnosis finds "Holiday"
-    And the "Holiday" finding says "The occurrence of 2026-12-25T02:00:00.0000000+00:00 was skipped: holiday 2026-12-25."
+    Then the diagnosis finds "CalendarSkipped"
+    And the "CalendarSkipped" finding says "The occurrence of 2026-12-25T02:00:00.0000000+00:00 was skipped: holiday 2026-12-25."
+
+  Scenario: An execution postponed by a calendar
+    Given the current time is 2026-12-04T22:30:00+01:00
+    And the calendar "quiet-hours" in time zone "Europe/Brussels" blocks every day between 22:00 and 07:00
+    And "send-sms" is postponed on "quiet-hours"
+    When "send-sms" is enqueued
+    And I ask why "send-sms" did not run
+    Then the diagnosis finds "Postponed"
+    And the "Postponed" finding says "The execution is postponed from 2026-12-04T21:30:00.0000000+00:00 to 2026-12-05T06:00:00.0000000+00:00: 22:00-07:00 in calendar 'quiet-hours'."
+
+  Scenario: A recurring job that has ended
+    Given the current time is 2026-12-04T10:00:00Z
+    And "daily-reminder" runs with cron "0 9 * * *" at most 3 times
+    When the clock advances to 2026-12-10T12:00:00Z
+    And I ask why "daily-reminder" did not run
+    Then the diagnosis finds "Ended"
+    And the "Ended" finding says "The recurring job 'daily-reminder' has ended: it reached its 3 occurrences."
 
   Scenario: A job over its rate limit
     Given the current time is 2026-12-04T10:00:00Z

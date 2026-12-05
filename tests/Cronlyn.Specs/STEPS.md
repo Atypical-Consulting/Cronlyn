@@ -7,6 +7,7 @@ A step text is bound **exactly once** in this project. Before adding a binding, 
 | Feature file | Work package | Step file(s) |
 | --- | --- | --- |
 | `Scheduling.feature` | CORE | `Steps/Core/` |
+| `RecurringJobs.feature`, `ScheduleKinds.feature`, `Calendars.feature` | CORE | `Steps/Core/` |
 | `ExecutionAndReliability.feature` | CORE | `Steps/Core/` |
 | `JobChaining.feature`, v1 scenarios (continuation, compensation) | CORE | `Steps/Core/` |
 | `JobChaining.feature`, `@v2` scenarios (fan-out/fan-in) | V2 | `Steps/V2/` |
