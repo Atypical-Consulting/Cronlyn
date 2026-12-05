@@ -195,8 +195,9 @@ internal sealed class InMemoryJobStorage : IJobStorage
                 .OrderBy(c => c.Priority).ThenBy(c => c.Job.DueAt).ThenBy(c => _jobs[c.Job.Id].Sequence)
                 .Select(c => c.Job)
                 .Where(j => WithinLimits(j, running, request.Limits))
+                // No lambda here may capture j: the closure would be allocated for every candidate, not only for overlap-policy ones.
                 .Where(j => _jobs[j.Id].Overlap is not (OverlapPolicy.BufferOne or OverlapPolicy.CancelPrevious)
-                    || !running.Any(r => r.RecurringJobName == j.RecurringJobName))
+                    || !running.Select(r => r.RecurringJobName).Contains(j.RecurringJobName, StringComparer.Ordinal))
                 .ToList();
             if (candidates.Count == 0)
             {
