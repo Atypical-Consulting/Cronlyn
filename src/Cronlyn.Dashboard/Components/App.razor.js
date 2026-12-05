@@ -1,10 +1,18 @@
 // Cronlyn dashboard: the dialog for a lost live connection (App.razor). blazor.web.js puts the connection's state in the dialog's class
 // (the CSS shows the matching block) and raises components-reconnect-state-changed on it; this script opens and closes the dialog,
-// moves the focus to the state's action and runs the buttons. Adapted from the Blazor Web App template's ReconnectModal.
+// moves the focus to the state's action, runs the buttons and marks the connection on <html> for the top bar's indicator. Adapted from
+// the Blazor Web App template's ReconnectModal.
 const dialog = document.getElementById('components-reconnect-modal');
 const states = ['show', 'hide', 'retrying', 'failed', 'rejected', 'paused', 'resume-failed'].map(s => `components-reconnect-${s}`);
 
+// <html data-cronlyn-connection>: the top bar's indicator (DashboardLayout.razor) reads Live, Reconnecting or Offline from it.
+const markConnection = state => {
+  const connection = state === 'hide' ? 'live' : state === 'show' || state === 'retrying' ? 'reconnecting' : 'lost';
+  document.documentElement.dataset.cronlynConnection = connection;
+};
+
 const setState = state => {
+  markConnection(state);
   dialog.classList.remove(...states);
   dialog.classList.add(`components-reconnect-${state}`);
 };
@@ -27,8 +35,12 @@ async function retry() {
   try {
     // true: reconnected, and blazor.web.js hides the dialog. false: the server answered but no longer holds this page's circuit.
     if (!await Blazor.reconnect()) {
-      if (await Blazor.resumeCircuit()) dialog.close();
-      else setState('rejected');
+      if (await Blazor.resumeCircuit()) {
+        markConnection('hide');
+        dialog.close();
+      } else {
+        setState('rejected');
+      }
     }
   } catch {
     // The server is still unreachable.
@@ -51,6 +63,7 @@ async function resume() {
 
 dialog.addEventListener('components-reconnect-state-changed', event => {
   const { state } = event.detail;
+  markConnection(state);
   if (state === 'hide') {
     document.removeEventListener('visibilitychange', retryWhenVisible);
     if (dialog.open) dialog.close();

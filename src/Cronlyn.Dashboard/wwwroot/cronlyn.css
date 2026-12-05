@@ -105,6 +105,13 @@ a.hint:hover { color: var(--cr-color-primary); }
 }
 .live::before { content: ''; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--cr-color-success); }
 .live-off::before { background: var(--cr-color-border-strong); }
+/* The connection state App.razor.js sets on <html>: the label changes, not only the dot. */
+.live-reconnecting, .live-lost { display: none; }
+:root[data-cronlyn-connection="reconnecting"] .live-on, :root[data-cronlyn-connection="lost"] .live-on { display: none; }
+:root[data-cronlyn-connection="reconnecting"] .live-reconnecting, :root[data-cronlyn-connection="lost"] .live-lost { display: inline; }
+:root[data-cronlyn-connection="reconnecting"] .live::before { background: var(--cr-color-border-strong); }
+:root[data-cronlyn-connection="lost"] .live { color: var(--cr-color-error); }
+:root[data-cronlyn-connection="lost"] .live::before { background: var(--cr-color-error); }
 .icon-btn {
   display: inline-grid; place-items: center; width: 2.25rem; height: 2.25rem; padding: 0;
   border: 1px solid var(--cr-color-border); border-radius: var(--cr-radius-md);

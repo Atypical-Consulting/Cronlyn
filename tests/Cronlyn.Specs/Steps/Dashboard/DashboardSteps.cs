@@ -405,6 +405,15 @@ public sealed class DashboardSteps(CronlynTestContext context, DashboardDriver d
         => ReconnectDialog().QuerySelectorAll("button").Select(b => b.TextContent.Trim()).Distinct().Order(StringComparer.Ordinal)
             .ShouldBe(QuotedTexts(actions).Order(StringComparer.Ordinal));
 
+    [Then(@"^the top bar's connection indicator has the labels (.+) next to its live one$")]
+    public void ThenTheConnectionIndicatorHasTheLabels(string labels)
+    {
+        // The page is prerendered before the circuit starts, so its live label reads "Connecting"; App.razor.js shows the others.
+        var indicator = new HtmlParser().ParseDocument(dashboard.Html!).QuerySelector("[data-connection-indicator]")
+            ?? throw new InvalidOperationException($"The top bar has no connection indicator:\n{dashboard.Html}");
+        indicator.Children.Select(label => label.TextContent.Trim()).ShouldBe(["Connecting", .. QuotedTexts(labels)]);
+    }
+
     private IElement ReconnectDialog()
         => new HtmlParser().ParseDocument(dashboard.Html!).GetElementById("components-reconnect-modal")
             ?? throw new InvalidOperationException($"The page has no reconnect dialog:\n{dashboard.Html}");

@@ -44,6 +44,7 @@ Feature: Dashboard
     Then the page holds the dialog "components-reconnect-modal" and loads its script from the dashboard's static assets
     And the dialog says "Reconnecting to the server", "The connection is lost", "The server restarted", "Session paused" and "The session could not be resumed"
     And the dialog offers "Retry", "Reload the page" and "Resume"
+    And the top bar's connection indicator has the labels "Reconnecting" and "Offline" next to its live one
 
   Scenario: See an execution's logs and progress
     Given "import-catalog" logs through ILogger and reports 40% progress
