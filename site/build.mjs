@@ -218,12 +218,16 @@ write('index.html', read(path.join(SITE, 'index.html')).replaceAll('{{version}}'
   (_, cls, lang, code) => highlight(unesc(code), lang).replace('class="shiki', `class="${cls ? cls.slice(8, -1) + ' ' : ''}shiki`)));
 
 // ---------------------------------------------------------------- docs
-// Navigation follows the Documentation table of docs/index.md, Overview first.
+// Navigation follows the Documentation tables of docs/index.md: one menu section per H3 above a table, Overview first.
 const indexSrc = read(path.join(DOCS, 'index.md'));
-const order = [['index.md', 'Overview']];
-for (const m of indexSrc.matchAll(/^\|\s*\[([^\]]+)\]\(([\w-]+\.md)\)\s*\|/gm)) order.push([m[2], m[1]]);
+const order = [['index.md', 'Overview', 'Start']];
+let section = 'Start';
+for (const m of indexSrc.matchAll(/^### (.+)$|^\|\s*\[([^\]]+)\]\(([\w-]+\.md)\)\s*\|/gm)) {
+  if (m[1]) section = m[1].trim();
+  else order.push([m[3], m[2], section]);
+}
 const allDocs = fs.readdirSync(DOCS).filter((f) => f.endsWith('.md'));
-for (const f of allDocs) if (!order.some(([o]) => o === f)) order.push([f, f.replace(/\.md$/, '')]);
+for (const f of allDocs) if (!order.some(([o]) => o === f)) order.push([f, f.replace(/\.md$/, ''), 'Other']);
 
 const docLink = (href) => {
   if (/^(https?:|mailto:|#)/.test(href)) return href;
@@ -233,6 +237,7 @@ const docLink = (href) => {
   if (p === 'architecture/cronlyn.html') return '../architecture/index.html' + h;
   if (p === 'llms.txt') return 'llms.txt' + h;
   if (p === '../CHANGELOG.md') return 'changelog.html' + h;
+  if (p.startsWith('images/')) return p + h;
   return `${REPO}/blob/main/${path.posix.normalize('docs/' + p)}${h}`; // anything outside docs: the repository
 };
 const docsMd = markdown({ rewrite: docLink });
@@ -264,6 +269,10 @@ const ICONS = {
   'llm-jobs.md': '<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15v4M17 17h4"/>',
   'mcp.md': '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/>',
   'api.md': '<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5a2 2 0 0 1 2-2 2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/>',
+  'guides.md': '<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/>',
+  'from-hangfire.md': '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
+  'from-quartz.md': '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
+  'from-tickerq.md': '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
   'testing.md': '<path d="M9 3h6"/><path d="M10 3v6.5L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9.5V3"/><path d="M7 15h10"/>',
   'production.md': '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
   'troubleshooting.md': '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="m4.93 4.93 4.24 4.24M14.83 9.17l4.24-4.24M14.83 14.83l4.24 4.24M9.17 14.83l-4.24 4.24"/>',
@@ -275,7 +284,8 @@ const ICONS = {
   page: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h6"/><path d="M16 13H8M16 17H8M10 9H8"/>',
 };
 const icon = (key) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[key] ?? ICONS.page}</svg>`;
-const side = (current) => `<ol>${order.map(([g, l]) => `<li><a href="${g.replace(/\.md$/, '.html')}"${g === current ? ' aria-current="page"' : ''}>${icon(g)}${esc(l)}</a></li>`).join('')}</ol>
+const sections = [...new Set(order.map(([, , sec]) => sec))];
+const side = (current) => sections.map((sec) => `<p class="side__k">${esc(sec)}</p><ol>${order.filter(([, , s]) => s === sec).map(([g, l]) => `<li><a href="${g.replace(/\.md$/, '.html')}"${g === current ? ' aria-current="page"' : ''}>${icon(g)}${esc(l)}</a></li>`).join('')}</ol>`).join('') + `
     <p class="side__k">Also</p><ol><li><a href="../tutorial/index.html">${icon('tutorial')}Tutorial</a></li><li><a href="../architecture/index.html">${icon('architecture')}Architecture</a></li><li><a href="changelog.html"${current === 'changelog' ? ' aria-current="page"' : ''}>${icon('changelog')}Changelog</a></li><li><a href="llms.txt">${icon('page')}llms.txt</a></li></ol>`;
 const pager = (i) => {
   const prev = order[i - 1], next = order[i + 1];
@@ -306,6 +316,7 @@ order.forEach(([f, label], i) => {
 }
 // llms.txt: verbatim next to the raw pages, and at the root with links pointing into docs/.
 copy(path.join(DOCS, 'llms.txt'), 'docs/llms.txt');
+copy(path.join(DOCS, 'images'), 'docs/images');
 // llms-full.txt: every docs page in the order of the docs menu, for a reader that wants it all in one request.
 write('llms-full.txt', `# Cronlyn documentation, full text\n\n> Every page of ${BASE_URL}docs/, in the order of its menu. Version ${VERSION}.\n\n`
   + order.map(([f]) => `<!-- docs/${f} -->\n\n${readDoc(f).trim()}\n`).join('\n---\n\n'));
