@@ -308,7 +308,7 @@ public abstract class StorageContractTests
     }
 
     [Fact]
-    public async Task A_CancelPrevious_occurrence_cancels_the_waiting_jobs_and_asks_the_running_one_to_stop()
+    public async Task A_CancelPrevious_occurrence_cancels_the_waiting_jobs_counts_them_and_asks_the_running_one_to_stop()
     {
         await using var h = await CreateAsync();
         var running = Job() with { RecurringJobName = "job", OccurrenceKey = "job@1", Overlap = OverlapPolicy.CancelPrevious };
@@ -324,7 +324,7 @@ public abstract class StorageContractTests
         }
 
         var next = Job(created: T0.AddMinutes(5)) with { RecurringJobName = "job", OccurrenceKey = "job@5", Overlap = OverlapPolicy.CancelPrevious };
-        (await h.Storage.EnqueueAsync(next, Ct)).Created.ShouldBeTrue();
+        (await h.Storage.EnqueueAsync(next, Ct)).ShouldBe(new EnqueueResult(next.Id, true, 2)); // the 2 waiting jobs, for the throughput
 
         foreach (var id in (JobId[])[scheduled.Id, enqueued.Id])
         {

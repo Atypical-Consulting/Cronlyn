@@ -119,7 +119,8 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             return new EnqueueResult(existingKey, false);
         }
 
-        var state = job.State != JobState.Skipped && await OverlapsAsync(job, cancellationToken) ? JobState.Skipped : job.State;
+        var (skipped, cancelled) = job.State != JobState.Skipped ? await OverlapsAsync(job, cancellationToken) : (false, 0);
+        var state = skipped ? JobState.Skipped : job.State;
 
         var row = new JobRow
         {
@@ -163,42 +164,42 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         {
             // Another node inserted the same occurrence first.
             return new EnqueueResult(await FindByOccurrenceAsync(job.OccurrenceKey, cancellationToken)
-                ?? throw new InvalidOperationException($"Could not insert the job for occurrence '{job.OccurrenceKey}'."), false);
+                ?? throw new InvalidOperationException($"Could not insert the job for occurrence '{job.OccurrenceKey}'."), false, cancelled);
         }
 
         await InsertTagsAsync(id, job.Tags, cancellationToken);
-        return new EnqueueResult(job.Id, true);
+        return new EnqueueResult(job.Id, true, cancelled);
     }
 
     /// <summary>
-    /// Applies the job's overlap policy to the other jobs of its recurring job; true when the job is to be inserted Skipped. CancelPrevious
-    /// cancels the waiting ones and asks the running ones to stop in one UPDATE, each row as it is when the UPDATE reaches it (a job claimed
-    /// meanwhile gets the request).
+    /// Applies the job's overlap policy to the other jobs of its recurring job: whether the job is to be inserted Skipped, and how many waiting
+    /// jobs it cancelled. CancelPrevious cancels the waiting ones, then asks the running ones to stop, each row as it is when its UPDATE reaches
+    /// it (a job claimed before the first UPDATE gets the request from the second).
     /// </summary>
-    private async Task<bool> OverlapsAsync(NewJob job, CancellationToken cancellationToken)
+    private async Task<(bool Skipped, int Cancelled)> OverlapsAsync(NewJob job, CancellationToken cancellationToken)
     {
         if (job.RecurringJobName is not { } name || job.Overlap is null or OverlapPolicy.Allow)
         {
-            return false;
+            return (false, 0);
         }
 
         var others = Jobs.Where(j => j.RecurringJobName == name);
         switch (job.Overlap)
         {
             case OverlapPolicy.Skip:
-                return await others.AnyAsync(j => j.State == JobState.Running, cancellationToken);
+                return (await others.AnyAsync(j => j.State == JobState.Running, cancellationToken), 0);
             case OverlapPolicy.BufferOne:
-                return await others.AnyAsync(j => j.State == JobState.Running, cancellationToken)
-                       && await others.AnyAsync(j => j.Overlap == OverlapPolicy.BufferOne && (j.State == JobState.Scheduled || j.State == JobState.Enqueued), cancellationToken);
+                return (await others.AnyAsync(j => j.State == JobState.Running, cancellationToken)
+                        && await others.AnyAsync(j => j.Overlap == OverlapPolicy.BufferOne && (j.State == JobState.Scheduled || j.State == JobState.Enqueued), cancellationToken), 0);
             default: // CancelPrevious
                 long? at = Ticks(job.CreatedAt);
+                var cancelled = await Db.Set<JobRow>()
+                    .Where(j => j.RecurringJobName == name && (j.State == JobState.Scheduled || j.State == JobState.Enqueued))
+                    .ExecuteUpdateAsync(s => s.SetProperty(j => j.State, JobState.Cancelled).SetProperty(j => j.FinishedAt, at), cancellationToken);
                 await Db.Set<JobRow>()
-                    .Where(j => j.RecurringJobName == name && (j.State == JobState.Scheduled || j.State == JobState.Enqueued || j.State == JobState.Running))
-                    .ExecuteUpdateAsync(s => s
-                        .SetProperty(j => j.State, j => j.State == JobState.Running ? JobState.Running : JobState.Cancelled)
-                        .SetProperty(j => j.FinishedAt, j => j.State == JobState.Running ? j.FinishedAt : at)
-                        .SetProperty(j => j.CancelRequested, j => j.State == JobState.Running || j.CancelRequested), cancellationToken);
-                return false;
+                    .Where(j => j.RecurringJobName == name && j.State == JobState.Running)
+                    .ExecuteUpdateAsync(s => s.SetProperty(j => j.CancelRequested, true), cancellationToken);
+                return (false, cancelled);
         }
     }
 

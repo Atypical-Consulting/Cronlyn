@@ -119,26 +119,28 @@ internal static class RedisScripts
           if #del > 0 then redis.call('HDEL', P .. 'job:' .. id, unpack(del)) end
           index(id, j)
         end
-        -- Applies the job's overlap policy to the other jobs of its recurring job; true when the job is to be inserted Skipped.
+        -- Applies the job's overlap policy to the other jobs of its recurring job: true when the job is to be inserted Skipped, and how many
+        -- waiting jobs it cancelled.
         local function overlaps(rec, ov, created)
-          if not rec or not ov or ov == '1' then return false end
+          if not rec or not ov or ov == '1' then return false, 0 end
           local running = P .. 'running:rec:' .. rec
-          if ov == '0' then return redis.call('SCARD', running) > 0 end
+          if ov == '0' then return redis.call('SCARD', running) > 0, 0 end
           local waiting = redis.call('SMEMBERS', P .. 'recwait:' .. rec)
           if ov == '2' then
-            if redis.call('SCARD', running) == 0 then return false end
+            if redis.call('SCARD', running) == 0 then return false, 0 end
             for _, id in ipairs(waiting) do
-              if redis.call('HGET', P .. 'job:' .. id, 'ov') == '2' then return true end
+              if redis.call('HGET', P .. 'job:' .. id, 'ov') == '2' then return true, 0 end
             end
-            return false
+            return false, 0
           end
           -- CancelPrevious: the waiting jobs are cancelled, the running ones asked to stop.
+          local cancelled = 0
           for _, id in ipairs(waiting) do
             local w = load(id)
-            if w then update(id, w, { state = '6', finished = created }) end
+            if w then update(id, w, { state = '6', finished = created }); cancelled = cancelled + 1 end
           end
           for _, id in ipairs(redis.call('SMEMBERS', running)) do redis.call('HSET', P .. 'job:' .. id, 'cancel', '1') end
-          return false
+          return false, cancelled
         end
         local function enqueue(job)
           local occ, idem = nn(job.occ), nn(job.idem)
@@ -179,7 +181,12 @@ internal static class RedisScripts
             redis.call('ZADD', P .. 'tenants:' .. j.queue, 'NX', 0, j.tenant)
             redis.call('ZADD', P .. 'tenants:' .. j.queue, 'NX', 0, '')
           end
-          if j.state ~= '4' and overlaps(j.rec, j.ov, j.created) then j.state = '4' end
+          local cancelled = 0
+          if j.state ~= '4' then
+            local skip, n = overlaps(j.rec, j.ov, j.created)
+            cancelled = n
+            if skip then j.state = '4' end
+          end
           if j.state == '4' then j.finished = j.created; changed(j.id .. ':f', j.created) end
           local fields = {}
           for k, v in pairs(j) do fields[#fields + 1] = k; fields[#fields + 1] = v end
@@ -189,7 +196,7 @@ internal static class RedisScripts
           tag(j.id, j)
           if occ then redis.call('SET', P .. 'occ:' .. occ, j.id) end
           index(j.id, j)
-          return { j.id, 1 }
+          return { j.id, 1, cancelled }
         end
         local function delete(id)
           local j = load(id)
@@ -214,12 +221,13 @@ internal static class RedisScripts
 
         """;
 
-    /// <summary>ARGV[1]: the job as JSON. Returns { id, created (0|1) }.</summary>
+    /// <summary>ARGV[1]: the job as JSON. Returns { id, created (0|1) }, plus the count of waiting jobs it cancelled when it was created.</summary>
     public const string Enqueue = Prelude + "return enqueue(cjson.decode(ARGV[1]))";
 
     /// <summary>
     /// ARGV[1]: the jobs as a JSON array. Checks every id first (a script that fails half-way keeps its writes), then enqueues each in order.
-    /// Returns { id1, created1, id2, created2, ... }, or { id } of the first job that already exists or appears twice, with nothing stored.
+    /// Returns { id1, created1, cancelled1, id2, created2, cancelled2, ... } (cancelled: the waiting jobs each one cancelled), or { id } of the
+    /// first job that already exists or appears twice, with nothing stored.
     /// </summary>
     public const string EnqueueBatch = Prelude + """
         local jobs = cjson.decode(ARGV[1])
@@ -233,6 +241,7 @@ internal static class RedisScripts
           local r = enqueue(job)
           out[#out + 1] = r[1]
           out[#out + 1] = r[2]
+          out[#out + 1] = r[3] or 0
         end
         return out
         """;

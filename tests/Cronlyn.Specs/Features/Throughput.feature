@@ -39,6 +39,16 @@ Feature: Throughput
     And the 13:39 bucket has 1 Skipped
     And the 13:40 bucket has 1 Succeeded and 1 Skipped
 
+  Scenario: A waiting occurrence cancelled by the overlap policy CancelPrevious counts as Cancelled
+    Given the current time is 2026-12-05T13:37:30Z
+    And "minute-sync" runs with cron "* * * * *"
+    And "minute-sync" has the overlap policy "CancelPrevious"
+    And no worker is free
+    When the throughput of the last hour is read at 13:40:30
+    Then the 13:38 bucket has 0 executions
+    And the 13:39 bucket has 1 Cancelled
+    And the 13:40 bucket has 1 Cancelled
+
   Scenario: A failed attempt with a retry left is not counted, its final outcome is
     Given the current time is 2026-12-05T13:38:00Z
     And "import-order" fails its first attempt at 13:39:10 and succeeds on its retry at 13:40:10

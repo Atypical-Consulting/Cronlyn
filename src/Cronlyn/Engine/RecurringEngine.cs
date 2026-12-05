@@ -412,7 +412,7 @@ internal sealed partial class RecurringEngine(
             state = (await storage.GetJobAsync(result.Id, cancellationToken))?.State ?? state;
         }
 
-        throughput.CountCreated(occurrenceJob with { State = state }, result.Created);
+        throughput.CountCreated(occurrenceJob with { State = state }, result);
         if (overlap == OverlapPolicy.CancelPrevious && occurrenceJob.State != JobState.Skipped)
         {
             cancelPrevious(recurring.Name);
