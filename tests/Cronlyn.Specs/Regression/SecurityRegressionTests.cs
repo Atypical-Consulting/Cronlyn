@@ -124,10 +124,10 @@ public sealed class SecurityRegressionTests
     /// <summary>
     /// An app with the dashboard, the MCP endpoint and an endpoint of its own (<c>/app</c>) that requires an authenticated user, whose only
     /// authentication scheme is Cronlyn's API keys (when <paramref name="apiKeys"/> is set). <paramref name="configure"/> false: no
-    /// <c>cronlyn.Security</c> at all.
+    /// <c>cronlyn.Security</c> at all. <paramref name="middleware"/> runs before the Cronlyn endpoints.
     /// </summary>
     internal static async Task<WebApplication> WebAppAsync(
-        IConfiguration? apiKeys, Action<CronlynSecurityBuilder>? security, bool configure = true)
+        IConfiguration? apiKeys, Action<CronlynSecurityBuilder>? security, bool configure = true, Action<IApplicationBuilder>? middleware = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         builder.WebHost.UseTestServer();
@@ -153,6 +153,7 @@ public sealed class SecurityRegressionTests
         });
 
         var app = builder.Build();
+        middleware?.Invoke(app);
         app.MapCronlynDashboard();
         app.MapCronlynMcp();
         app.MapCronlynApi();
@@ -169,6 +170,6 @@ public sealed class SecurityRegressionTests
             new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, "/cronlyn/mcp"), TransportMode = HttpTransportMode.StreamableHttp },
             http,
             ownsHttpClient: true);
-        return await McpClient.CreateAsync(transport);
+        return await McpClient.CreateAsync(transport, Support.CronlynTestContext.McpClientOptions);
     }
 }

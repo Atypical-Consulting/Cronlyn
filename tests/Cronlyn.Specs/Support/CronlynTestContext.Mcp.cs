@@ -164,6 +164,14 @@ public sealed partial class CronlynTestContext
         return http;
     }
 
+    /// <summary>
+    /// The options of every MCP client a scenario connects. Its first request, <c>server/discover</c>, gets no probe timeout of its own (the SDK
+    /// default is 5 seconds, in real time): on a loaded run the host's first answer can come later, and a probe that expires once the answer's
+    /// headers are sent fails the connection ("POST response completed without a reply") instead of falling back. The 60-second connect timeout
+    /// still applies.
+    /// </summary>
+    public static McpClientOptions McpClientOptions => new() { DiscoverProbeTimeout = Timeout.InfiniteTimeSpan };
+
     /// <summary>The official MCP client, connected over Streamable HTTP as the test agent.</summary>
     public async Task<McpClient> GetMcpClientAsync()
     {
@@ -177,7 +185,7 @@ public sealed partial class CronlynTestContext
             new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, McpPattern), TransportMode = HttpTransportMode.StreamableHttp },
             http,
             ownsHttpClient: true);
-        return _mcpClient = await McpClient.CreateAsync(transport);
+        return _mcpClient = await McpClient.CreateAsync(transport, McpClientOptions);
     }
 
     /// <summary>A new MCP client authenticated with <paramref name="token"/> (for example <see cref="OtherAgentToken"/>); the caller disposes it.</summary>
@@ -188,7 +196,7 @@ public sealed partial class CronlynTestContext
             new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, McpPattern), TransportMode = HttpTransportMode.StreamableHttp },
             http,
             ownsHttpClient: true);
-        return await McpClient.CreateAsync(transport);
+        return await McpClient.CreateAsync(transport, McpClientOptions);
     }
 
     /// <summary>Calls an MCP tool as the test agent. A refused call is a result with <c>IsError</c>, not an exception.</summary>
