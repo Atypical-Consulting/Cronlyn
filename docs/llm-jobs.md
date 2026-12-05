@@ -121,7 +121,7 @@ The estimate is recorded whether or not a queue has a limit, for every call to a
 - each attempt's metadata carries `llm.cost`, the estimated cost of its calls (invariant culture, for example `0.000125`), and `llm.currency`, the price's currency (`EUR`). A call of 10 input and 10 output tokens at 2.50 and 10 EUR per million costs 0.000125 EUR;
 - the spend of every LLM job, per UTC day and currency, is added up in storage and kept for 32 days.
 
-The [dashboard](dashboard.md#llm-cost) shows both: an execution's cost and tokens on its page, and the spend of the last 7 UTC days on the jobs page.
+The [dashboard](dashboard.md#llm-cost) shows both: an execution's cost and tokens per attempt in its sheet, and the spend of the last 7 UTC days on the jobs page.
 
 ## Model fallback
 

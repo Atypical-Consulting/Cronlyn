@@ -60,7 +60,7 @@ Every page has its own address under the dashboard's path, and the sidebar group
 | Govern | Approvals | `/cronlyn/approvals` | The pending [approval requests](#actions) |
 | Govern | Audit log | `/cronlyn/audit` | Every action, newest first; see [Audit log](#audit-log) |
 
-A job keeps its page at `/cronlyn/jobs/<job name>`, an execution at `/cronlyn/executions/<id>` and a request at `/cronlyn/approvals/<id>`.
+A job keeps its page at `/cronlyn/jobs/<job name>` and a request at `/cronlyn/approvals/<id>`. An execution opens in a [side sheet](#execution-sheet) over the page it was opened from, with `?run=<id>` in the address; `/cronlyn/executions/<id>` shows the execution's job page with its sheet open.
 
 The executions list used to be the dashboard's root. An old link still works: `/cronlyn?state=DeadLettered` answers a redirect to `/cronlyn/dead-letters` (the other criteria kept, the state dropped), and any other root address with a filter (`name`, `state`, `queue`, `tag`, `from`, `to`, `cursor`) to `/cronlyn/runs` with the same query. The redirect comes after the sign-in, so it never shows a signed-out user where a link leads.
 
@@ -107,13 +107,13 @@ When a job starts, succeeds or fails, the dashboard shows the new state without 
 
 - Each of the 8 states has its colour, its icon and a plain name: Scheduled, Enqueued, Running, Succeeded, Skipped, Expired, Cancelled, Dead-lettered. Running is the only one that moves, and it stops moving when the system asks for reduced motion.
 - Times are relative ("2 min ago", "in 4 h 32 min"); hover one to see the exact UTC time. Log lines keep their UTC clock time. Every execution shows how long it ran, or has been running.
-- Every page below a page of the sidebar has a breadcrumb (**Runs › job › Execution**, **Approvals › Request #3**), and the browser tab names the page.
+- Every page below a page of the sidebar has a breadcrumb (**Runs › job**, **Approvals › Request #3**), and the browser tab names the page.
 - An execution's payload is folded under **Payload**, shown only to users with `jobs:write` (others see `[REDACTED]`); see [Payloads](security.md#payloads).
-- An execution's page shows its tags, and each attempt's [run report](jobs.md#run-report): the summary and the named metrics the job recorded, secrets in the summary redacted.
+- An execution's sheet shows its tags, and the latest [run report](jobs.md#run-report): the summary and the named metrics the job recorded, secrets in the summary redacted.
 - A stack trace is folded under **Stack trace**, with redacted secrets and file paths cut to their last folder (`…/Billing/Invoices.cs:line 42`). **Show full file paths** reveals the paths as the exception recorded them.
 - The dashboard follows the system's light or dark setting. The button at the right of the top bar switches theme; the choice is kept in the browser (`localStorage`).
 - The pages work on a phone: tables become one card per row, and buttons and fields are large enough to tap.
-- A queue opens in a side sheet at the right edge: a dialog that takes the focus, closed by its **Close** button or Escape, which gives the focus back to the queue.
+- A queue or an execution opens in a side sheet at the right edge: a dialog that takes the focus, closed by its **Close** button, Escape or a click beside it, which gives the focus back to what opened it.
 - After an action, a toast at the bottom says what happened for 6 seconds and offers the real inverse action when there is one, never an undo: pausing `emails` says "Paused emails. Running jobs finish; nothing new is claimed." with **Resume**, and resuming it offers **Pause again**. The inverse is an action of its own, recorded in the audit log, with a toast of its own ("Resumed queue: emails.").
 
 ## Runs and dead letters
@@ -152,7 +152,7 @@ It needs `audit:read`. [Rules for single jobs](security.md#rules-for-single-jobs
 
 ## Logs and progress
 
-Open a running execution to see its `ILogger` lines and its progress (reported with `await context.ReportProgressAsync(40)`) as they happen.
+Open a running execution to see its `ILogger` lines and its progress (reported with `await context.ReportProgressAsync(40)`) as they happen; see [Execution sheet](#execution-sheet).
 
 Secrets in log lines, logged exceptions and attempt errors (passwords, keys and tokens in connection strings, headers or JSON) are replaced by `[REDACTED]` on the server, before the page is rendered, for every user, admins included; no permission reveals them. Add your own patterns with `cronlyn.Redaction`; see [Secret redaction](mcp.md#secret-redaction).
 
@@ -178,14 +178,32 @@ A job's page answers, top to bottom: is it fine, what holds it back, how is it s
 - **Four tiles** on the last 48 executions: **Last run** (its state, when and how long), **Success rate** (Succeeded out of Succeeded and Dead-lettered, "last 5 runs"), **Duration p50** with the p95 under it, then **Next run** for a recurring job, or **Dead-lettered** ("waiting for a retry", "nothing to retry") for an on-demand one.
 - **Why it does not run**: a verdict ("Nothing holds it back.", "Held back: queue emails is paused.", "Nothing holds it back: it runs, and its executions fail.") above six checks, each with its value: **Job paused**, **Queue … paused**, **Calendar**, **A worker that can run it** ("1 live"), **Concurrency and rate limits** ("None reached") and **Due** ("in 12 h 16 min", or "Runs when enqueued"). A check that holds the job back gives the scheduler's explanation; see [Why didn't a job run?](execution.md#why-didnt-a-job-run).
 - **Schedule**: the panel described in [Recurring jobs](#recurring-jobs).
-- **Last 48 runs and the next 12**: one bar per execution, oldest first, its height the duration and its colour the state, then dashed slots for the next 12 scheduled occurrences of a recurring job that is neither paused nor ended. Each bar is a button named after its execution ("Succeeded, 44 min ago, 30 s") that opens it.
-- **Recent runs**: the 10 newest executions, each with its actions behind its **…** button, and **All runs**, which opens the Runs page filtered by the job's name.
+- **Last 48 runs and the next 12**: one bar per execution, oldest first, its height the duration and its colour the state, then dashed slots for the next 12 scheduled occurrences of a recurring job that is neither paused nor ended. Each bar is a button named after its execution ("Succeeded, 44 min ago, 30 s") that opens its [sheet](#execution-sheet).
+- **Recent runs**: the 10 newest executions, each with its actions behind its **…** button, and **All runs**, which opens the Runs page filtered by the job's name. An execution's id opens its [sheet](#execution-sheet).
+
+## Execution sheet
+
+An execution opens in a side sheet over the page it was opened from: from its id in a job's **Recent runs**, a bar of its **Last 48 runs**, the Runs and Dead letters lists, and the factory floor's lists. The address carries the open sheet as `?run=<id>` (`/cronlyn/jobs/charge-order?run=0193a4f2c1d84e6f9b2a7c3d5e8f9c1d`), so Back closes it and the address can be shared. `/cronlyn/executions/<id>` stays a working address: it shows the execution's job page with the sheet open over it. Closing the sheet (its **Close** button, Escape or a click beside it) removes `run` from the address; from `/cronlyn/executions/<id>` it goes to the job's page.
+
+From top to bottom, the sheet shows:
+
+- **The header**: `charge-order · execution` (the job's name links to its page) over the short id, `0193a4f2…9c1d`, then the state and the error: the execution's error code (`CRN-PAY-DECLINED`), else the short exception type of its latest failed attempt (`IOException`).
+- **The facts**: Execution id, Queue, Worker (the node that ran it), Created and Duration, then Due, Finished, Skipped, Expires and Tags when they apply. A tag links to the Runs list filtered by it; on the Runs list, it adds itself to the tags already in the filter.
+- **The actions**, right after the facts: **Retry** (**Run again** on a succeeded execution), **Cancel**, **Delete**, **Explain** (on a failed execution) and **Open job**. An action that does not apply stays visible, disabled, with the reason on hover ("A running execution cannot be retried", "A dead-lettered execution has nothing left to cancel"); one the user may not do is hidden, and the server refuses it. Retry, Run again and Cancel keep the sheet open and show a toast with their real inverse; Delete asks first, then closes the sheet and says what it deleted. See [Actions](#actions).
+- **Progress**, while the execution runs and reports it: `Progress` and `40 %` over a bar.
+- **Timeline**: `Waiting in queue` from its creation to its first attempt, then each attempt (`Attempt 1 · failed`, `Attempt 3 · running`) with its duration, and `Backoff` between two attempts, drawn on one time axis.
+- **LLM usage**, for an execution whose attempts called a model: one row per attempt with the model, the input and output tokens and the estimated cost, and their total ("1.8k in · 500 out", the exact count on hover). Storage keeps no timing per call, so the calls inside an attempt are not drawn. See [LLM cost](#llm-cost).
+- **Run report**: the summary and the metrics of the latest attempt that recorded one.
+- **Logs**: each line with its UTC clock time, its level (`Info`, `Warn`, `Error`...) and its message, secrets redacted, marked `live` while the execution runs. The list follows new lines, and holds still once you scroll up.
+- **Stack trace**, folded: the latest failed attempt's, with file paths cut to their last folder until **Show full file paths** (then **Cut file paths**).
+- **Payload**, folded, `[REDACTED]` without `jobs:write`, and **Result**, folded.
 
 ## Actions
 
 - **Retry** a dead-lettered, cancelled, expired or skipped job: a new attempt is enqueued. **Run again** a succeeded job: a new execution of the same job is enqueued with the same payload, and the succeeded one stays as it was. **Retry all** replays every dead-lettered job that matches the filter; see [Bulk retry and cancel](#bulk-retry-and-cancel).
 - **Cancel** a running or waiting job.
-- **Delete** a job. Delete asks first, in the page: **Delete for good** or **Keep it** (Escape keeps it too).
+- From an execution's [sheet](#execution-sheet), Retry, Run again and Cancel offer their inverse in the toast: "Retried execution 0193a4f2 of sync-invoices." with **Cancel it** (Run again's **Cancel it** cancels the new execution), and "Cancelled execution 0193a4f2 of sync-invoices." with **Retry it**. On a succeeded execution, **Run again** takes the place of Retry.
+- **Delete** a job. Delete asks first, in the page: **Delete for good** or **Keep it** (Escape keeps it too). From a sheet, the sheet then closes and a toast says "Deleted execution 0193a4f2 of sync-invoices.".
 - **Trigger now** a recurring job, **pause** or **resume** it, or **change its schedule**; see [Scheduling](scheduling.md#manage-recurring-jobs-at-runtime). **Pause…** opens a form with an optional reason and **Pause job**; a paused job's page shows "Paused by `alice@example.com` 2 h ago: Waiting for the schema migration". **Change schedule…** opens a form that sets a new cron expression and time zone, and keeps the payload, the calendars, the start, the end and the maximum number of occurrences ([`AddOrUpdateRecurringAsync`](scheduling.md#add-or-update)). It edits a cron schedule only: a recurring job with an interval (with or without `AfterCompletion`) shows its schedule read-only, with "Only a cron schedule can be changed here: change this one in the code or configuration that declares it, with the MCP tool schedule_job, or with AddOrUpdateRecurringAsync.", and the server refuses to change it from the dashboard with `CRN-SCHED-INVALID`, so an interval never silently becomes a cron.
 - **Remove** a recurring job added at runtime. Remove asks first, in the page: **Remove for good** or **Keep it**. It needs `jobs:write` (the action `Unschedule`); the scheduler records it in the audit log as `remove-recurring`. A recurring job declared in code or configuration has no Remove button: the next start would bring it back; see [Code, configuration and runtime](scheduling.md#code-configuration-and-runtime).
 - **Run now** a job with no recurring job, from its page's header: a new execution is enqueued on the job's queue, without a payload. It needs `jobs:write` (the action `Schedule`) and is recorded in the audit log as `run-now`. A job that takes a payload shows **Run now** disabled, with "This job takes a payload: open one of its executions and use Run again or Retry." on hover, and the server refuses it with the same message.
@@ -193,7 +211,7 @@ A job's page answers, top to bottom: is it fine, what holds it back, how is it s
 - **Backfill…** a past range of a recurring job from its page: times in UTC, **Preview** says how many occurrences the range holds, and **Backfill**, disabled with "Preview the range first" until the range shown was previewed, creates the missing executions; see [Backfill a past range](scheduling.md#backfill-a-past-range).
 - **Pause** or **resume** a whole queue from the [Queues page](#queues); see [Pause a queue](execution.md#pause-a-queue).
 - **Approve or reject** an approval request: an agent's destructive call, see [MCP server](mcp.md#human-approval), or a workflow's approval step, see [Workflows](workflows.md#wait-for-human-approval). The approval list shows the pending requests, newest first, and each request has its page at `<dashboard path>/approvals/<id>`. Only a user with `approvals:decide` (without `cronlyn.AddSecurity`: a user in the role `CronlynApprover`) sees the **Approve** and **Reject** buttons, with an optional comment, and the server refuses anyone else with `CRN-APPROVAL-FORBIDDEN`.
-- **Explain** a failure, from a failed or dead-lettered execution's page: its summary, probable cause and suggested fixes, written by the registered `IFailureExplainer` (an LLM with `Cronlyn.AI`, rules otherwise, secrets redacted); see [Failure diagnosis](mcp.md#failure-diagnosis). It changes nothing, so `jobs:read` is enough.
+- **Explain** a failure, from a failed or dead-lettered execution's sheet: its summary, probable cause and suggested fixes, written by the registered `IFailureExplainer` (an LLM with `Cronlyn.AI`, rules otherwise, secrets redacted); see [Failure diagnosis](mcp.md#failure-diagnosis). It changes nothing, so `jobs:read` is enough.
 
 Every action that changes a job is recorded in the audit log with the operator's identity; see [Audit log](#audit-log).
 
@@ -224,7 +242,7 @@ The Alerts page lists the [alert](alerts.md) channels by name and type (Slack, T
 For [LLM jobs](llm-jobs.md#cost-per-execution-and-per-day) whose model has a price, the dashboard shows what the calls cost:
 
 - the Overview, today's estimated spend (UTC day) and the 6 days before, per currency;
-- an execution's page, the model, the input and output tokens and the estimated cost of all its attempts.
+- an execution's sheet, each attempt's model, input and output tokens and estimated cost, and their total.
 
 The amounts are estimates, from the token counts the provider returns and the prices you configured: check your provider's invoice for the real figure.
 
