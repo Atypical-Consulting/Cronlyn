@@ -41,6 +41,8 @@ jobs:
           cache: true
           cache-dependency-path: Directory.Packages.props
       # .editorconfig: whitespace, code style and analyzer rules. The build enforces them too; this reports every file at once.
+      # The source generator is built first: without its output, the usings its generated extension methods need look unnecessary (IDE0005).
+      - run: dotnet build src/Cronlyn.Generators/Cronlyn.Generators.csproj
       - run: dotnet format Cronlyn.slnx --verify-no-changes
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:

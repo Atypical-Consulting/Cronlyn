@@ -1,4 +1,4 @@
-# The Cronlyn demo as a container image, built from this repository's source (the packages are not on nuget.org yet).
+# The Cronlyn demo as a container image, built from this repository's source.
 #
 #   docker build -f samples/Cronlyn.Demo/Dockerfile -t cronlyn-demo .     (build context: the repository root)
 #   docker run --rm -p 127.0.0.1:8080:8080 cronlyn-demo                   then open http://localhost:8080/
@@ -13,7 +13,8 @@ ARG TARGETARCH
 WORKDIR /repo
 # Only what the demo's build reads (see Dockerfile.dockerignore): the shared props, .editorconfig (analyzers are errors), brand/, src/ and the demo.
 COPY . .
-RUN --mount=type=cache,id=cronlyn-nuget,target=/root/.nuget/packages \
+# sharing=locked: the amd64 and arm64 builds both run on the build machine and would otherwise restore into the same cache at once.
+RUN --mount=type=cache,id=cronlyn-nuget,target=/root/.nuget/packages,sharing=locked \
     dotnet publish samples/Cronlyn.Demo/Cronlyn.Demo.csproj -c Release -a "$TARGETARCH" --no-self-contained -o /app
 
 # Chiseled: no shell, no package manager, non-root user "app" (UID 1654), port 8080 by default. The "extra" variant adds the ICU
