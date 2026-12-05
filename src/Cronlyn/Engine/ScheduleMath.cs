@@ -172,8 +172,11 @@ internal static partial class ScheduleMath
     /// The first occurrence strictly after <paramref name="after"/>, in the schedule's time zone, or null when there is none (past
     /// <see cref="RecurringSchedule.EndAt"/>). <see cref="RecurringSchedule.MaxOccurrences"/> is the caller's business. An interval without a
     /// start time steps from <paramref name="after"/> (the creation, the previous occurrence, or the change that restarted the cursor).
+    /// When the caller knows <paramref name="previous"/>, the occurrence before <paramref name="after"/>, and <paramref name="after"/> is one
+    /// interval after it, the step starts from the local time <paramref name="after"/> was meant for: a whole-day interval at 02:15 that a
+    /// daylight saving gap moved to 03:00 one day runs at 02:15 again the next.
     /// </summary>
-    public static DateTimeOffset? Next(string name, RecurringSchedule schedule, DateTimeOffset after)
+    public static DateTimeOffset? Next(string name, RecurringSchedule schedule, DateTimeOffset after, DateTimeOffset? previous = null)
     {
         var zone = CronSchedule.FindZone(schedule.TimeZone);
         DateTimeOffset? next;
@@ -187,7 +190,9 @@ internal static partial class ScheduleMath
             var interval = schedule.Interval!.Value;
             next = schedule.StartAt is { } anchor && (after < anchor || !schedule.AfterCompletion)
                 ? NextSlot(anchor, interval, zone, after)
-                : Step(after, interval, zone, 1);
+                : previous is { } earlier && !schedule.AfterCompletion && Step(earlier, interval, zone, 1) == after
+                    ? Step(earlier, interval, zone, 2)
+                    : Step(after, interval, zone, 1);
         }
 
         return next is { } value && !(value > schedule.EndAt) ? value : null;

@@ -145,7 +145,7 @@ Schedules follow the wall clock of their time zone. On the two days a year when 
 | Clocks go forward | An occurrence that falls in the missing hour runs at the first valid time after it | 2027-03-28: runs once at 03:00 |
 | Clocks go back | An occurrence that falls in the repeated hour runs once, at the first of the two times | 2026-10-25: runs once, at the first 02:30 |
 
-This table applies to schedules at fixed times, and to intervals of whole days. A cron with `*`, a range or a step in its seconds, minutes or hours field runs on elapsed time instead: during the repeated hour it runs in both offsets, so `*/15 * * * *` runs 8 times between 02:00 and 03:00 that day. So does an interval shorter than a day: hourly from 00:00 that night, it runs at 00:00, 01:00, 02:00 (summer time), 02:00 (winter time) and 03:00.
+This table applies to schedules at fixed times, and to intervals of whole days. A daily interval that started at 02:15 runs at 03:00 on 2027-03-28 and at 02:15 again from the next day, with or without `StartAt`. A cron with `*`, a range or a step in its seconds, minutes or hours field runs on elapsed time instead: during the repeated hour it runs in both offsets, so `*/15 * * * *` runs 8 times between 02:00 and 03:00 that day. So does an interval shorter than a day: hourly from 00:00 that night, it runs at 00:00, 01:00, 02:00 (summer time), 02:00 (winter time) and 03:00.
 
 ### Misfires
 
