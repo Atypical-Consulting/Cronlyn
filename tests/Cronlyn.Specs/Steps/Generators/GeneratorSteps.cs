@@ -19,24 +19,26 @@ public sealed class GeneratorSteps(CronlynTestContext context)
     private const string Usings = "using Microsoft.Extensions.DependencyInjection;\n";
 
     private readonly Dictionary<string, string> _classOfJob = [];
+    private string _kind = "class";
     private string? _className;
     private string? _payloadName;
 
     // ---- Job definition and registration ----
 
-    [Given(@"^a class ""([^""]+)"" implementing IJob<(\w+)>$")]
-    public void GivenAClassImplementingIJob(string className, string payload)
+    [Given(@"^a (class|record) ""([^""]+)"" implementing IJob<(\w+)>$")]
+    public void GivenAClassImplementingIJob(string kind, string className, string payload)
     {
+        _kind = kind;
         _className = className;
         _payloadName = payload;
     }
 
-    [Given(@"^the class is marked with \[CronlynJob\(""([^""]+)""\)\]$")]
+    [Given(@"^the (?:class|record) is marked with \[CronlynJob\(""([^""]+)""\)\]$")]
     public void GivenTheClassIsMarkedWithCronlynJob(string name) => context.Sources.Add($$"""
         public sealed record {{_payloadName}}(int UserId, string Email, IReadOnlyList<string> Tags);
 
         [CronlynJob("{{name}}")]
-        public sealed class {{_className}} : IJob<{{_payloadName}}>
+        public sealed {{_kind}} {{_className}} : IJob<{{_payloadName}}>
         {
             public Task ExecuteAsync({{_payloadName}} payload, JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
         }
@@ -96,6 +98,22 @@ public sealed class GeneratorSteps(CronlynTestContext context)
             public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
         }
         """);
+
+    [Given(@"^a job class ""(\w+)"" in the namespace ""(\w+)"" named ""([^""]+)""$")]
+    public void GivenAJobClassInTheNamespace(string className, string ns, string name) => context.Sources.Add($$"""
+        namespace {{ns}}
+        {
+            [CronlynJob("{{name}}")]
+            public sealed class {{className}} : IJob
+            {
+                public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+            }
+        }
+        """);
+
+    [Then(@"^no generated code fails to compile$")]
+    public void ThenNoGeneratedCodeFailsToCompile()
+        => Compiled().Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ShouldAllBe(d => d.Id.StartsWith("CRN", StringComparison.Ordinal));
 
     // ---- Analyzers and code fixes ----
 

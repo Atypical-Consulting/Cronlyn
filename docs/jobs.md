@@ -27,7 +27,7 @@ Two jobs with the same name fail the build with `CRN001: Duplicate job name 'sen
 
 ## Registration
 
-The source generator creates one `Add<ClassName>Job` method per job on the Cronlyn builder:
+The source generator creates one `Add<ClassName>Job` method per job on the Cronlyn builder. A job can be a class or a record class. Two job classes with the same name in different namespaces would get the same method, so they fail the build with `CRN002`: give them different class names.
 
 ```csharp
 builder.Services.AddCronlyn(cronlyn =>

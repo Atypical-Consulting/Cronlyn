@@ -10,6 +10,12 @@ Feature: Job definition and registration
     When the project is compiled
     Then a generated method "AddSendWelcomeEmailJob" exists on the Cronlyn builder
 
+  Scenario: Register a record job with the source generator
+    Given a record "SendWelcomeEmail" implementing IJob<WelcomeEmailPayload>
+    And the record is marked with [CronlynJob("send-welcome-email")]
+    When the project is compiled
+    Then a generated method "AddSendWelcomeEmailJob" exists on the Cronlyn builder
+
   Scenario: Reject duplicate job names at compile time
     Given two job classes both declare the name "send-welcome-email"
     When the project is compiled

@@ -10,6 +10,9 @@ public static class CronlynDiagnostics
     public static readonly DiagnosticDescriptor DuplicateJobName = new(
         "CRN001", "Duplicate job name", "Duplicate job name '{0}'", Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor DuplicateRegistrationMethod = new(
+        "CRN002", "Duplicate job registration method", "Job classes {0} would generate the same method {1}: give them different class names", Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
     public static readonly DiagnosticDescriptor InvalidCron = new(
         "CRN010", "Invalid cron expression", "Invalid cron expression, {0}", Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 

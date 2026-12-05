@@ -9,6 +9,13 @@ Feature: Roslyn analyzers and code fixes
     When the project is compiled
     Then the build fails with diagnostic "CRN010: Invalid cron expression, hour must be 0-23"
 
+  Scenario: Detect two job classes whose registration methods would have the same name
+    Given a job class "SendWelcomeEmail" in the namespace "Billing" named "billing-welcome"
+    And a job class "SendWelcomeEmail" in the namespace "Marketing" named "marketing-welcome"
+    When the project is compiled
+    Then the build fails with diagnostic "CRN002: Job classes Billing.SendWelcomeEmail and Marketing.SendWelcomeEmail would generate the same method AddSendWelcomeEmailJob: give them different class names"
+    And no generated code fails to compile
+
   Scenario Outline: Accept the cron forms Cronlyn reads
     Given the code registers a job with cron "<cron>"
     When the project is compiled
