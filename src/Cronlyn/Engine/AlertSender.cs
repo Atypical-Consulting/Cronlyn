@@ -89,15 +89,18 @@ internal sealed partial class AlertSender(AlertTransport transport, CronlynBuild
                     LogNotSent(logger, channel.Name, exception.Data[StatusKey] as int?, exception.Message);
                 }
 
-                var next = timeProvider.GetUtcNow() + RetryInterval;
-                if (next > giveUpAt)
+                if (timeProvider.GetUtcNow() + RetryInterval > giveUpAt)
                 {
                     LogDropped(logger, channel.Name, message.IncidentId);
                     return;
                 }
 
-                _deliveries[id] = next;
-                await Task.Delay(RetryInterval, timeProvider);
+                // Arm the timer before publishing when it is due, from a clock read taken after it: a clock that moves in between makes the
+                // published time later than the timer, never earlier, so moving a test clock to it always fires the retry. Until this line the
+                // entry is still null (IsPosting), so a test clock that waits for idle before moving never moves inside that window.
+                var retry = Task.Delay(RetryInterval, timeProvider);
+                _deliveries[id] = timeProvider.GetUtcNow() + RetryInterval;
+                await retry;
                 _deliveries[id] = null;
             }
         }
