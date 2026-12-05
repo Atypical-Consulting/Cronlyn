@@ -1,0 +1,396 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-05T15:11:01.805Z",
+  "title": "Design System: Cronlyn Dashboard",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Spruce",
+        "canonical": "var(--cr-color-primary)",
+        "tonalRamp": [
+          "#04241F",
+          "#08403B",
+          "#0A5C53",
+          "#0C7266",
+          "#18A08D",
+          "#3BBBA7",
+          "#6FD3C1",
+          "#D2F3EC"
+        ]
+      },
+      "accent": {
+        "role": "secondary",
+        "displayName": "Saffron",
+        "canonical": "var(--cr-color-accent)",
+        "tonalRamp": [
+          "#5C3605",
+          "#7D4A06",
+          "#9C5D05",
+          "#D98A0B",
+          "#F5A524",
+          "#F7B23B",
+          "#FBD98C",
+          "#FEF7E8"
+        ]
+      },
+      "bg": {
+        "role": "neutral",
+        "displayName": "Ink Ground",
+        "canonical": "var(--cr-color-bg)",
+        "tonalRamp": [
+          "#0B1018",
+          "#141A24",
+          "#1F2734",
+          "#333D4D",
+          "#465264",
+          "#5E6B7D",
+          "#7E8B9C",
+          "#A9B4C2"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Panel",
+        "canonical": "var(--cr-color-surface)",
+        "tonalRamp": [
+          "#0B1018",
+          "#141A24",
+          "#1F2734",
+          "#333D4D",
+          "#465264",
+          "#5E6B7D",
+          "#7E8B9C",
+          "#A9B4C2"
+        ]
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Raised",
+        "canonical": "var(--cr-color-surface-raised)",
+        "tonalRamp": [
+          "#0B1018",
+          "#141A24",
+          "#1F2734",
+          "#333D4D",
+          "#465264",
+          "#5E6B7D",
+          "#7E8B9C",
+          "#A9B4C2"
+        ]
+      },
+      "sunken": {
+        "role": "neutral",
+        "displayName": "Sunken Well",
+        "canonical": "var(--cr-color-surface-sunken)",
+        "tonalRamp": [
+          "#0B1018",
+          "#141A24",
+          "#1F2734",
+          "#333D4D",
+          "#465264",
+          "#5E6B7D",
+          "#7E8B9C",
+          "#A9B4C2"
+        ]
+      },
+      "state-scheduled": {
+        "role": "state",
+        "displayName": "Scheduled",
+        "canonical": "var(--cr-state-scheduled)"
+      },
+      "state-enqueued": {
+        "role": "state",
+        "displayName": "Enqueued",
+        "canonical": "var(--cr-state-enqueued)"
+      },
+      "state-running": {
+        "role": "state",
+        "displayName": "Running",
+        "canonical": "var(--cr-state-running)"
+      },
+      "state-succeeded": {
+        "role": "state",
+        "displayName": "Succeeded",
+        "canonical": "var(--cr-state-succeeded)"
+      },
+      "state-skipped": {
+        "role": "state",
+        "displayName": "Skipped",
+        "canonical": "var(--cr-state-skipped)"
+      },
+      "state-expired": {
+        "role": "state",
+        "displayName": "Expired, also warning",
+        "canonical": "var(--cr-state-expired)"
+      },
+      "state-cancelled": {
+        "role": "state",
+        "displayName": "Cancelled",
+        "canonical": "var(--cr-state-cancelled)"
+      },
+      "state-dead-lettered": {
+        "role": "state",
+        "displayName": "Dead-lettered, also error",
+        "canonical": "var(--cr-state-dead-lettered)"
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page title, one per page; 22 px under 600 px."
+      },
+      "metric": {
+        "displayName": "Metric",
+        "purpose": "KPI values, tabular; 24 px on phone."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Panel headings."
+      },
+      "title-sm": {
+        "displayName": "Title small",
+        "purpose": "Sub-headings inside panels and sheets."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default UI text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Small buttons, chips, captions, panel sub-text."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Row metadata, legends, scene labels."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Job, queue and worker names, ids, codes, cron, tags."
+      },
+      "mono-caps": {
+        "displayName": "Mono caps",
+        "purpose": "Sidebar group names (uppercase); table headers at 12 px."
+      },
+      "sheet-title": {
+        "displayName": "Sheet title",
+        "purpose": "The object's name in a side sheet."
+      }
+    },
+    "shadows": [
+      {
+        "name": "float-dark",
+        "value": "0 16px 40px rgb(0 0 0/.5), 0 2px 8px rgb(0 0 0/.35)",
+        "purpose": "Sheet, toast, tooltip, palette, offline dialog (dark). Not --cr-shadow-lg: see Open points."
+      },
+      {
+        "name": "float-light",
+        "value": "0 12px 32px rgb(11 16 24/.14), 0 2px 6px rgb(11 16 24/.08)",
+        "purpose": "The same layers in the light theme."
+      },
+      {
+        "name": "scene-light",
+        "value": "HemisphereLight 1.1 + one DirectionalLight 1.6, PCF soft shadows, MeshStandardMaterial roughness 0.85 metalness 0",
+        "purpose": "The 3D floor: matte, no glow."
+      }
+    ],
+    "motion": [
+      {
+        "name": "duration-fast",
+        "value": "120ms",
+        "purpose": "Button border and fill changes; the lane pause button reveal (--cr-duration-fast)."
+      },
+      {
+        "name": "ease-out-cubic",
+        "value": "1 - (1 - t)^3",
+        "purpose": "Crate hops in the scene; the 0.35 s pop when a pallet is wrapped."
+      },
+      {
+        "name": "crate-spawn",
+        "value": "650ms per belt",
+        "purpose": "Minimum spacing of crates on a belt, at constant speed, so they never overlap."
+      },
+      {
+        "name": "running-pulse",
+        "value": "scale 1 ± 0.06, sin(t / 420 ms)",
+        "purpose": "Only running crates pulse."
+      },
+      {
+        "name": "toast-dwell",
+        "value": "6000ms",
+        "purpose": "Toast auto-hide."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "one static frame",
+        "purpose": "Under prefers-reduced-motion or when not live, the scene does not animate."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "scene-labels-hide",
+        "value": "520px"
+      },
+      {
+        "name": "phone",
+        "value": "600px (container app)"
+      },
+      {
+        "name": "tablet",
+        "value": "900px (container app)"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Default bordered button; glyph plus one text run.",
+      "html": "<button class=\"ds-btn\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/></svg>Retry 26</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 12px;border-radius:var(--cr-radius-md);border:1px solid var(--cr-color-border);background:var(--cr-color-surface-raised);color:var(--cr-color-text);font:500 14px var(--cr-font-body);cursor:pointer;white-space:nowrap;transition:background var(--cr-duration-fast),border-color var(--cr-duration-fast)}.ds-btn:hover{border-color:var(--cr-color-border-strong)}.ds-btn:focus-visible{outline:2px solid var(--cr-color-focus);outline-offset:2px}.ds-btn[disabled]{opacity:.45;cursor:not-allowed}"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one action the context is about.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Resume queue</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 12px;border-radius:var(--cr-radius-md);border:1px solid var(--cr-color-primary);background:var(--cr-color-primary);color:var(--cr-color-on-primary);font:500 14px var(--cr-font-body);cursor:pointer;transition:background var(--cr-duration-fast)}.ds-btn-primary:hover{background:var(--cr-color-primary-hover)}.ds-btn-primary:focus-visible{outline:2px solid var(--cr-color-focus);outline-offset:2px}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Navigation out of a panel and icon-only controls.",
+      "html": "<a class=\"ds-btn-ghost\" href=\"#\">All queues →</a>",
+      "css": ".ds-btn-ghost{display:inline-flex;align-items:center;gap:8px;min-height:30px;padding:0 10px;border-radius:var(--cr-radius-md);border:1px solid transparent;background:transparent;color:var(--cr-color-text-muted);font:500 13px var(--cr-font-body);text-decoration:none}.ds-btn-ghost:hover{background:var(--cr-color-surface-sunken);color:var(--cr-color-text)}.ds-btn-ghost:focus-visible{outline:2px solid var(--cr-color-focus);outline-offset:2px}"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "custom",
+      "refersTo": "segmented",
+      "description": "Range or grouping switch at small-button height (30 px).",
+      "html": "<span class=\"ds-seg\" role=\"group\" aria-label=\"Time range\"><button type=\"button\" aria-pressed=\"true\">1 h</button><button type=\"button\" aria-pressed=\"false\">24 h</button><button type=\"button\" aria-pressed=\"false\">7 d</button></span>",
+      "css": ".ds-seg{display:inline-flex;border:1px solid var(--cr-color-border-strong);border-radius:var(--cr-radius-md);overflow:hidden}.ds-seg button{all:unset;cursor:pointer;padding:0 12px;line-height:28px;font:13px var(--cr-font-body);color:var(--cr-color-text-muted)}.ds-seg [aria-pressed=true]{background:var(--cr-color-surface-sunken);color:var(--cr-color-text);font-weight:600}.ds-seg button:focus-visible{outline:2px solid var(--cr-color-focus)}"
+    },
+    {
+      "name": "State Chip",
+      "kind": "chip",
+      "refersTo": "chip-dead-lettered",
+      "description": "A job state: glyph, name, state colour on its tint.",
+      "html": "<span class=\"ds-chip\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><polygon points=\"7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2\"/><path d=\"m15 9-6 6\"/><path d=\"m9 9 6 6\"/></svg>Dead-lettered</span>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:var(--cr-radius-full);background:var(--cr-state-dead-lettered-bg);color:var(--cr-state-dead-lettered);font:500 13px var(--cr-font-body);white-space:nowrap}"
+    },
+    {
+      "name": "Filter Select",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Select with its arrow drawn at the inset; native arrow under forced colours.",
+      "html": "<select class=\"ds-select\" aria-label=\"Queue\"><option>All queues</option><option>default</option></select>",
+      "css": ".ds-select{appearance:none;height:36px;padding:0 34px 0 10px;font:14px var(--cr-font-body);color:var(--cr-color-text);background-color:var(--cr-color-surface-raised);border:1px solid var(--cr-color-border-strong);border-radius:var(--cr-radius-md);background-image:linear-gradient(45deg,transparent 50%,var(--cr-color-text-muted) 50%),linear-gradient(135deg,var(--cr-color-text-muted) 50%,transparent 50%);background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px;background-repeat:no-repeat}.ds-select:focus-visible{outline:2px solid var(--cr-color-focus);outline-offset:2px}@media (forced-colors:active){.ds-select{appearance:auto;background-image:none;padding-right:10px}}"
+    },
+    {
+      "name": "Sidebar Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Grouped nav with right-aligned counts and the approvals badge.",
+      "html": "<nav class=\"ds-nav\"><span class=\"ds-grp\">Monitor</span><a href=\"#\" aria-current=\"page\">Overview</a><a href=\"#\">Dead letters<span class=\"ds-ct ds-bad\">90</span></a><span class=\"ds-grp\">Govern</span><a href=\"#\">Approvals<span class=\"ds-badge\">1</span></a></nav>",
+      "css": ".ds-nav{display:grid;gap:2px;width:208px;padding:8px;background:var(--cr-color-surface)}.ds-grp{font:500 11px var(--cr-font-mono);text-transform:uppercase;letter-spacing:.08em;color:var(--cr-color-text-subtle);padding:14px 10px 6px}.ds-nav a{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:var(--cr-radius-md);color:var(--cr-color-text-muted);font:500 14px var(--cr-font-body);text-decoration:none}.ds-nav a:hover{background:var(--cr-color-surface-sunken);color:var(--cr-color-text)}.ds-nav a[aria-current]{background:var(--cr-color-primary-subtle);color:var(--cr-color-primary)}.ds-nav a:focus-visible{outline:2px solid var(--cr-color-focus);outline-offset:2px}.ds-ct{margin-left:auto;font-size:12px;color:var(--cr-color-text-subtle);font-variant-numeric:tabular-nums}.ds-bad{color:var(--cr-state-dead-lettered);font-weight:600}.ds-badge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:var(--cr-radius-full);background:var(--cr-color-accent);color:var(--cr-color-on-accent);font:600 12px/20px var(--cr-font-body);text-align:center}"
+    },
+    {
+      "name": "KPI Tile",
+      "kind": "card",
+      "refersTo": "kpi-tile",
+      "description": "A linked metric with a named sparkline window.",
+      "html": "<a class=\"ds-kpi\" href=\"#\"><span class=\"ds-l\">Succeeded</span><span class=\"ds-v\" title=\"490 163\">490.2k</span><span class=\"ds-c\">97.4 % success rate</span><svg viewBox=\"0 0 84 28\" preserveAspectRatio=\"none\" aria-hidden=\"true\"><polyline fill=\"none\" stroke=\"var(--cr-state-succeeded)\" stroke-width=\"1.5\" points=\"0,20 12,14 24,16 36,8 48,12 60,6 72,10 84,4\"/></svg><span class=\"ds-spl\">last 60 min</span></a>",
+      "css": ".ds-kpi{position:relative;display:grid;gap:2px;width:260px;padding:16px 20px;background:var(--cr-color-surface);border:1px solid var(--cr-color-border);border-radius:var(--cr-radius-lg);color:var(--cr-color-text);text-decoration:none}.ds-kpi:hover{border-color:var(--cr-color-border-strong)}.ds-kpi:focus-visible{outline:2px solid var(--cr-color-focus);outline-offset:2px}.ds-l,.ds-c{font:13px var(--cr-font-body);color:var(--cr-color-text-muted)}.ds-v{font:600 30px/1.2 var(--cr-font-display);letter-spacing:-.02em;font-variant-numeric:tabular-nums}.ds-kpi svg{position:absolute;right:16px;top:18px;width:84px;height:28px}.ds-spl{position:absolute;right:16px;top:48px;font-size:11px;color:var(--cr-color-text-subtle)}"
+    },
+    {
+      "name": "Attention Row",
+      "kind": "custom",
+      "refersTo": "panel",
+      "description": "Icon | subject over meta | one action.",
+      "html": "<div class=\"ds-arow\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><polygon points=\"7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2\"/></svg><button class=\"ds-rb\" type=\"button\">extract-invoice-fields</button><span class=\"ds-a\"><button class=\"ds-sm\" type=\"button\">Retry 26</button></span><span class=\"ds-m\">CRN-LLM-INVALID-OUTPUT · 32 min</span></div>",
+      "css": ".ds-arow{display:grid;grid-template-columns:20px minmax(0,1fr) auto;column-gap:10px;align-items:center;width:360px;padding:10px 8px;border-radius:var(--cr-radius-md)}.ds-arow:hover{background:var(--cr-color-surface-sunken)}.ds-arow>svg{grid-row:1/3;color:var(--cr-state-dead-lettered)}.ds-rb{all:unset;cursor:pointer;font:500 13px var(--cr-font-mono);color:var(--cr-color-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ds-rb:hover{text-decoration:underline}.ds-rb:focus-visible{outline:2px solid var(--cr-color-focus);outline-offset:2px}.ds-a{grid-row:1/3;grid-column:3;padding-left:6px}.ds-m{grid-column:2;font-size:12px;color:var(--cr-color-text-muted)}.ds-sm{min-height:30px;padding:0 10px;border-radius:var(--cr-radius-md);border:1px solid var(--cr-color-border);background:var(--cr-color-surface-raised);color:var(--cr-color-text);font:500 13px var(--cr-font-body);cursor:pointer}.ds-sm:hover{border-color:var(--cr-color-border-strong)}.ds-sm:focus-visible{outline:2px solid var(--cr-color-focus);outline-offset:2px}"
+    },
+    {
+      "name": "Toast",
+      "kind": "custom",
+      "refersTo": "toast",
+      "description": "Inverted status with the real inverse action, never an undo.",
+      "html": "<div class=\"ds-toast\" role=\"status\"><span>Paused bulk. Running jobs finish; nothing new is claimed.</span><button type=\"button\">Resume</button></div>",
+      "css": ".ds-toast{display:inline-flex;align-items:center;gap:12px;padding:10px 10px 10px 16px;border-radius:var(--cr-radius-lg);background:var(--cr-color-text);color:var(--cr-color-bg);font:14px var(--cr-font-body);box-shadow:var(--cr-shadow-lg)}.ds-toast button{all:unset;cursor:pointer;font-weight:600;text-decoration:underline;text-underline-offset:3px;padding:4px 6px;border-radius:var(--cr-radius-sm)}.ds-toast button:focus-visible{outline:2px solid var(--cr-color-focus)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Operator's Instrument",
+    "overview": "The dashboard is an instrument panel for a running scheduler: calm when healthy, unmistakable in an incident. One page per concern, reached from a sidebar; the Overview answers \"is it fine, and if not, what do I do\". Its signature is the factory floor, a three.js scene in which each queue is a belt, each worker a machine, succeeded jobs leave on a shipping belt and dead letters pile up on one pallet per error code. The scene carries real counts, and every part of it opens the same detail sheet as the tables do.\n\nDensity is that of an operations tool: 14 px body text, 36 px controls, 16 px gutters, flat bordered panels on an Ink ground. Colour is mostly neutral; Spruce marks the primary action and the running state, state colours carry meaning only alongside a Lucide glyph and a word, and Saffron is kept for approvals and the dark-theme focus ring. Precision does the impressing: tabular numbers, mono identifiers, verbatim error codes, plain-words schedules with the cron in a tooltip.",
+    "keyCharacteristics": [
+      "Ink neutrals in tonal layers (bg, surface, raised, sunken), 1 px borders, no decorative shadow.",
+      "Eight job states, each a colour, a Lucide glyph and a name, never colour alone.",
+      "Instrument Sans for headings and big numbers, Inter for UI, JetBrains Mono for anything an operator might copy.",
+      "A live 3D floor with a DOM-label twin, a 2D SVG fallback and a static frame under reduced motion.",
+      "Every action is reversible through its real inverse, offered in the toast."
+    ],
+    "rules": [
+      {
+        "name": "The Glyph-and-Word Rule",
+        "body": "A state is never shown by colour alone: chip, tab, attention row, run bar (with label) and legend all carry the glyph or the name.",
+        "section": "colors"
+      },
+      {
+        "name": "The Saffron Rarity Rule",
+        "body": "Saffron marks a person being waited on (approvals) and keyboard focus in the dark theme. It is not a highlight, a warning or a hover colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The Queue Is Not Running Rule",
+        "body": "Queues are Active or Paused; Running is an execution state. An active queue uses the Running chip colours with a play glyph and the word Active.",
+        "section": "colors"
+      },
+      {
+        "name": "The Copyable Is Mono Rule",
+        "body": "Anything an operator might paste into a terminal, a search or a ticket (job, queue, worker, id, code, cron, tag) is JetBrains Mono. Prose, plain-words schedules and numbers are not.",
+        "section": "typography"
+      },
+      {
+        "name": "The Metric Number Rule",
+        "body": "Every count from 1 000 up is shown through Humanizer `ToMetric(decimals: 1)` (490 163 becomes 490.2k) with the exact value, space-grouped, in a tooltip. Counts below 1 000 are shown as is. Numbers are tabular. Error messages and codes are shown verbatim, never shortened or reworded.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-At-Rest Rule",
+        "body": "Panels, tiles, buttons and inputs never carry a shadow. Hover changes a border (to border strong) or a fill (to sunken), not elevation.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Matte Floor Rule",
+        "body": "The 3D scene has no bloom and no glow. The only emissive light is a faint tint on running crates and the Spruce tint on the hovered belt, machine or pallet.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do take every colour, font, radius and space from `brand/tokens.css`; the dashboard never hard-codes a value.",
+      "Do pair every state colour with its Lucide glyph and its name.",
+      "Do show counts from 1 000 up with `ToMetric(decimals: 1)` and the exact value in a tooltip; keep error messages verbatim.",
+      "Do name the window of every sparkline and chart (\"last 60 min\", \"finished per hour, last 24 h, UTC\").",
+      "Do keep a disabled action visible with the reason in its title.",
+      "Do offer the real inverse action in the toast and write the action to the Audit log.",
+      "Do make every 3D object reachable as a DOM button that opens the same sheet.",
+      "Do show `:focus-visible` as a 2 px outline in the focus colour, offset 2 px.",
+      "Do keep a job name a link to its job page and an execution id a button that opens its sheet."
+    ],
+    "donts": [
+      "Don't offer an \"Undo\"; offer the named inverse (Resume, Cancel them).",
+      "Don't use Saffron for anything but approvals, the logo cell and focus.",
+      "Don't call a queue Running.",
+      "Don't put a shadow on a panel, tile, button or input.",
+      "Don't let a scene label leave the scene or cover another label.",
+      "Don't treat a drag on the floor as a click.",
+      "Don't animate the scene under reduced motion or while not live.",
+      "Don't use a glyph that stands in for scheduling or AI (clocks for \"cron\", robots, sparkles); Explain uses `message-square-text`.",
+      "Don't put a small label above a sheet or page title (see Open points)."
+    ]
+  }
+}

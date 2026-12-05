@@ -1,0 +1,1454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cronlyn dashboard mockup</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: an operator's instrument, calm when healthy, unmistakable in an incident.
+   IDEA: one page per concern, reached from a sidebar; the Overview answers "is it fine, and if not what do I do".
+   PICTURE: the Queues panel is a live isometric scene of the real queues, workers and dead letters; every part of it opens its details.
+   COLOUR and TYPE: Cronlyn brand tokens; Instrument Sans, Inter, JetBrains Mono.
+   LAYOUT: sidebar 232 px; 12-column content grid, 16 px gutters. */
+:root{color-scheme:light dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{font:14px/1.5 Inter,ui-sans-serif,system-ui,sans-serif;background:#05080d;color:#e4e9ef}
+.mock{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;background:#05080d;border-bottom:1px solid #1f2734;font-size:13px}
+.mock b{font-weight:600;color:#f1f4f7}
+.mock label{display:inline-flex;gap:6px;align-items:center;color:#a9b4c2}
+.mock select,.mock button{font:inherit;color:#f1f4f7;background:#141a24;border:1px solid #333d4d;border-radius:6px;padding:6px 10px;min-height:32px;cursor:pointer}
+.mock button[aria-pressed=true]{border-color:#3bbba7;color:#3bbba7}
+.mock .note{flex-basis:100%;color:#7e8b9c;font-size:12px}
+.stage{padding:24px 16px 64px;display:flex;justify-content:center}
+
+.app{--bg:#FFFFFF;--surface:#F8FAFB;--raised:#FFFFFF;--sunken:#F1F4F7;--border:#E4E9EF;--border-strong:#7E8B9C;--text:#0B1018;--muted:#5E6B7D;--subtle:#7E8B9C;--primary:#0C7266;--primary-hover:#0A5C53;--on-primary:#FFFFFF;--primary-subtle:#EDFAF7;--accent:#F5A524;--accent-text:#9C5D05;--on-accent:#0B1018;--focus:#0C7266;
+--s-Scheduled:#4A50C8;--s-Scheduled-bg:#EDEEFA;--s-Enqueued:#0A67A8;--s-Enqueued-bg:#E7F0F6;--s-Running:#0C7266;--s-Running-bg:#E7F1F0;--s-Succeeded:#3B7A12;--s-Succeeded-bg:#EBF2E7;--s-Skipped:#5E6B7D;--s-Skipped-bg:transparent;--s-Expired:#A1520A;--s-Expired-bg:#F6EEE7;--s-Cancelled:#465264;--s-Cancelled-bg:#EDEEF0;--s-DeadLettered:#BE2532;--s-DeadLettered-bg:#F9E9EB;
+--shadow:0 12px 32px rgb(11 16 24/.14),0 2px 6px rgb(11 16 24/.08);
+container:app/inline-size;position:relative;width:100%;max-width:1440px;background:var(--bg);color:var(--text);border-radius:10px;overflow:clip;outline:1px solid #1f2734}
+.app[data-theme=dark]{--bg:#0B1018;--surface:#141A24;--raised:#1F2734;--sunken:#070A10;--border:#333D4D;--border-strong:#5E6B7D;--text:#F1F4F7;--muted:#A9B4C2;--subtle:#7E8B9C;--primary:#3BBBA7;--primary-hover:#6FD3C1;--on-primary:#04241F;--primary-subtle:#0C2A27;--accent:#F7B23B;--accent-text:#FAC85C;--focus:#F7B23B;
+--s-Scheduled:#A3A8F5;--s-Scheduled-bg:#23283B;--s-Enqueued:#6CB6EC;--s-Enqueued-bg:#1B2B3A;--s-Running:#3BBBA7;--s-Running-bg:#132B2F;--s-Succeeded:#8FD45A;--s-Succeeded-bg:#202F23;--s-Skipped:#A9B4C2;--s-Skipped-bg:transparent;--s-Expired:#F2A85B;--s-Expired-bg:#302823;--s-Cancelled:#CDD5DF;--s-Cancelled-bg:#2A3038;--s-DeadLettered:#F7848C;--s-DeadLettered-bg:#31232B;
+--shadow:0 16px 40px rgb(0 0 0/.5),0 2px 8px rgb(0 0 0/.35)}
+.app{color-scheme:light;caret-color:var(--primary);scrollbar-color:var(--border-strong) transparent}
+.app[data-theme=dark]{color-scheme:dark}
+.app *{scrollbar-width:thin}
+/* the native select arrow sits against the right edge; draw it at the same inset as the date input's calendar icon (as cronlyn.css does since 7d9f4b5) */
+.app select:not([multiple]),.mock select{appearance:none;padding-right:34px;background-image:linear-gradient(45deg,transparent 50%,var(--arrow,var(--muted)) 50%),linear-gradient(135deg,var(--arrow,var(--muted)) 50%,transparent 50%);background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+.mock select{--arrow:#a9b4c2}
+@media (forced-colors:active){.app select,.mock select{appearance:auto;background-image:none;padding-right:10px}}
+.app.phone{max-width:390px}
+.app ::selection{background:var(--primary);color:var(--on-primary)}
+.app :focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
+.app a{color:var(--primary);text-decoration:none;text-underline-offset:3px}
+.app a:hover{text-decoration:underline}
+.mono,.app code{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+h1,h2,h3{font-family:"Instrument Sans",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.1;margin:0}
+h1{font-size:26px}h2{font-size:16px}h3{font-size:14px}
+.lucide{width:16px;height:16px;flex:none;vertical-align:-3px}
+.muted{color:var(--muted)}
+.sr{position:absolute;left:-9999px}
+
+/* shell */
+.shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:900px}
+.side{display:flex;flex-direction:column;gap:8px;padding:16px 12px;background:var(--surface);border-right:1px solid var(--border)}
+.logo{display:flex;align-items:center;gap:8px;padding:4px 8px 12px;color:var(--text)!important;font:600 18px "Instrument Sans";letter-spacing:-.02em;text-decoration:none!important}
+.logo svg{width:24px;height:24px}.logo .c{color:var(--primary)}.logo .cell{color:var(--accent)}
+.side nav{display:grid;gap:2px}
+.side .grp{font:500 11px "JetBrains Mono";text-transform:uppercase;letter-spacing:.08em;color:var(--subtle);padding:14px 10px 6px}
+.it{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:6px;color:var(--muted)!important;font-weight:500;text-decoration:none!important}
+.it:hover{background:var(--sunken);color:var(--text)!important}
+.it[aria-current]{background:var(--primary-subtle);color:var(--primary)!important}
+.it .ct{margin-left:auto;font-size:12px;color:var(--subtle);font-variant-numeric:tabular-nums}
+.it .ct.bad{color:var(--s-DeadLettered);font-weight:600}
+.badge{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--accent);color:var(--on-accent);font:600 12px/20px Inter;text-align:center}
+.side .foot{margin-top:auto;padding:12px 10px 0;border-top:1px solid var(--border);font-size:12px;color:var(--subtle);display:grid;gap:6px}
+.ro{display:inline-flex;align-items:center;gap:6px;color:var(--accent-text)}
+#menu{display:none;margin-left:auto}
+.main{display:flex;flex-direction:column;min-width:0}
+.bar{display:flex;align-items:center;gap:12px;height:56px;padding:0 24px;border-bottom:1px solid var(--border)}
+.bar .search{flex:0 1 360px;justify-content:flex-start;color:var(--muted)!important}
+.bar .search .kbd{margin-left:auto}
+.bar .right{margin-left:auto;display:flex;align-items:center;gap:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 12px;border-radius:6px;border:1px solid var(--border);background:var(--raised);color:var(--text)!important;font:500 14px Inter;cursor:pointer;white-space:nowrap;text-decoration:none!important;transition:background .12s,border-color .12s}
+.btn:hover{border-color:var(--border-strong)}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)!important}
+.btn.primary:hover{background:var(--primary-hover)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--muted)!important}
+.btn.ghost:hover{color:var(--text)!important;background:var(--sunken)}
+.btn.sm{min-height:30px;padding:0 10px;font-size:13px}
+.btn.icon{width:36px;padding:0}
+.kbd{font:500 11px "JetBrains Mono";padding:1px 5px;border:1px solid var(--border);border-radius:4px;color:var(--subtle)}
+.live{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.live i.dot{width:8px;height:8px;border-radius:50%;background:var(--s-Succeeded)}
+.live[data-c=reconnecting] i.dot{background:var(--s-Expired)}
+.live[data-c=offline] i.dot{background:var(--s-DeadLettered)}
+.banner{display:flex;align-items:center;gap:12px;padding:10px 24px;background:var(--s-Expired-bg);color:var(--s-Expired);border-bottom:1px solid var(--border);font-weight:500}
+
+.page{padding:24px}
+.head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:20px}
+.head p{margin:6px 0 0;color:var(--muted)}
+.status{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:8px;font:600 16px "Instrument Sans"}
+.status.bad{color:var(--s-DeadLettered)}.status.ok{color:var(--s-Succeeded)}
+.status small{font:400 14px Inter;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px}
+.s3{grid-column:span 3}.s4{grid-column:span 4}.s5{grid-column:span 5}.s7{grid-column:span 7}.s8{grid-column:span 8}.s12{grid-column:span 12}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.ph{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ph h2{margin-right:auto}
+.ph .sub{font-size:13px;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:999px;background:var(--cbg);color:var(--c);font:500 13px Inter;white-space:nowrap;border:1px solid transparent}
+.chip.outline{border-color:var(--c)}
+.chip .lucide{width:14px;height:14px}
+.code{font:500 12px "JetBrains Mono";color:var(--muted)}
+
+/* kpis */
+.kpi{position:relative;display:grid;gap:2px;padding:16px 20px;background:var(--surface);border:1px solid var(--border);border-radius:10px;color:var(--text)!important;text-decoration:none!important}
+.kpi:hover{border-color:var(--border-strong)}
+.kpi .l{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.kpi .l .lucide{color:var(--c,var(--muted))}
+.kpi .v{font:600 30px/1.2 "Instrument Sans";letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.kpi .v small{font:500 15px Inter;color:var(--muted);letter-spacing:0}
+.kpi .c{font-size:13px;color:var(--muted)}
+.kpi.bad .v{color:var(--s-DeadLettered)}
+.kpi>svg{position:absolute;right:16px;top:18px;width:84px;height:28px}
+.kpi>.spl{position:absolute;right:16px;top:48px;font-size:11px;color:var(--subtle)}
+
+/* lists: needs attention, sheets */
+.alist{display:flex;flex-direction:column}
+.arow{display:grid;grid-template-columns:20px minmax(0,1fr) auto;column-gap:10px;align-items:center;padding:10px 8px;margin:0 -8px;border-radius:6px;border-top:1px solid var(--border)}
+.arow:first-child{border-top-color:transparent}
+.arow:hover{background:var(--sunken)}
+.arow>.lucide,.arow>.chip{grid-row:1/3;color:var(--c)}
+.rb{all:unset;cursor:pointer;font:500 13px "JetBrains Mono";color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rb:hover{color:var(--primary);text-decoration:underline}
+.rb:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
+.arow .m{grid-column:2;font-size:12px;color:var(--muted);overflow-wrap:anywhere}.arow .m .nw{white-space:nowrap}
+.arow>.rb{color:var(--primary)}
+.arow .a{grid-row:1/3;grid-column:3;align-self:center;padding-left:6px}
+.empty{display:flex;gap:10px;align-items:flex-start;color:var(--muted)}
+.empty>.lucide{color:var(--s-Succeeded);width:20px;height:20px}
+
+/* upcoming */
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;padding:9px 0;border-top:1px solid var(--border)}
+.srow:first-child{border-top:0;padding-top:0}
+.srow .w{font-size:12px;color:var(--muted)}
+.srow .when{grid-row:1/3;grid-column:2;align-self:center;text-align:right;font-size:13px}
+.srow .when small{display:block;font-size:12px;color:var(--subtle)}
+
+/* scene */
+.scene{position:relative;flex:1 0 auto;min-height:400px;border-radius:8px;background:var(--sunken);overflow:hidden}
+.scene.tall{min-height:460px}.scene.small{min-height:240px}
+.scene canvas,.scene svg.fallback{position:absolute;inset:0;width:100%;height:100%;display:block}
+.scene svg.fallback [data-scene]{cursor:pointer}
+.scene svg.fallback [data-scene]:hover{stroke:var(--primary);stroke-width:2}
+.scene .ov{position:absolute;inset:0;pointer-events:none}
+.scene .ov>*{position:absolute;pointer-events:auto}
+.lane-l{transform:translate(-100%,-50%);display:flex;align-items:center;gap:6px;padding-right:12px;white-space:nowrap}
+.lane-l .w{font-size:12px;color:var(--muted)}
+.lane-l.dim .lk{color:var(--muted);font-weight:400}.lane-l.dim .chip{opacity:.7}
+.lane-l .chip{height:20px;font-size:12px}
+.lane-l .btn{min-height:20px;height:20px;width:22px;padding:0;border-radius:4px;opacity:0;transition:opacity .12s}
+.lane-l:hover .btn,.lane-l:focus-within .btn{opacity:1}
+.lk{all:unset;cursor:pointer;font:500 13px "JetBrains Mono";color:var(--text)}
+.lk:hover{color:var(--primary);text-decoration:underline}
+.lk:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
+.node-l{transform:translate(-50%,10px);text-align:center;font-size:12px;line-height:1.3;white-space:nowrap}
+.node-l .lk{display:block;font-size:12px}
+.node-l span{color:var(--muted)}
+.node-l.dead .lk{color:var(--subtle);text-decoration:line-through}
+.tray-l{white-space:nowrap;transform:translate(-50%,8px);display:flex;align-items:center;gap:8px}
+.tray-l.side{transform:translate(4px,-50%)}
+.tray-l .lk{font:600 14px Inter;color:var(--s-DeadLettered)}
+.pal-l{transform:translate(4px,-50%);display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:12px;background:var(--sunken);padding:1px 6px;border-radius:4px}
+.pal-l .pk{all:unset;cursor:pointer;font:500 12px "JetBrains Mono";color:var(--s-DeadLettered)}
+.pal-l .pk:hover{text-decoration:underline}.pal-l .pk:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:2px}
+.pal-l .num,.ship-l .num{color:var(--muted)}
+.ship-l{transform:translate(-50%,-100%);display:flex;gap:6px;align-items:baseline;white-space:nowrap;font-size:12px;background:var(--sunken);padding:1px 6px;border-radius:4px}
+.ship-l .lk{font:600 13px Inter;color:var(--s-Succeeded)}
+.more-l.q{transform:translate(-100%,-50%);padding-right:12px}
+.scene.floor{min-height:max(520px,calc(100vh - 300px))}
+.app.phone .scene.floor{min-height:420px}
+.fctl{position:absolute;top:12px;right:12px;z-index:2;display:flex;gap:2px;padding:3px;border:1px solid var(--border);border-radius:8px;background:var(--raised)}
+.fctl .btn{width:30px}.scene:has(svg.fallback) .fctl{display:none}
+.tray-l .w{font-size:12px;color:var(--muted);margin-top:-4px}
+.node-l>*,.tray-l>.lk,.tray-l>.w{background:var(--sunken);padding:0 6px;border-radius:4px}
+.more-l{transform:translate(-50%,-50%);font-size:12px;color:var(--muted)}
+.scene.off{opacity:.55;filter:grayscale(.6)}
+.tip{position:absolute;z-index:3;pointer-events:none;padding:6px 10px;border-radius:6px;background:var(--raised);border:1px solid var(--border);box-shadow:var(--shadow);font-size:12px;white-space:nowrap;transform:translate(14px,14px)}
+.tip b{font:500 12px "JetBrains Mono"}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:2px;background:var(--c)}
+
+
+/* charts */
+.fig{position:relative;height:200px}.panel .fig{flex:1;min-height:180px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font:11px Inter;fill:var(--subtle)}
+.big{font:600 28px "Instrument Sans";letter-spacing:-.02em}
+.db{display:grid;gap:14px}
+.db .r{display:grid;grid-template-columns:96px 1fr;align-items:center;gap:12px}
+.db .track{position:relative;height:22px}
+.db .track::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px dashed var(--border)}
+.db .seg{position:absolute;top:50%;height:4px;margin-top:-2px;border-radius:2px;background:var(--primary);opacity:.45}
+.db .dot{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--primary)}
+.db .dot.p95{background:var(--raised);border:2px solid var(--primary)}
+.db .v{position:absolute;top:-15px;font-size:11px;color:var(--muted);transform:translateX(-50%);white-space:nowrap}
+.bars{display:flex;align-items:flex-end;gap:10px;height:160px}
+.bars .b{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px;height:100%;font-size:11px;color:var(--subtle)}
+.bars .b i{display:block;width:100%;max-width:40px;border-radius:4px 4px 0 0;background:var(--primary);min-height:2px}
+.bars .b.today i{background:var(--primary)}
+.bars .b.today{color:var(--text);font-weight:500}
+
+/* runs */
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);overflow-x:auto;margin-bottom:16px}
+.tab{display:inline-flex;align-items:center;gap:6px;padding:10px 9px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--muted)!important;white-space:nowrap;font-weight:500;text-decoration:none!important}
+.tab:hover{color:var(--text)!important}
+.tab .lucide{color:var(--c)}
+.tab .n{font-size:12px;color:var(--subtle);font-variant-numeric:tabular-nums}
+.tab[aria-current]{color:var(--text)!important;border-color:var(--c,var(--primary))}
+.fbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fbar .q{position:relative;flex:1 1 240px}
+.fbar .q .lucide{position:absolute;left:10px;top:10px;color:var(--subtle)}
+.fbar input:invalid{color:var(--subtle)}
+.fbar input,.fbar select{font:14px Inter;color:var(--text);background-color:var(--raised);border:1px solid var(--border-strong);border-radius:6px;height:36px;padding:0 10px}
+.fbar .q input{width:100%;padding-left:34px}
+.retryall{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:8px;background:var(--s-DeadLettered-bg)}
+.retryall b{color:var(--s-DeadLettered)}
+.retryall .btn{margin-left:auto}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{text-align:left;font:500 12px "JetBrains Mono";text-transform:uppercase;letter-spacing:.06em;color:var(--subtle);padding:0 8px 10px;border-bottom:1px solid var(--border)}
+.tbl td{padding:10px 8px;border-bottom:1px solid var(--border);vertical-align:middle}
+.tbl td.r,.tbl th.r{text-align:right}
+.tbl tr[hidden]{display:none!important}
+.tbl tr:hover td{background:var(--sunken)}
+.tbl .sub2{display:block;font:400 12px "JetBrains Mono";color:var(--subtle)}
+.tbl .h{font-weight:500}
+.stc{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.foot{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted)}
+
+/* sheet and overlays */
+dialog.sheet{margin:0 0 0 auto;width:min(480px,100vw);height:100vh;max-height:100vh;border:0;border-left:1px solid var(--border);padding:0;background:var(--raised);color:var(--text);box-shadow:var(--shadow)}
+dialog.sheet::backdrop{background:rgb(5 8 13/.5)}
+dialog.sheet:focus{outline:none}
+.sh{display:grid;gap:18px;padding:20px 24px}
+.sh header{display:flex;align-items:center;gap:10px}
+.sh header h2{margin-right:auto;font:600 18px "JetBrains Mono";letter-spacing:0;overflow-wrap:anywhere}
+.sh header small{display:block;font:500 12px Inter;color:var(--subtle);letter-spacing:0;margin-bottom:4px}
+.sh dl{display:grid;grid-template-columns:120px 1fr;gap:8px 12px;margin:0;font-size:13px}
+.sh dt{color:var(--muted)}.sh dd{margin:0}
+.err{padding:12px 14px;border-radius:8px;background:var(--sunken);border:1px solid var(--border);font-size:13px;display:grid;gap:4px}
+.sh .acts{display:flex;flex-wrap:wrap;gap:8px}
+.veil{position:absolute;inset:0;background:rgb(5 8 13/.55);display:flex;align-items:flex-start;justify-content:center;padding-top:96px;z-index:5}
+.dlg{width:min(560px,92%);background:var(--raised);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);padding:20px;display:grid;gap:12px}
+.dlg input{font:16px Inter;color:var(--text);background:var(--surface);border:1px solid var(--border-strong);border-radius:6px;height:44px;padding:0 12px}
+.dlg ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.dlg li a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:6px;color:var(--text)}
+.dlg li a:hover,.dlg li a.sel{background:var(--sunken);text-decoration:none}
+.dlg li .k{margin-left:auto;font-size:12px;color:var(--subtle)}
+.dlg p{margin:0;color:var(--muted)}
+.dlg .row{display:flex;gap:8px;justify-content:flex-end}
+
+/* toast, job page, attempts */
+.toast{position:fixed;inset:auto auto 24px 50%;transform:translateX(-50%);margin:0;border:0;display:flex;align-items:center;gap:12px;padding:10px 10px 10px 16px;border-radius:10px;background:var(--text);color:var(--bg);box-shadow:var(--shadow);font-size:14px;max-width:min(560px,92vw)}
+.toast:not(:popover-open){display:none}
+.toast button{all:unset;cursor:pointer;font-weight:600;color:var(--bg);text-decoration:underline;text-underline-offset:3px;padding:4px 6px;border-radius:4px}
+.toast button:focus-visible{outline:2px solid var(--focus)}
+.crumb{margin:0 0 6px;font-size:13px;color:var(--muted)}.crumb a{color:var(--muted)!important}
+.jobh{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.jobh h1{font-family:"JetBrains Mono",monospace;font-size:24px;letter-spacing:-.01em}
+.hacts{display:flex;flex-wrap:wrap;gap:8px}
+.runbars{display:flex;align-items:flex-end;gap:3px;height:150px;padding-top:8px;border-bottom:1px solid var(--border)}
+.runbars button{all:unset;flex:1;min-width:3px;border-radius:2px 2px 0 0;background:var(--c);cursor:pointer;opacity:.85}
+.runbars button:hover,.runbars button:focus-visible{opacity:1;outline:2px solid var(--focus);outline-offset:1px}
+.tl{list-style:none;margin:0;padding:0}
+.tl li{position:relative;display:grid;grid-template-columns:16px 1fr auto;gap:2px 10px;padding:8px 0}
+.tl li::before{content:"";position:absolute;left:7px;top:24px;bottom:-6px;border-left:1px dashed var(--border)}
+.tl li:last-child::before{display:none}
+.tl i.d{width:10px;height:10px;margin:5px 3px;border-radius:50%;background:var(--c)}
+.tl .m{grid-column:2/-1;font-size:12px;color:var(--muted)}
+/* phone tab bar, llm, workers */
+.tabbar{display:none}
+.share{height:6px;border-radius:3px;background:var(--sunken);overflow:hidden;min-width:60px}
+.share i{display:block;height:100%;background:var(--primary)}
+.mbar{display:grid;grid-template-columns:72px 1fr auto;gap:10px;align-items:center;font-size:13px}
+.mbar .share{height:10px}
+.hb{display:flex;gap:2px;align-items:center;height:16px;min-width:160px}
+.hb i{flex:1;min-width:2px;height:12px;border-radius:1px;background:var(--s-Running)}
+.hb i.off{height:4px;background:var(--border-strong);opacity:.5}
+/* round 5: execution timeline, logs, forms, bulk selection */
+dialog.sheet{width:min(600px,100vw)}
+.wf{display:grid;gap:4px;font-size:12px}
+.wf .row{display:grid;grid-template-columns:112px 1fr 60px;gap:8px;align-items:center}
+.wf .row>span:first-child{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wf .row.sub>span:first-child{padding-left:14px}
+.wf .row>span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.wf .tr{position:relative;height:14px;background:var(--sunken);border-radius:3px}
+.wf .tr i{position:absolute;top:2px;bottom:2px;min-width:3px;border-radius:2px;background:var(--c)}
+.wf .tr i.gap{background:none;border-top:2px dotted var(--border-strong);top:6px;bottom:auto;height:0}
+.wf .tr i.live{background:repeating-linear-gradient(45deg,var(--c) 0 6px,color-mix(in srgb,var(--c) 55%,transparent) 6px 12px)}
+.wf .ax{display:flex;justify-content:space-between;margin:0 68px 0 120px;color:var(--subtle)}
+.logs{margin:0;padding:10px 12px;border-radius:8px;background:var(--sunken);border:1px solid var(--border);font:12px/1.6 "JetBrains Mono";max-height:240px;overflow:auto;list-style:none}
+.logs li{display:grid;grid-template-columns:auto 44px 1fr;gap:10px}
+.logs .t{color:var(--subtle)}.logs .lv{color:var(--muted)}.logs .lv.Error{color:var(--s-DeadLettered)}.logs .lv.Warn{color:var(--s-Expired)}
+.h3row{display:flex;align-items:center;gap:8px;margin-bottom:6px}.h3row h3{margin:0}
+.livedot{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--s-Running)}.livedot::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.sh details{border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+.sh summary{cursor:pointer;font-weight:600;font-size:13px}
+.sh pre{margin:10px 0 0;font:12px/1.55 "JetBrains Mono";white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)}
+.prog{height:8px;border-radius:4px;background:var(--sunken);overflow:hidden}.prog i{display:block;height:100%;background:var(--s-Running)}
+.tagb{all:unset;cursor:pointer;font:12px "JetBrains Mono";padding:1px 6px;border-radius:4px;background:var(--sunken);border:1px solid var(--border);margin-right:4px}
+.tagb:hover,.tagb:focus-visible{border-color:var(--primary)}
+.confirm{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;background:var(--s-DeadLettered-bg);font-size:13px}
+.confirm:empty{display:none}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:10px;font-size:13px}
+.checks li{display:grid;grid-template-columns:18px 1fr auto;gap:8px;align-items:center}
+.checks .v{color:var(--muted);font-size:12px;text-align:right}
+.verdict{margin:0;font-weight:600}
+.frm{display:flex;flex-wrap:wrap;gap:8px;align-items:end;padding:12px;border-radius:8px;background:var(--sunken)}
+.frm[hidden]{display:none}
+.frm label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.frm input,.frm select{font:14px Inter;color:var(--text);background-color:var(--raised);border:1px solid var(--border-strong);border-radius:6px;height:36px;padding:0 10px}
+.frm .note{flex-basis:100%;margin:0;font-size:12px;color:var(--muted)}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:8px 12px;margin:0;font-size:13px}.kv dt{color:var(--muted)}.kv dd{margin:0}
+.seg{display:inline-flex;border:1px solid var(--border-strong);border-radius:6px;overflow:hidden}
+.seg button,.seg a{all:unset;cursor:pointer;padding:0 12px;line-height:28px;font-size:13px;color:var(--muted)!important;text-decoration:none!important}
+.seg [aria-pressed=true],.seg [aria-current]{background:var(--sunken);color:var(--text)!important;font-weight:600}
+.seg :focus-visible{outline:2px solid var(--focus)}
+.selbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;background:var(--sunken);border:1px solid var(--border);font-size:13px}
+.selbar[hidden]{display:none}
+.selbar .sp{margin-left:auto;display:flex;gap:8px}
+.lnk{all:unset;cursor:pointer;color:var(--primary);text-decoration:underline;text-underline-offset:3px}
+.lnk:focus-visible{outline:2px solid var(--focus)}
+.tbl .cb{width:28px}
+.tbl input[type=checkbox]{width:16px;height:16px;accent-color:var(--primary);vertical-align:middle}
+.runbars .now{flex:0 0 2px;align-self:stretch;background:var(--text);opacity:.6;margin:0 3px}
+.runbars i.fut{flex:1;min-width:3px;height:24%;border:1px dashed var(--s-Scheduled);border-bottom:0;border-radius:2px 2px 0 0}
+.rbax{display:grid;grid-template-columns:48fr 12fr;gap:8px;font-size:12px;color:var(--subtle)}
+.rbax>span:last-child{display:flex;justify-content:space-between}
+.toast progress{width:120px;accent-color:var(--primary)}
+@container app (max-width:900px){
+  .shell{grid-template-columns:1fr}
+  .side{flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:8px 12px;border-right:0;border-bottom:1px solid var(--border)}
+  .logo{padding:4px}
+  #menu{display:inline-flex}
+  .side nav,.side .foot{display:none;width:100%}
+  .side.open nav,.side.open .foot{display:grid}
+  .s4,.s5,.s7,.s8{grid-column:span 6}
+}
+@container app (max-width:600px){
+  .bar{padding:0 16px}.bar .search span{display:none}.bar .search{flex:0 0 auto;width:36px;padding:0;justify-content:center}
+  .page{padding:16px}
+  .grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+  .s4,.s5,.s7,.s8,.s12{grid-column:1/-1}.s3{grid-column:span 1}
+  .kpi{padding:14px}.kpi .v{font-size:24px}.kpi svg{display:none}
+  .att{order:-1}
+  .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:sticky;bottom:0;z-index:4;background:var(--surface);border-top:1px solid var(--border);padding:4px 4px 6px}
+  .tabbar a,.tabbar button{all:unset;position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;font-size:11px;color:var(--muted);cursor:pointer}
+  .tabbar [aria-current]{color:var(--primary)}
+  .tabbar a:focus-visible,.tabbar button:focus-visible{outline:2px solid var(--focus);border-radius:6px}
+  .tabbar .dot{position:absolute;top:0;left:calc(50% + 4px);min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--s-DeadLettered);color:var(--bg);font:600 10px/16px Inter;text-align:center}
+  .hacts{width:100%}
+  #menu{display:none}
+  .runbars{gap:1px}.runbars button,.runbars i.fut{min-width:2px}.runbars .now{margin:0 2px}
+  .rbax{display:flex;justify-content:space-between}.rbax>span:last-child{gap:16px;white-space:nowrap}
+  .tbl thead{display:none}
+  .tbl tr{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:4px 12px;padding:12px 0;border-bottom:1px solid var(--border)}
+  .tbl td{border:0;padding:0}
+  .tbl td:first-child{grid-column:1/-1}
+  .tbl td.hide-p{display:none}
+  .tbl tr:hover td{background:none}
+  h1{font-size:22px}
+}
+</style>
+</head>
+<body>
+<div class="mock" role="region" aria-label="Mockup controls">
+  <b>Cronlyn dashboard: hi-fi mockup, round 7 (factory floor)</b>
+  <label>Frame <select id="sc">
+    <option value="incident">Incident (Cronlyn.Demo snapshot)</option>
+    <option value="healthy">Healthy</option>
+    <option value="first">First install: 1 worker, 1 queue</option>
+    <option value="large">Large cluster: 12 workers, 30 queues</option>
+    <option value="viewer">Viewer without jobs:write</option>
+    <option value="reconnecting">Reconnecting</option>
+    <option value="offline">Offline</option>
+  </select></label>
+  <button id="th" aria-pressed="true">Dark</button>
+  <button id="wd" aria-pressed="false">Phone 390 px</button>
+  <button id="rm" aria-pressed="false">Reduced motion</button>
+  <button id="gl" aria-pressed="false">No WebGL</button>
+  <span class="note">Navigate with the sidebar; click any lane, worker or the dead-letter tray in the scene. Incident frame: counts, queues, failures, approvals, schedules, LLM spend and runs come from Cronlyn.Demo on 5 Dec 2026 at 13:40 UTC. Chart series, sparklines, durations, job history, attempts, audit entries before your own actions and the other frames are illustrative sample data. Actions change the mockup; the toast offers the real inverse action (Resume, Cancel them), never an undo. Logs, timelines, payloads, stack traces, run reports, tags and alert channels (large frame) are illustrative; the demo app configures no alert channel. The 3D floor simulates live traffic at the frame's throughput: each crate that ships adds a success, each one that lands on a pallet a dead letter. Click budget: every page is 1 click away, every job, execution, queue, worker and action 2 (3 on phone through More).</span>
+</div>
+
+<div class="stage">
+<div class="app" id="app" data-theme="dark">
+  <div class="shell">
+    <aside class="side" id="side"></aside>
+    <div class="main">
+      <header class="bar">
+        <button class="btn search" id="cmdk" type="button"><i data-lucide="search"></i><span>Search jobs, pages</span><span class="kbd">⌘K</span></button>
+        <div class="right">
+          <span class="live" id="live" role="status"><i class="dot"></i><span>Live</span></span>
+          <button class="btn icon ghost" id="appTheme" type="button" aria-label="Switch to the light theme"><i data-lucide="sun"></i></button>
+        </div>
+      </header>
+      <div id="banner"></div>
+      <main class="page" id="main"></main>
+      <nav class="tabbar" id="tabbar" aria-label="Main"></nav>
+    </div>
+  </div>
+  <dialog class="sheet" id="sheet" aria-label="Details" tabindex="-1"></dialog>
+  <div id="layer"></div>
+  <div class="toast" id="toast" popover="manual" role="status"></div>
+</div>
+</div>
+
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const full = n => n.toLocaleString('en-US').replace(/,/g, ' ');
+/* Humanizer ToMetric(decimals: 1), as the Blazor build will call it */
+const fmt = n => { const a = Math.abs(n); if (a < 1000) return String(n); const [q, u] = a < 1e6 ? [1e3, 'k'] : a < 1e9 ? [1e6, 'M'] : [1e9, 'G']; return `${n < 0 ? '-' : ''}${+(a / q).toFixed(1)}${u}`; };
+const tip = n => Math.abs(n) >= 1000 ? ` title="${full(n)}"` : '';
+const icons = () => window.lucide?.createIcons({attrs:{'stroke-width':2}});
+const STATES = [['Scheduled','calendar-clock'],['Enqueued','list-ordered'],['Running','loader-circle'],['Succeeded','circle-check'],['Skipped','skip-forward'],['Expired','hourglass'],['Cancelled','ban'],['DeadLettered','octagon-x']];
+const NAME = s => s === 'DeadLettered' ? 'Dead-lettered' : s;
+const GLYPH = Object.fromEntries(STATES);
+const chip = s => `<span class="chip${s === 'Skipped' ? ' outline' : ''}" style="--c:var(--s-${s});--cbg:var(--s-${s}-bg)"><i data-lucide="${GLYPH[s]}"></i>${NAME(s)}</span>`;
+const inT = s => s < 60 ? `in ${s} s` : s < 3600 ? `in ${Math.round(s / 60)} min` : s < 86400 ? `in ${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : `in ${Math.floor(s / 86400)} d ${Math.floor(s % 86400 / 3600)} h`;
+const tzShort = tz => tz === 'UTC' ? 'UTC' : tz.split('/').pop();
+const msT = v => v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${v} ms`;
+
+/* ---------- data ---------- */
+const demoRows = [
+  ['warehouse-sync','01a24649caa47a00b5961f8b579d89d3','Running','','default',1,'now','212 ms'],
+  ['heartbeat','01a24649caa37f019d751455c598d577','Succeeded','','default',1,'now','9 ms'],
+  ['sync-tenant','01a24649ae6b7d50901a669388b685af','Skipped','','default',0,'7 s ago',''],
+  ['generate-report','01a24649aa7b7d6aa45f46adeb18e9c8','Succeeded','','default',1,'8 s ago','1.0 s'],
+  ['ask-assistant','01a24649aa767f11ab7534ae5df5a7d3','Succeeded','','ai',1,'8 s ago','4 ms'],
+  ['translate-release-notes','01a246499ebe723b8e4b8dd844b5647d','Succeeded','','ai',4,'11 s ago','8 ms'],
+  ['draft-marketing-copy','01a24649939e728f994d414df385193b','Scheduled','','ai-capped',1,'14 s ago',''],
+  ['extract-invoice-fields','01a2464993077dfb964e80524afb05f8','DeadLettered','CRN-LLM-INVALID-OUTPUT','ai',1,'14 s ago','467 ms'],
+  ['summarize-thread','01a2464993067bf59ab16224d9e07abd','DeadLettered','CRN-LLM-BUDGET-EXCEEDED','ai',1,'14 s ago','156 ms'],
+  ['warehouse-sync','01a246498f7377fb88f4d8b62f990f0b','Skipped','','default',0,'15 s ago',''],
+  ['classify-feedback','01a2464989b47f5abb471224b1adfcc2','Succeeded','','ai',2,'16 s ago','5 ms'],
+  ['summarize-ticket','01a246497b967da89d04dad4b85061dc','Succeeded','','ai',1,'20 s ago','465 ms']];
+const demoDead = [...demoRows.filter(r => r[2] === 'DeadLettered'),
+  ['validate-order','01a2464990f17c2b3a4d5e6f7a8b9c0d','DeadLettered','ArgumentException','default',5,'2 min ago','11 ms'],
+  ['charge-card','01a246498e127a3b4c5d6e7f8a9b0c1d','DeadLettered','InvalidOperationException','default',5,'1 min ago','4 ms'],
+  ['charge-legacy-gateway','01a246498b237b4c5d6e7f8a9b0c1d2e','DeadLettered','TimeoutException','default',5,'2 min ago','30 s'],
+  ['import-bank-statement','01a2464989347c5d6e7f8a9b0c1d2e3f','DeadLettered','IOException','default',5,'1 min ago','2 ms']];
+const demoAttention = [
+  {job:'extract-invoice-fields',kind:'Failing',since:'32 min',dl:26,code:'CRN-LLM-INVALID-OUTPUT',why:'The model’s output did not match the InvoiceFields schema after 3 calls.'},
+  {job:'summarize-thread',kind:'Failing',since:'32 min',dl:26,code:'CRN-LLM-BUDGET-EXCEEDED',why:'Used 1 701 of its 600 tokens; no further call is made for this execution.'},
+  {job:'charge-legacy-gateway',kind:'Failing',since:'32 min',dl:9,code:'TimeoutException',why:'The legacy payment gateway did not answer within 30 seconds.'},
+  {job:'import-bank-statement',kind:'Failing',since:'1 min',dl:2,code:'IOException',why:'The bank feed is unavailable.'},
+  {job:'validate-order',kind:'Dead-lettered',since:'2 min',dl:14,code:'ArgumentException',why:'Its last execution succeeded.'},
+  {job:'charge-card',kind:'Dead-lettered',since:'1 min',dl:13,code:'InvalidOperationException',why:'Its last execution succeeded.'}];
+/* name, expression, plain words, time zone, next run in s, period s, next run as a date when far away */
+const demoRecurring = [
+  ['heartbeat','*/10 * * * * *','Every 10 seconds','Europe/Brussels',8,10],
+  ['warehouse-sync','*/15 * * * * *','Every 15 seconds','UTC',13,15],
+  ['metrics-snapshot','* * * * *','Every minute','UTC',28,60],
+  ['ledger-catch-up','* * * * *','Every minute','UTC',28,60],
+  ['sync-tenant','*/2 * * * *','Every 2 minutes','Europe/Brussels',28,120],
+  ['sync-tenant-us','interval 00:00:45','Every 45 seconds','UTC',37,45],
+  ['sync-tenant-42','interval 00:01:00','Every minute, runs sync-tenant','UTC',41,60],
+  ['nightly-report','0 2 * * *','Every day at 02:00','Europe/Brussels',41980,86400,'Sun 6 Dec, 02:00'],
+  ['weekday-digest','0 9 * * 1-5','Weekdays at 09:00','Europe/Brussels',155000,86400,'Mon 7 Dec, 09:00']];
+const demoQueues = [{n:'critical',w:0,rate:.4},{n:'default',w:0,rate:3},{n:'ai',w:0,rate:2},{n:'ai-capped',w:0,rate:.3},{n:'bulk',w:0,rate:.5}];
+const approval = {id:1,action:'await-approval',target:'publish-article',by:'publish-article workflow',age:'34 min ago',exp:'in 2 d 23 h'};
+const audit = [
+  {when:'34 min ago', who:'publish-article workflow', src:'code', what:'Requested Review #1', target:'publish-article', icon:'user-check'},
+  {when:'1 h ago', who:'ops@example.com', src:'dashboard', what:'Retried 12 dead-lettered', target:'charge-card', icon:'rotate-ccw'},
+  {when:'3 h ago', who:'ops@example.com', src:'dashboard', what:'Resumed queue', target:'bulk', icon:'play', q:true},
+  {when:'3 h ago', who:'ops@example.com', src:'dashboard', what:'Paused queue: nightly import running late', target:'bulk', icon:'pause', q:true},
+  {when:'yesterday 18:02', who:'MCP client claude-desktop', src:'mcp', what:'Scheduled a job after a dry run', target:'weekday-digest', icon:'calendar-clock'}];
+/* where each recurring job comes from, and its calendar (from Cronlyn.Demo's CronJobs.cs; the rest assumed declared in code) */
+const recSrc = {'sync-tenant-42':'Added at runtime', 'weekday-digest':'Added at runtime'};
+const recCal = {'sync-tenant':'Belgian public holidays: skipped', 'sync-tenant-42':'Business hours: postponed outside them'};
+const WORDS = {'*/10 * * * * *':'Every 10 seconds','*/15 * * * * *':'Every 15 seconds','* * * * *':'Every minute','*/2 * * * *':'Every 2 minutes','*/5 * * * *':'Every 5 minutes','0 * * * *':'Every hour','0 2 * * *':'Every day at 02:00','0 3 * * *':'Every day at 03:00','0 9 * * 1-5':'Weekdays at 09:00','30 6 * * *':'Every day at 06:30'};
+const words = c => WORDS[c.trim()] || (c.trim().split(/\s+/).length >= 5 ? 'Cron ' + c.trim() + ' (described at build time)' : 'Not a valid cron expression');
+const base = {
+  counts:{Scheduled:25,Enqueued:0,Running:2,Succeeded:2206,Skipped:125,Expired:58,Cancelled:25,DeadLettered:90},
+  queues:demoQueues, nodes:[{n:'demo-host-a41c07',run:2}], attention:demoAttention, approvals:[approval],
+  recurring:demoRecurring, llm:[0,0,0,0,0,0,0.3066],
+  /* job, model, calls, tokens, estimated EUR, budget note, over budget; scaled so the total equals today's spend */
+  llmJobs:[['summarize-thread','default',38,61200,.0918,'Exceeded: 1.7k of 600 tokens',true],['extract-invoice-fields','default',81,54300,.0815,'',false],['summarize-ticket','default',29,31900,.0479,'',false],
+    ['classify-feedback','fast',214,42800,.0428,'',false],['translate-release-notes','default',12,18700,.0281,'',false],['ask-assistant','fast',57,9400,.0094,'',false],['draft-marketing-copy','default',3,3400,.0051,'Queue ai-capped: 2k tokens a day',false]], rows:demoRows, dead:demoDead, write:true, conn:'live', alerts:[], jobPaused:{},
+  tput:{rate:70,fail:3}, dur:[['critical',3,12],['default',13,1800],['ai',6,465],['bulk',158,2100]], failP:.06};
+const large = (() => {
+  const names = ['critical','payments','default','ai','ai-capped','mail','webhooks','billing','exports','imports','search-index','reports','tenants-eu','tenants-us','tenants-apac','notifications','sms','push','media','thumbnails','video','pdf','ledger','fraud-check','kyc','crm-sync','erp-sync','analytics','cleanup','bulk'];
+  const queues = names.map((n, i) => ({n, w:[0,4,18,9,31,0,6,0,140,12][i] ?? (i * 7) % 23, rate: i < 6 ? 3 - i * .4 : .3,
+    paused: n === 'mail' ? 'Paused by alice@example.com 2 h ago: Mail provider outage' : n === 'exports' ? 'Paused by ops-bot 20 min ago: Nightly maintenance' : ''}));
+  const nodes = Array.from({length:12}, (_, i) => ({n:`worker-${String(i + 1).padStart(2,'0')}-${(0x3f9a2c + i * 4099).toString(16).slice(-6)}`, run:[6,6,5,6,4,6,0,6,5,6,6,5][i], dead:i === 6 ? 'died 3 h ago' : ''}));
+  const rows = [['fraud-check','01a2465a01f37c1e9b2d4f6a8c0e1357','DeadLettered','HttpRequestException','payments',3,'4 s ago','30 s'],['crm-sync','01a2465a01c27d0a8f1b3e5d7c9a2468','Running','','default',1,'6 s ago','5.1 s'],['render-invoice-pdf','01a2465a01a17b9c8e7d6f5a4b3c2d1e','Succeeded','','pdf',1,'7 s ago','812 ms'],['summarize-ticket','01a2465a0190741f2e3d4c5b6a7f8e9d','Succeeded','','ai',1,'8 s ago','2.4 s'],['charge-card','01a2465a0181730e1d2c3b4a5f6e7d8c','Running','','payments',1,'9 s ago','1.1 s']];
+  return {...base, counts:{Scheduled:1204,Enqueued:3870,Running:61,Succeeded:482113,Skipped:2310,Expired:140,Cancelled:77,DeadLettered:312}, queues, nodes,
+    attention:[{job:'fraud-check',kind:'Failing',since:'6 min',dl:212,code:'HttpRequestException',why:'The scoring service answered 503 Service Unavailable.'},
+      {job:'worker-07-a8f040',kind:'Worker lost',since:'3 h',dl:0,code:'',why:'No heartbeat for 3 h; its 4 running jobs were requeued.',node:6},
+      {job:'mail',kind:'Queue paused',since:'2 h',dl:0,code:'',why:'Paused by alice@example.com: Mail provider outage.',queue:5},
+      {job:'erp-sync',kind:'Dead-lettered',since:'40 min',dl:100,code:'TaskCanceledException',why:'Its last execution succeeded.'}],
+    recurring:[['crm-sync','*/5 * * * *','Every 5 minutes','UTC',140,300],['ledger-close','0 */4 * * *','Every 4 hours','UTC',3100,14400],['cleanup','0 3 * * *','Every day at 03:00','Europe/Paris',51000,86400,'Sun 6 Dec, 03:00']],
+    llm:[41.2,38.9,44.0,52.7,39.5,12.1,18.6], tput:{rate:9000,fail:40}, dur:[['critical',4,40],['payments',90,1400],['default',30,2500],['ai',650,9200]],
+    rows, dead:rows.filter(r => r[2] === 'DeadLettered'), jobPaused:{},
+    alerts:[['ops','Slack','every job (default channel)'],['payments-oncall','Teams','fraud-check, ledger-close'],['pagerduty-bridge','Webhook','critical queue jobs']]};
+})();
+const S = {
+  incident: base,
+  healthy: {...base, counts:{...base.counts, Enqueued:4, Running:3, Succeeded:2318, Expired:0, DeadLettered:0}, attention:[], approvals:[], tput:{rate:75,fail:0}, failP:0,
+    rows: base.rows.filter(r => r[2] !== 'DeadLettered'), dead:[], nodes:[{n:'demo-host-a41c07',run:3}], queues: demoQueues.map(q => q.n === 'default' ? {...q, w:4} : q)},
+  first: {...base, counts:{Scheduled:2,Enqueued:0,Running:1,Succeeded:48,Skipped:0,Expired:0,Cancelled:0,DeadLettered:0}, queues:[{n:'default',w:0,rate:.6}], nodes:[{n:'web-01-5c2e9a',run:1}],
+    attention:[], approvals:[], recurring:[['heartbeat','*/1 * * * *','Every minute','UTC',41,60],['nightly-report','0 2 * * *','Every day at 02:00','UTC',44400,86400,'Sun 6 Dec, 02:00']], llm:null, tput:{rate:2,fail:0}, failP:0, dur:[['default',40,900]],
+    rows:[['send-welcome-email','01a2465b11d07a6c5b4e3f2a1d0c9b8a','Running','','default',1,'2 s ago','1.2 s'],['heartbeat','01a2465b10f17e2d3c4b5a6f7e8d9c0b','Succeeded','','default',1,'19 s ago','6 ms'],['nightly-report','01a2465b0a8273c4d5e6f7a8b9c0d1e2','Scheduled','','default',0,'1 h ago','']], dead:[]},
+  large,
+  viewer: {...base, write:false},
+  reconnecting: {...base, conn:'reconnecting'},
+  offline: {...base, conn:'offline'}};
+
+/* ---------- state ---------- */
+const st = {sc:'incident', page:'overview', filter:'', job:'', queue:'', view:'', range:'1h', tag:'', theme:'dark', phone:false, reduced:matchMedia('(prefers-reduced-motion: reduce)').matches, nogl:false, menu:false};
+try { Object.assign(st, JSON.parse(localStorage.getItem('cr-mock2') || '{}')); } catch {}
+const save = () => { try { localStorage.setItem('cr-mock2', JSON.stringify({theme:st.theme, sc:st.sc})); } catch {} };
+const D = () => S[st.sc] || base;
+let attItems = [], runRows = [], sheetRuns = [], sheetAtt = [], jobRuns = [], jobScene = null, liveTimer = 0;
+
+/* ---------- shell ---------- */
+function sidebar(d) {
+  const total = Object.values(d.counts).reduce((a, b) => a + b, 0), live = d.nodes.filter(n => !n.dead).length;
+  const it = (p, icon, label, ct = '') => `<a class="it" href="#${p}" ${st.page === p ? 'aria-current="page"' : ''}><i data-lucide="${icon}"></i>${label}${ct}</a>`;
+  return `<a class="logo" href="#overview" aria-label="Cronlyn overview"><svg viewBox="0 0 64 64" aria-hidden="true"><path class="c" fill="currentColor" d="M34 9h-8A17 17 0 0 0 9 26v12a17 17 0 0 0 17 17h29V45H26a7 7 0 0 1-7-7V26a7 7 0 0 1 7-7h8z"/><path class="cell" fill="currentColor" d="M43 9h9a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3z"/></svg>cronlyn</a>
+    <button class="btn icon ghost" id="menu" type="button" aria-expanded="${st.menu}" aria-controls="sidenav" aria-label="Menu"><i data-lucide="${st.menu ? 'x' : 'menu'}"></i></button>
+    <nav id="sidenav" aria-label="Dashboard">
+      <span class="grp">Monitor</span>
+      ${it('overview','layout-dashboard','Overview')}
+      ${it('floor','factory','Factory floor')}
+      ${it('runs','list','Runs', `<span class="ct"${tip(total)}>${fmt(total)}</span>`)}
+      ${it('dead','octagon-x','Dead letters', `<span class="ct${d.counts.DeadLettered ? ' bad' : ''}" data-live="dead">${fmt(d.counts.DeadLettered)}</span>`)}
+      ${it('llm','message-square-text','LLM usage')}
+      <span class="grp">Configure</span>
+      ${it('schedules','calendar-clock','Schedules', `<span class="ct">${d.recurring.length}</span>`)}
+      ${it('queues','rows-3','Queues', `<span class="ct">${d.queues.length}</span>`)}
+      ${it('workers','server','Workers', `<span class="ct">${live}</span>`)}
+      ${it('alerts','bell','Alerts', `<span class="ct">${d.alerts.length}</span>`)}
+      <span class="grp">Govern</span>
+      ${it('approvals','user-check','Approvals', d.approvals.length ? `<span class="badge" style="margin-left:auto" aria-label="${d.approvals.length} pending">${d.approvals.length}</span>` : '')}
+      ${it('audit','scroll-text','Audit log')}
+    </nav>
+    <div class="foot">${d.write ? '' : '<span class="ro"><i data-lucide="eye"></i>Read only: you lack jobs:write</span>'}<span>Cronlyn 0.2.0</span></div>`;
+}
+
+/* ---------- overview ---------- */
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const series = (n, b, amp, s0) => { seed = s0; return Array.from({length:n}, (_, i) => Math.max(0, b * (1 + amp * Math.sin(i / 3) + (rnd() - .5) * amp))); };
+const spark = (v, c) => { const mx = Math.max(...v), mn = Math.min(...v); return `<svg viewBox="0 0 84 28" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="${c}" stroke-width="1.5" stroke-linejoin="round" points="${v.map((y, i) => `${(i / (v.length - 1) * 84).toFixed(1)},${(26 - (y - mn) / (mx - mn || 1) * 24).toFixed(1)}`).join(' ')}"/></svg>`; };
+function kpis(d) {
+  const c = d.counts, live = d.nodes.filter(n => !n.dead).length, waiting = d.queues.reduce((a, q) => a + q.w, 0);
+  const rate = c.Succeeded + c.DeadLettered ? (c.Succeeded / (c.Succeeded + c.DeadLettered) * 100).toFixed(1) : '100';
+  const dlJobs = d.attention.filter(a => a.dl).length, today = d.llm?.[6];
+  return `<a class="kpi s3" href="#runs/Running" style="--c:var(--s-Running)"><span class="l"><i data-lucide="loader-circle"></i>Running</span><span class="v"${tip(c.Running)}>${fmt(c.Running)}</span><span class="c">on ${live} worker${live > 1 ? 's' : ''} · ${fmt(waiting)} waiting</span>${spark(series(20, c.Running + 1, .3, 3), 'var(--s-Running)')}<span class="spl">last 60 min</span></a>
+    <a class="kpi s3" href="#runs/Succeeded" style="--c:var(--s-Succeeded)"><span class="l"><i data-lucide="circle-check"></i>Succeeded</span><span class="v" data-live="succ"${tip(c.Succeeded)}>${fmt(c.Succeeded)}</span><span class="c">${rate} % success rate</span>${spark(series(20, d.tput.rate, .25, 7), 'var(--s-Succeeded)')}<span class="spl">last 60 min</span></a>
+    <a class="kpi s3${c.DeadLettered ? ' bad' : ''}" href="#dead" style="--c:var(--s-DeadLettered)"><span class="l"><i data-lucide="octagon-x"></i>Dead-lettered</span><span class="v" data-live="dead">${fmt(c.DeadLettered)}</span><span class="c">${c.DeadLettered ? `across ${dlJobs} job${dlJobs > 1 ? 's' : ''}` : 'Nothing to retry'}</span>${c.DeadLettered ? spark(series(20, d.tput.fail, .8, 11).map((v, i) => v * (i > 10 ? 1.8 : .5)), 'var(--s-DeadLettered)') + '<span class="spl">last 60 min</span>' : ''}</a>
+    <a class="kpi s3" href="#llm" style="--c:var(--primary)"><span class="l"><i data-lucide="coins"></i>LLM spend today</span>${d.llm ? `<span class="v" title="${today.toFixed(4)} EUR">${today.toFixed(today < .01 ? 4 : 2)} <small>EUR</small></span><span class="c">estimated · yesterday ${d.llm[5].toFixed(2)} EUR</span>${spark(d.llm, 'var(--primary)')}<span class="spl">last 7 days</span>` : `<span class="v">–</span><span class="c">No priced LLM call yet</span>`}</a>`;
+}
+function attentionItems(d) {
+  const f = d.attention.filter(a => a.kind === 'Failing'), o = d.attention.filter(a => a.kind !== 'Failing' && a.kind !== 'Dead-lettered'), g = d.attention.filter(a => a.kind === 'Dead-lettered');
+  return [...f, ...d.approvals.map(a => ({appr:a})), ...o, ...g];
+}
+function attentionRow(a, i, d) {
+  if (a.appr) return `<div class="arow"><i data-lucide="user-check" style="--c:var(--accent-text)"></i><a class="rb" href="#approvals">Review #${a.appr.id} waiting</a><span class="a"><a class="btn sm" href="#approvals">Review</a></span><span class="m">${esc(a.appr.target)} · expires ${esc(a.appr.exp)}</span></div>`;
+  const c = a.kind === 'Failing' || a.kind === 'Dead-lettered' ? 'DeadLettered' : 'Expired', g = a.node != null ? 'unplug' : a.queue != null ? 'pause' : 'octagon-x';
+  const meta = a.kind === 'Failing' ? `${a.code} · ${a.since}` : a.kind === 'Dead-lettered' ? `${a.dl} dead-lettered · last run succeeded` : `${a.kind} · ${a.why}`;
+  const act = a.dl ? (d.write ? `<button class="btn sm" type="button" data-act="retry:${esc(a.job)}"><i data-lucide="rotate-ccw"></i><span>Retry <span data-ljob="${esc(a.job)}">${fmt(a.dl)}</span></span></button>` : `<span class="code">${fmt(a.dl)} dead</span>`) : a.queue != null && d.write ? `<button class="btn sm" type="button" data-act="pause:${a.queue}"><i data-lucide="play"></i>Resume</button>` : '';
+  return `<div class="arow"><i data-lucide="${g}" style="--c:var(--s-${c})"></i><button class="rb" type="button" data-i="${i}">${esc(a.job)}</button><span class="a">${act}</span><span class="m">${meta.split(' · ').map(x => x.length > 28 ? esc(x) : `<span class="nw">${esc(x)}</span>`).join(' · ')}</span></div>`;
+}
+function attention(d, span) {
+  const items = attentionItems(d); attItems = items;
+  const shown = items.slice(0, 6);
+  return `<section class="panel ${span} att" aria-labelledby="ah"><div class="ph"><h2 id="ah">Needs attention</h2>${items.length ? `<span class="sub num">${items.length}</span>` : ''}</div>
+    ${items.length ? `<div class="alist">${shown.map((a, i) => attentionRow(a, i, d)).join('')}</div>${items.length > shown.length ? `<a href="#dead" style="font-size:13px">View all ${items.length}</a>` : ''}`
+      : `<div class="empty"><i data-lucide="circle-check"></i><div><b style="color:var(--text)">Nothing needs attention.</b><br>No failing job, no dead letter, no waiting approval, no paused queue, no lost worker.</div></div>`}</section>`;
+}
+function upcoming(d, span) {
+  const rows = [...d.recurring].sort((a, b) => a[4] - b[4]).slice(0, 6);
+  return `<section class="panel ${span}" aria-labelledby="uh"><div class="ph"><h2 id="uh">Next runs</h2><a class="btn sm ghost" href="#schedules">All ${d.recurring.length}<i data-lucide="arrow-right"></i></a></div>
+    <div>${rows.map(r => `<div class="srow" title="${esc(r[1])} (${esc(r[3])})"><a class="mono" href="#job/${esc(r[0])}">${esc(r[0])}</a><span class="when num"><span data-s="${r[4]}" data-p="${r[5]}">${inT(r[4])}</span>${r[6] ? `<small>${esc(r[6])}</small>` : ''}</span><span class="w">${esc(r[2])} · ${esc(tzShort(r[3]))}</span></div>`).join('')}</div></section>`;
+}
+function throughput(d, span) {
+  return `<section class="panel ${span}" aria-labelledby="th2"><div class="ph"><h2 id="th2">Throughput</h2><span class="sub">${{'1h':'finished per minute, last 60 min','24h':'finished per hour, last 24 h','7d':'finished per day, last 7 days'}[st.range]}, UTC</span><span class="seg" role="group" aria-label="Time range">${['1h','24h','7d'].map(r => `<button type="button" data-range="${r}" aria-pressed="${st.range === r}">${r.replace('h', ' h').replace('d', ' d')}</button>`).join('')}</span></div>
+    <div class="fig" id="tput" role="img" aria-label="Executions finished per minute over the last 60 minutes"></div>
+    <div class="legend"><span style="--c:var(--s-Succeeded)"><i></i>Succeeded</span><span style="--c:var(--s-Skipped)"><i></i>Skipped, expired, cancelled</span><span style="--c:var(--s-DeadLettered)"><i></i>Dead-lettered</span></div></section>`;
+}
+function scenePanel(d, span, tall) {
+  const live = d.nodes.filter(n => !n.dead).length, floor = tall === 'floor';
+  const body = st.phone && !floor ? queueTable(d) : `<div class="scene${floor ? ' floor' : tall ? ' tall' : d.queues.length <= 2 ? ' small' : ''}${d.conn !== 'live' ? ' off' : ''}" id="scene"><div class="ov" id="ov"></div>${floor ? fctl() : ''}</div>
+      <div class="legend"><span style="--c:var(--s-Enqueued)"><i></i>Waiting</span><span style="--c:var(--s-Running)"><i></i>Running</span><span style="--c:var(--s-Succeeded)"><i></i>Shipped</span><span style="--c:var(--s-DeadLettered)"><i></i>Dead-lettered</span><span class="muted">One pallet per error code. A pallet holds 50, one Retry page; then it is wrapped and a new one goes on top.</span></div>`;
+  return `<section class="panel ${span}" aria-labelledby="qh"><div class="ph"><h2 id="qh">Queues</h2><span class="sub">${d.queues.length} queues · ${live} worker${live > 1 ? 's' : ''}${floor ? ' · drag to turn, right-drag to move, scroll to zoom' : st.phone ? '' : ' · click a belt, a machine or a pallet'}</span>${tall ? '' : `<a class="btn sm ghost" href="#queues">All queues<i data-lucide="arrow-right"></i></a>`}${floor || st.phone ? '' : `<a class="btn sm ghost icon" href="#floor" aria-label="Open the factory floor" title="Open the factory floor"><i data-lucide="maximize-2"></i></a>`}</div>${body}</section>`;
+}
+function overview(d) {
+  const failing = d.attention.filter(a => a.kind === 'Failing').length, items = attentionItems(d).length;
+  const status = items ? `<p class="status bad"><i data-lucide="octagon-x"></i><span>${failing ? `${failing} job${failing > 1 ? 's' : ''} failing` : `${items} item${items > 1 ? 's' : ''} need attention`}${d.counts.DeadLettered ? ` · <span data-live="dead">${fmt(d.counts.DeadLettered)}</span> dead-lettered` : ''}</span></p>`
+    : `<p class="status ok"><i data-lucide="circle-check"></i>All clear<small>· ${fmt(d.counts.Running)} running</small></p>`;
+  return `<div class="head"><div><h1>Overview</h1>${status}</div></div>
+    <div class="grid">${kpis(d)}${scenePanel(d, 's8')}${attention(d, 's4')}${throughput(d, 's8')}${upcoming(d, 's4')}</div>`;
+}
+
+/* ---------- runs ---------- */
+function runs(d) {
+  const f = st.filter, total = Object.values(d.counts).reduce((a, b) => a + b, 0);
+  const rows = runRows;
+  const tab = (s, label, n, g) => `<a class="tab" href="#${s === 'DeadLettered' ? 'dead' : s ? 'runs/' + s : 'runs'}" ${f === s ? 'aria-current="page"' : ''} style="${s ? `--c:var(--s-${s})` : ''}">${g ? `<i data-lucide="${g}"></i>` : ''}${label}<span class="n">${fmt(n)}</span></a>`;
+  const dl = f === 'DeadLettered', seg = dl ? `<span class="seg" role="group" aria-label="Group dead letters"><a href="#dead" ${st.view ? '' : 'aria-current="page"'}>By execution</a><a href="#dead/errors" ${st.view ? 'aria-current="page"' : ''}>By error</a></span>` : '';
+  if (dl && st.view === 'errors') return errorsView(d, seg);
+  return `<div class="head"><div><h1>${dl ? 'Dead letters' : 'Runs'}</h1><p>${dl ? 'Executions that used every attempt. Retry puts them back in their queue.' : 'Every execution in storage, newest first.'}</p></div>${seg}</div>
+    <nav class="tabs" aria-label="Filter by state">${tab('', 'All', total)}${STATES.map(([s, g]) => tab(s, NAME(s), d.counts[s], g)).join('')}</nav>
+    <section class="panel">
+      <form class="fbar" novalidate onsubmit="event.preventDefault()"><label class="q"><span class="sr">Job name</span><i data-lucide="search"></i><input id="fname" name="job" placeholder="Filter by job name  ( / )"></label>
+        <label><span class="sr">Queue</span><select name="queue"><option>All queues</option>${d.queues.slice(0, 8).map(q => `<option>${esc(q.n)}</option>`).join('')}</select></label>
+        <label><span class="sr">Tags</span><input name="tags" placeholder="Tags: order:981" value="${esc(st.tag)}"></label>
+        <label><span class="sr">Created after (UTC)</span><input name="from" type="datetime-local" required></label></form>
+      ${f === 'DeadLettered' && d.write && d.counts.DeadLettered ? `<div class="retryall"><i data-lucide="octagon-x" style="color:var(--s-DeadLettered)"></i><span><b>${fmt(d.counts.DeadLettered)} dead-lettered</b> match this filter, not only this page.</span><button class="btn primary" type="button" data-act="retryall"><i data-lucide="rotate-ccw"></i>Retry all ${fmt(d.counts.DeadLettered)}</button></div>` : ''}
+      <div class="selbar" id="selbar" hidden></div>
+      ${rows.length ? `<table class="tbl"><thead><tr>${d.write ? '<th class="cb"><input type="checkbox" id="selall" aria-label="Select every execution shown"></th>' : ''}<th>Job</th><th>State</th><th class="hide-p">Queue</th><th class="r hide-p">Attempt</th><th class="r">Created</th><th class="r">Duration</th><th class="r hide-p"><span class="sr">Actions</span></th></tr></thead><tbody>
+        ${rows.map((r, i) => `<tr>${d.write ? `<td class="cb"><input type="checkbox" class="sel" data-n="${i}" aria-label="Select ${esc(r[0])} ${esc(r[1].slice(0, 8))}"></td>` : ''}<td><a class="mono" href="#job/${esc(r[0])}">${esc(r[0])}</a><span style="display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px"><button class="rb" type="button" data-r="${i}" style="font:400 12px 'JetBrains Mono';color:var(--subtle)" aria-label="Execution ${esc(r[1])}">${esc(r[1].slice(0, 8))}…${esc(r[1].slice(-4))}</button>${tagsFor(r).map(t => `<button class="tagb" type="button" data-tag="${esc(t)}" aria-label="Filter by tag ${esc(t)}">${esc(t)}</button>`).join('')}</span></td><td><div class="stc">${chip(r[2])}${r[3] ? `<span class="code">${esc(r[3])}</span>` : ''}</div></td><td class="hide-p mono">${esc(r[4])}</td><td class="r num hide-p">${r[5]}</td><td class="r num muted">${esc(r[6])}</td><td class="r num">${esc(r[7]) || '<span class="muted">–</span>'}</td><td class="r hide-p"><button class="btn icon ghost sm" type="button" data-r="${i}" aria-label="Details for ${esc(r[0])}"><i data-lucide="panel-right-open"></i></button></td></tr>`).join('')}</tbody></table>
+        <div class="foot"><span>Showing ${rows.length} of ${fmt(f ? d.counts[f] : total)}</span><a href="#">Older<i data-lucide="chevron-right"></i></a></div>`
+        : `<div class="empty"><i data-lucide="circle-check"></i><div>No ${f ? NAME(f).toLowerCase() : ''} execution on this page.</div></div>`}
+    </section>`;
+}
+
+/* ---------- schedules ---------- */
+function schedules(d) {
+  return `<div class="head"><div><h1>Schedules</h1><p>Recurring jobs, soonest first. Times are in each schedule's own time zone.</p></div></div>
+    <section class="panel"><table class="tbl"><thead><tr><th>Job</th><th>Runs</th><th class="hide-p">Expression</th><th class="hide-p">Time zone</th><th class="r">Next run</th><th class="r hide-p"><span class="sr">Actions</span></th></tr></thead><tbody>
+    ${[...d.recurring].sort((a, b) => a[4] - b[4]).map(r => `<tr><td><a class="mono" href="#job/${esc(r[0])}">${esc(r[0])}</a></td><td class="h">${esc(r[2])}</td><td class="hide-p"><code class="code">${esc(r[1])}</code></td><td class="hide-p muted">${esc(r[3])}</td>
+      <td class="r num"><span data-s="${r[4]}" data-p="${r[5]}">${inT(r[4])}</span>${r[6] ? `<span class="sub2" style="font-family:Inter">${esc(r[6])}</span>` : ''}</td>
+      <td class="r hide-p">${d.write ? `<button class="btn sm ghost" type="button" data-act="run:${esc(r[0])}"><i data-lucide="play"></i>Run now</button>` : ''}</td></tr>`).join('')}</tbody></table></section>`;
+}
+
+/* ---------- queues, llm, workers, approvals, audit ---------- */
+function queueTable(d) {
+  return `<table class="tbl" aria-label="Queues"><thead><tr><th>Queue</th><th>Status</th><th class="r">Waiting</th><th class="r"><span class="sr">Actions</span></th></tr></thead><tbody>${d.queues.slice(0, 12).map((q, i) => `<tr>
+    <td><button class="rb" type="button" data-scene="queue:${i}">${esc(q.n)}</button></td>
+    <td>${q.paused ? `<div class="stc"><span class="chip" style="--c:var(--s-Expired);--cbg:var(--s-Expired-bg)"><i data-lucide="pause"></i>Paused</span><span class="code" style="font-family:Inter">${esc(q.paused)}</span></div>` : `<span class="muted">Active</span>`}</td>
+    <td class="r num">${fmt(q.w)}<span class="muted"> waiting</span></td>
+    <td class="r">${d.write ? `<button class="btn sm" type="button" data-act="pause:${i}">${q.paused ? '<i data-lucide="play"></i>Resume' : '<i data-lucide="pause"></i>Pause'}</button>` : ''}</td></tr>`).join('')}</tbody></table>${d.queues.length > 12 ? `<a href="#" style="font-size:13px">Show ${d.queues.length - 12} more queues</a>` : ''}`;
+}
+function duration(d, span) {
+  const max = Math.max(...d.dur.map(r => r[2])), lg = v => Math.log10(Math.max(v, 1)) / Math.log10(Math.max(max, 10) * 1.6) * 100;
+  return `<section class="panel ${span}" aria-labelledby="c2"><div class="ph"><h2 id="c2">Duration by queue</h2><span class="sub">p50 to p95, last 60 min, log scale</span></div>
+    <div class="db">${d.dur.map(([q, a, b]) => `<div class="r"><span class="mono">${esc(q)}</span><div class="track"><span class="seg" style="left:${lg(a)}%;width:${lg(b) - lg(a)}%"></span><span class="dot" style="left:${lg(a)}%"><span class="v">${msT(a)}</span></span><span class="dot p95" style="left:${lg(b)}%"><span class="v">${msT(b)}</span></span></div></div>`).join('')}</div>
+    <div class="legend"><span><i style="--c:var(--primary);border-radius:50%"></i>p50</span><span><i style="--c:var(--raised);border:2px solid var(--primary);border-radius:50%"></i>p95</span></div></section>`;
+}
+function floorPage(d) {
+  return `<div class="head"><div><h1>Factory floor</h1><p>The scheduler as a working floor: each queue is a belt, each worker a machine. Succeeded jobs ship on the back belt; dead letters land on one pallet per error code. Click anything to open it.</p></div>
+    </div>
+    <div class="grid">${scenePanel(d, 's12', 'floor')}</div>`;
+}
+const fctl = () => `<div class="fctl" role="group" aria-label="Camera">${[['left', 'rotate-ccw', 'Turn left'], ['right', 'rotate-cw', 'Turn right'], ['in', 'zoom-in', 'Zoom in'], ['out', 'zoom-out', 'Zoom out'], ['reset', 'locate-fixed', 'Reset the view']].map(([k, i, l]) => `<button class="btn icon sm ghost" type="button" data-floor="${k}" aria-label="${l}" title="${l}"><i data-lucide="${i}"></i></button>`).join('')}</div>`;
+function queuesPage(d) {
+  return `<div class="head"><div><h1>Queues</h1><p>Workers take jobs from the highest-priority queue first. Pausing a queue stops new claims; running jobs finish.</p></div></div>
+    <div class="grid">${scenePanel(d, 's12', true)}<section class="panel s7"><div class="ph"><h2>All queues</h2></div>${queueTable(d)}</section>${duration(d, 's5')}</div>`;
+}
+function llmPage(d) {
+  const days = ['Sun 29','Mon 30','Tue 1','Wed 2','Thu 3','Fri 4','Today'], head = `<div class="head"><div><h1>LLM usage</h1><p>Estimated from the token counts providers return and the prices you configured in <code>AddLlm</code>. Check the provider's invoice for the real figure.</p></div></div>`;
+  if (!d.llm) return head + `<section class="panel"><div class="empty"><i data-lucide="coins" style="color:var(--subtle)"></i><div>No priced LLM call yet. Give a model a price in <code>AddLlm</code> to see estimated spend per day, per job and per model.</div></div></section>`;
+  const money = v => v.toFixed(v && v < 1 ? 4 : 2), lmax = Math.max(...d.llm, .01), f = d.llm[6] / d.llmJobs.reduce((a, j) => a + j[4], 0);
+  const jobs = d.llmJobs.map(j => [j[0], j[1], Math.round(j[2] * f), Math.round(j[3] * f), j[4] * f, j[5], j[6]]).sort((a, b) => b[4] - a[4]);
+  const calls = jobs.reduce((a, j) => a + j[2], 0), tokens = jobs.reduce((a, j) => a + j[3], 0), over = jobs.filter(j => j[6]), top = jobs[0][4];
+  const models = Object.entries(jobs.reduce((m, j) => (m[j[1]] = (m[j[1]] || 0) + j[4], m), {})).sort((a, b) => b[1] - a[1]);
+  return head + `<div class="grid">
+    <div class="kpi s3" style="--c:var(--primary)"><span class="l"><i data-lucide="coins"></i>Spend today</span><span class="v">${money(d.llm[6])} <small>EUR</small></span><span class="c">estimated · yesterday ${money(d.llm[5])} EUR</span></div>
+    <div class="kpi s3"><span class="l"><i data-lucide="message-square-text"></i>Calls today</span><span class="v"${tip(calls)}>${fmt(calls)}</span><span class="c">from ${jobs.length} jobs</span></div>
+    <div class="kpi s3"><span class="l"><i data-lucide="text"></i>Tokens today</span><span class="v"${tip(tokens)}>${fmt(tokens)}</span><span class="c">prompt and completion</span></div>
+    <a class="kpi s3${over.length ? ' bad' : ''}" href="${over.length ? `#job/${esc(over[0][0])}` : '#llm'}"><span class="l"><i data-lucide="gauge"></i>Over budget</span><span class="v">${over.length}</span><span class="c">${over.length ? `${esc(over[0][0])} stopped at its token budget` : 'No job hit its budget'}</span></a>
+    <section class="panel s8" aria-labelledby="c3"><div class="ph"><h2 id="c3">Spend per UTC day</h2><span class="sub">estimated, EUR</span></div>
+      <div class="bars" role="img" aria-label="Estimated LLM spend for the last 7 days">${d.llm.map((v, i) => `<div class="b${i === 6 ? ' today' : ''}"><span class="num">${v ? v.toFixed(v < 1 ? 2 : 1) : '0'}</span><i style="height:${v / lmax * 80}%"></i><span>${days[i]}</span></div>`).join('')}</div></section>
+    <section class="panel s4"><div class="ph"><h2>By model today</h2></div>
+      <div style="display:grid;gap:12px">${models.map(([m, v]) => `<div class="mbar"><span class="mono">${esc(m)}</span><span class="share"><i style="width:${v / d.llm[6] * 100}%"></i></span><span class="num">${money(v)} EUR</span></div>`).join('')}</div>
+      <p class="muted" style="margin:0;font-size:12px">Model names are the ones you registered in <code>AddLlm</code>.</p></section>
+    <section class="panel s12"><div class="ph"><h2>By job today</h2><span class="sub">most expensive first</span></div>
+      <table class="tbl"><thead><tr><th>Job</th><th class="hide-p">Model</th><th class="r hide-p">Calls</th><th class="r hide-p">Tokens</th><th class="r">Est. cost</th><th class="hide-p">Share</th><th class="hide-p">Budget</th></tr></thead><tbody>
+      ${jobs.map(j => `<tr><td><a class="mono" href="#job/${esc(j[0])}">${esc(j[0])}</a></td><td class="hide-p mono">${esc(j[1])}</td><td class="r num hide-p">${fmt(j[2])}</td><td class="r num hide-p">${fmt(j[3])}</td><td class="r num">${money(j[4])} EUR</td><td class="hide-p"><span class="share" style="display:block"><i style="width:${j[4] / top * 100}%"></i></span></td><td class="hide-p">${j[6] ? `<span class="chip" style="--c:var(--s-DeadLettered);--cbg:var(--s-DeadLettered-bg)"><i data-lucide="gauge"></i>${esc(j[5])}</span>` : `<span class="muted" style="font-size:13px">${esc(j[5]) || '–'}</span>`}</td></tr>`).join('')}</tbody></table></section>
+  </div>`;
+}
+function workersPage(d) {
+  const strip = n => `<span class="hb" role="img" aria-label="${n.dead ? 'Heartbeats stopped 3 h ago' : 'A heartbeat every 5 minutes for the last 4 hours'}">${Array.from({length:48}, (_, k) => `<i class="${n.dead && k >= 12 ? 'off' : ''}"></i>`).join('')}</span>`;
+  return `<div class="head"><div><h1>Workers</h1><p>Processes that claim and run jobs. A worker that stops sending heartbeats is marked lost and its jobs are requeued.</p></div></div>
+    <section class="panel"><table class="tbl"><thead><tr><th>Worker</th><th>Status</th><th class="r">Running</th><th class="hide-p">Heartbeats, last 4 h</th><th class="r hide-p">Last heartbeat</th></tr></thead><tbody>${d.nodes.map((n, i) => `<tr><td><button class="rb" type="button" data-scene="worker:${i}">${esc(n.n)}</button></td><td>${n.dead ? `<span class="chip" style="--c:var(--s-Expired);--cbg:var(--s-Expired-bg)"><i data-lucide="unplug"></i>Lost</span>` : `<span class="chip" style="--c:var(--s-Running);--cbg:var(--s-Running-bg)"><i data-lucide="activity"></i>Live</span>`}</td><td class="r num">${n.run}</td><td class="hide-p">${strip(n)}</td><td class="r num hide-p ${n.dead ? '' : 'muted'}" style="${n.dead ? 'color:var(--s-Expired)' : ''}">${n.dead ? '3 h ago' : '1 s ago'}</td></tr>`).join('')}</tbody></table></section>`;
+}
+function approvalsPage(d) {
+  return `<div class="head"><div><h1>Approvals</h1><p>Workflow steps waiting for a person. Approving resumes the workflow; rejecting fails the step.</p></div></div>
+    <section class="panel">${d.approvals.length ? d.approvals.map(a => `<div class="arow" style="border:0"><i data-lucide="user-check" style="--c:var(--accent-text)"></i><span class="mono">Review #${a.id} · ${esc(a.action)}</span><span class="a" style="display:flex;gap:8px">${d.write ? `<button class="btn sm" type="button" data-act="reject">Reject</button><button class="btn sm primary" type="button" data-act="approve">Approve</button>` : ''}</span><span class="m">${esc(a.target)}, requested by the ${esc(a.by)} ${esc(a.age)}, expires ${esc(a.exp)}</span></div>`).join('')
+      : `<div class="empty"><i data-lucide="circle-check"></i><div>No approval waiting.</div></div>`}</section>`;
+}
+function auditPage() {
+  const who = [...new Set(audit.map(e => e.who))], src = ['dashboard', 'mcp', 'code', 'api'];
+  return `<div class="head"><div><h1>Audit log</h1><p>Every action taken from code, the dashboard, the MCP server or the HTTP API, newest first. Secrets in arguments are redacted.</p></div></div>
+    <section class="panel"><form class="fbar" id="afil" onsubmit="event.preventDefault()"><label><span class="sr">Actor</span><select name="actor"><option value="">Every actor</option>${who.map(w => `<option>${esc(w)}</option>`).join('')}</select></label>
+      <label><span class="sr">Source</span><select name="source"><option value="">Every source</option>${src.map(x => `<option>${x}</option>`).join('')}</select></label>
+      <label class="q"><span class="sr">Action or target</span><i data-lucide="search"></i><input name="what" placeholder="Action or target"></label></form>
+    <table class="tbl"><thead><tr><th>When</th><th>Who</th><th class="hide-p">Source</th><th>Action</th><th>Target</th></tr></thead><tbody>
+    ${audit.map(e => `<tr data-who="${esc(e.who)}" data-src="${e.src}" data-txt="${esc((e.what + ' ' + e.target).toLowerCase())}"><td class="num muted">${esc(e.when)}</td><td>${e.who === 'you' ? '<b>you</b>' : esc(e.who)}</td><td class="hide-p"><code class="code">${e.src}</code></td><td><i data-lucide="${e.icon}" style="color:var(--muted)"></i> ${esc(e.what)}</td><td>${e.q || e.target === 'every job' || e.target.includes(' ') ? `<span class="mono">${esc(e.target)}</span>` : `<a class="mono" href="#job/${esc(e.target)}">${esc(e.target)}</a>`}</td></tr>`).join('')}</tbody></table>
+    <div class="foot"><span id="acount">${audit.length} entries</span></div></section>`;
+}
+function wireAudit() {
+  const f = $('#afil'); if (!f) return;
+  const apply = () => { const a = f.actor.value, sr = f.source.value, t = f.what.value.trim().toLowerCase(); let n = 0;
+    document.querySelectorAll('#main tbody tr').forEach(tr => { const ok = (!a || tr.dataset.who === a) && (!sr || tr.dataset.src === sr) && (!t || tr.dataset.txt.includes(t)); tr.hidden = !ok; n += ok; });
+    $('#acount').textContent = `${n} of ${audit.length} entries`; };
+  f.addEventListener('input', apply);
+}
+/* dead letters grouped by error code, across jobs, with one retry per group */
+function errorsView(d, seg) {
+  const g = {}; d.attention.filter(a => a.dl).forEach(a => { const k = a.code || 'Unknown'; (g[k] ||= {code:k, n:0, jobs:[], why:a.why, since:a.since}).n += a.dl; g[k].jobs.push(a.job); });
+  const groups = Object.values(g).sort((a, b) => b.n - a.n);
+  return `<div class="head"><div><h1>Dead letters</h1><p>The same dead letters, grouped by error code or exception type across every job. Retry a group to replay all of its executions.</p></div>${seg}</div>
+    <section class="panel">${groups.length ? `<table class="tbl"><thead><tr><th>Error</th><th class="r">Executions</th><th class="hide-p">Jobs</th><th class="r hide-p">Since</th><th class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
+      ${groups.map(x => `<tr><td><code class="code">${esc(x.code)}</code><span class="sub2" style="font-family:Inter;white-space:normal">${esc(x.why)}</span></td><td class="r num">${fmt(x.n)}</td><td class="hide-p">${x.jobs.map(j => `<a class="mono" href="#job/${esc(j)}">${esc(j)}</a>`).join('<br>')}</td><td class="r num muted hide-p">${esc(x.since)}</td>
+        <td class="r">${d.write ? `<button class="btn sm" type="button" data-act="retrycode:${esc(x.code)}"><i data-lucide="rotate-ccw"></i>Retry ${fmt(x.n)}</button>` : ''}</td></tr>`).join('')}</tbody></table>
+      <div class="foot"><span>${groups.length} error${groups.length > 1 ? 's' : ''} · ${fmt(groups.reduce((a, x) => a + x.n, 0))} dead-lettered</span></div>`
+      : `<div class="empty"><i data-lucide="circle-check"></i><div>No dead letter.</div></div>`}</section>`;
+}
+/* alerts: channels by name and type, never their URLs */
+function alertsPage(d) {
+  const head = `<div class="head"><div><h1>Alerts</h1><p>Cronlyn posts to a channel when a job keeps failing, misses its deadline or runs too long, and again when it recovers. What is wrong right now is in Needs attention.</p></div><a class="btn ghost" href="#overview">Needs attention<i data-lucide="arrow-right"></i></a></div>`;
+  if (!d.alerts.length) return head + `<section class="panel"><div class="empty" style="justify-items:start;text-align:left"><i data-lucide="bell-off" style="color:var(--subtle)"></i><div>No alert channel is configured in this app. Add one with <code>AddAlerts</code>:</div></div>
+    <pre class="code" style="margin:0;padding:12px;border-radius:8px;background:var(--sunken);overflow:auto">cronlyn.AddAlerts(alerts =>
+{
+    alerts.AddSlack("ops", builder.Configuration["Alerts:Slack"]!);
+    alerts.DefaultChannels = ["ops"];
+});</pre></section>`;
+  return head + `<section class="panel"><table class="tbl"><thead><tr><th>Channel</th><th>Type</th><th class="hide-p">Alerts for</th><th class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
+    ${d.alerts.map(([n, t, u]) => `<tr><td class="mono">${esc(n)}</td><td>${esc(t)}</td><td class="hide-p muted">${esc(u)}</td><td class="r">${d.write ? `<button class="btn sm" type="button" data-act="testalert:${esc(n)}:${esc(t)}"><i data-lucide="send"></i>Send test alert</button>` : ''}</td></tr>`).join('')}</tbody></table>
+    <p class="muted" style="margin:0;font-size:12px">Webhook URLs are secrets: they stay in memory and are never shown here.</p></section>`;
+}
+const parseMs = v => !v ? 0 : v.endsWith(' ms') ? parseFloat(v) : parseFloat(v) * 1000;
+const ago = x => x < 60 ? `${x} s ago` : x < 3600 ? `${Math.round(x / 60)} min ago` : x < 86400 ? `${Math.round(x / 3600)} h ago` : `${Math.round(x / 86400)} d ago`;
+/* real rows first, then illustrative history built from the job's real duration, schedule and failure */
+function jobHistory(d, name) {
+  const real = [...d.rows, ...d.dead].filter((r, i, a) => r[0] === name && a.findIndex(x => x[1] === r[1]) === i);
+  const rec = d.recurring.find(r => r[0] === name), att = d.attention.find(a => a.job === name);
+  const q = real[0]?.[4] || 'default', b = parseMs(real.find(r => r[7])?.[7]) || 120, s0 = [...name].reduce((a, c) => a + c.charCodeAt(0), 0);
+  const failN = att?.kind === 'Failing' ? Math.min(att.dl, 14) : 0, failAt = real.find(r => r[2] === 'DeadLettered')?.[5] || 3, step = rec ? rec[5] : 75;
+  seed = s0;
+  const synth = Array.from({length:48}, (_, k) => {
+    const fail = k < failN && rnd() < .85, skip = !fail && rec && rnd() < .06;
+    return [name, '01a2464' + 'b5961f8b579d89d3' + ((s0 * 7919 + k * 104729) >>> 0).toString(16).padStart(9, '0'), fail ? 'DeadLettered' : skip ? 'Skipped' : 'Succeeded', fail ? att.code : '', q, fail ? failAt : skip ? 0 : 1, ago((k + 1) * step + (real.length ? 150 : 0)), skip ? '' : msT(Math.round(b * (.6 + rnd() * .9)))];
+  });
+  return {rec, att, q, runs:[...real, ...synth].slice(0, 48)};
+}
+function jobPage(d, name) {
+  const h = jobHistory(d, name), runs = h.runs, last = runs[0]; jobRuns = runs; jobScene = {...d, job:name, focus:h.q, counts:{...d.counts, DeadLettered:h.att?.dl || 0}};
+  const durs = runs.map(r => parseMs(r[7])).filter(Boolean).sort((a, b) => a - b);
+  const pc = x => durs.length ? msT(Math.round(durs[Math.min(durs.length - 1, Math.floor(durs.length * x))])) : '–';
+  const ok = runs.filter(r => r[2] === 'Succeeded').length, done = runs.filter(r => r[2] === 'Succeeded' || r[2] === 'DeadLettered').length;
+  const failing = h.att?.kind === 'Failing', mx = Math.max(...durs, 1), lg = v => v ? Math.max(6, v / mx * 100) : 4, fut = h.rec ? 12 : 0;
+  return `<p class="crumb"><a href="#runs">Runs</a> / job</p>
+  <div class="head"><div><div class="jobh"><h1>${esc(name)}</h1>${failing ? `<span class="chip" style="--c:var(--s-DeadLettered);--cbg:var(--s-DeadLettered-bg)"><i data-lucide="octagon-x"></i>Failing for ${esc(h.att.since)}</span>` : `<span class="chip" style="--c:var(--s-Succeeded);--cbg:var(--s-Succeeded-bg)"><i data-lucide="circle-check"></i>Healthy</span>`}</div>
+    <p>${h.rec ? `${esc(h.rec[2])} · ${esc(h.rec[3])} · ` : 'Runs on demand · '}queue <span class="mono">${esc(h.q)}</span></p></div>
+    <div class="hacts">${h.att?.dl && d.write ? `<button class="btn primary" type="button" data-act="retry:${esc(name)}"><i data-lucide="rotate-ccw"></i>Retry ${fmt(h.att.dl)} dead-lettered</button>` : ''}${failing ? `<button class="btn" type="button" data-act="explain:${esc(name)}"><i data-lucide="message-square-text"></i>Explain</button>` : ''}${d.write && !h.rec ? `<button class="btn" type="button" data-act="run:${esc(name)}"><i data-lucide="play"></i>Run now</button>` : ''}</div></div>
+  ${failing ? `<div class="err" style="margin-bottom:16px"><span class="code">${esc(h.att.code)}</span><span>${esc(h.att.why)}</span></div>` : ''}
+  <div class="grid">
+    <div class="kpi s3"><span class="l">Last run</span><span class="v" style="font-size:16px">${chip(last[2])}</span><span class="c">${esc(last[6])}${last[7] ? ' · ' + esc(last[7]) : ''}</span></div>
+    <div class="kpi s3"><span class="l">Success rate</span><span class="v">${done ? Math.round(ok / done * 100) : '–'} <small>%</small></span><span class="c">last ${runs.length} runs</span></div>
+    <div class="kpi s3"><span class="l">Duration p50</span><span class="v">${pc(.5)}</span><span class="c">p95 ${pc(.95)}</span></div>
+    <div class="kpi s3${h.att?.dl ? ' bad' : ''}">${h.rec ? `<span class="l">Next run</span><span class="v" data-s="${h.rec[4]}" data-p="${h.rec[5]}">${inT(h.rec[4])}</span><span class="c">${h.att?.dl ? `${fmt(h.att.dl)} dead-lettered` : esc(h.rec[6] || h.rec[2])}</span>` : `<span class="l">Dead-lettered</span><span class="v">${fmt(h.att?.dl || 0)}</span><span class="c">${h.att?.dl ? 'waiting for a retry' : 'nothing to retry'}</span>`}</div>
+    ${whyPanel(d, name, h)}${h.rec ? schedPanel(d, name, h) : ''}
+    <section class="panel s12"><div class="ph"><h2>Last ${runs.length} runs${fut ? ` and the next ${fut}` : ''}</h2><span class="sub">height is duration${fut ? ', dashed bars are scheduled' : ''} · click a bar</span></div>
+      <div class="runbars">${runs.map((r, i) => [r, i]).reverse().map(([r, i]) => `<button type="button" data-jr="${i}" style="--c:var(--s-${r[2]});height:${lg(parseMs(r[7]))}%" aria-label="${esc(NAME(r[2]))}, ${esc(r[6])}${r[7] ? ', ' + esc(r[7]) : ''}" title="${esc(NAME(r[2]))} · ${esc(r[6])}${r[7] ? ' · ' + esc(r[7]) : ''}"></button>`).join('')}${fut ? `<span class="now" title="Now"></span>${Array.from({length:fut}, (_, k) => `<i class="fut" title="Scheduled · ${inT(h.rec[4] + k * h.rec[5])}"></i>`).join('')}` : ''}</div>
+      ${fut ? `<div class="rbax" aria-hidden="true"><span>${esc(runs[runs.length - 1][6])}</span><span><span>now</span><span>${inT(h.rec[4] + (fut - 1) * h.rec[5])}</span></span></div>` : ''}
+      <div class="legend"><span style="--c:var(--s-Succeeded)"><i></i>Succeeded</span><span style="--c:var(--s-Running)"><i></i>Running</span><span style="--c:var(--s-Skipped)"><i></i>Skipped</span><span style="--c:var(--s-DeadLettered)"><i></i>Dead-lettered</span></div></section>
+    ${st.phone ? '' : `<section class="panel s12" aria-labelledby="wh"><div class="ph"><h2 id="wh">Where it runs</h2><span class="sub">queue ${esc(h.q)} · click a lane, a worker or the tray</span></div><div class="scene" id="scene" style="height:320px"><div class="ov" id="ov"></div></div></section>`}<section class="panel s12"><div class="ph"><h2>Recent runs</h2><a class="btn sm ghost" href="#runs">All runs<i data-lucide="arrow-right"></i></a></div>
+      <table class="tbl"><thead><tr><th>Execution</th><th>State</th><th class="r hide-p">Attempt</th><th class="r">Created</th><th class="r">Duration</th></tr></thead><tbody>
+      ${runs.slice(0, 10).map((r, i) => `<tr><td><button class="rb" type="button" data-jr="${i}" style="font-size:12px">${esc(r[1].slice(0, 8))}…${esc(r[1].slice(-4))}</button></td><td><div class="stc">${chip(r[2])}${r[3] ? `<span class="code">${esc(r[3])}</span>` : ''}</div></td><td class="r num hide-p">${r[5]}</td><td class="r num muted">${esc(r[6])}</td><td class="r num">${esc(r[7]) || '<span class="muted">–</span>'}</td></tr>`).join('')}</tbody></table></section>
+  </div>`;
+}
+/* why a job does not run: the checks the scheduler makes every second */
+function whyPanel(d, name, h) {
+  const q = d.queues.find(x => x.n === h.q), jp = d.jobPaused[name], ok = '<i data-lucide="circle-check" style="color:var(--s-Succeeded)"></i>', no = '<i data-lucide="circle-x" style="color:var(--s-DeadLettered)"></i>', wait = '<i data-lucide="clock" style="color:var(--muted)"></i>';
+  const checks = [
+    [jp ? no : ok, 'Job paused', jp ? esc(jp) : 'No'],
+    [q?.paused ? no : ok, `Queue <span class="mono">${esc(h.q)}</span> paused`, q?.paused ? esc(q.paused) : 'No'],
+    [ok, 'Calendar', esc(recCal[name] || 'None')],
+    [d.nodes.some(n => !n.dead) ? ok : no, 'A worker that can run it', `${d.nodes.filter(n => !n.dead).length} live`],
+    [ok, 'Concurrency and rate limits', 'None reached'],
+    [h.rec ? wait : ok, 'Due', h.rec ? `<span data-s="${h.rec[4]}" data-p="${h.rec[5]}">${inT(h.rec[4])}</span>` : 'Runs when enqueued']];
+  const held = jp || q?.paused, verdict = held ? `Held back: ${jp ? 'the job is paused' : `queue ${esc(h.q)} is paused`}.` : h.att?.kind === 'Failing' ? 'Nothing holds it back: it runs, and its executions fail.' : 'Nothing holds it back.';
+  return `<section class="panel ${h.rec ? 's5' : 's12'}" aria-labelledby="why"><div class="ph"><h2 id="why">Why it does not run</h2><span class="sub">checked every second</span></div>
+    <p class="verdict" style="color:${held || h.att?.kind === 'Failing' ? 'var(--s-DeadLettered)' : 'var(--s-Succeeded)'}">${verdict}</p>
+    <ul class="checks">${checks.map(([i, l, v]) => `<li>${i}<span>${l}</span><span class="v">${v}</span></li>`).join('')}</ul></section>`;
+}
+/* a recurring job: its schedule, where it comes from, and what an operator can change */
+function schedPanel(d, name, h) {
+  const r = h.rec, src = recSrc[name] || 'Declared in code', cron = !r[1].startsWith('interval'), jp = d.jobPaused[name];
+  const tzs = ['UTC', 'Europe/Brussels', 'Europe/Paris', 'America/New_York'];
+  return `<section class="panel s7" aria-labelledby="sch"><div class="ph"><h2 id="sch">Schedule</h2>${jp ? `<span class="chip" style="--c:var(--s-Expired);--cbg:var(--s-Expired-bg)"><i data-lucide="pause"></i>Paused</span>` : ''}</div>
+    <dl class="kv"><dt>Runs</dt><dd>${esc(r[2])} · ${esc(r[3])}</dd><dt>As written</dt><dd><code class="code">${esc(r[1])}</code></dd><dt>Source</dt><dd>${src}</dd><dt>Next run</dt><dd>${jp ? 'Paused' : `<span data-s="${r[4]}" data-p="${r[5]}">${inT(r[4])}</span>${r[6] ? ' · ' + esc(r[6]) : ''}`}</dd><dt>Last occurrence</dt><dd>${esc(h.runs[0][6])}</dd><dt>Calendar</dt><dd>${esc(recCal[name] || 'None')}</dd></dl>
+    ${d.write ? `<div class="hacts"><button class="btn sm primary" type="button" data-act="run:${esc(name)}"><i data-lucide="play"></i>Trigger now</button>${jp ? `<button class="btn sm" type="button" data-act="jresume:${esc(name)}"><i data-lucide="play"></i>Resume</button>` : `<button class="btn sm" type="button" data-act="form:pause" aria-controls="f-pause"><i data-lucide="pause"></i>Pause…</button>`}<button class="btn sm" type="button" data-act="form:sched" aria-controls="f-sched"><i data-lucide="calendar-cog"></i>Change schedule…</button><button class="btn sm" type="button" data-act="form:bf" aria-controls="f-bf"><i data-lucide="history"></i>Backfill…</button>${src === 'Added at runtime' ? `<button class="btn sm" type="button" data-act="ask:rmrec:${esc(name)}"><i data-lucide="trash-2"></i>Remove</button>` : ''}</div>
+    <div class="confirm" id="confirm"></div>
+    <form class="frm" id="f-pause" hidden onsubmit="event.preventDefault()"><label style="flex:1 1 240px">Reason (optional)<input id="preason" name="reason" maxlength="500" placeholder="Waiting for the schema migration"></label><button class="btn primary" type="button" data-act="jpause:${esc(name)}">Pause job</button></form>
+    <form class="frm" id="f-sched" hidden onsubmit="event.preventDefault()">${cron ? `<label>Cron expression<input id="pcron" name="cron" value="${esc(r[1])}" spellcheck="false" style="font-family:'JetBrains Mono'"></label><label>Time zone<select id="ptz" name="tz">${tzs.map(z => `<option${z === r[3] ? ' selected' : ''}>${z}</option>`).join('')}</select></label><button class="btn primary" type="button" data-act="sched:${esc(name)}">Save</button><p class="note" id="pwords">${esc(words(r[1]))}. Keeps the payload, calendars, start, end and occurrence limit.${src === 'Declared in code' ? ' Lasts until the next deploy that changes the code.' : ''}</p>`
+      : `<p class="note">Only a cron schedule can be changed here: change this one in the code or configuration that declares it, with the MCP tool <code>schedule_job</code>, or with <code>AddOrUpdateRecurringAsync</code>.</p>`}</form>
+    <form class="frm" id="f-bf" hidden onsubmit="event.preventDefault()"><label>From (UTC)<input id="bffrom" name="from" type="datetime-local" value="2026-12-04T00:00"></label><label>To (UTC)<input id="bfto" name="to" type="datetime-local" value="2026-12-05T00:00"></label><button class="btn" type="button" data-act="bfprev:${esc(name)}">Preview</button><button class="btn primary" type="button" id="bfgo" data-act="bf:${esc(name)}" disabled title="Preview the range first">Backfill</button><p class="note" id="bfnote">Creates the missing executions of the range. Preview counts them first.</p></form>` : ''}
+  </section>`;
+}
+/* tags, payloads, logs, stack traces and run reports: illustrative, shaped like Cronlyn.Demo's jobs */
+const isLLM = r => r[4] === 'ai' || r[4] === 'ai-capped';
+const tagsFor = r => isLLM(r) ? ['model:default'] : r[0].startsWith('sync-tenant') ? ['tenant:42'] : /^charge|validate-order/.test(r[0]) ? ['order:' + (981 + r[1].charCodeAt(12) % 40)] : [];
+const pascal = n => n.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join('');
+function payloadFor(r) {
+  if (isLLM(r)) return `{\n  "documentId": "doc-${4800 + r[1].charCodeAt(13) % 90}"\n}`;
+  if (r[0].startsWith('sync-tenant')) return '{\n  "tenantId": 42\n}';
+  const t = tagsFor(r)[0]; return t ? `{\n  "orderId": ${t.slice(6)},\n  "amount": 49.90,\n  "currency": "EUR"\n}` : '{}';
+}
+const REPORT = {'generate-report':['Built the daily report: 12 pages', [['pages', 12]]], 'summarize-ticket':['Summarized the ticket in 3 sentences', [['sentences', 3]]], 'classify-feedback':['Classified as Bug, confidence 0.91', [['confidence', 0.91]]], 'heartbeat':['', []]};
+function logLines(r) {
+  const out = [], n = Math.max(r[5], 1), back = [2, 4, 8, 16, 32]; let s = 0;
+  const clock = () => new Date(Date.UTC(2026, 11, 5, 13, 38, 0) + s * 1000).toISOString().slice(11, 19);
+  const err = D().attention.find(a => a.job === r[0])?.why || (isLLM(r) ? 'The provider answered 503 Service Unavailable.' : 'An earlier error.');
+  if (!r[5]) return [[clock(), 'Info', r[2] === 'Skipped' ? 'Skipped by its overlap or calendar rule; nothing ran.' : 'Waiting for a worker.']];
+  const first = isLLM(r) ? 'Calling model default' : r[0] === 'warehouse-sync' ? 'Connecting to Server=wh-db;User Id=sync;Password=[REDACTED]' : `Starting ${r[0]}`;
+  for (let k = 0; k < n; k++) {
+    const last = k === n - 1;
+    out.push([clock(), 'Info', `Attempt ${k + 1} started on demo-host-a41c07`], [clock(), 'Info', first]);
+    if (!(last && r[2] === 'Running')) s += Math.round(parseMs(r[7]) / 1000);
+    if (!last || r[2] === 'DeadLettered') { out.push([clock(), 'Error', `${r[3] || (isLLM(r) ? 'HttpRequestException' : 'Exception')}: ${err}`]); if (!last) { out.push([clock(), 'Warn', `Retrying in ${back[k]} s`]); s += back[k]; } }
+    else if (r[2] === 'Running') out.push([clock(), 'Info', 'Progress 40 %']);
+    else out.push([clock(), 'Info', REPORT[r[0]]?.[0] || 'Done']);
+  }
+  return out;
+}
+const logRow = ([t, lv, m]) => `<li><span class="t">${t}</span><span class="lv ${lv}">${lv}</span><span>${esc(m)}</span></li>`;
+function stackFor(r, full) {
+  const cut = p => full ? '/src/samples/Cronlyn.Demo/' + p : '…/' + p.split('/').slice(-2).join('/');
+  const ex = r[3].startsWith('CRN-') ? 'Cronlyn.CronlynException' : 'System.' + (r[3] === 'IOException' ? 'IO.' : r[3] === 'HttpRequestException' ? 'Net.Http.' : '') + r[3];
+  const msg = D().attention.find(a => a.job === r[0])?.why || '';
+  return `${ex}: ${r[3].startsWith('CRN-') ? r[3] + ': ' : ''}${msg}\n   at Cronlyn.Demo.Demos.${pascal(r[0])}.ExecuteAsync(JobContext context, CancellationToken cancellationToken) in ${cut('Demos/' + pascal(r[0]) + '.cs')}:line 42\n   at Cronlyn.Engine.JobRunner.RunAttemptAsync(Job job, CancellationToken cancellationToken) in ${full ? '/src/src/Cronlyn/Engine/JobRunner.cs' : '…/Engine/JobRunner.cs'}:line 118`;
+}
+/* the execution on one time axis: waiting in its queue, each attempt, the backoff between them, the LLM calls inside */
+function waterfall(r) {
+  const n = r[5]; if (!n) return '';
+  const back = [2, 4, 8, 16, 32].map(x => x * 1000), dur = parseMs(r[7]) || 200, segs = [['Waiting in queue', 0, 40, 'Enqueued', '']]; let t = 40;
+  for (let k = 0; k < n; k++) {
+    const last = k === n - 1, c = !last ? 'DeadLettered' : r[2];
+    segs.push([`Attempt ${k + 1} · ${!last || r[2] === 'DeadLettered' ? 'failed' : NAME(r[2]).toLowerCase()}`, t, dur, c, last && r[2] === 'Running' ? 'live' : '']);
+    if (isLLM(r)) { const calls = /INVALID-OUTPUT/.test(r[3]) && (!last || r[2] === 'DeadLettered') ? 3 : 1, w = dur * .84 / calls; for (let c = 0; c < calls; c++) segs.push([calls > 1 ? `LLM call ${c + 1}` : 'LLM call', t + dur * .08 + c * w, w * .9, 'Skipped', 'sub']); }
+    t += dur;
+    if (!last) { segs.push([`Backoff`, t, back[k], 'Skipped', 'gap']); t += back[k]; }
+  }
+  const pct = v => v / t * 100;
+  return `<div><h3 style="margin-bottom:6px">Timeline</h3><div class="wf" role="img" aria-label="${esc(segs.map(x => `${x[0]} ${msT(Math.round(x[2]))}`).join(', '))}">${segs.map(([l, a, w, c, k]) => `<div class="row${k === 'sub' ? ' sub' : ''}"><span>${l}</span><span class="tr"><i class="${k === 'gap' || k === 'live' ? k : ''}" style="--c:var(--s-${c});left:${pct(a).toFixed(2)}%;width:${Math.max(pct(w), .6).toFixed(2)}%"></i></span><span>${r[2] === 'Running' && k === 'live' ? 'running' : msT(Math.round(w))}</span></div>`).join('')}<div class="ax"><span>0</span><span>${msT(Math.round(t))}</span></div></div></div>`;
+}
+
+/* ---------- sheets: the drill-down for the scene, the attention list and the tables ---------- */
+const closeBtn = `<button class="btn icon ghost" type="button" aria-label="Close" onclick="this.closest('dialog').close()"><i data-lucide="x"></i></button>`;
+function openSheet(html) { const s = $('#sheet'); s.innerHTML = `<div class="sh">${html}</div>`; icons(); if (!s.open) s.showModal(); s.focus({preventScroll:true}); s.scrollTop = 0; }
+const runList = (rows, empty) => { sheetRuns = rows; return rows.length ? `<div class="alist">${rows.map((r, i) => `<div class="arow"><i data-lucide="${GLYPH[r[2]]}" style="--c:var(--s-${r[2]})"></i><button class="rb" type="button" data-sr="${i}">${esc(r[0])}</button><span class="a num muted" style="font-size:12px">${esc(r[7])}</span><span class="m"><span style="color:var(--s-${r[2]})">${NAME(r[2])}</span>${r[3] ? ' · ' + esc(r[3]) : ''} · ${esc(r[6])}</span></div>`).join('')}</div>` : `<p class="muted" style="margin:0;font-size:13px">${empty}</p>`; };
+function queueSheet(i) {
+  const d = D(), q = d.queues[i], dur = d.dur.find(r => r[0] === q.n);
+  openSheet(`<header><h2><small>Queue · priority ${i + 1} of ${d.queues.length}</small>${esc(q.n)}</h2>${closeBtn}</header>
+    <div>${q.paused ? `<span class="chip" style="--c:var(--s-Expired);--cbg:var(--s-Expired-bg)"><i data-lucide="pause"></i>Paused</span>` : `<span class="chip" style="--c:var(--s-Running);--cbg:var(--s-Running-bg)"><i data-lucide="play"></i>Active</span>`}</div>
+    ${q.paused ? `<div class="err">${esc(q.paused)}</div>` : ''}
+    <dl><dt>Waiting</dt><dd class="num">${fmt(q.w)}</dd>${dur ? `<dt>Duration p50</dt><dd class="num">${msT(dur[1])}</dd><dt>Duration p95</dt><dd class="num">${msT(dur[2])}</dd>` : ''}</dl>
+    <h3>Latest runs in ${esc(q.n)}</h3>${runList(d.rows.filter(r => r[4] === q.n).slice(0, 8), 'No execution from this queue on the latest page of runs.')}
+    <div class="acts">${d.write ? `<button class="btn${q.paused ? ' primary' : ''}" type="button" data-act="pause:${i}">${q.paused ? '<i data-lucide="play"></i>Resume queue' : '<i data-lucide="pause"></i>Pause queue'}</button>` : ''}<a class="btn ghost" href="#runs/q:${esc(q.n)}">All runs in ${esc(q.n)}<i data-lucide="arrow-right"></i></a></div>`);
+}
+function workerSheet(i) {
+  const d = D(), n = d.nodes[i], running = d.rows.filter(r => r[2] === 'Running').slice(0, n.run);
+  openSheet(`<header><h2><small>Worker</small>${esc(n.n)}</h2>${closeBtn}</header>
+    <div>${n.dead ? `<span class="chip" style="--c:var(--s-Expired);--cbg:var(--s-Expired-bg)"><i data-lucide="unplug"></i>Lost, ${esc(n.dead)}</span>` : `<span class="chip" style="--c:var(--s-Running);--cbg:var(--s-Running-bg)"><i data-lucide="activity"></i>Live · heartbeat 1 s ago</span>`}</div>
+    ${n.dead ? `<div class="err">This worker stopped sending heartbeats. Cronlyn requeued what it was running; nothing is lost.</div>`
+      : `<dl><dt>Running</dt><dd class="num">${n.run}</dd></dl><h3>Running now</h3>${runList(running, 'Nothing running on this worker.')}${n.run > running.length ? `<p class="muted" style="margin:0;font-size:13px">+${n.run - running.length} more on the Runs page.</p>` : ''}`}
+    <div class="acts"><a class="btn ghost" href="#runs/Running">All running executions<i data-lucide="arrow-right"></i></a></div>`);
+}
+function palletSheet(i) {
+  const d = D(), g = sceneGroups(st.page === 'job' && jobScene ? jobScene : d, st.page === 'floor' ? 9 : 3)[i];
+  if (!g || g.other) return traySheet();
+  const full = Math.floor(g.n / 50); sheetAtt = d.attention.filter(a => a.dl && a.code === g.code);
+  openSheet(`<header><h2><small>Pallet · error code</small><span class="mono" style="overflow-wrap:anywhere">${esc(g.code)}</span></h2>${closeBtn}</header>
+    ${g.why ? `<p class="muted" style="margin:0">${esc(g.why)}</p>` : ''}
+    <dl><dt>Dead-lettered</dt><dd class="num">${fmt(g.n)}</dd><dt>On the dock</dt><dd>${full ? `${full} wrapped pallet${full > 1 ? 's' : ''} of 50, ` : ''}${g.n % 50} on the open one</dd></dl>
+    <h3>Jobs</h3><div class="alist">${sheetAtt.map((a, k) => `<div class="arow"><i data-lucide="octagon-x" style="--c:var(--s-DeadLettered)"></i><button class="rb" type="button" data-a="${k}">${esc(a.job)}</button><span class="a num">${fmt(a.dl)}</span><span class="m">${esc(a.since ? `failing for ${a.since}` : a.kind)}</span></div>`).join('')}</div>
+    <div class="acts">${d.write ? `<button class="btn primary" type="button" data-act="retrycode:${esc(g.code)}"><i data-lucide="rotate-ccw"></i>Retry ${fmt(g.n)}</button>` : ''}<a class="btn ghost" href="#dead/errors">All error codes<i data-lucide="arrow-right"></i></a></div>`);
+}
+function traySheet() {
+  const d = D(); sheetAtt = d.attention.filter(a => a.dl).sort((a, b) => b.dl - a.dl);
+  openSheet(`<header><h2><small>Dead-letter tray</small>${fmt(d.counts.DeadLettered)} dead-lettered</h2>${closeBtn}</header>
+    <p class="muted" style="margin:0">Executions that used every attempt, grouped by job. Retry puts them back in their queue with a fresh attempt count.</p>
+    ${sheetAtt.length ? `<div class="alist">${sheetAtt.map((a, i) => `<div class="arow"><i data-lucide="octagon-x" style="--c:var(--s-DeadLettered)"></i><button class="rb" type="button" data-a="${i}">${esc(a.job)}</button><span class="a">${d.write ? `<button class="btn sm" type="button" data-act="retry:${esc(a.job)}"><i data-lucide="rotate-ccw"></i>Retry ${fmt(a.dl)}</button>` : `<span class="num">${fmt(a.dl)}</span>`}</span><span class="m">${esc(a.code || a.why)}</span></div>`).join('')}</div>`
+      : `<div class="empty"><i data-lucide="circle-check"></i><div>The tray is empty.</div></div>`}
+    <div class="acts">${d.write && d.counts.DeadLettered ? `<button class="btn primary" type="button" data-act="retryall"><i data-lucide="rotate-ccw"></i>Retry all ${fmt(d.counts.DeadLettered)}</button>` : ''}<a class="btn ghost" href="#dead">Open Dead letters<i data-lucide="arrow-right"></i></a></div>`);
+}
+function attentionSheet(a) {
+  const d = D();
+  if (a.node != null) return workerSheet(a.node);
+  if (a.queue != null) return queueSheet(a.queue);
+  openSheet(`<header><h2><small>Job</small>${esc(a.job)}</h2>${closeBtn}</header>
+    <dl><dt>Status</dt><dd>${esc(a.kind)} for ${esc(a.since)}</dd>${a.dl ? `<dt>Dead-lettered</dt><dd class="num">${fmt(a.dl)} executions</dd>` : ''}</dl>
+    <div class="err">${a.code ? `<span class="code">${esc(a.code)}</span>` : ''}<span>${esc(a.why)}</span></div>
+    <h3>Latest runs</h3>${runList(d.dead.filter(r => r[0] === a.job).concat(d.rows.filter(r => r[0] === a.job && r[2] !== 'DeadLettered')).slice(0, 6), 'No execution of this job on the latest page of runs.')}
+    <div class="acts">${a.dl && d.write ? `<button class="btn primary" type="button" data-act="retry:${esc(a.job)}"><i data-lucide="rotate-ccw"></i>Retry ${fmt(a.dl)} dead-lettered</button>` : ''}${a.kind === 'Failing' ? `<button class="btn" type="button" id="explain"><i data-lucide="message-square-text"></i>Explain</button>` : ''}<a class="btn ghost" href="#job/${esc(a.job)}">Open job<i data-lucide="arrow-right"></i></a></div>
+    <p class="muted" id="expl" hidden style="margin:0;font-size:13px">Explain sends the last error, the recent attempts and the job's output schema to the model configured with <code>AddLlm</code>, and shows its reading here. It retries nothing and changes nothing.</p>`);
+  $('#explain')?.addEventListener('click', () => { $('#expl').hidden = false; });
+}
+function runSheet(r) {
+  const d = D(), id = r[1], s = r[2], llm = isLLM(r), j = d.llmJobs?.find(x => x[0] === r[0]), failed = s === 'DeadLettered';
+  const retriable = ['DeadLettered', 'Cancelled', 'Expired', 'Skipped'].includes(s), cancellable = ['Running', 'Scheduled', 'Enqueued'].includes(s);
+  const tok = r[0] === 'summarize-thread' ? 1701 : j ? Math.round(j[3] / j[2]) : 0, tin = Math.round(tok * .8), cost = j ? tok * j[4] / j[3] : 0;
+  const rep = s === 'Succeeded' && REPORT[r[0]]?.[0] ? REPORT[r[0]] : null, dis = (on, why) => on ? '' : ` disabled title="${why}"`;
+  clearInterval(liveTimer);
+  openSheet(`<header><h2><small><a href="#job/${esc(r[0])}">${esc(r[0])}</a> · execution</small>${esc(id.slice(0, 8))}…${esc(id.slice(-4))}</h2>${closeBtn}</header>
+    <div class="stc">${chip(s)}${r[3] ? `<span class="code">${esc(r[3])}</span>` : ''}</div>
+    <dl><dt>Execution id</dt><dd class="mono" style="font-size:12px;overflow-wrap:anywhere">${esc(id)}</dd><dt>Queue</dt><dd class="mono">${esc(r[4])}</dd><dt>Worker</dt><dd class="mono">${r[5] ? 'demo-host-a41c07' : '–'}</dd><dt>Created</dt><dd>${esc(r[6])}</dd><dt>Duration</dt><dd class="num">${esc(r[7]) || '–'}</dd>${tagsFor(r).length ? `<dt>Tags</dt><dd>${tagsFor(r).map(t => `<button class="tagb" type="button" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</dd>` : ''}
+      ${llm && tok ? `<dt>Model</dt><dd class="mono">${esc(j?.[1] || 'default')}</dd><dt>Tokens</dt><dd class="num">${fmt(tin)} in · ${fmt(tok - tin)} out</dd><dt>Est. cost</dt><dd class="num">${cost.toFixed(4)} EUR <span class="muted">estimated</span></dd>` : ''}</dl>
+    <div class="acts">${d.write ? (s === 'Succeeded' ? `<button class="btn primary" type="button" data-act="again:${esc(id)}"><i data-lucide="repeat"></i>Run again</button>` : `<button class="btn primary" type="button" data-act="retry1:${esc(id)}"${dis(retriable, `A ${NAME(s).toLowerCase()} execution cannot be retried`)}><i data-lucide="rotate-ccw"></i>Retry</button>`)
+      + `<button class="btn" type="button" data-act="cancel1:${esc(id)}"${dis(cancellable, `A ${NAME(s).toLowerCase()} execution has nothing left to cancel`)}><i data-lucide="ban"></i>Cancel</button><button class="btn" type="button" data-act="ask:del:${esc(id)}"><i data-lucide="trash-2"></i>Delete</button>` : ''}${failed ? `<button class="btn" type="button" id="explain"><i data-lucide="message-square-text"></i>Explain</button>` : ''}<a class="btn ghost" href="#job/${esc(r[0])}">Open job<i data-lucide="arrow-right"></i></a></div>
+    <div class="confirm" id="confirm"></div>
+    ${s === 'Running' ? `<div><div class="h3row"><h3>Progress</h3><span class="num muted" id="pgv">40 %</span></div><div class="prog"><i id="pgb" style="width:40%"></i></div></div>` : ''}
+    ${waterfall(r)}
+    ${rep ? `<div><h3 style="margin-bottom:6px">Run report</h3><dl class="kv"><dt>Summary</dt><dd>${esc(rep[0])}</dd>${rep[1].map(([k, v]) => `<dt class="mono">${esc(k)}</dt><dd class="num">${v}</dd>`).join('')}</dl></div>` : ''}
+    <div><div class="h3row"><h3>Logs</h3>${s === 'Running' ? '<span class="livedot">live</span>' : ''}<span class="muted" style="font-size:12px;margin-left:auto">UTC · secrets redacted</span></div><ol class="logs" id="logs">${logLines(r).map(logRow).join('')}</ol></div>
+    ${failed ? `<details><summary>Stack trace</summary><pre id="stk">${esc(stackFor(r, false))}</pre><button class="lnk" type="button" id="fullp" style="font-size:12px;margin-top:8px">Show full file paths</button></details>` : ''}
+    <details><summary>Payload</summary><pre>${d.write ? esc(payloadFor(r)) : '[REDACTED]'}</pre></details>
+    ${failed ? `<p class="muted" id="expl" hidden style="margin:0;font-size:13px">Explain sends the error, the attempts and the job's output schema to the model configured with <code>AddLlm</code> (secrets redacted) and shows its reading here. It changes nothing.</p>` : ''}
+`);
+  $('#explain')?.addEventListener('click', () => { $('#expl').hidden = false; });
+  $('#fullp')?.addEventListener('click', e => { const full = e.target.textContent.startsWith('Show'); $('#stk').textContent = stackFor(r, full); e.target.textContent = full ? 'Cut file paths' : 'Show full file paths'; });
+  if (s === 'Running') { let pg = 40, k = 0; const lines = ['Read 120 rows', 'Read 240 rows', 'Wrote batch 1 of 3', 'Read 360 rows', 'Wrote batch 2 of 3'];
+    liveTimer = setInterval(() => { const ol = $('#logs'); if (!ol || !$('#sheet').open) return clearInterval(liveTimer); pg = Math.min(95, pg + 11);
+      ol.insertAdjacentHTML('beforeend', logRow([new Date(Date.UTC(2026, 11, 5, 13, 38, 3 + k)).toISOString().slice(11, 19), 'Info', lines[k++ % lines.length]]));
+      ol.scrollTop = ol.scrollHeight; $('#pgv').textContent = pg + ' %'; $('#pgb').style.width = pg + '%'; if (k >= 5) clearInterval(liveTimer); }, 1500); }
+}
+/* the scene module calls these */
+window.sceneOpen = (k, i) => k === 'pallet' ? palletSheet(i) : k === 'ship' ? (location.hash = 'runs/Succeeded') : k === 'queue' ? queueSheet(i) : k === 'worker' ? workerSheet(i) : k === 'workers' ? (location.hash = 'workers') : traySheet();
+window.sceneDescribe = (k, i) => { const d = D();
+  if (k === 'queue') { const q = d.queues[i]; return `<b>${esc(q.n)}</b> · ${q.paused ? 'paused' : `${fmt(q.w)} waiting`}`; }
+  if (k === 'worker') { const n = d.nodes[i]; return `<b>${esc(n.n)}</b> · ${n.dead ? esc(n.dead) : `${n.run} running`}`; }
+  if (k === 'pallet') { const g = sceneGroups(st.page === 'job' && jobScene ? jobScene : d, st.page === 'floor' ? 9 : 3)[i]; return g ? `<b>${esc(g.other ? 'Other error codes' : g.code)}</b> · ${fmt(g.n)} dead-lettered · ${Math.floor(g.n / 50)} wrapped` : ''; }
+  if (k === 'ship') return `<b>Shipped</b> · ${fmt(d.counts.Succeeded)} succeeded`;
+  return `<b>Dead-lettered ${fmt(d.counts.DeadLettered)}</b> · one pallet per error code`; };
+
+/* ---------- render ---------- */
+function render() {
+  const d = D(), app = $('#app');
+  app.dataset.theme = st.theme; app.classList.toggle('phone', st.phone);
+  const side = $('#side'); side.innerHTML = sidebar(d); side.classList.toggle('open', st.menu);
+  const tb = (pg, icon, label, extra = '') => `<a href="#${pg}" ${st.page === pg ? 'aria-current="page"' : ''}><i data-lucide="${icon}"></i>${label}${extra}</a>`;
+  $('#tabbar').innerHTML = tb('overview', 'layout-dashboard', 'Overview') + tb('runs', 'list', 'Runs') + tb('dead', 'octagon-x', 'Dead letters', d.counts.DeadLettered ? `<span class="dot">${d.counts.DeadLettered > 99 ? '99+' : d.counts.DeadLettered}</span>` : '') + tb('schedules', 'calendar-clock', 'Schedules') + `<button type="button" id="more" aria-expanded="${st.menu}" aria-controls="sidenav"><i data-lucide="${st.menu ? 'x' : 'menu'}"></i>More</button>`;
+  $('#more').addEventListener('click', () => { st.menu = !st.menu; render(); scrollTo({top:0}); });
+  runRows = st.filter === 'DeadLettered' ? d.dead : st.filter ? d.rows.filter(r => r[2] === st.filter) : d.rows;
+  const p = st.page;
+  $('#main').innerHTML = p === 'runs' || p === 'dead' ? runs(d) : p === 'schedules' ? schedules(d) : p === 'queues' ? queuesPage(d) : p === 'llm' ? llmPage(d) : p === 'workers' ? workersPage(d) : p === 'approvals' ? approvalsPage(d)
+    : p === 'audit' ? auditPage() : p === 'alerts' ? alertsPage(d) : p === 'job' ? jobPage(d, st.job) : p === 'floor' ? floorPage(d) : overview(d);
+  document.querySelectorAll('[data-floor]').forEach(b => b.addEventListener('click', () => window.cronScene?.view(b.dataset.floor)));
+  if (p === 'runs' || p === 'dead') wireFilters();
+  if (p === 'audit') wireAudit();
+  const live = $('#live'); live.dataset.c = d.conn;
+  live.lastElementChild.textContent = d.conn === 'live' ? 'Live' : d.conn === 'reconnecting' ? 'Reconnecting' : 'Offline';
+  $('#banner').innerHTML = d.conn === 'reconnecting' ? `<div class="banner" role="status"><i data-lucide="refresh-cw"></i>Reconnecting to the server. The live connection dropped. Attempt 3 of 30, next in 4 s.</div>` : '';
+  $('#layer').innerHTML = d.conn === 'offline' ? `<div class="veil"><div class="dlg" role="alertdialog" aria-labelledby="ol" aria-describedby="od"><h2 id="ol">The connection is lost</h2><p id="od">The dashboard cannot reach the server. Check that the app is running, then retry.</p><div class="row"><button class="btn" type="button">Reload the page</button><button class="btn primary" type="button">Retry</button></div></div></div>` : '';
+  $('#appTheme').setAttribute('aria-label', `Switch to the ${st.theme === 'dark' ? 'light' : 'dark'} theme`);
+  $('#appTheme').innerHTML = `<i data-lucide="${st.theme === 'dark' ? 'sun' : 'moon'}"></i>`;
+  $('#th').textContent = st.theme === 'dark' ? 'Dark' : 'Light';
+  $('#wd').setAttribute('aria-pressed', st.phone); $('#rm').setAttribute('aria-pressed', st.reduced); $('#gl').setAttribute('aria-pressed', st.nogl);
+  $('#sc').value = st.sc;
+  $('#menu').addEventListener('click', () => { st.menu = !st.menu; render(); });
+  icons();
+  if ($('#tput')) drawTput(d);
+  const host = $('#scene');
+  if (host) { const sd = st.page === 'job' && jobScene ? jobScene : d; if (st.nogl || !window.cronScene) svgScene(host, sd); else window.cronScene.show(host, sd, st.reduced, st.page === 'floor'); }
+  else window.cronScene?.hide();
+}
+/* actions change the mockup's data and write the audit log; the toast offers the real inverse action when one exists (Resume after Pause, Cancel after Retry), never an undo */
+function toast(msg, inv) {
+  const t = $('#toast'); t.innerHTML = `<span>${esc(msg)}</span>${inv ? `<button type="button">${esc(inv[0])}</button>` : ''}`;
+  t.querySelector('button')?.addEventListener('click', () => { inv[1](); t.hidePopover(); });
+  if (!t.matches(':popover-open')) t.showPopover();
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.matches(':popover-open') && t.hidePopover(), 6000);
+}
+function act(a) {
+  const c = a.indexOf(':'), k = c < 0 ? a : a.slice(0, c), v = c < 0 ? '' : a.slice(c + 1), d = D();
+  if (k === 'explain') { attentionSheet(d.attention.find(x => x.job === v)); $('#expl').hidden = false; return; }
+  if (k === 'form') { ['pause', 'sched', 'bf'].forEach(f => { const el = $('#f-' + f); if (el) el.hidden = f !== v || !el.hidden; }); $('#f-' + v)?.querySelector('input')?.focus(); return; }
+  if (k === 'ask') { const [kind, id] = [v.slice(0, v.indexOf(':')), v.slice(v.indexOf(':') + 1)];
+    $('#confirm').innerHTML = `<span>${kind === 'del' ? 'Delete this execution and every attempt?' : `Remove the recurring job ${esc(id)}? Its past executions stay.`}</span><button class="btn sm primary" type="button" data-act="${kind}ok:${esc(id)}">${kind === 'del' ? 'Delete for good' : 'Remove for good'}</button><button class="btn sm" type="button" data-act="keep">Keep it</button>`;
+    $('#confirm').querySelector('.primary').focus(); return; }
+  if (k === 'keep') { $('#confirm').innerHTML = ''; return; }
+  if (k === 'bfprev') { const r = d.recurring.find(x => x[0] === v), a = Date.parse($('#bffrom').value + 'Z'), b = Date.parse($('#bfto').value + 'Z'), n = b > a ? Math.floor((b - a) / 1000 / r[5]) : 0;
+    $('#bfnote').textContent = n ? `The range holds ${fmt(n)} occurrences of ${v}. Backfill creates the ones that are missing.` : 'The end must come after the start.';
+    const g = $('#bfgo'); g.disabled = !n; g.title = ''; g.dataset.n = n; return; }
+  const snap = structuredClone(d), sc = st.sc, keep = () => { d.attention = d.attention.filter(x => x.dl || x.kind !== 'Dead-lettered'); };
+  const inverse = (label, what, icon) => [label, () => { S[sc] = snap; audit.unshift({when:'just now', who:'you', src:'dashboard', what, target:e.target, icon, q:e.q}); render(); toast(`${what}: ${e.target}.`); }];
+  const findRun = id => d.rows.find(x => x[1] === id) || d.dead.find(x => x[1] === id) || jobRuns.find(x => x[1] === id);
+  let msg, e, inv;
+  if (k === 'retry') { const it = d.attention.find(x => x.job === v), n = it.dl; d.counts.DeadLettered -= n; d.counts.Enqueued += n; it.dl = 0; keep(); d.dead = d.dead.filter(r => r[0] !== v);
+    msg = `Retried ${fmt(n)} dead-lettered ${v}. They are back in their queue.`; e = {what:`Retried ${fmt(n)} dead-lettered`, target:v, icon:'rotate-ccw'}; inv = inverse('Cancel them', `Cancelled the ${fmt(n)} retried`, 'ban'); }
+  else if (k === 'retrycode') { const its = d.attention.filter(x => x.code === v && x.dl), n = its.reduce((a, x) => a + x.dl, 0); d.counts.DeadLettered -= n; d.counts.Enqueued += n; its.forEach(x => { x.dl = 0; }); keep(); d.dead = d.dead.filter(r => r[3] !== v);
+    msg = `Retried ${fmt(n)} dead-lettered with ${v}.`; e = {what:`Retried ${fmt(n)} dead-lettered with ${v}`, target:its.map(x => x.job).join(', '), icon:'rotate-ccw', q:its.length > 1}; inv = inverse('Cancel them', `Cancelled the ${fmt(n)} retried`, 'ban'); }
+  else if (k === 'retry1') { const r = findRun(v), was = r[2], it = d.attention.find(x => x.job === r[0]);
+    d.dead = d.dead.filter(x => x[1] !== v); d.counts[was] = Math.max(0, d.counts[was] - 1); d.counts.Enqueued++; r[2] = 'Enqueued'; r[3] = ''; if (it && was === 'DeadLettered') { it.dl = Math.max(0, it.dl - 1); keep(); }
+    msg = `Retried execution ${v.slice(0, 8)} of ${r[0]}.`; e = {what:'Retried 1 execution', target:r[0], icon:'rotate-ccw'}; inv = inverse('Cancel it', 'Cancelled the retried execution', 'ban'); }
+  else if (k === 'again') { const r = findRun(v); d.counts.Enqueued++; msg = `Enqueued a new execution of ${r[0]} with the same payload. The succeeded one stays as it was.`; e = {what:'Ran again', target:r[0], icon:'repeat'}; inv = inverse('Cancel it', 'Cancelled the new execution', 'ban'); }
+  else if (k === 'cancel1') { const r = findRun(v), was = r[2]; d.counts[was] = Math.max(0, d.counts[was] - 1); d.counts.Cancelled++; r[2] = 'Cancelled';
+    msg = `Cancelled execution ${v.slice(0, 8)} of ${r[0]}.`; e = {what:'Cancelled 1 execution', target:r[0], icon:'ban'}; inv = inverse('Retry it', 'Retried the cancelled execution', 'rotate-ccw'); }
+  else if (k === 'delok') { const r = findRun(v); d.counts[r[2]] = Math.max(0, d.counts[r[2]] - 1); d.rows = d.rows.filter(x => x[1] !== v); d.dead = d.dead.filter(x => x[1] !== v); jobRuns = jobRuns.filter(x => x[1] !== v);
+    msg = `Deleted execution ${v.slice(0, 8)} of ${r[0]}.`; e = {what:'Deleted 1 execution', target:r[0], icon:'trash-2'}; }
+  else if (k === 'rmrecok') { d.recurring = d.recurring.filter(x => x[0] !== v); msg = `Removed the recurring job ${v}. Its past executions stay.`; e = {what:'Removed recurring job', target:v, icon:'trash-2', q:true}; }
+  else if (k === 'jpause') { const why = $('#preason').value.trim(); d.jobPaused = {...d.jobPaused, [v]:`Paused by you just now${why ? ': ' + why : ''}`};
+    msg = `Paused ${v}. No new occurrence is created until you resume it.`; e = {what:`Paused job${why ? ': ' + why : ''}`, target:v, icon:'pause'}; inv = inverse('Resume', 'Resumed job', 'play'); }
+  else if (k === 'jresume') { const {[v]:_, ...rest} = d.jobPaused; d.jobPaused = rest; msg = `Resumed ${v}.`; e = {what:'Resumed job', target:v, icon:'play'}; }
+  else if (k === 'sched') { const c = $('#pcron').value.trim(), tz = $('#ptz').value, w = words(c);
+    if (w === 'Not a valid cron expression') { $('#pwords').textContent = 'CRN-SCHED-INVALID: this is not a valid cron expression. Nothing was changed.'; return; }
+    d.recurring = d.recurring.map(x => x[0] === v ? [x[0], c, w, tz, x[4], x[5], x[6]] : x); msg = `${v} now runs ${w.toLowerCase()} (${tz}).`; e = {what:`Changed schedule to ${c} ${tz}`, target:v, icon:'calendar-cog'}; }
+  else if (k === 'bf') { const n = +$('#bfgo').dataset.n; d.counts.Enqueued += n; msg = `Backfilled ${fmt(n)} occurrences of ${v}.`; e = {what:`Backfilled ${fmt(n)} occurrences`, target:v, icon:'history'}; inv = inverse('Cancel them', `Cancelled the ${fmt(n)} backfilled`, 'ban'); }
+  else if (k === 'testalert') { const [ch, ty] = v.split(':'); msg = `Test alert posted to ${ch}. ${ty} answered 200 OK.`; e = {what:'Sent test alert', target:ch, icon:'send', q:true}; }
+  else if (k === 'retryall') { const n = d.counts.DeadLettered; d.counts.Enqueued += n; d.counts.DeadLettered = 0; d.attention.forEach(x => { x.dl = 0; }); keep(); d.dead = [];
+    msg = `Retried all ${fmt(n)} dead-lettered executions.`; e = {what:`Retried all ${fmt(n)} dead-lettered`, target:'every job', icon:'rotate-ccw'}; inv = inverse('Cancel them', `Cancelled the ${fmt(n)} retried`, 'ban'); }
+  else if (k === 'pause') { const q = d.queues[+v]; q.paused = q.paused ? '' : 'Paused by you just now';
+    if (q.paused) d.attention.push({job:q.n, kind:'Queue paused', since:'just now', dl:0, code:'', why:'Paused by you just now.', queue:+v}); else d.attention = d.attention.filter(x => x.queue !== +v);
+    msg = q.paused ? `Paused ${q.n}. Running jobs finish; nothing new is claimed.` : `Resumed ${q.n}.`; e = {what:q.paused ? 'Paused queue' : 'Resumed queue', target:q.n, icon:q.paused ? 'pause' : 'play', q:true};
+    inv = q.paused ? inverse('Resume', 'Resumed queue', 'play') : inverse('Pause again', 'Paused queue', 'pause'); }
+  else if (k === 'run') { d.counts.Enqueued++; msg = `Triggered ${v} now.`; e = {what:'Triggered now', target:v, icon:'play'}; inv = inverse('Cancel it', 'Cancelled the triggered execution', 'ban'); }
+  else if (k === 'approve' || k === 'reject') { d.approvals = [];
+    msg = k === 'approve' ? 'Approved Review #1. The publish-article workflow resumes.' : 'Rejected Review #1. The workflow step fails.'; e = {what:k === 'approve' ? 'Approved Review #1' : 'Rejected Review #1', target:'publish-article', icon:k === 'approve' ? 'check' : 'x'}; }
+  else return;
+  audit.unshift({when:'just now', who:'you', src:'dashboard', ...e});
+  if ($('#sheet').open) $('#sheet').close();
+  render();
+  toast(msg, inv);
+}
+/* the Runs filters work on the rows of this page */
+function wireFilters() {
+  const name = $('#fname'), qs = $('#main select[name=queue]'), tg = $('#main input[name=tags]'), rows = [...document.querySelectorAll('#main .tbl tbody tr')], foot = $('#main .foot span');
+  if (!name || !qs) return;
+  if (st.queue && [...qs.options].some(o => o.value === st.queue)) qs.value = st.queue;
+  const all = foot?.textContent; let match = false;
+  const filtered = () => name.value.trim() || qs.value !== 'All queues' || tg.value.trim();
+  const apply = () => { const t = name.value.trim().toLowerCase(), q = qs.value, tags = tg.value.trim().split(/\s+/).filter(Boolean); let n = 0;
+    rows.forEach((tr, i) => { const r = runRows[i], show = (!t || r[0].includes(t)) && (q === 'All queues' || r[4] === q) && tags.every(x => tagsFor(r).includes(x)); tr.hidden = !show; n += show; if (!show) { const c = tr.querySelector('.sel'); if (c) c.checked = false; } });
+    if (foot) foot.textContent = filtered() ? `${n} on this page match` : all; match = false; bar(); };
+  /* selection: rows of this page, or every execution the filter matches */
+  const bar = () => { const sb = $('#selbar'); if (!sb) return; const vis = rows.filter(tr => !tr.hidden), sel = vis.filter(tr => tr.querySelector('.sel')?.checked), d = D(), f = st.filter;
+    const total = f ? d.counts[f] : Object.values(d.counts).reduce((a, b) => a + b, 0), sa = $('#selall');
+    if (sa) { sa.checked = sel.length > 0 && sel.length === vis.length; sa.indeterminate = sel.length > 0 && sel.length < vis.length; }
+    sb.hidden = !sel.length;
+    sb.innerHTML = !sel.length ? '' : `<b>${match ? `All ${fmt(total)} matching executions selected` : `${sel.length} selected`}</b>${!match && sel.length === vis.length && !filtered() && total > sel.length ? `<button class="lnk" type="button" id="selmatch">Select all ${fmt(total)} that match this filter</button>` : ''}
+      <span class="sp"><button class="btn sm" type="button" id="bretry"><i data-lucide="rotate-ccw"></i>Retry</button><button class="btn sm" type="button" id="bcancel"><i data-lucide="ban"></i>Cancel</button><button class="btn sm ghost" type="button" id="bclear">Clear</button></span>`;
+    icons();
+    $('#selmatch')?.addEventListener('click', () => { match = true; bar(); });
+    $('#bclear')?.addEventListener('click', () => { rows.forEach(tr => { const c = tr.querySelector('.sel'); if (c) c.checked = false; }); match = false; bar(); });
+    $('#bretry')?.addEventListener('click', () => bulk('retry', match, sel.map(tr => runRows[+tr.querySelector('.sel').dataset.n])));
+    $('#bcancel')?.addEventListener('click', () => bulk('cancel', match, sel.map(tr => runRows[+tr.querySelector('.sel').dataset.n]))); };
+  $('#main .tbl')?.addEventListener('change', e => { if (e.target.id === 'selall') rows.forEach(tr => { const c = tr.querySelector('.sel'); if (c && !tr.hidden) c.checked = e.target.checked; }); match = false; bar(); });
+  name.addEventListener('input', apply); qs.addEventListener('change', apply); tg.addEventListener('input', apply); apply();
+}
+/* bulk Retry or Cancel: a few rows at once, or every match in pages of 50 jobs (RetryManyAsync) with a progress bar and Stop */
+const RETRIABLE = ['DeadLettered', 'Cancelled', 'Expired', 'Skipped'], CANCELLABLE = ['Running', 'Scheduled', 'Enqueued'];
+function bulk(kind, match, picked) {
+  const d = D(), f = st.filter, ok = kind === 'retry' ? RETRIABLE : CANCELLABLE, verb = kind === 'retry' ? 'Retried' : 'Cancelled', to = kind === 'retry' ? 'Enqueued' : 'Cancelled';
+  if (!match) { const rs = picked.filter(r => ok.includes(r[2]));
+    if (!rs.length) return toast(`None of the selected executions can be ${kind === 'retry' ? 'retried' : 'cancelled'}.`);
+    rs.forEach(r => { d.counts[r[2]]--; d.counts[to]++; if (r[2] === 'DeadLettered') { d.dead = d.dead.filter(x => x[1] !== r[1]); const it = d.attention.find(x => x.job === r[0]); if (it) it.dl = Math.max(0, it.dl - 1); } r[2] = to; r[3] = ''; });
+    d.attention = d.attention.filter(x => x.dl || x.kind !== 'Dead-lettered');
+    audit.unshift({when:'just now', who:'you', src:'dashboard', what:`${verb} ${rs.length} selected execution${rs.length > 1 ? 's' : ''}`, target:[...new Set(rs.map(r => r[0]))].join(', '), icon:kind === 'retry' ? 'rotate-ccw' : 'ban', q:true});
+    render(); return toast(`${verb} ${rs.length} execution${rs.length > 1 ? 's' : ''}${picked.length > rs.length ? `; ${picked.length - rs.length} could not be ${kind === 'retry' ? 'retried' : 'cancelled'}` : ''}.`); }
+  const from = (f ? [f] : ok).filter(s => ok.includes(s)), n = from.reduce((a, s) => a + d.counts[s], 0);
+  if (!n) return toast(`No matching execution can be ${kind === 'retry' ? 'retried' : 'cancelled'}.`);
+  let done = 0, stop = false; const t = $('#toast');
+  const draw = () => { t.innerHTML = `<span>${kind === 'retry' ? 'Retrying' : 'Cancelling'} ${fmt(n)} · ${fmt(done)} done</span><progress max="${n}" value="${done}"></progress><button type="button">Stop</button>`; t.querySelector('button').onclick = () => { stop = true; }; };
+  clearTimeout(toast.h); draw(); if (!t.matches(':popover-open')) t.showPopover();
+  const finish = () => { let left = done; from.forEach(s => { const m = Math.min(left, d.counts[s]); d.counts[s] -= m; d.counts[to] += m; left -= m; });
+    if (from.includes('DeadLettered') && !d.counts.DeadLettered) { d.attention.forEach(x => { x.dl = 0; }); d.attention = d.attention.filter(x => x.kind !== 'Dead-lettered'); d.dead = []; }
+    audit.unshift({when:'just now', who:'you', src:'dashboard', what:`${verb} ${fmt(done)} of ${fmt(n)} matching the filter${stop ? ' (stopped)' : ''}`, target:f ? NAME(f) + ' executions' : 'every matching execution', icon:kind === 'retry' ? 'rotate-ccw' : 'ban', q:true});
+    render(); toast(stop ? `Stopped after ${fmt(done)} of ${fmt(n)}. The other ${fmt(n - done)} are unchanged.` : `${verb} ${fmt(n)} executions in ${Math.ceil(n / 50)} pages of 50.`); };
+  const tick = () => { if (stop || done >= n) return finish(); done = Math.min(n, done + 50); draw(); setTimeout(tick, 700); };
+  setTimeout(tick, 500);
+}
+const drill = e => {
+  const t = e.target.closest('[data-act],[data-jr],[data-i],[data-r],[data-scene],[data-sr],[data-a],[data-tag],[data-range]'); if (!t) return;
+  if (t.dataset.act) return act(t.dataset.act);
+  if (t.dataset.range) { st.range = t.dataset.range; return render(); }
+  if (t.dataset.tag) { const cur = st.page === 'runs' || st.page === 'dead' ? ($('#main input[name=tags]')?.value.trim() || '') : ''; st.tag = [...new Set([...cur.split(/\s+/).filter(Boolean), t.dataset.tag])].join(' ');
+    if (st.page === 'runs' && !st.filter) { $('#sheet').open && $('#sheet').close(); const i = $('#main input[name=tags]'); i.value = st.tag; i.dispatchEvent(new Event('input')); } else location.hash = 'runs'; return; }
+  if (t.dataset.jr != null) return runSheet(jobRuns[+t.dataset.jr]);
+  if (t.dataset.i != null) attentionSheet(attItems[+t.dataset.i]);
+  else if (t.dataset.r != null) runSheet(runRows[+t.dataset.r]);
+  else if (t.dataset.sr != null) runSheet(sheetRuns[+t.dataset.sr]);
+  else if (t.dataset.a != null) attentionSheet(sheetAtt[+t.dataset.a]);
+  else { const [k, i] = t.dataset.scene.split(':'); window.sceneOpen(k, +i); }
+};
+$('#main').addEventListener('click', drill);
+$('#main').addEventListener('input', e => { if (e.target.id === 'pcron') { const w = words(e.target.value); $('#pwords').textContent = w === 'Not a valid cron expression' ? w + '.' : w + '. Keeps the payload, calendars, start, end and occurrence limit.'; } });
+$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') e.target.close(); else drill(e); });
+
+/* throughput chart, drawn at real pixel size */
+let tputRO;
+function drawTput(d) {
+  const fig = $('#tput'); if (!fig) return;
+  seed = 7;
+  /* 7 days: a day with no LLM spend before today means the demo app did not run then, so its bars stay empty */
+  const N = {'1h':60, '24h':24, '7d':7}[st.range], m = {'1h':1, '24h':60, '7d':1440}[st.range], off = i => st.range === '7d' && d.llm && i < 6 && !d.llm[i];
+  const data = Array.from({length:N}, (_, i) => { const w = off(i) ? 0 : 1 + .25 * Math.sin(i / 6) + (rnd() - .5) * .35; return [d.tput.rate * m * w * .93, d.tput.rate * m * w * .05, d.tput.fail && w ? Math.max(0, d.tput.fail * m * (i > N * .47 ? 1.6 : .4) * (rnd() + .3)) : 0]; });
+  const draw = () => {
+    const W = fig.clientWidth, H = fig.clientHeight, L = 34, B = 20, top = 8;
+    if (!W) return;
+    const max = Math.max(...data.map(v => v[0] + v[1] + v[2])), e10 = Math.pow(10, Math.floor(Math.log10(max))), nice = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map(m => m * e10).find(v => v >= max);
+    const y = v => H - B - v / nice * (H - B - top), bw = (W - L) / N;
+    const ticks = [0, nice / 2, nice].map(t => `<line x1="${L}" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke="var(--border)"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${t >= 1000 ? t / 1000 + 'k' : t}</text>`).join('');
+    const bars = data.map((v, i) => { const x = L + i * bw + 1; let acc = 0;
+      return ['var(--s-Succeeded)', 'var(--s-Skipped)', 'var(--s-DeadLettered)'].map((c, k) => { const h = (H - B - top) * v[k] / nice; acc += h; return h > .2 ? `<rect x="${x}" y="${H - B - acc}" width="${Math.max(bw - 2, 1)}" height="${h}" fill="${c}" opacity="${k === 1 ? .55 : 1}"/>` : ''; }).join(''); }).join('');
+    const xl = st.range === '7d' ? ['Sun 29','Mon 30','Tue 1','Wed 2','Thu 3','Fri 4','Today'].map((t, i) => [i, t]).filter((_, i) => W >= 360 || i % 3 === 0) : st.range === '24h' ? [[0, '−24 h'], [12, '−12 h'], [23, 'now']] : W < 360 ? [[0, '−60 min'], [59, 'now']] : [[0, '12:40'], [20, '13:00'], [40, '13:20'], [59, '13:40']];
+    fig.innerHTML = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${ticks}${bars}${xl.map(([i, t]) => `<text x="${L + i * bw + bw / 2}" y="${H - 4}" text-anchor="${st.range === '7d' ? 'middle' : i === 0 ? 'start' : i === N - 1 ? 'end' : 'middle'}">${t}</text>`).join('')}</svg>`;
+  };
+  tputRO?.disconnect(); tputRO = new ResizeObserver(draw); tputRO.observe(fig);
+}
+
+/* shared layout of the queues scene, world units on the x/z plane; index i of L and N is the index in d.queues and d.nodes */
+/* the factory floor: each queue is a belt, each worker a machine, each error code a pallet */
+window.sceneGroups = (d, max) => {
+  const g = {}; d.attention.filter(a => a.dl && (!d.job || a.job === d.job)).forEach(a => { const k = a.code || 'Unknown'; (g[k] ||= {code:k, n:0, why:a.why, jobs:[]}).n += a.dl; g[k].jobs.push(a.job); });
+  const all = Object.values(g).sort((a, b) => b.n - a.n);
+  if (all.length <= max) return all;
+  const rest = all.slice(max - 1);
+  return [...all.slice(0, max - 1), {code:'Other', n:rest.reduce((a, x) => a + x.n, 0), why:`${rest.length} more error codes`, jobs:rest.flatMap(x => x.jobs), other:rest.length}];
+};
+window.sceneLayout = d => {
+  const big = st.page === 'floor', lanes = d.queues.slice(0, big ? 12 : 5), nodes = d.nodes.slice(0, big ? 12 : 4);
+  const gap = lanes.length > 6 ? 1.25 : lanes.length > 3 ? 1.45 : 1.6;
+  const L = lanes.map((q, i) => ({q, i, z:(i - (lanes.length - 1) / 2) * gap, x0:-5.2, x1:0}));
+  const cols = nodes.length > 8 ? 3 : nodes.length > 4 ? 2 : 1, rows = Math.ceil(nodes.length / cols);
+  const N = nodes.map((n, i) => ({n, i, x:2.4 + (i % cols) * 2, z:(Math.floor(i / cols) - (rows - 1) / 2) * 1.6}));
+  const dx = 2.4 + (cols - 1) * 2 + 3.4, gs = sceneGroups(d, big ? 9 : 3);
+  const T = gs.map((g, i) => ({g, i, x:dx, z:(i - (gs.length - 1) / 2) * 1.9}));
+  const zs = [...N.map(n => n.z), ...T.map(t => t.z)];
+  return {L, N, T, tray:{x:dx, z:T.length ? T[T.length - 1].z : 0}, ship:{x0:1.7, x1:dx + 1, z:Math.min(...zs) - 1.5}, moreQ:d.queues.length - lanes.length, moreN:d.nodes.length - nodes.length};
+};
+function svgScene(host, d, ex = null, pass = 0) {
+  host.querySelector('canvas')?.remove(); host.querySelector('svg.fallback')?.remove(); window.cronScene?.hide();
+  const lay = sceneLayout(d), {L, N, T, tray, ship} = lay, W = host.clientWidth, H = host.clientHeight, zs = [...L.map(l => l.z), ...N.map(n => n.z), ...T.map(t => t.z)];
+  const minx = -8 - (ex?.l || 0), maxx = tray.x + 1.6 + (ex?.r || 0), minz = Math.min(ship.z, L[0].z) - 1.4 - (ex?.t || 0), maxz = Math.max(...zs) + 1.9 + (ex?.b || 0), k = Math.min(W / (maxx - minx), H / (maxz - minz));
+  const X = x => (x - minx) * k + (W - (maxx - minx) * k) / 2, Y = z => (z - minz) * k + (H - (maxz - minz) * k) / 2;
+  let s = `<svg class="fallback" viewBox="0 0 ${W} ${H}" aria-hidden="true">`;
+  const hub = N.reduce((a, n) => a + n.x, 0) / N.length - .6;
+  for (const l of L) s += `<path d="M${X(l.x1)} ${Y(l.z)} C${X(l.x1 + 1)} ${Y(l.z)} ${X(hub - 1)} ${Y(0)} ${X(hub)} ${Y(0)}" fill="none" stroke="var(--border-strong)" stroke-dasharray="3 4"/>`;
+  for (const l of L) s += `<rect data-scene="queue:${l.i}" x="${X(l.x0)}" y="${Y(l.z) - .3 * k}" width="${(l.x1 - l.x0) * k}" height="${.6 * k}" rx="4" fill="var(--raised)" stroke="var(--border)" ${l.q.paused ? 'stroke-dasharray="4 3" opacity=".6"' : d.focus && l.q.n !== d.focus ? 'opacity=".3"' : ''}/>` +
+    Array.from({length:Math.min(l.q.w, 12)}, (_, i) => `<rect pointer-events="none" x="${X(l.x1 - .7 - i * .4)}" y="${Y(l.z) - .14 * k}" width="${.28 * k}" height="${.28 * k}" rx="2" fill="var(--s-Enqueued)"/>`).join('');
+  for (const n of N) s += `<rect data-scene="worker:${n.i}" x="${X(n.x - .7)}" y="${Y(n.z - .6)}" width="${1.4 * k}" height="${1.2 * k}" rx="6" fill="var(--raised)" stroke="var(--border-strong)" ${n.n.dead ? 'opacity=".35"' : ''}/>` +
+    Array.from({length:Math.min(n.n.run, 6)}, (_, i) => `<rect pointer-events="none" x="${X(n.x - .54 + (i % 3) * .4)}" y="${Y(n.z - .36 + Math.floor(i / 3) * .44)}" width="${.28 * k}" height="${.28 * k}" rx="2" fill="var(--s-Running)"/>`).join('');
+  s += `<rect data-scene="ship:0" x="${X(ship.x0)}" y="${Y(ship.z) - .3 * k}" width="${(ship.x1 - ship.x0) * k}" height="${.6 * k}" rx="4" fill="var(--raised)" stroke="var(--border)"/>`;
+  s += T.length ? T.map(t => { const full = Math.floor(t.g.n / 50);
+    return `<g data-scene="pallet:${t.i}"><rect x="${X(t.x - .55)}" y="${Y(t.z - .55)}" width="${1.1 * k}" height="${1.1 * k}" rx="4" fill="var(--s-DeadLettered-bg)" stroke="var(--s-DeadLettered)"/>${full ? `<rect pointer-events="none" x="${X(t.x - .55)}" y="${Y(t.z - .55)}" width="${1.1 * k}" height="${.3 * k}" rx="4" fill="var(--s-DeadLettered)"/><text pointer-events="none" x="${X(t.x)}" y="${Y(t.z - .4) + 4}" text-anchor="middle" font-size="11" font-family="Inter" fill="var(--on-primary)">${full} wrapped</text>` : ''}` +
+      Array.from({length:Math.min(t.g.n % 50, 25)}, (_, i) => `<rect pointer-events="none" x="${X(t.x - .45 + (i % 5) * .19)}" y="${Y(t.z - .2 + Math.floor(i / 5) * .15)}" width="${.13 * k}" height="${.11 * k}" rx="1" fill="var(--s-DeadLettered)"/>`).join('') + '</g>'; }).join('')
+    : `<rect data-scene="tray:0" x="${X(tray.x - .55)}" y="${Y(tray.z - .55)}" width="${1.1 * k}" height="${1.1 * k}" rx="4" fill="var(--sunken)" stroke="var(--border)"/>`;
+  host.insertAdjacentHTML('afterbegin', s + '</svg>');
+  labels(host, d, (x, z) => [X(x), Y(z)], lay);
+  if (pass < 3) { const hr = host.getBoundingClientRect(), ls = [...host.querySelectorAll('.ov>*')].map(e => e.getBoundingClientRect()), q = 2.5 / k;
+    const o = {l:Math.max(0, 12 - Math.min(...ls.map(r => r.left - hr.left))) * q, r:Math.max(0, Math.max(...ls.map(r => r.right - hr.left)) - W + 12) * q, t:Math.max(0, 12 - Math.min(...ls.map(r => r.top - hr.top))) * q, b:Math.max(0, Math.max(...ls.map(r => r.bottom - hr.top)) - H + 12) * q};
+    if (o.l || o.r || o.t || o.b) svgScene(host, d, {l:(ex?.l || 0) + o.l, r:(ex?.r || 0) + o.r, t:(ex?.t || 0) + o.t, b:(ex?.b || 0) + o.b}, pass + 1); }
+}
+/* DOM labels over the scene: the accessible, keyboard-reachable twin of the drawing; each opens the same sheet as a click on the 3D.
+   data-w keeps each label's world position so the floor view can move them with the camera */
+window.sceneLabels = labels;
+/* after a camera move, a label that would cover one already placed waits hidden until the view clears (the reset view shows them all) */
+window.sceneRelabel = (host, P) => {
+  const placed = [];
+  host.querySelectorAll('.ov>[data-w]').forEach(e => {
+    const [x, z, y] = e.dataset.w.split(',').map(Number), [px, py] = P(x, z, y); e.style.left = `${px}px`; e.style.top = `${py}px`; e.style.visibility = '';
+    const r = e.getBoundingClientRect(), hr = host.getBoundingClientRect(), out = r.left < hr.left || r.right > hr.right || r.top < hr.top || r.bottom > hr.bottom, hit = out || placed.some(q => r.left + 3 < q.right && q.left + 3 < r.right && r.top + 3 < q.bottom && q.top + 3 < r.bottom);
+    if (hit) e.style.visibility = 'hidden'; else placed.push(r);
+  });
+};
+function labels(host, d, P, lay) {
+  const ov = host.querySelector('.ov'); if (!ov) return;
+  const {L, N, T, tray, ship, moreQ, moreN} = lay, at = (x, z, y = 0) => { const [px, py] = P(x, z, y); return `data-w="${x},${z},${y}" style="left:${px}px;top:${py}px"`; };
+  ov.innerHTML = L.map(l => `<div class="lane-l${d.focus && l.q.n !== d.focus ? ' dim' : ''}" ${at(l.x0, l.z)}><button class="lk" type="button" data-scene="queue:${l.i}">${esc(l.q.n)}</button>${l.q.paused ? `<span class="chip" style="--c:var(--s-Expired);--cbg:var(--s-Expired-bg)" title="${esc(l.q.paused)}"><i data-lucide="pause"></i>Paused</span>` : `<span class="w num">${fmt(l.q.w)} waiting</span>`}${d.write ? `<button class="btn" type="button" data-act="pause:${l.i}" aria-label="${l.q.paused ? 'Resume' : 'Pause'} queue ${esc(l.q.n)}"><i data-lucide="${l.q.paused ? 'play' : 'pause'}"></i></button>` : ''}</div>`).join('') +
+    (N.length > 3 ? (() => { const all = d.nodes, lost = all.filter(n => n.dead).length, cx = N.reduce((a, n) => a + n.x, 0) / N.length;
+      return `<div class="node-l" ${at(cx, Math.max(...N.map(n => n.z)) + .95)}><button class="lk" type="button" data-scene="workers:0">${all.length - lost} live workers</button><span>${fmt(all.reduce((a, n) => a + n.run, 0))} running${lost ? ` · <span style="color:var(--s-Expired)">${lost} lost</span>` : ''}</span></div>`; })()
+    : N.map(n => `<div class="node-l${n.n.dead ? ' dead' : ''}" ${at(n.x, n.z + .65)}><button class="lk" type="button" data-scene="worker:${n.i}">${esc(n.n.n)}</button><span>${n.n.dead ? esc(n.n.dead) : `${n.n.run} running`}</span></div>`).join('')) +
+    T.map(t => `<div class="pal-l" ${at(t.x + .6, t.z - .6)}><button class="pk" type="button" data-scene="pallet:${t.i}" aria-label="Pallet ${esc(t.g.code)}: ${fmt(t.g.n)} dead-lettered">${t.g.other ? `Other (${t.g.other} codes)` : esc(t.g.code)}</button><span class="num" data-pcode="${esc(t.g.code)}" data-n="${t.g.n}"${tip(t.g.n)}>${fmt(t.g.n)}</span></div>`).join('') +
+    `<div class="tray-l${T.length ? '' : ' side'}" ${T.length ? at(tray.x, tray.z + .8) : at(tray.x + .6, tray.z - .6)}><button class="lk" type="button" data-scene="tray:0">Dead-lettered <span data-live="dead">${fmt(d.counts.DeadLettered)}</span></button>${d.write && d.counts.DeadLettered ? `<a class="btn sm" href="#dead"><i data-lucide="rotate-ccw"></i>Retry all</a>` : ''}</div>` +
+    `<div class="ship-l" ${at(ship.x1 - .4, ship.z - .5)}><a class="lk" href="#runs/Succeeded">Shipped</a><span class="num"><span data-live="succ">${fmt(d.counts.Succeeded)}</span> succeeded</span></div>` +
+    (moreQ > 0 ? `<a class="more-l q" href="#queues" ${at(L[0].x0, L[L.length - 1].z + 1.5)}>+${moreQ} queues</a>` : '') +
+    (moreN > 0 && N.length <= 3 ? `<a class="more-l" href="#workers" ${at(N[N.length - 1].x, N[N.length - 1].z + 1.5)}>+${moreN} workers</a>` : '');
+  icons();
+  /* belt and pallet labels stay where they point; the others step down below any label they would cover */
+  const all = [...ov.children], hits = (r, q) => { const b = q.getBoundingClientRect(); return r.left + 3 < b.right && b.left + 3 < r.right && r.top + 3 < b.bottom && b.top + 3 < r.bottom; };
+  for (const e of ov.querySelectorAll('.node-l,.tray-l,.ship-l,.more-l')) for (let n = 0; n < 6; n++) {
+    const r = e.getBoundingClientRect(), hit = all.find(q => q !== e && hits(r, q)); if (!hit) break;
+    e.style.top = `${parseFloat(e.style.top) + hit.getBoundingClientRect().bottom - r.top + 4}px`;
+  }
+}
+/* the floor simulates live traffic at the frame's throughput: a crate that ships adds a success, one that lands on a pallet a dead letter */
+window.sceneBump = (sd, kind, code) => {
+  const d = D();
+  if (kind === 'succ') d.counts.Succeeded++;
+  else {
+    d.counts.DeadLettered++; if (sd.counts !== d.counts) sd.counts.DeadLettered++;
+    const a = d.attention.find(x => x.dl && x.code === code && (!sd.job || x.job === sd.job)); if (a) { a.dl++; document.querySelectorAll('[data-ljob]').forEach(e => { if (e.dataset.ljob === a.job) e.textContent = fmt(a.dl); }); }
+    document.querySelectorAll('[data-pcode]').forEach(e => { if (e.dataset.pcode === code) { e.dataset.n = +e.dataset.n + 1; e.textContent = fmt(+e.dataset.n); e.title = full(+e.dataset.n); } });
+  }
+  document.querySelectorAll(`[data-live="${kind}"]`).forEach(e => { e.textContent = fmt(kind === 'succ' ? d.counts.Succeeded : (e.closest('#scene') ? sd : d).counts.DeadLettered); });
+};
+
+setInterval(() => document.querySelectorAll('[data-s]').forEach(e => { let s = +e.dataset.s - 1; if (s <= 0) s = +e.dataset.p || 60; e.dataset.s = s; e.textContent = inT(s); }), 1000);
+
+/* command palette */
+function palette() {
+  const d = D(), jobs = [...new Set(d.rows.map(r => r[0]).concat(d.attention.map(a => a.job), d.recurring.map(r => r[0])))];
+  const acts = [['Overview', 'layout-dashboard', '#overview'], ['Factory floor', 'factory', '#floor'], ['Runs', 'list', '#runs'], ['Dead letters', 'octagon-x', '#dead'], ['Schedules', 'calendar-clock', '#schedules'], ['Queues', 'rows-3', '#queues'], ['Workers', 'server', '#workers'], ['Alerts', 'bell', '#alerts'], ['LLM usage', 'message-square-text', '#llm'], ['Approvals', 'user-check', '#approvals'], ['Audit log', 'scroll-text', '#audit']];
+  $('#layer').innerHTML = `<div class="veil" id="veil"><div class="dlg" role="dialog" aria-label="Search jobs and pages"><input id="pq" name="q" placeholder="Search jobs, pages" autocomplete="off"><ul id="pl"></ul><p style="font-size:12px">↑ ↓ to move, Enter to open, Esc to close</p></div></div>`;
+  const list = q => { const m = [...acts.filter(a => a[0].toLowerCase().includes(q)).map(a => [...a, 'Page']), ...jobs.filter(j => j.includes(q)).map(j => [j, 'square-terminal', '#job/' + j, 'Job'])].slice(0, 8);
+    $('#pl').innerHTML = m.map((x, i) => `<li><a href="${x[2]}" class="${i ? '' : 'sel'}"><i data-lucide="${x[1]}"></i><span class="${x[3] === 'Job' ? 'mono' : ''}">${esc(x[0])}</span><span class="k">${x[3]}</span></a></li>`).join('') || '<li class="muted" style="padding:8px">No match</li>';
+    icons(); };
+  list(''); const inp = $('#pq'); inp.focus();
+  inp.addEventListener('input', () => list(inp.value.trim().toLowerCase()));
+  $('#veil').addEventListener('click', e => { if (e.target.id === 'veil' || e.target.closest('a')) close(); });
+  $('#veil').addEventListener('keydown', e => {
+    const a = [...document.querySelectorAll('#pl a')], i = a.findIndex(x => x.classList.contains('sel'));
+    if (e.key === 'Escape') close();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); a[i]?.classList.remove('sel'); a[(i + (e.key === 'ArrowDown' ? 1 : a.length - 1)) % a.length]?.classList.add('sel'); }
+    if (e.key === 'Enter') { e.preventDefault(); if (a[i]) location.hash = a[i].getAttribute('href'); close(); }
+  });
+  const close = () => { $('#layer').innerHTML = ''; $('#cmdk').focus(); };
+}
+
+/* routing and controls */
+const route = () => {
+  const [p, f] = location.hash.slice(1).split('/');
+  st.page = p || 'overview'; st.menu = false; st.job = p === 'job' ? decodeURIComponent(f || '') : '';
+  st.queue = p === 'runs' && f?.startsWith('q:') ? decodeURIComponent(f.slice(2)) : '';
+  st.filter = p === 'dead' ? 'DeadLettered' : p === 'runs' && f && !st.queue ? f : '';
+  st.view = p === 'dead' && f === 'errors' ? 'errors' : '';
+  if (p !== 'runs') st.tag = '';
+  if ($('#sheet').open) $('#sheet').close();
+  render(); scrollTo({top:0});
+};
+addEventListener('hashchange', route);
+$('#sc').addEventListener('change', e => { st.sc = e.target.value; save(); render(); });
+const flip = () => { st.theme = st.theme === 'dark' ? 'light' : 'dark'; save(); render(); };
+$('#th').addEventListener('click', flip); $('#appTheme').addEventListener('click', flip);
+$('#wd').addEventListener('click', () => { st.phone = !st.phone; render(); });
+$('#rm').addEventListener('click', () => { st.reduced = !st.reduced; render(); });
+$('#gl').addEventListener('click', () => { st.nogl = !st.nogl; render(); });
+$('#cmdk').addEventListener('click', palette);
+addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(); }
+  else if (e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { const f = $('#fname'); if (f) { e.preventDefault(); f.focus(); } }
+});
+window.renderMock = render;
+route();
+}
+</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+{
+let renderer;
+try { renderer = new THREE.WebGLRenderer({antialias:true, alpha:true}); } catch { renderer = null; }
+if (renderer) {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.domElement.setAttribute('aria-hidden', 'true');
+  const scene = new THREE.Scene(), world = new THREE.Group(); scene.add(world);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 200); cam.position.set(12, 14, 15); cam.lookAt(0, 0, 0);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x333344, 1.1));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-6, 14, 8); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, {left:-20, right:20, top:16, bottom:-16}); sun.shadow.radius = 6; scene.add(sun);
+  let host, data, lay, reduced = true, raf = 0, ro, flows = [], running = [], last = 0, spawnAcc = 0, corners = [], picks = [], heads = new Map(), hover = null, belts = [], towers = [], pops = [], laneT = new Map(), lastP = null, mats = {};
+  const controls = new OrbitControls(cam, renderer.domElement); Object.assign(controls, {enabled:false, minZoom:.6, maxZoom:5, minPolarAngle:.25, maxPolarAngle:1.3});
+  controls.addEventListener('change', () => { if (!host) return; renderer.render(scene, cam); if (lastP) window.sceneRelabel(host, lastP); });
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const css = n => getComputedStyle(document.getElementById('app')).getPropertyValue(n).trim() || '#888';
+  const mat = (c, o = {}) => new THREE.MeshStandardMaterial({color:new THREE.Color(c), roughness:.85, metalness:0, ...o});
+  const box = (w, h, d, m, x, y, z, key) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; world.add(b); if (key) { b.userData.key = key; picks.push(b); } return b; };
+  /* belt surface: token-coloured slats on a canvas texture; its offset moves in tick() */
+  function belt(len, base, slat, moving) {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 4; const g = c.getContext('2d');
+    g.fillStyle = base; g.fillRect(0, 0, 64, 4); g.fillStyle = slat; g.globalAlpha = .55; g.fillRect(0, 0, 10, 4);
+    const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.repeat.set(len * 3, 1); t.colorSpace = THREE.SRGBColorSpace; t.userData.moving = moving; belts.push(t); return t;
+  }
+  /* a wrapped pallet: base, load, stretch film; 0.5 high so they stack */
+  function wrapAt(t, h, key) { const y = .04 + h * .5; return [box(1.1, .1, 1.1, mats.pallet, t.x, y + .05, t.z, key), box(1, .38, 1, mats.dead, t.x, y + .29, t.z, key), box(1.04, .4, 1.04, mats.film, t.x, y + .3, t.z, key)]; }
+  const cell = (t, level, i) => { const j = i % 25; return V(t.x - .4 + (j % 5) * .2, .04 + level * .5 + .185 + Math.floor(i / 25) * .19, t.z - .4 + Math.floor(j / 5) * .2); };
+  function build() {
+    world.clear(); flows = []; running = []; picks = []; heads = new Map(); hover = null; belts.forEach(b => b.dispose()); belts = []; towers = []; pops = []; laneT = new Map();
+    const dark = document.getElementById('app').dataset.theme === 'dark', raised = css('--raised'), sunken = css('--sunken'), edge = css('--border-strong'), slab = css(dark ? '--border' : '--border-strong');
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 60), new THREE.ShadowMaterial({opacity:dark ? .45 : .12}));
+    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; world.add(ground);
+    mats = {wait:mat(css('--s-Enqueued')), run:mat(css('--s-Running'), {emissive:new THREE.Color(css('--s-Running')), emissiveIntensity:.15}), dead:mat(css('--s-DeadLettered')), pallet:mat(css('--s-DeadLettered-bg')),
+      film:mat(css(dark ? '--text' : '--border-strong'), {transparent:true, opacity:dark ? .2 : .35, roughness:.3}), edge:mat(edge), idle:mat(css('--subtle')), lost:mat(css('--s-Expired'))};
+    const beltAt = (x0, x1, z, key, moving, ghost) => { const len = x1 - x0, cx = (x0 + x1) / 2; const b = box(len, .2, .72, ghost ? mat(slab, {transparent:true, opacity:ghost}) : mat(slab), cx, .1, z, key); box(len - .2, .04, .4, new THREE.MeshStandardMaterial({map:belt(len - .2, sunken, edge, moving), roughness:.9}), cx, .21, z, key); return b; };
+    /* belts: the backlog packs against the gate at the machine end */
+    for (const l of lay.L) {
+      const key = `queue:${l.i}`, dim = data.focus && l.q.n !== data.focus;
+      heads.set(key, beltAt(l.x0, l.x1, l.z, key, !l.q.paused && !dim, dim ? .2 : l.q.paused ? .45 : 0));
+      box(.08, .26, .72, mats.edge, l.x1 - .04, .33, l.z, key);
+      for (let i = 0; i < (dim ? 0 : Math.min(l.q.w, 24)); i++) box(.3, .3, .3, mats.wait, l.x1 - .3 - (i % 12) * .4, .38 + Math.floor(i / 12) * .31, l.z, key);
+    }
+    /* machines: an intake port facing the belts, an output port facing the dock, a status lamp at the back */
+    for (const n of lay.N) {
+      const key = `worker:${n.i}`, p = box(1.4, .7, 1.2, n.n.dead ? mat(slab, {transparent:true, opacity:.3}) : mat(slab), n.x, .35, n.z, key);
+      heads.set(key, p);
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(p.geometry), new THREE.LineBasicMaterial({color:new THREE.Color(edge), transparent:true, opacity:n.n.dead ? .25 : .6}));
+      e.position.copy(p.position); world.add(e);
+      if (!n.n.dead) for (const sx of [-.72, .72]) box(.06, .34, .5, mats.edge, n.x + sx, .3, n.z, key);
+      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, .22, 16), n.n.dead ? mats.lost : n.n.run ? mats.run : mats.idle); lamp.position.set(n.x - .58, .81, n.z - .48); world.add(lamp);
+      if (!n.n.dead) for (let i = 0; i < Math.min(n.n.run, 6); i++) running.push(box(.28, .28, .28, mats.run, n.x - .4 + (i % 3) * .4, .84, n.z - .22 + Math.floor(i / 3) * .44, key));
+    }
+    /* shipping belt at the back: succeeded crates leave the floor on it */
+    const sh = lay.ship; heads.set('ship:0', beltAt(sh.x0, sh.x1, sh.z, 'ship:0', true, 0));
+    /* the dock: one pallet per error code; a full pallet (50) is wrapped and the open one sits on top, three wrapped high at most */
+    for (const t of lay.T) {
+      const key = `pallet:${t.i}`, full = Math.floor(t.g.n / 50), level = Math.min(full, 3);
+      box(1.25, .03, 1.25, mat(sunken), t.x, .015, t.z, key);
+      for (let h = 0; h < level; h++) wrapAt(t, h, key);
+      const T = {t, key, code:t.g.code, n:t.g.n, next:t.g.n, level, cubes:[], base:box(1.1, .1, 1.1, mat(css('--s-DeadLettered-bg')), t.x, .04 + level * .5 + .05, t.z, key)};
+      heads.set(key, T.base);
+      for (let i = 0; i < t.g.n % 50; i++) { const c = cell(t, level, i), m = box(.17, .17, .17, mats.dead, c.x, c.y, c.z, key); m.userData.idx = t.g.n - (t.g.n % 50) + i; T.cubes.push(m); }
+      towers.push(T);
+    }
+    if (!lay.T.length) heads.set('tray:0', box(1.1, .1, 1.1, mat(css('--s-DeadLettered-bg')), lay.tray.x, .09, lay.tray.z, 'tray:0'));
+    const zs = [...lay.L.map(l => l.z), ...lay.N.map(n => n.z), ...lay.T.map(t => t.z)], z0 = Math.min(sh.z - .8, lay.L[0].z - .8), z1 = Math.max(...zs) + 1.6, x0 = lay.L[0].x0 - 2.6, x1 = lay.tray.x + 1.4;
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 1.4, .08, z1 - z0 - .4), mat(raised)); floor.position.set((x0 + x1) / 2 + .7, -.05, (z0 + z1) / 2); floor.receiveShadow = true; world.add(floor);
+    corners = [V(x0, 0, z0), V(x0, 0, z1), V(x1, 0, z0), V(x1, 0, z1), V(x1, 2.1, z0), V(x0 + 2.6, .6, z0)];
+  }
+  /* frames the floor; the camera looks at the floor's middle so the floor view turns around it. One refit keeps every label inside */
+  function fit(ex = null, pass = 0) {
+    const W = host.clientWidth, H = host.clientHeight; if (!W) return; renderer.setSize(W, H, false);
+    cam.position.set(12, 14, 15); cam.up.set(0, 1, 0); cam.lookAt(0, 0, 0); cam.zoom = 1;
+    cam.left = -1; cam.right = 1; cam.top = 1; cam.bottom = -1; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    let a = 1e9, b = -1e9, c = 1e9, e = -1e9;
+    for (const p of corners) { const v = p.clone().applyMatrix4(cam.matrixWorldInverse); a = Math.min(a, v.x); b = Math.max(b, v.x); c = Math.min(c, v.y); e = Math.max(e, v.y); }
+    if (ex) { a -= ex.l; b += ex.r; c -= ex.b; e += ex.t; }
+    let hw = (b - a) / 2 * 1.04, hh = (e - c) / 2 * 1.06; const cx = (a + b) / 2, cy = (c + e) / 2, asp = W / H;
+    if (hw / hh < asp) hw = hh * asp; else hh = hw / asp;
+    const shift = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0).multiplyScalar(cx).add(new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1).multiplyScalar(cy));
+    const dir = V(-12, -14, -15).normalize(), tgt = shift.addScaledVector(dir, -shift.y / dir.y);
+    controls.target.copy(tgt); cam.position.copy(tgt).add(V(12, 14, 15)); cam.lookAt(tgt);
+    Object.assign(cam, {left:-hw, right:hw, top:hh, bottom:-hh}); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    controls.update(); controls.saveState();
+    const P = (x, z, y) => { const v = V(x, y || 0, z).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; };
+    lastP = P; window.sceneLabels(host, data, P, lay);
+    if (W < 520) window.sceneRelabel(host, P); /* narrow: labels keep their pixel size, so refitting never converges; colliding ones wait for a zoom */
+    else if (pass < 3) { const hr = host.getBoundingClientRect(), ls = [...host.querySelectorAll(".ov>*")].map(r => r.getBoundingClientRect()), k = 2 * hw / W * 1.5;
+      const o = {l:Math.max(0, 12 - Math.min(...ls.map(r => r.left - hr.left))) * k, r:Math.max(0, Math.max(...ls.map(r => r.right - hr.left)) - W + 12) * k, b:Math.max(0, Math.max(...ls.map(r => r.bottom - hr.top)) - H + 12) * k, t:Math.max(0, 12 - Math.min(...ls.map(r => r.top - hr.top))) * k};
+      if (o.l || o.r || o.b || o.t) fit({l:(ex?.l || 0) + o.l, r:(ex?.r || 0) + o.r, b:(ex?.b || 0) + o.b, t:(ex?.t || 0) + o.t}, pass + 1); }
+  }
+  /* picking: hover highlights the lane, worker or tray and shows a tip; click opens its sheet */
+  const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+  const pick = ev => { const r = renderer.domElement.getBoundingClientRect(); ptr.set((ev.clientX - r.left) / r.width * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ptr, cam); return ray.intersectObjects(picks, false)[0]?.object.userData.key || null; };
+  const setHover = (key, ev) => {
+    if (key !== hover) {
+      if (hover) heads.get(hover)?.material.emissive.setScalar(0);
+      if (key) { const m = heads.get(key)?.material; m?.emissive.set(css('--primary')); if (m) m.emissiveIntensity = .35; }
+      hover = key; renderer.domElement.style.cursor = key ? 'pointer' : '';
+      if (reduced) renderer.render(scene, cam);
+    }
+    let tip = host.querySelector('.tip');
+    if (!key) { tip?.remove(); return; }
+    if (!tip) { tip = document.createElement('div'); tip.className = 'tip'; host.append(tip); }
+    const [k, i] = key.split(':'); tip.innerHTML = window.sceneDescribe(k, +i);
+    const r = host.getBoundingClientRect(); tip.style.left = `${ev.clientX - r.left}px`; tip.style.top = `${ev.clientY - r.top}px`;
+  };
+  renderer.domElement.addEventListener('pointermove', ev => setHover(pick(ev), ev));
+  renderer.domElement.addEventListener('pointerleave', ev => setHover(null, ev));
+  let down = [0, 0]; renderer.domElement.addEventListener('pointerdown', ev => { down = [ev.clientX, ev.clientY]; });
+  renderer.domElement.addEventListener('click', ev => { if (Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) > 5) return; const key = pick(ev); if (!key) return; const [k, i] = key.split(':'); setHover(null, ev); window.sceneOpen(k, +i); });
+  /* a crate's life is a list of legs: drop onto the belt, ride, hop, enter a machine, wait, emerge, ride out or land on a pallet */
+  const ease = t => 1 - Math.pow(1 - t, 3), SPEED = 3.2;
+  const crate = c => { const m = new THREE.Mesh(new THREE.BoxGeometry(.24, .24, .24), new THREE.MeshStandardMaterial({color:new THREE.Color(c), roughness:.6, transparent:true})); m.castShadow = true; world.add(m); return m; };
+  const drop = p => ({d:.35, f:(k, m) => { m.position.set(p.x, p.y + 1.4 * (1 - k * k), p.z); m.material.opacity = Math.min(1, k * 3); }});
+  const ride = (a, b) => ({d:Math.max(a.distanceTo(b) / SPEED, .05), f:(k, m) => m.position.lerpVectors(a, b, k)});
+  const hop = (a, b, h, s1 = 1) => ({d:.6, f:(k, m) => { m.position.lerpVectors(a, b, ease(k)); m.position.y += Math.sin(k * Math.PI) * h; m.scale.setScalar(1 + (s1 - 1) * k); }});
+  const into = (a, b) => ({d:.3, f:(k, m) => { m.position.lerpVectors(a, b, k); m.scale.setScalar(1 - k); }});
+  const hold = d => ({d, f:(k, m) => m.scale.setScalar(0)});
+  const emerge = p => ({d:.25, f:(k, m) => { m.position.copy(p); m.scale.setScalar(k); }});
+  const fade = () => ({d:.3, f:(k, m) => { m.material.opacity = 1 - k; }});
+  const act = fn => ({d:.001, end:fn});
+  function pickTower() { let r = Math.random() * towers.reduce((a, t) => a + t.n, 0); for (const t of towers) { r -= t.n; if (r <= 0) return t; } return towers[0]; }
+  /* one lane sends at most one crate every 650 ms, at constant speed: crates on a belt never overlap */
+  function spawn(now) {
+    const live = lay.N.filter(n => !n.n.dead), qs = lay.L.filter(l => !l.q.paused && (!data.focus || l.q.n === data.focus) && now - (laneT.get(l.i) ?? -1e9) > 650);
+    if (!qs.length || !live.length) return;
+    const tot = qs.reduce((a, l) => a + (l.q.rate || 0), 0); let r = Math.random() * tot, l = qs[Math.floor(Math.random() * qs.length)];
+    if (tot) for (const q of qs) { r -= q.q.rate || 0; if (r <= 0) { l = q; break; } }
+    laneT.set(l.i, now);
+    const n = live[Math.floor(Math.random() * live.length)], back = Math.min(l.q.w, 12), y = .35;
+    const head = V(l.x0 + .3, y, l.z), inP = V(n.x - .9, y, n.z), outP = V(n.x + .9, y, n.z), m = crate(css('--s-Enqueued'));
+    const legs = [into(inP, V(n.x - .3, y, n.z)), hold(.4 + Math.random() * .5)];
+    if (back) { /* the arrival joins the back of the line; the crate at the front leaves for the machine */
+      const tail = V(Math.max(l.x1 - .3 - back * .4, head.x), y, l.z), j = crate(css('--s-Enqueued'));
+      flows.push({m:j, t:0, i:0, legs:[drop(tail.x > head.x ? head : tail), ride(tail.x > head.x ? head : tail, tail), fade()]});
+      const s = V(l.x1 + .25, y, l.z); legs.unshift(emerge(s), hop(s, inP, .8));
+    } else legs.unshift(drop(head), ride(head, V(l.x1 - .3, y, l.z)), hop(V(l.x1 - .3, y, l.z), inP, .8));
+    const T = towers.length && Math.random() < data.failP ? pickTower() : null;
+    if (T) {
+      const idx = T.next++, c = cell(T.t, Math.min(Math.floor(idx / 50), 3), idx % 50);
+      legs.push(act(() => m.material.color.set(css('--s-DeadLettered'))), emerge(outP), hop(outP, c, 1.4, .17 / .24));
+      flows.push({m, t:0, i:0, legs, keep:true, end:() => land(T, m, idx)});
+    } else {
+      const sh = lay.ship, a = V(Math.min(Math.max(n.x + .9, sh.x0 + .3), sh.x1 - .6), y, sh.z), b = V(sh.x1 - .25, y, sh.z);
+      legs.push(act(() => m.material.color.set(css('--s-Succeeded'))), emerge(outP), hop(outP, a, 1.1), ride(a, b), fade());
+      flows.push({m, t:0, i:0, legs, end:() => window.sceneBump(data, 'succ')});
+    }
+  }
+  /* a crate that lands stays on its pallet; the fiftieth wraps the pallet and a new open one goes on top */
+  function land(T, m, idx) {
+    m.userData.key = T.key; m.userData.idx = idx; picks.push(m); T.cubes.push(m); T.n++;
+    window.sceneBump(data, 'dead', T.code);
+    if (idx % 50 !== 49) return;
+    const done = T.cubes.filter(c => c.userData.idx <= idx); T.cubes = T.cubes.filter(c => c.userData.idx > idx);
+    for (const c of done) { world.remove(c); c.geometry.dispose(); picks.splice(picks.indexOf(c), 1); }
+    if (T.level < 3) { pops.push(...wrapAt(T.t, T.level, T.key).map(w => ({m:w, t:0}))); T.level++; T.base.position.y = .04 + T.level * .5 + .05; }
+  }
+  function step(f, dt) {
+    f.t += dt;
+    while (f.i < f.legs.length && f.t >= f.legs[f.i].d) { const L = f.legs[f.i]; L.f?.(1, f.m); L.end?.(); f.t -= L.d; f.i++; }
+    if (f.i >= f.legs.length) { f.done = true; if (!f.keep) { world.remove(f.m); f.m.geometry.dispose(); f.m.material.dispose(); } f.end?.(); return; }
+    f.legs[f.i].f?.(f.t / f.legs[f.i].d, f.m);
+  }
+  function tick(now) {
+    const dt = Math.min((now - (last || now)) / 1000, .1); last = now;
+    spawnAcc += dt * Math.min(Math.max((data.tput?.rate || 30) / 60, .4), 3);
+    while (spawnAcc > 1) { spawnAcc--; spawn(now); }
+    for (const f of flows) step(f, dt);
+    flows = flows.filter(f => !f.done);
+    for (const p of pops) { p.t += dt; const k = Math.min(p.t / .35, 1); p.m.scale.setScalar(.3 + .7 * ease(k)); p.done = k >= 1; }
+    pops = pops.filter(p => !p.done);
+    const s = 1 + .06 * Math.sin(now / 420); for (const r of running) r.scale.setScalar(s);
+    for (const b of belts) if (b.userData.moving) b.offset.x -= dt * .9;
+    renderer.render(scene, cam); raf = requestAnimationFrame(tick);
+  }
+  window.cronScene = {
+    show(h, d, red, floor) {
+      cancelAnimationFrame(raf); host = h; data = d; reduced = red || d.conn !== 'live'; lay = window.sceneLayout(d);
+      controls.enabled = !!floor; renderer.domElement.style.touchAction = floor ? 'none' : 'auto';
+      host.querySelector('svg.fallback')?.remove(); host.prepend(renderer.domElement);
+      build(); fit(); renderer.render(scene, cam);
+      ro?.disconnect(); ro = new ResizeObserver(() => { fit(); renderer.render(scene, cam); }); ro.observe(host);
+      if (!reduced) { last = 0; raf = requestAnimationFrame(tick); }
+    },
+    hide() { cancelAnimationFrame(raf); ro?.disconnect(); controls.enabled = false; },
+    /* floor view buttons: the keyboard and touch way to turn and zoom */
+    view(k) {
+      if (k === 'reset') controls.reset();
+      else if (k === 'in' || k === 'out') { cam.zoom = Math.min(5, Math.max(.6, cam.zoom * (k === 'in' ? 1.25 : .8))); cam.updateProjectionMatrix(); }
+      else { const off = cam.position.clone().sub(controls.target).applyAxisAngle(V(0, 1, 0), (k === 'left' ? 1 : -1) * Math.PI / 8); cam.position.copy(controls.target).add(off); cam.lookAt(controls.target); }
+      controls.update(); renderer.render(scene, cam); if (lastP) window.sceneRelabel(host, lastP);
+    }
+  };
+}
+window.renderMock?.();
+}
+</script>
+</body>
+</html>
