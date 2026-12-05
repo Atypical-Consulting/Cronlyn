@@ -506,11 +506,11 @@ internal sealed class RemoteOperations(
         {
             // A job changed (or deleted) by someone else since the query is skipped.
             if (dryRun || operation switch
-                {
-                    OperationIds.RetryJobs => await scheduler.RetryAsync(job.Id, cancellationToken),
-                    OperationIds.CancelJobs => await scheduler.CancelAsync(job.Id, cancellationToken) is CancelResult.Cancelled or CancelResult.Requested,
-                    _ => await scheduler.DeleteAsync(job.Id, cancellationToken),
-                })
+            {
+                OperationIds.RetryJobs => await scheduler.RetryAsync(job.Id, cancellationToken),
+                OperationIds.CancelJobs => await scheduler.CancelAsync(job.Id, cancellationToken) is CancelResult.Cancelled or CancelResult.Requested,
+                _ => await scheduler.DeleteAsync(job.Id, cancellationToken),
+            })
             {
                 changed.Add(job.Id.ToString());
             }

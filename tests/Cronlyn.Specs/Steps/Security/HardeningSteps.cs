@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Bunit;
 using Bunit.TestDoubles;
+using Cronlyn.Api;
 using Cronlyn.Dashboard;
 using Cronlyn.Dashboard.Internal.Pages;
 using Cronlyn.Mcp;
@@ -41,12 +42,12 @@ public sealed class HardeningSteps(CronlynTestContext context, DashboardDriver d
         _app = await SecurityRegressionTests.WebAppAsync(SecurityRegressionTests.ApiKeys((name, _key, permissions)), security: null);
     }
 
-    [When(@"^a client sends the key ""[^""]+"" to the dashboard, to an endpoint of the app and to the MCP endpoint$")]
+    [When(@"^a client sends the key ""[^""]+"" to the dashboard, to an endpoint of the app, to the MCP endpoint and to the HTTP API$")]
     public async Task WhenAClientSendsTheKeyEverywhere()
     {
         var http = _app!.GetTestClient();
         http.DefaultRequestHeaders.Add(CronlynApiKeys.Header, _key);
-        foreach (var path in (string[])["/cronlyn", "/app"])
+        foreach (var path in (string[])["/cronlyn", "/app", "/cronlyn/api/v1/jobs"])
         {
             _answers[path] = (await http.GetAsync(path)).StatusCode;
         }
@@ -62,8 +63,12 @@ public sealed class HardeningSteps(CronlynTestContext context, DashboardDriver d
         _answers["/app"].ShouldBe(HttpStatusCode.Unauthorized);
     }
 
-    [Then(@"^the MCP endpoint accepts it$")]
-    public void ThenTheMcpEndpointAcceptsIt() => _mcpAccepted.ShouldBeTrue();
+    [Then(@"^the MCP endpoint and the HTTP API accept it$")]
+    public void ThenTheMcpEndpointAndTheApiAcceptIt()
+    {
+        _mcpAccepted.ShouldBeTrue();
+        _answers["/cronlyn/api/v1/jobs"].ShouldBe(HttpStatusCode.OK);
+    }
 
     // ---------------------------------------------------------------- the local-only shortcut
 

@@ -3,7 +3,8 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
-using Cronlyn.Mcp;
+using Cronlyn.Api;
+using Cronlyn.Remote;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -12,10 +13,10 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 
-namespace Cronlyn.Mcp
+namespace Cronlyn.Api
 {
     /// <summary>
-    /// API keys for agents and automation on the MCP endpoint, configured with <c>s.AddApiKeys(section)</c>. Each key has a name, the SHA-256
+    /// API keys for agents and automation on the MCP endpoint and the HTTP API, configured with <c>s.AddApiKeys(section)</c>. Each key has a name, the SHA-256
     /// of the key and permissions; the key itself is never stored, logged or audited. A client sends it as <c>Authorization: Bearer &lt;key&gt;</c>
     /// or <c>X-Api-Key: &lt;key&gt;</c>, and the audit log records <c>api-key:&lt;name&gt;</c>.
     /// </summary>
@@ -33,9 +34,6 @@ namespace Cronlyn.Mcp
         /// <summary>The value to configure for <paramref name="key"/>: its SHA-256, as 64 lowercase hex digits.</summary>
         public static string Hash(string key) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
     }
-
-    /// <summary>Marks the endpoints of <c>MapCronlynMcp</c>: the only ones where an API key authenticates.</summary>
-    internal sealed class McpEndpointMetadata;
 
     internal sealed record ApiKey(string Name, byte[] Hash, CronlynPermissions Permissions);
 
@@ -112,9 +110,9 @@ namespace Cronlyn.Mcp
 
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
-            // Only the MCP endpoint accepts keys. When this scheme is the app's only one, ASP.NET Core makes it the default scheme:
-            // the dashboard and the app's own endpoints must still not take a key for a signed-in user.
-            if (Context.GetEndpoint()?.Metadata.GetMetadata<McpEndpointMetadata>() is null)
+            // Only the MCP endpoint and the HTTP API accept keys. When this scheme is the app's only one, ASP.NET Core makes it the default
+            // scheme: the dashboard and the app's own endpoints must still not take a key for a signed-in user.
+            if (Context.GetEndpoint()?.Metadata.GetMetadata<RemoteEndpointMetadata>() is null)
             {
                 return Task.FromResult(AuthenticateResult.NoResult());
             }
@@ -147,11 +145,11 @@ namespace Cronlyn.Mcp
 
 namespace Cronlyn
 {
-    /// <summary>API keys for the MCP endpoint (<c>s.AddApiKeys(...)</c>).</summary>
+    /// <summary>API keys for the MCP endpoint and the HTTP API (<c>s.AddApiKeys(...)</c>).</summary>
     public static class CronlynApiKeyExtensions
     {
         /// <summary>
-        /// Accepts the API keys of <paramref name="configuration"/> on the MCP endpoint, each with its own permissions, next to the app's own
+        /// Accepts the API keys of <paramref name="configuration"/> on the MCP endpoint and the HTTP API, each with its own permissions, next to the app's own
         /// authentication. Several keys can be active at once, to rotate them. The section is read again when the configuration reloads.
         /// </summary>
         /// <example><c>s.AddApiKeys(builder.Configuration.GetSection("Cronlyn:ApiKeys"))</c> with

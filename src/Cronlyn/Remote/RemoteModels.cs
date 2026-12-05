@@ -139,6 +139,10 @@ internal sealed record CronlynProblem(string Type, string Title, int Status, str
 [JsonSerializable(typeof(AuditList))]
 [JsonSerializable(typeof(ApprovalRequired))]
 [JsonSerializable(typeof(CronlynProblem))]
+[JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(long))]
+[JsonSerializable(typeof(bool))]
+[JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(Dictionary<string, JsonElement>))]
 [JsonSerializable(typeof(SortedDictionary<string, JsonElement>))]
 internal sealed partial class RemoteJson : JsonSerializerContext;

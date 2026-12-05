@@ -1,12 +1,5 @@
 #nullable enable
 const Cronlyn.Mcp.McpToolNames.RetryJobs = "retry_jobs" -> string!
-Cronlyn.CronlynApiKeyExtensions
-Cronlyn.Mcp.CronlynApiKeys
-const Cronlyn.Mcp.CronlynApiKeys.Header = "X-Api-Key" -> string!
-const Cronlyn.Mcp.CronlynApiKeys.Scheme = "CronlynApiKey" -> string!
-static Cronlyn.CronlynApiKeyExtensions.AddApiKeys(this Cronlyn.CronlynSecurityBuilder! security, Microsoft.Extensions.Configuration.IConfiguration! configuration) -> Cronlyn.CronlynSecurityBuilder!
-static Cronlyn.Mcp.CronlynApiKeys.Hash(string! key) -> string!
-static Cronlyn.Mcp.CronlynApiKeys.NewKey() -> string!
 *REMOVED*Cronlyn.Mcp.CronlynMcpOptions.ApproverRole.get -> string!
 *REMOVED*Cronlyn.Mcp.CronlynMcpOptions.ApproverRole.set -> void
 *REMOVED*Cronlyn.Mcp.CronlynMcpOptions.GrantDelete(string! policy) -> Cronlyn.Mcp.CronlynMcpOptions!

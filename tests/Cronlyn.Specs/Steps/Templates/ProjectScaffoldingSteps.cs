@@ -18,7 +18,7 @@ public sealed partial class ProjectScaffoldingSteps : IDisposable
 {
     private const string ProjectName = "SampleWorker";
     private const string HeartbeatRegistration = """cronlyn.AddHeartbeatJob(job => job.RunOn("* * * * *"));""";
-    private static readonly string[] SourcePackages = ["Cronlyn", "Cronlyn.EntityFrameworkCore", "Cronlyn.Redis", "Cronlyn.Dashboard", "Cronlyn.Mcp", "Cronlyn.AI", "Cronlyn.Templates"];
+    private static readonly string[] SourcePackages = ["Cronlyn", "Cronlyn.EntityFrameworkCore", "Cronlyn.Redis", "Cronlyn.Dashboard", "Cronlyn.Api", "Cronlyn.Mcp", "Cronlyn.AI", "Cronlyn.Templates"];
     private static readonly Lazy<Task<Installation>> Installed = new(InstallAsync);
     private static readonly JsonDocumentOptions JsonWithComments = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 

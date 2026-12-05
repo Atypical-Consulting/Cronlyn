@@ -87,6 +87,35 @@ public sealed class CronlynBuilder
         return this;
     }
 
+    /// <summary>The API given to <see cref="UseApi"/>, if any.</summary>
+    internal (Uri Address, CronlynApiClientOptions Options)? RemoteApi { get; private set; }
+
+    /// <summary>
+    /// Sends this application's jobs to another application's Cronlyn HTTP API instead of a storage: <see cref="IJobScheduler"/> then works
+    /// over HTTP, and the application needs no storage credentials. For client mode only (<c>AddCronlynClient</c>): in <c>AddCronlyn</c>, it
+    /// stops the app at startup. The server decides what the client may do: its key needs <c>jobs:write</c>, and the job types it enqueues
+    /// must be exposed on the server.
+    /// </summary>
+    /// <param name="address">The API's address, the path given to <c>MapCronlynApi</c>, such as <c>https://jobs.example.com/cronlyn/api</c>.</param>
+    /// <param name="configure">The API key, or the <see cref="HttpClient"/> to use.</param>
+    public CronlynBuilder UseApi(Uri address, Action<CronlynApiClientOptions>? configure = null)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        var options = new CronlynApiClientOptions();
+        configure?.Invoke(options);
+        var api = address.AbsoluteUri[^1] == '/' ? address : new Uri(address.AbsoluteUri + "/");
+        RemoteApi = (api, options);
+        Services.RemoveAll<IJobStorage>();
+        Services.TryAddSingleton<Remote.RemoteApiClient>();
+        Services.AddScoped<IJobScheduler>(services => new Remote.HttpJobScheduler(
+            options.HttpClient?.Invoke(services) ?? services.GetRequiredService<Remote.RemoteApiClient>().Http,
+            api,
+            options.ApiKey,
+            services.GetRequiredService<JobRegistry>(),
+            services.GetRequiredService<TimeProvider>()));
+        return this;
+    }
+
     /// <summary>Stores jobs in memory: for tests and single-process tools. Everything is lost on restart.</summary>
     public CronlynBuilder UseInMemory()
     {

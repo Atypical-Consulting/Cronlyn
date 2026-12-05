@@ -1,3 +1,4 @@
+using Cronlyn.Api;
 using Cronlyn.Mcp;
 using Cronlyn.Storage;
 using Microsoft.AspNetCore.Builder;
@@ -135,6 +136,7 @@ public sealed class SecurityRegressionTests
         {
             cronlyn.UseInMemory();
             cronlyn.AddMcp();
+            cronlyn.AddApi();
             cronlyn.AddDashboard();
             if (configure)
             {
@@ -153,6 +155,7 @@ public sealed class SecurityRegressionTests
         var app = builder.Build();
         app.MapCronlynDashboard();
         app.MapCronlynMcp();
+        app.MapCronlynApi();
         app.MapGet("/app", () => "the app's own data").RequireAuthorization();
         await app.StartAsync();
         return app;

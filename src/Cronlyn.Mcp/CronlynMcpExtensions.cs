@@ -3,7 +3,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cronlyn.Mcp;
 using Cronlyn.Remote;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -206,7 +205,6 @@ namespace Microsoft.AspNetCore.Builder
             }
 
             var group = endpoints.MapGroup(path);
-            group.WithMetadata(new McpEndpointMetadata());
             group.MapMcp();
 
             // The server is stateless, so the SDK maps no GET (no server-initiated stream) and no DELETE (no session). The spec wants
@@ -217,13 +215,8 @@ namespace Microsoft.AspNetCore.Builder
                 return Results.StatusCode(StatusCodes.Status405MethodNotAllowed);
             });
 
-            // The app's default scheme, plus Cronlyn's API keys when configured. An explicit scheme list replaces the default one, so it is added back.
-            var schemes = endpoints.ServiceProvider.GetService<Cronlyn.CronlynAuthorization>()?.RemoteSchemes ?? [];
-            var defaultScheme = schemes.Count == 0 ? null
-                : endpoints.ServiceProvider.GetRequiredService<IAuthenticationSchemeProvider>().GetDefaultAuthenticateSchemeAsync().GetAwaiter().GetResult()?.Name;
-            return group.RequireAuthorization(policy => policy
-                .AddAuthenticationSchemes([.. schemes, .. defaultScheme is null || schemes.Contains(defaultScheme) ? [] : new[] { defaultScheme }])
-                .RequireAuthenticatedUser());
+            // The app's default scheme, plus Cronlyn's API keys when configured.
+            return Cronlyn.Api.RemoteEndpoints.RequireCaller(group, endpoints.ServiceProvider);
         }
     }
 }

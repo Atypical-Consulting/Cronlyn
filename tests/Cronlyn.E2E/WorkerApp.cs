@@ -21,7 +21,7 @@ namespace Cronlyn.E2E;
 /// </summary>
 public sealed class WorkerApp : IAsyncLifetime
 {
-    private static readonly string[] Packages = ["Cronlyn", "Cronlyn.EntityFrameworkCore", "Cronlyn.Dashboard", "Cronlyn.Mcp", "Cronlyn.Templates"];
+    private static readonly string[] Packages = ["Cronlyn", "Cronlyn.EntityFrameworkCore", "Cronlyn.Dashboard", "Cronlyn.Api", "Cronlyn.Mcp", "Cronlyn.Templates"];
 
     /// <summary>name → roles. Passwords are random per run.</summary>
     public static readonly IReadOnlyDictionary<string, string[]> Users = new Dictionary<string, string[]>

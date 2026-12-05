@@ -9,9 +9,11 @@
 
 global using System.ComponentModel.DataAnnotations;
 global using System.Net.Http;
+global using System.Text.Json;
 global using System.Text.Json.Nodes;
 global using System.Text.RegularExpressions;
 global using Cronlyn.AI;
+global using Cronlyn.Api;
 global using Cronlyn.Dashboard;
 global using Cronlyn.EntityFrameworkCore;
 global using Cronlyn.Mcp;
@@ -53,6 +55,8 @@ public sealed partial class Snippet
     private readonly AlertService alerts = null!;
     private readonly JobContext context = null!;
     private readonly (int Rows, int Skipped) result = default;
+    private readonly JobId reminderId;
+    private readonly DateTimeOffset meetingStart;
 }
 
 // Application types
@@ -74,6 +78,11 @@ public interface IEmailSender
 public sealed class SmtpEmailSender : IEmailSender
 {
     public Task SendWelcomeAsync(int userId, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+public interface ITempStore
+{
+    Task PurgeAsync(CancellationToken cancellationToken);
 }
 
 public sealed class ReportService

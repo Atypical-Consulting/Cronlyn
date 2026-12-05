@@ -42,8 +42,8 @@ internal static class RemoteGate
         CronlynErrorCodes.Forbidden,
         $"'{operation}' needs the permission '{CronlynAuthorization.Name(permission)}', which this caller does not have.",
         configured
-            ? $"Map one of the caller's roles, scopes or claims, or its API key, to CronlynPermissions.{permission} in cronlyn.AddSecurity(...)."
-            : $"Configure cronlyn.AddSecurity(...) and map one of the caller's roles, scopes or claims, or an API key, to CronlynPermissions.{permission}.");
+            ? $"Give the caller '{CronlynAuthorization.Name(permission)}': map one of its roles, scopes or claims, or its API key, to CronlynPermissions.{permission} in cronlyn.AddSecurity(...)."
+            : $"Give the caller '{CronlynAuthorization.Name(permission)}': configure cronlyn.AddSecurity(...) and map one of its roles, scopes or claims, or an API key, to CronlynPermissions.{permission}.");
 
     public static CronlynException ForbiddenByRule(string operation, JobTarget target) => new(
         CronlynErrorCodes.Forbidden,

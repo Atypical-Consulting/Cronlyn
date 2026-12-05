@@ -135,6 +135,7 @@ dotnet new cronlyn-job -n SendReport
 | [`Cronlyn.Dashboard`](src/Cronlyn.Dashboard) | Real-time Blazor dashboard |
 | [`Cronlyn.AI`](src/Cronlyn.AI) | LLM jobs on `Microsoft.Extensions.AI`, LLM fallback for schedules and failure diagnosis |
 | [`Cronlyn.Mcp`](src/Cronlyn.Mcp) | MCP server for agents |
+| [`Cronlyn.Api`](src/Cronlyn.Api) | HTTP API with OpenAPI and ProblemDetails, API keys, and the remote client's server side |
 | [`Cronlyn.Workflows`](src/Cronlyn.Workflows) | Durable workflows, human approval, external events |
 | [`Cronlyn.Aspire.Hosting`](src/Cronlyn.Aspire.Hosting) | Aspire AppHost integration: a link to the Cronlyn dashboard |
 | [`Cronlyn.Templates`](src/Cronlyn.Templates) | `dotnet new cronlyn-worker`, `cronlyn-job` and `cronlyn-llm-job` templates |

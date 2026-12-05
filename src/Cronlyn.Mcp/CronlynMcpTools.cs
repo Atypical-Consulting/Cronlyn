@@ -232,14 +232,14 @@ internal sealed class CronlynMcpTools(RemoteOperations operations)
     private static JobFilter Filter(
         string? jobName, JobState? state, string? queue, string? nodeId, string? recurringJobName, Dictionary<string, string>? tags,
         DateTimeOffset? createdAtOrAfter, DateTimeOffset? createdBefore) => new()
-    {
-        JobName = jobName,
-        State = state,
-        Queue = queue,
-        NodeId = nodeId,
-        RecurringJobName = recurringJobName,
-        Tags = tags is { Count: > 0 } ? tags : null,
-        CreatedAtOrAfter = createdAtOrAfter,
-        CreatedBefore = createdBefore,
-    };
+        {
+            JobName = jobName,
+            State = state,
+            Queue = queue,
+            NodeId = nodeId,
+            RecurringJobName = recurringJobName,
+            Tags = tags is { Count: > 0 } ? tags : null,
+            CreatedAtOrAfter = createdAtOrAfter,
+            CreatedBefore = createdBefore,
+        };
 }

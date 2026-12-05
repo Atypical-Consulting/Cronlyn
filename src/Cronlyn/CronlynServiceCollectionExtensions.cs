@@ -29,12 +29,20 @@ public static class CronlynServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<CronlynActor>();
         services.TryAddSingleton(builder.Authorization);
+        services.TryAddSingleton<IScheduleParser, RuleBasedScheduleParser>();
+        services.TryAddSingleton(new SecretRedactor(builder.Redaction));
+
+        if (builder.RemoteApi is not null)
+        {
+            // Over HTTP (UseApi), IJobScheduler is the API client: no storage, no engine, nothing that reads a storage.
+            return isClient ? services : throw new InvalidOperationException(
+                "UseApi is for client mode only: call it in AddCronlynClient. A node of AddCronlyn runs jobs, so it needs a storage (UseInMemory, UseEntityFrameworkCore, UseRedis).");
+        }
+
         services.TryAddScoped<IJobScheduler, JobScheduler>();
         services.TryAddScoped(ApprovalService.Create);
         services.TryAddScoped<Cronlyn.Remote.RemoteOperations>();
-        services.TryAddSingleton<IScheduleParser, RuleBasedScheduleParser>();
         services.TryAddScoped<IFailureExplainer, RuleBasedFailureExplainer>(); // Scoped: it reads IJobStorage, which is scoped with EF Core.
-        services.TryAddSingleton(new SecretRedactor(builder.Redaction));
         services.TryAddSingleton<IJobStorage, InMemoryJobStorage>();
         InstrumentedJobStorage.Decorate(services);
         AlertMonitor.Validate(builder);

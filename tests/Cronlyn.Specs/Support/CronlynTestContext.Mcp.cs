@@ -43,6 +43,9 @@ public sealed partial class CronlynTestContext
     /// <summary>The path <c>MapCronlynMcp</c> maps.</summary>
     public string McpPattern { get; set; } = "/cronlyn/mcp";
 
+    /// <summary>The path <c>MapCronlynApi</c> maps, in the same host as the MCP endpoint.</summary>
+    public string ApiPattern { get; set; } = "/cronlyn/api";
+
     /// <summary>The job types given to <c>ExposeJobs</c>. Null: every job the scenario registered, as a sample app would.</summary>
     public List<string>? McpExposedJobs { get; set; }
 
@@ -105,6 +108,7 @@ public sealed partial class CronlynTestContext
             }
 
             cronlyn.AddMcp();
+            cronlyn.AddApi();
 
             // The agent settings alone (exposed job types, approvals, cap) leave the default permissions as they are.
             ApplySecurity(cronlyn, security =>
@@ -136,6 +140,7 @@ public sealed partial class CronlynTestContext
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapCronlynMcp(McpPattern);
+        app.MapCronlynApi(ApiPattern);
         await app.StartAsync();
         return _mcpHost = app;
     }

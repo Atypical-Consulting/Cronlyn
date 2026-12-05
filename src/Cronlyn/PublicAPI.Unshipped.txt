@@ -754,3 +754,10 @@ Cronlyn.RecurringJob.PauseReason.init -> void
 Cronlyn.CronlynException.ApprovalRequestId.init -> void
 Cronlyn.CronlynAction.Update = 11 -> Cronlyn.CronlynAction
 Cronlyn.CronlynException.ApprovalRequestId.get -> long?
+Cronlyn.CronlynApiClientOptions.ApiKey.get -> string?
+Cronlyn.CronlynApiClientOptions.CronlynApiClientOptions() -> void
+Cronlyn.CronlynBuilder.UseApi(System.Uri! address, System.Action<Cronlyn.CronlynApiClientOptions!>? configure = null) -> Cronlyn.CronlynBuilder!
+Cronlyn.CronlynApiClientOptions.HttpClient.get -> System.Func<System.IServiceProvider!, System.Net.Http.HttpClient!>?
+Cronlyn.CronlynApiClientOptions.ApiKey.set -> void
+Cronlyn.CronlynApiClientOptions.HttpClient.set -> void
+Cronlyn.CronlynApiClientOptions

@@ -116,7 +116,7 @@
       "sublabel": "/cronlyn/mcp",
       "row": 3,
       "col": 1,
-      "explanation": "MCP server for agents, 22 tools: read-only without cronlyn.AddSecurity; with it, each tool needs its permission (from roles, scopes, claims or an API key). Exposed job types, approvals (by action, bulk tools included) and the change cap come from AddSecurity and hold for the HTTP API too. Dry runs, every call audited, secrets redacted. An approved call is single-use and tied to the agent that asked and to the exact tool and arguments; nobody approves their own request.",
+      "explanation": "MCP server for agents, 21 tools: read-only without cronlyn.AddSecurity; with it, each tool needs its permission (from roles, scopes, claims or an API key). Exposed job types, approvals (by action, bulk tools included) and the change cap come from AddSecurity and hold for the HTTP API too. Dry runs, every call audited, secrets redacted. An approved call is single-use and tied to the agent that asked and to the exact tool and arguments; nobody approves their own request.",
       "size": [
         180,
         64

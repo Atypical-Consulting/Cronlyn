@@ -27,6 +27,7 @@
     <InternalsVisibleTo Include="Cronlyn.Tests" />
     <InternalsVisibleTo Include="Cronlyn.Properties" />
     <InternalsVisibleTo Include="Cronlyn.Mcp" />
+    <InternalsVisibleTo Include="Cronlyn.Api" />
     <InternalsVisibleTo Include="Cronlyn.Dashboard" />
     <InternalsVisibleTo Include="Cronlyn.Benchmarks" />
     <!-- The storage layer is internal: the providers, the feature packages and the test projects implement or read it. -->
