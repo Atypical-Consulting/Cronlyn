@@ -17,8 +17,41 @@ public sealed class RecurringState
     public string? QueriedJobName { get; set; }
     public int QueryLimit { get; set; }
     public Dictionary<string, string?> Configuration { get; } = [];
+    /// <summary>The occurrence keys the enqueue filter of <see cref="OccurrenceRecorder"/> saw, on every node.</summary>
     public ConcurrentQueue<string?> OccurrencesBuilt { get; } = new();
+    public bool RecorderAdded { get; set; }
+
+    /// <summary>The occurrence key at which the first node whose filter sees it crashes (<see cref="CrashedNode"/>).</summary>
+    public string? CrashOn { get; set; }
+
+    private string? _crashedNode;
+
+    public string? CrashedNode => Volatile.Read(ref _crashedNode);
+
+    /// <summary>True on the node that crashes: the first one to see <see cref="CrashOn"/>.</summary>
+    public bool Crashes(string node) => (Interlocked.CompareExchange(ref _crashedNode, node, null) ?? node) == node;
     public TestHolidayProvider? Holidays { get; set; }
+}
+
+/// <summary>
+/// An enqueue filter that records each recurring occurrence it sees, and stops the node told to crash between the claim and the insert by
+/// throwing <see cref="OperationCanceledException"/> (any other exception would veto the occurrence, which stores it as skipped).
+/// </summary>
+public sealed class OccurrenceRecorder(RecurringState state, TestNodeInfo node) : IEnqueueFilter
+{
+    public Task OnEnqueueAsync(EnqueueContext context, CancellationToken cancellationToken)
+    {
+        if (context.RecurringJobName is not { } name)
+        {
+            return Task.CompletedTask;
+        }
+
+        var key = ScheduleMath.OccurrenceKey(name, context.DueAt);
+        state.OccurrencesBuilt.Enqueue(key);
+        return key == state.CrashOn && state.Crashes(node.Name)
+            ? throw new OperationCanceledException($"Simulated crash of {node.Name} between the claim and the insert.")
+            : Task.CompletedTask;
+    }
 }
 
 /// <summary>CORE: RecurringJobs.feature and ScheduleKinds.feature (runtime recurring jobs, declarations, configuration, intervals, ends).</summary>
@@ -327,60 +360,51 @@ public sealed class RecurringJobSteps(CronlynTestContext context, RecurringState
 
     // ------------------------------------------------------------ several nodes
 
-    /// <summary>Test hook in place of an enqueue filter (built by EVENTS on another branch): counts the occurrences the due loop builds on every node.</summary>
+    /// <summary>A real enqueue filter on every node (<c>cronlyn.AddEnqueueFilter</c>): counts the occurrences it sees across the nodes.</summary>
     [Given(@"^an enqueue filter records every job it sees$")]
-    public void GivenAnEnqueueFilter()
-        => context.AfterStart.Add(() =>
-        {
-            foreach (var node in context.Nodes)
-            {
-                node.Host.Services.GetRequiredService<RecurringEngine>().OccurrenceBuilt = job => state.OccurrencesBuilt.Enqueue(job.OccurrenceKey);
-            }
-
-            return Task.CompletedTask;
-        });
+    public void GivenAnEnqueueFilter() => AddOccurrenceRecorder();
 
     [Then(@"^the enqueue filter saw the (\d\d:\d\d) occurrence of ""([^""]+)"" (\d+) times?$")]
     public void ThenTheEnqueueFilterSaw(string time, string name, int times)
         => state.OccurrencesBuilt.Count(k => k == ScheduleMath.OccurrenceKey(name, Today(time))).ShouldBe(times);
 
     /// <summary>
-    /// The first node that builds the occurrence (it won the claim) dies before inserting it: the hook throws there, then the node is
-    /// disposed and removed from the scenario. Drives the clock to the occurrence, so the next clock move starts after the crash.
+    /// The first node whose enqueue filter sees the occurrence (it won the claim) dies before inserting it: the filter throws an
+    /// <see cref="OperationCanceledException"/> there, which a filter's veto lets through, then the node is disposed and removed from the
+    /// scenario. Drives the clock to the occurrence, so the next clock move starts after the crash.
     /// </summary>
     [Given(@"^the node that claims the (\d\d:\d\d) occurrence of ""([^""]+)"" crashes before storing it$")]
     public async Task GivenTheClaimingNodeCrashes(string time, string name)
     {
         var occurrence = Today(time);
-        var key = ScheduleMath.OccurrenceKey(name, occurrence);
-        TestNode? crashed = null;
-        context.AfterStart.Add(() =>
+        state.CrashOn = ScheduleMath.OccurrenceKey(name, occurrence);
+        AddOccurrenceRecorder();
+        try
         {
-            foreach (var node in context.Nodes)
-            {
-                node.Host.Services.GetRequiredService<RecurringEngine>().OccurrenceBuilt = job =>
-                {
-                    if (job.OccurrenceKey != key)
-                    {
-                        return;
-                    }
+            await context.AdvanceToAsync(occurrence);
+        }
+        catch (OperationCanceledException) when (state.CrashedNode is not null)
+        {
+            // The crash surfaced in this step's wait for the node, rather than in the node's own loop.
+        }
 
-                    Interlocked.CompareExchange(ref crashed, node, null);
-                    if (crashed == node)
-                    {
-                        throw new InvalidOperationException($"Simulated crash of {node.Name} between the claim and the insert.");
-                    }
-                };
-            }
-
-            return Task.CompletedTask;
-        });
-
-        await context.AdvanceToAsync(occurrence);
-        var dead = crashed.ShouldNotBeNull("No node claimed the occurrence.");
+        var dead = context.Nodes.Single(n => n.Name == state.CrashedNode.ShouldNotBeNull("No node claimed the occurrence."));
         context.Nodes.Remove(dead);
         await dead.DisposeAsync();
         (await context.FindLatestJobAsync(context.RegisteredJobNames.Single())).ShouldBeNull();
+    }
+
+    private void AddOccurrenceRecorder()
+    {
+        if (!state.RecorderAdded)
+        {
+            state.RecorderAdded = true;
+            context.CronlynConfiguration.Add(cronlyn =>
+            {
+                cronlyn.Services.AddSingleton(state);
+                cronlyn.AddEnqueueFilter<OccurrenceRecorder>();
+            });
+        }
     }
 
     [Then(@"^exactly one execution is created for the (\d\d:\d\d) occurrence of ""([^""]+)""((?:, at \S+)?)$")]

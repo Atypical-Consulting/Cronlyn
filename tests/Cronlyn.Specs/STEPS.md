@@ -129,9 +129,11 @@ A node only declares other nodes dead if its own previous heartbeat is at most `
 steps of at most 30 seconds. To simulate a crash (no graceful release), dispose the node's host without `StopAsync` and remove it from
 `context.Nodes`: its engine stops heartbeating and its jobs stay `Running` until another node marks it dead.
 
-**Recurring occurrences** (`RecurringEngine.OccurrenceBuilt`, internal): called with each occurrence the due loop builds, after its claim and
-before its insert. `Steps/Core/RecurringJobSteps.cs` counts builds per occurrence with it (in place of an enqueue filter) and throws from it to
-simulate a node that dies between the claim and the insert.
+**Recurring occurrences** (`OccurrenceRecorder` in `Steps/Core/RecurringJobSteps.cs`): a real enqueue filter, registered on every node with
+`cronlyn.AddEnqueueFilter<T>()`, that records each occurrence key it sees in `RecurringState`. It runs after the claim and before the insert,
+so it counts builds per occurrence across nodes; to simulate a node that dies between the claim and the insert, it throws
+`OperationCanceledException` on the first node that sees `RecurringState.CrashOn` (any other exception is a veto, which stores the occurrence
+as skipped), and the step disposes that node.
 
 **Core test doubles** (`Steps/Core/CoreTestDoubles.cs`): `ParentTestJob` (returns an output, for chains), `ChildTestJob`, `CompensationTestJob`,
 `CapturingLoggerProvider` (log lines with their scope properties), `UnreachableStorage.Wrap(storage)` (a storage whose `PingAsync` fails),
