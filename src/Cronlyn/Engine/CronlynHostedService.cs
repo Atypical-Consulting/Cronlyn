@@ -241,7 +241,7 @@ internal sealed partial class CronlynHostedService(
         }
     }
 
-    /// <summary>One cycle. Returns whether a job was claimed.</summary>
+    /// <summary>One cycle. Returns whether a job was claimed, or recurring occurrences are still due for the next cycle.</summary>
     /// <param name="full">False for a cycle that only claims (see <see cref="_nextFullCycle"/>); a full one also runs the time-driven work.</param>
     /// <param name="cancellationToken">Stops the cycle.</param>
     private async Task<bool> RunCycleAsync(bool full, CancellationToken cancellationToken)
@@ -267,12 +267,13 @@ internal sealed partial class CronlynHostedService(
                 return false;
             }
 
+            var moreDue = false;
             if (full)
             {
                 _nextFullCycle = now + PollInterval;
                 try
                 {
-                    await recurring.RunDueAsync(scope.ServiceProvider, storage, now, _jobNames, CancelRecurringLocal, cancellationToken);
+                    moreDue = await recurring.RunDueAsync(scope.ServiceProvider, storage, now, _jobNames, CancelRecurringLocal, cancellationToken);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
@@ -342,7 +343,14 @@ internal sealed partial class CronlynHostedService(
                 _nextQueueDepth = now + QueueDepthInterval;
             }
 
-            return claimed > 0;
+            if (moreDue)
+            {
+                // A long downtime is read in chunks: the next one is read at once, not a poll later.
+                Volatile.Write(ref _fullCycleRequested, 1);
+                Wake();
+            }
+
+            return claimed > 0 || moreDue;
         }
         finally
         {

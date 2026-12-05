@@ -26,6 +26,13 @@ Feature: Schedule kinds
     When I register "payroll-check" with the interval "14.00:00:00" starting at 2027-03-20T09:00:00+01:00 in time zone "Europe/Brussels"
     Then the next 3 occurrences of "payroll-check" are 2027-03-20T09:00:00+01:00, 2027-04-03T09:00:00+02:00 and 2027-04-17T09:00:00+02:00
 
+  Scenario: An interval of whole days without a start time keeps its wall-clock time after clocks go forward
+    Given the current time is 2027-03-26T02:15:00+01:00
+    When I register "nightly-export" with the interval "1.00:00:00" in time zone "Europe/Brussels"
+    Then the next 3 occurrences of "nightly-export" are 2027-03-27T02:15:00+01:00, 2027-03-28T03:00:00+02:00 and 2027-03-29T02:15:00+02:00
+    When the clock advances to 2027-03-29T12:00:00+02:00
+    Then "nightly-export" has run 3 times, at 2027-03-27T02:15:00+01:00, 2027-03-28T03:00:00+02:00 and 2027-03-29T02:15:00+02:00
+
   Scenario: An interval shorter than a day runs on elapsed time when clocks go back
     Given the current time is 2026-10-24T21:00:00Z
     When I register "poll-feed" with the interval "01:00:00" starting at 2026-10-24T22:00:00Z in time zone "Europe/Brussels"
@@ -46,6 +53,14 @@ Feature: Schedule kinds
     When the application is stopped until 2026-12-04T13:05:00Z
     And the clock advances to 2026-12-04T13:20:00Z
     Then "poll-feed" started at 2026-12-04T10:10:00Z, 2026-12-04T13:05:00Z and 2026-12-04T13:18:00Z
+
+  Scenario: An interval measured from the end of the previous run ends at its end date
+    Given the current time is 2026-12-04T10:00:00Z
+    And each run of "poll-feed" needs 3 minutes
+    And "poll-feed" runs every "00:10:00" after the previous run ends, until 2026-12-04T10:35:00Z
+    When the clock advances to 2026-12-04T11:00:00Z
+    Then "poll-feed" started at 2026-12-04T10:10:00Z and 2026-12-04T10:23:00Z
+    And the recurring job "poll-feed" has ended, with no next occurrence
 
   Scenario: A schedule measured from the end of the previous run cannot be backfilled
     Given the current time is 2026-12-04T10:00:00Z

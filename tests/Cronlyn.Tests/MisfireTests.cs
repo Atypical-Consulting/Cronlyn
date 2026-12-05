@@ -27,6 +27,26 @@ public class MisfireTests
     }
 
     /// <summary>
+    /// 60 days of an hourly schedule missed: 1,440 occurrences, more than a node reads in one cycle (1,000). RunOnce still creates one run,
+    /// for the last missed occurrence, and a wait until idle covers every cycle the scan needs.
+    /// </summary>
+    [Theory]
+    [InlineData(MisfirePolicy.Skip, new string[0])]
+    [InlineData(MisfirePolicy.RunOnce, new[] { "hourly@2027-02-02T10:00:00.0000000Z" })]
+    public async Task A_downtime_longer_than_one_cycle_of_occurrences_gets_the_documented_catch_up(MisfirePolicy policy, string[] occurrences)
+    {
+        var start = new DateTimeOffset(2026, 12, 4, 10, 5, 0, TimeSpan.Zero);
+        await using var host = await TestHost.StartAsync(cronlyn => cronlyn.AddHourlyJob(job => job.RunOn("0 * * * *").Misfire = policy), now: start);
+        await host.RunUntilDoneAsync(maxClockMoves: 0);
+        host.Clock.SetUtcNow(start.AddDays(60));
+        await host.RunUntilDoneAsync(maxClockMoves: 0);
+
+        var jobs = (await host.Storage.QueryJobsAsync(new JobQuery { JobName = "hourly", Limit = 100 })).Items;
+        jobs.Select(j => j.OccurrenceKey).ShouldBe(occurrences);
+        (await host.Storage.GetRecurringJobAsync("hourly"))!.NextDueAt.ShouldBe(new DateTimeOffset(2027, 2, 2, 11, 0, 0, TimeSpan.Zero));
+    }
+
+    /// <summary>
     /// The node's own loop claims the 11:00 catch-up run; it finishes while the cycle of <see cref="IJobScheduler.WaitUntilIdleAsync"/> is
     /// looking for work, after that cycle counted it as pending. The wait must not return before the 12:00 and 13:00 runs it makes due.
     /// </summary>

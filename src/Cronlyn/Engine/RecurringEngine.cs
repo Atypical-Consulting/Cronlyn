@@ -208,8 +208,9 @@ internal sealed partial class RecurringEngine(
         var cache = NewHolidayCache();
         var result = new List<DateTimeOffset>(count);
         var steps = 0;
+        DateTimeOffset? previous = null;
         for (var at = first; at is { } occurrence && result.Count < count && !(counted >= schedule.MaxOccurrences) && steps++ < MaxPreviewSteps;
-             at = ScheduleMath.Next(name, schedule, occurrence))
+             (previous, at) = (occurrence, ScheduleMath.Next(name, schedule, occurrence, previous)))
         {
             var outcome = await EvaluateAsync(calendars, occurrence, cache, name, schedule, cancellationToken);
             if (outcome.SkipReason is null)
@@ -229,10 +230,12 @@ internal sealed partial class RecurringEngine(
     /// sets a pending marker), then builds it and inserts it with the marker cleared in the same call. A job that cannot advance (unknown
     /// calendar, failing holiday provider) is pushed 1 minute on with a warning. <paramref name="cancelPrevious"/> is called with the name of a
     /// recurring job whose new occurrence cancels the previous runs, so the node signals its local ones at once. The enqueue filters, resolved
-    /// from <paramref name="scope"/>, run on each occurrence before its insert.
+    /// from <paramref name="scope"/>, run on each occurrence before its insert. Returns whether a recurring job still has due occurrences left
+    /// for the next cycle (a long downtime is read 1,000 occurrences per cycle), so the node runs that cycle at once.
     /// </summary>
-    public async Task RunDueAsync(IServiceProvider scope, IJobStorage storage, DateTimeOffset now, IReadOnlyCollection<string> jobNames, Action<string> cancelPrevious, CancellationToken cancellationToken)
+    public async Task<bool> RunDueAsync(IServiceProvider scope, IJobStorage storage, DateTimeOffset now, IReadOnlyCollection<string> jobNames, Action<string> cancelPrevious, CancellationToken cancellationToken)
     {
+        var moreDue = false;
         var cache = NewHolidayCache();
         foreach (var recurring in await storage.GetDueRecurringJobsAsync(now, now - StaleAfter, jobNames, MaxDuePerCycle, cancellationToken))
         {
@@ -243,7 +246,7 @@ internal sealed partial class RecurringEngine(
 
             try
             {
-                await RunAsync(scope, storage, job, recurring, now, cache, cancelPrevious, cancellationToken);
+                moreDue |= await RunAsync(scope, storage, job, recurring, now, cache, cancelPrevious, cancellationToken);
             }
             catch (UnknownCalendarException exception)
             {
@@ -256,9 +259,12 @@ internal sealed partial class RecurringEngine(
                 await PushAsync(storage, recurring, now, cancellationToken);
             }
         }
+
+        return moreDue;
     }
 
-    private async Task RunAsync(
+    /// <summary>Creates the due occurrences of one recurring job; returns whether due occurrences are left for the next cycle.</summary>
+    private async Task<bool> RunAsync(
         IServiceProvider scope, IJobStorage storage, JobDefinition job, RecurringJob recurring, DateTimeOffset now, HolidayCache cache, Action<string> cancelPrevious, CancellationToken cancellationToken)
     {
         if (recurring.PendingOccurrence is { } pending && recurring.PendingSince <= now - StaleAfter)
@@ -272,23 +278,25 @@ internal sealed partial class RecurringEngine(
                 await InsertAsync(scope, storage, job, recurring, pending, job.Options.Overlap, outcome, cancelPrevious, cancellationToken);
             }
 
-            return;
+            return false;
         }
 
         if (recurring.PendingOccurrence is not null || recurring.IsPaused || recurring.NextDueAt is not { } first || first > now)
         {
-            return; // another node is storing its claim, or the job was returned for a marker that has since been cleared
+            return false; // another node is storing its claim, or the job was returned for a marker that has since been cleared
         }
 
         var set = CalendarsOf(job, recurring.Schedule.TimeZone, recurring.Schedule.SkipOn, recurring.Schedule.PostponeOn);
         if (recurring.Schedule.AfterCompletion)
         {
             await RunAfterCompletionAsync(scope, storage, job, recurring, first, now, set, cache, cancellationToken);
-            return;
+            return false;
         }
 
         var occurrences = new List<DateTimeOffset>();
-        for (DateTimeOffset? at = first; at is { } o && o <= now && occurrences.Count < MaxOccurrencesPerCycle; at = ScheduleMath.Next(recurring.Name, recurring.Schedule, o))
+        for (DateTimeOffset? at = first, previous = recurring.LastOccurrence;
+             at is { } o && o <= now && occurrences.Count < MaxOccurrencesPerCycle;
+             (previous, at) = (o, ScheduleMath.Next(recurring.Name, recurring.Schedule, o, previous)))
         {
             occurrences.Add(o);
         }
@@ -303,7 +311,13 @@ internal sealed partial class RecurringEngine(
                 toRun = onTime;
                 break;
             case MisfirePolicy.RunOnce:
-                toRun = [.. late.TakeLast(1), .. onTime];
+                // A full read whose next occurrence is still late is followed by more missed ones: the one catch-up is the last of them,
+                // decided once the read reaches the threshold. Until then the cursor moves past each read without an execution.
+                toRun = occurrences.Count == MaxOccurrencesPerCycle
+                        && ScheduleMath.Next(recurring.Name, recurring.Schedule, occurrences[^1], occurrences.Count > 1 ? occurrences[^2] : recurring.LastOccurrence) is { } after
+                        && after < lateBefore
+                    ? []
+                    : [.. late.TakeLast(1), .. onTime];
                 break;
             default:
                 if (late.Count == 0)
@@ -317,7 +331,7 @@ internal sealed partial class RecurringEngine(
                     new JobQuery { RecurringJobName = recurring.Name, States = [JobState.Scheduled, JobState.Enqueued, JobState.Running] }, cancellationToken);
                 if (waiting > 0)
                 {
-                    return;
+                    return false;
                 }
 
                 toRun = [late[0]];
@@ -327,7 +341,7 @@ internal sealed partial class RecurringEngine(
         if (job.Options.Misfire != MisfirePolicy.RunAll && late.Count > 0)
         {
             CronlynTelemetry.Misfired.Add(
-                job.Options.Misfire == MisfirePolicy.Skip ? late.Count : late.Count - 1,
+                late.Count - toRun.Count(o => o < lateBefore),
                 new KeyValuePair<string, object?>(CronlynTelemetry.JobNameTag, job.Name));
         }
 
@@ -335,9 +349,8 @@ internal sealed partial class RecurringEngine(
         {
             // Every due occurrence was dropped by the misfire policy: move past them without an execution.
             var dropped = occurrences[^1];
-            await storage.TryAdvanceRecurringJobAsync(
-                Advance(recurring, dropped, ScheduleMath.Next(recurring.Name, recurring.Schedule, dropped), null, null, 0), cancellationToken);
-            return;
+            var after = ScheduleMath.Next(recurring.Name, recurring.Schedule, dropped, occurrences.Count > 1 ? occurrences[^2] : recurring.LastOccurrence);
+            return await storage.TryAdvanceRecurringJobAsync(Advance(recurring, dropped, after, null, null, 0), cancellationToken) && after <= now;
         }
 
         var current = recurring;
@@ -346,10 +359,10 @@ internal sealed partial class RecurringEngine(
             var outcome = await EvaluateAsync(set, occurrence, cache, recurring.Name, recurring.Schedule, cancellationToken);
             var added = outcome.SkipReason is null ? 1 : 0; // calendar skips do not count toward MaxOccurrences; overlap skips do
             var count = current.OccurrenceCount + added;
-            var next = count >= recurring.Schedule.MaxOccurrences ? null : ScheduleMath.Next(recurring.Name, recurring.Schedule, occurrence);
+            var next = count >= recurring.Schedule.MaxOccurrences ? null : ScheduleMath.Next(recurring.Name, recurring.Schedule, occurrence, current.LastOccurrence);
             if (!await storage.TryAdvanceRecurringJobAsync(Advance(current, occurrence, next, occurrence, now, added), cancellationToken))
             {
-                return; // another node claimed it, or an edit overtook this read: the next poll recomputes
+                return false; // another node claimed it, or an edit overtook this read: the next poll recomputes
             }
 
             current = current with { LastOccurrence = occurrence, NextDueAt = next, OccurrenceCount = count };
@@ -357,9 +370,11 @@ internal sealed partial class RecurringEngine(
             await InsertAsync(scope, storage, job, current, occurrence, overlap, outcome, cancelPrevious, cancellationToken);
             if (next is null)
             {
-                return;
+                return false;
             }
         }
+
+        return false;
     }
 
     /// <summary>
@@ -379,6 +394,13 @@ internal sealed partial class RecurringEngine(
         }
 
         var occurrence = latest?.FinishedAt is { } finished ? finished + interval : due;
+        if (occurrence > recurring.Schedule.EndAt)
+        {
+            // The previous run ended too late for another one before the end date: the recurring job has ended.
+            await storage.TryAdvanceRecurringJobAsync(Advance(recurring, recurring.LastOccurrence, null, null, null, 0), cancellationToken);
+            return;
+        }
+
         if (occurrence > now)
         {
             await storage.TryAdvanceRecurringJobAsync(Advance(recurring, recurring.LastOccurrence, occurrence, null, null, 0), cancellationToken);

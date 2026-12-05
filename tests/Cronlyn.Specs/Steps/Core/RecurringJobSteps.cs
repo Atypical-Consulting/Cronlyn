@@ -88,9 +88,14 @@ public sealed class RecurringJobSteps(CronlynTestContext context, RecurringState
     public void GivenRunsAtMost(string name, string cron, int times, string skipPart)
         => context.RegisterJob(name, job => job.RunOn(new RecurringSchedule { Cron = cron, MaxOccurrences = times, SkipOn = Quoted(skipPart) }));
 
-    [Given(@"^""([^""]+)"" runs every ""([^""]+)"" after the previous run ends$")]
-    public void GivenRunsAfterCompletion(string name, string interval)
-        => context.RegisterJob(name, job => job.RunOn(new RecurringSchedule { Interval = ParseSpan(interval), AfterCompletion = true }));
+    [Given(@"^""([^""]+)"" runs every ""([^""]+)"" after the previous run ends((?:, until \S+)?)$")]
+    public void GivenRunsAfterCompletion(string name, string interval, string endPart)
+        => context.RegisterJob(name, job => job.RunOn(new RecurringSchedule
+        {
+            Interval = ParseSpan(interval),
+            AfterCompletion = true,
+            EndAt = endPart.Length == 0 ? null : CronlynTestContext.ParseTime(endPart.Split(' ')[^1]),
+        }));
 
     [When(@"^I register ""([^""]+)"" with the interval ""([^""]+)""((?: starting at \S+)?)((?: in time zone ""[^""]+"")?)$")]
     public Task WhenIRegisterWithTheInterval(string name, string interval, string startPart, string timeZonePart)
