@@ -4,7 +4,7 @@ Each release with breaking changes gets a section here: what to do before the up
 
 ## From 0.2 to 0.3
 
-### Before you deploy
+### Before you deploy 0.3
 
 1. EF Core: add a migration (`dotnet ef migrations add CronlynV03`) and apply it. It adds three indexes, on `jobs (FinishedAt)`, `attempts (StartedAt)` and `attempts (FinishedAt)`, which the API's [event stream](api.md#event-stream) reads every second; see [EF Core migrations](storage-and-clustering.md#ef-core-migrations). It changes no column. Without these indexes the stream still works, but each read scans the tables.
 2. Redis has no schema: there is nothing to run.
