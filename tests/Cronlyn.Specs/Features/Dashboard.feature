@@ -129,7 +129,7 @@ Feature: Dashboard
     Given a user whose role maps to "jobs:read" only
     When they open a job
     Then they can see its history
-    But the "Retry", "Cancel", "Delete", "Trigger", "Pause", "Resume" and "Change schedule" actions are hidden
+    But the "Retry", "Cancel", "Delete", "Trigger now", "Pause…" and "Change schedule…" actions are hidden
     And calling those actions directly on the server is refused
 
   Scenario: Search and filter executions
