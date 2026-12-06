@@ -333,7 +333,7 @@ public sealed class OpsSteps(CronlynTestContext context, OpsState ops)
     /// <summary>Records a run of a delegate job with the test jobs' runs, so the run assertions count it.</summary>
     private Task RecordRunAsync(JobContext job)
     {
-        var run = context.Runs.Start(job, job.Services.GetRequiredService<TestNodeInfo>().Name, null, context.Clock.GetUtcNow(), CancellationToken.None);
+        var (run, _) = context.Runs.Start(job, job.Services.GetRequiredService<TestNodeInfo>().Name, null, context.Clock.GetUtcNow(), CancellationToken.None);
         run.End(context.Clock.GetUtcNow(), null);
         return Task.CompletedTask;
     }

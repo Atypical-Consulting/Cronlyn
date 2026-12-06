@@ -11,10 +11,10 @@ public sealed class TestJob(TestJobRegistry registry, TestNodeInfo node, TimePro
 {
     public async Task ExecuteAsync(JsonObject? payload, JobContext context, CancellationToken cancellationToken)
     {
-        var run = registry.Start(context, node.Name, payload, time.GetUtcNow(), cancellationToken);
+        var (run, behaviour) = registry.Start(context, node.Name, payload, time.GetUtcNow(), cancellationToken, registry.BehaviourOf(context.JobName));
         try
         {
-            await registry.BehaviourOf(context.JobName)(run);
+            await behaviour;
             run.End(time.GetUtcNow(), null);
         }
         catch (Exception exception)
@@ -68,12 +68,27 @@ public sealed class TestJobRegistry
 
     public Func<TestRun, Task> BehaviourOf(string jobName) => _behaviours.GetValueOrDefault(jobName, _ => Task.CompletedTask);
 
-    internal TestRun Start(JobContext context, string node, JsonObject? payload, DateTimeOffset now, CancellationToken cancellationToken)
+    /// <summary>
+    /// Records a run and starts <paramref name="behaviour"/>. <see cref="WaitForRunAsync"/> sees the run only once the behaviour has run up to
+    /// its first wait, so a delay it arms on the fake clock is armed before the scenario moves the clock.
+    /// </summary>
+    internal (TestRun Run, Task Behaviour) Start(
+        JobContext context, string node, JsonObject? payload, DateTimeOffset now, CancellationToken cancellationToken, Func<TestRun, Task>? behaviour = null)
     {
         var run = new TestRun(context, node, payload, now, cancellationToken, ScenarioEnd);
         _runs.Enqueue(run);
+        Task running;
+        try
+        {
+            running = behaviour?.Invoke(run) ?? Task.CompletedTask;
+        }
+        catch (Exception exception)
+        {
+            running = Task.FromException(exception);
+        }
+
         Interlocked.Exchange(ref _started, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
-        return run;
+        return (run, running);
     }
 }
 
