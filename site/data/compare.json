@@ -1,7 +1,7 @@
 {
   "asOf": "2026-12-05",
   "columns": [
-    { "key": "cronlyn", "label": "Cronlyn", "version": "0.2.0" },
+    { "key": "cronlyn", "label": "Cronlyn" },
     { "key": "hangfire", "label": "Hangfire", "version": "1.8.25" },
     { "key": "quartz", "label": "Quartz.NET", "version": "4.9.2" },
     { "key": "tickerq", "label": "TickerQ", "version": "5.x" }

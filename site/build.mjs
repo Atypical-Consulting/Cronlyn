@@ -378,7 +378,10 @@ function frontMatter(src) {
 }
 const siteMd = markdown({ html: true, rewrite: siteLink });
 const { renderCompare } = await import('./compare.mjs');
-const compare = renderCompare(JSON.parse(read(path.join(SITE, 'data', 'compare.json'))));
+const compareData = JSON.parse(read(path.join(SITE, 'data', 'compare.json')));
+// Cronlyn's column shows the version on nuget.org, like the rest of the site, so it never goes stale.
+compareData.columns.find((c) => c.key === 'cronlyn').version = VERSION;
+const compare = renderCompare(compareData);
 for (const name of ['tutorial', 'compare']) {
   const { meta, body: src } = frontMatter(read(path.join(SITE, 'content', `${name}.md`)));
   let { body, toc } = siteMd.render(src);
