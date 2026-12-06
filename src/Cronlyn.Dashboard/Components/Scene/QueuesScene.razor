@@ -79,7 +79,7 @@
                 <span class="num" data-scene-count title="@Ui.Exact(pallet.Count)">@Ui.Metric(pallet.Count)</span>
             </div>
         }
-        <div @key="@("tray:0")" class="tray-l @(pallets.Count == 0 ? "side" : null)" data-scene-label="tray:0">
+        <div @key="@("tray:0")" class="tray-l @(pallets.Count == 0 ? "alone" : null)" data-scene-label="tray:0">
             <button type="button" class="lk" @onclick="@(() => OpenCoreAsync("tray:0"))">Dead-lettered <span class="num" title="@Ui.Exact(_snapshot.DeadLettered)">@Ui.Metric(_snapshot.DeadLettered)</span></button>
             @if (CanChange && _snapshot.DeadLettered > 0)
             {

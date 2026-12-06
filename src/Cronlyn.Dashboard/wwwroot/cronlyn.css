@@ -984,7 +984,7 @@ progress::-moz-progress-bar { background: var(--cr-color-primary); border-radius
 .node-l > *, .tray-l > .lk { background: var(--cr-color-surface-sunken); padding: 0 6px; border-radius: var(--cr-radius-xs); }
 .tray-l > .lk { line-height: 24px; }
 .tray-l { white-space: nowrap; transform: translate(-50%, 8px); display: flex; align-items: center; gap: 8px; }
-.tray-l.side { transform: translate(4px, -50%); }
+.tray-l.alone { transform: translate(4px, -50%); } /* no pallet yet: the tray stands where the first would; never "side", the sidebar's class */
 .scene .tray-l .lk { font: var(--cr-weight-semibold) 14px var(--cr-font-body); color: var(--cr-state-dead-lettered); }
 .pal-l, .ship-l { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: var(--cr-text-xs); background: var(--cr-color-surface-sunken); padding: 1px 6px; border-radius: var(--cr-radius-xs); }
 .pal-l { transform: translate(4px, -50%); }

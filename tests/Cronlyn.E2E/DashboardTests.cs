@@ -49,7 +49,8 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
 
         // daisyUI's light theme gives the body a background colour: the stylesheet is applied, not only downloaded.
         (await page.EvaluateAsync<string>("getComputedStyle(document.body).backgroundColor")).ShouldNotBe("rgba(0, 0, 0, 0)");
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Recurring jobs" })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Schedules", Level = 1, Exact = true })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Table, new() { Name = "Recurring jobs", Exact = true })).ToBeVisibleAsync();
         foreach (var job in new[] { "heartbeat", "slow-progress", "always-fails" })
         {
             await Expect(page.GetByRole(AriaRole.Link, new() { Name = job, Exact = true }).First).ToBeVisibleAsync();
@@ -64,13 +65,14 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
         var page = await PageAsync("ada");
         await GotoAsync(page, "/cronlyn");
 
-        await page.Keyboard.PressAsync("Control+K");
+        // A key pressed between the prerender and the circuit's start is lost, like a click (ClickUntilAsync): press until it opens.
         var input = page.Locator(".palette input[name=q]");
+        await PressUntilAsync(page, "Control+K", async () => await input.CountAsync() == 1);
         await Expect(input).ToBeFocusedAsync();
         await input.PressSequentiallyAsync("slow");
         await Expect(page.Locator(".palette [role=option][aria-selected=true]")).ToContainTextAsync("slow-progress");
         await page.Keyboard.PressAsync("Enter");
-        await Expect(page).ToHaveURLAsync("**/cronlyn/jobs/slow-progress");
+        await Expect(page).ToHaveURLAsync(app.Url + "/cronlyn/jobs/slow-progress");
 
         await page.Keyboard.PressAsync("Control+K");
         await Expect(input).ToBeVisibleAsync();
@@ -321,7 +323,8 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
         var page = await context.NewPageAsync();
         Watch(page);
         await GotoAsync(page, "/cronlyn/schedules");
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Recurring jobs" })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Schedules", Level = 1, Exact = true })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Table, new() { Name = "Recurring jobs", Exact = true })).ToBeVisibleAsync();
         AssertNoConsoleErrors();
     }
 
@@ -418,6 +421,28 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
         finally
         {
             page.WebSocket -= OnSocket;
+        }
+    }
+
+    /// <summary>Presses <paramref name="key"/> every 2 seconds until <paramref name="done"/> holds, as ClickUntilAsync clicks.</summary>
+    private static async Task PressUntilAsync(IPage page, string key, Func<Task<bool>> done)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (true)
+        {
+            await page.Keyboard.PressAsync(key);
+            var wait = DateTime.UtcNow.AddSeconds(2);
+            while (DateTime.UtcNow < wait)
+            {
+                if (await done())
+                {
+                    return;
+                }
+
+                await Task.Delay(100, Cancellation);
+            }
+
+            DateTime.UtcNow.ShouldBeLessThan(deadline, $"Pressing '{key}' had no effect.");
         }
     }
 

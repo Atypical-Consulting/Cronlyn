@@ -86,7 +86,7 @@ public sealed partial class FactoryFloorTests(WorkerApp app, FloorChromes chrome
         await Expect(page.Locator(".scene[data-renderer='webgl'] .draw[aria-hidden='true'] > canvas")).ToHaveCountAsync(1);
         await Expect(page.Locator(".scene .fctl button")).ToHaveCountAsync(5);
         await Expect(page.Locator(".scene-panel .hint")).ToBeVisibleAsync();
-        await EventuallyAsync(LabelsInsideAsync(page), "every shown label inside the scene");
+        await EventuallyAsync(LabelsInsideAsync(page), "every placed label shown inside the scene");
         AssertNoProblems();
     }
 
@@ -101,7 +101,7 @@ public sealed partial class FactoryFloorTests(WorkerApp app, FloorChromes chrome
         await Expect(plan.Locator(".scene .fctl")).ToHaveCountAsync(0);
         await Expect(plan.Locator(".scene-panel .hint")).ToBeHiddenAsync();
         (await LabelKeysAsync(plan)).ShouldBe(await LabelKeysAsync(gl));
-        await EventuallyAsync(LabelsInsideAsync(plan), "every shown label inside the plan");
+        await EventuallyAsync(LabelsInsideAsync(plan), "every placed label shown inside the plan");
         AssertNoProblems();
     }
 
@@ -133,6 +133,7 @@ public sealed partial class FactoryFloorTests(WorkerApp app, FloorChromes chrome
         await page.Mouse.ClickAsync(x, y);
         var sheet = page.Locator($"dialog[open] [data-sheet-queue='{queue}']");
         await Expect(sheet).ToBeVisibleAsync();
+        await Expect(page.Locator("dialog[open] .modal-box.sheet")).ToBeFocusedAsync(); // the sheet takes the focus, then Escape closes it
         await page.Keyboard.PressAsync("Escape");
         await Expect(page.Locator("dialog[open]")).ToHaveCountAsync(0);
 
@@ -242,12 +243,16 @@ public sealed partial class FactoryFloorTests(WorkerApp app, FloorChromes chrome
     private static async Task<string[]> LabelKeysAsync(IPage page)
         => [.. (await page.EvaluateAsync<string[]>("[...document.querySelectorAll('.scene [data-scene-label][data-w]')].filter(e => !e.hidden).map(e => e.dataset.sceneLabel)")).Order(StringComparer.Ordinal)];
 
-    /// <summary>Whether every label the scene shows lies inside the scene's box.</summary>
+    /// <summary>
+    /// Whether every label the scene places is shown and lies inside the scene's box: at the reset view (wider than 520 px) no label waits
+    /// hidden, so a floor with no pallet yet still shows its tray and shipping labels.
+    /// </summary>
     private static Func<Task<bool>> LabelsInsideAsync(IPage page) => () => page.EvaluateAsync<bool>("""
         (() => {
           const scene = document.querySelector('.scene').getBoundingClientRect();
-          const shown = [...document.querySelectorAll('.scene [data-scene-label][data-w]')].filter(e => !e.hidden && e.style.display !== 'none');
-          return shown.length > 0 && shown.every(e => {
+          const placed = [...document.querySelectorAll('.scene [data-scene-label][data-w]')].filter(e => !e.hidden);
+          return placed.length > 0 && placed.every(e => {
+            if (e.style.display === 'none') return false;
             const r = e.getBoundingClientRect();
             return r.left >= scene.left && r.right <= scene.right && r.top >= scene.top && r.bottom <= scene.bottom;
           });
@@ -261,16 +266,17 @@ public sealed partial class FactoryFloorTests(WorkerApp app, FloorChromes chrome
     private static async Task<(float X, float Y)> BeltPointAsync(IPage page, ILocator label)
     {
         var box = (await label.BoundingBoxAsync()).ShouldNotBeNull();
-        var y = box.Y + (box.Height / 2);
-        for (var x = box.X + box.Width + 4; x < box.X + box.Width + 300; x += 6)
+        // Doubles, not the box's floats: a float argument reached the page as a non-finite value for elementFromPoint.
+        var y = (double)box.Y + (box.Height / 2);
+        for (var x = (double)box.X + box.Width + 4; x < box.X + box.Width + 300; x += 6)
         {
-            await page.Mouse.MoveAsync(x, y);
+            await page.Mouse.MoveAsync((float)x, (float)y);
             var onBelt = await page.EvaluateAsync<bool>(
                 "([x, y]) => { const e = document.elementFromPoint(x, y); return e instanceof HTMLCanvasElement && e.style.cursor === 'pointer'; }",
                 new[] { x, y });
             if (onBelt)
             {
-                return (x, y);
+                return ((float)x, (float)y);
             }
         }
 
