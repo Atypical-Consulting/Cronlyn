@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/Atypical-Consulting/Cronlyn/compare/v0.3.0...v0.4.0) (2026-12-06)
+
+
+### Features
+
+* **site:** one three-link top bar on every page, the landing included ([#164](https://github.com/Atypical-Consulting/Cronlyn/issues/164)) ([51dc7fd](https://github.com/Atypical-Consulting/Cronlyn/commit/51dc7fddafa9a144e7f616f3e0fdb2b72b81db69))
+
+
+### Bug Fixes
+
+* **site:** align the docs index tables and compile the tutorial's code ([#162](https://github.com/Atypical-Consulting/Cronlyn/issues/162)) ([8bad333](https://github.com/Atypical-Consulting/Cronlyn/commit/8bad333a5dea568bc35335b01a9f22138b9c49e5))
+* **site:** show the nuget.org version in the compare page's Cronlyn column ([#157](https://github.com/Atypical-Consulting/Cronlyn/issues/157)) ([1275bf1](https://github.com/Atypical-Consulting/Cronlyn/commit/1275bf1551fd780a7e25e1bdc7a374ba03e3cbc9))
+
 ## [0.3.0](https://github.com/Atypical-Consulting/Cronlyn/compare/v0.2.0...v0.3.0) (2026-12-06)
 
 
