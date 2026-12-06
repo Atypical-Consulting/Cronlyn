@@ -46,6 +46,28 @@ public class FanInTests
         (status.State, status.FailedBranches.Single()).ShouldBe((FanOutState.Succeeded, cancelled));
     }
 
+    [Fact]
+    public async Task A_fan_out_without_its_fan_in_support_is_refused()
+    {
+        await using var host = await TestHost.StartAsync(cronlyn => cronlyn.AddFlakyJob().AddMergeTrailsJob(), start: false);
+        var fanOuts = new FanOutScheduler(host.Jobs, host.Storage, host.Clock);
+
+        await Should.ThrowAsync<InvalidOperationException>(() => fanOuts.FanOut<Flaky>([new Ticket("a")]).FanIn<MergeTrails>().EnqueueAsync());
+    }
+
+    [Fact]
+    public async Task A_fan_out_is_cancelled_once_and_jobs_outside_it_still_run()
+    {
+        await using var host = await TestHost.StartAsync(cronlyn => cronlyn.AddFanOut().AddFlakyJob().AddMergeTrailsJob(), start: false);
+        var id = await FanOuts(host).FanOut<Flaky>([new Ticket("a", level: 0)]).FanIn<MergeTrails>().EnqueueAsync();
+        var plain = await host.Jobs.EnqueueAsync<Flaky>(new Ticket("plain", level: 0));
+
+        (await FanOuts(host).CancelAsync(id), await FanOuts(host).CancelAsync(id)).ShouldBe((true, false));
+        var status = await RunAsync(host, id);
+
+        (status.State, (await host.Storage.GetJobAsync(plain))!.State).ShouldBe((FanOutState.Cancelled, JobState.Succeeded));
+    }
+
     private static FanOutScheduler FanOuts(TestHost host) => host.Host.Services.GetRequiredService<FanOutScheduler>();
 
     private static async Task<FanOutStatus> RunAsync(TestHost host, Guid id)
