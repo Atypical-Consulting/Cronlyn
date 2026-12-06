@@ -42,6 +42,10 @@ These run as separate services rather than inside your .NET app, so they are not
 - **Temporal** schedules support backfill, overlap policies and jitter{{src:temporal-schedules}}. Cronlyn has backfill and overlap policies, not jitter on schedules.
 - **Inngest** replays failed runs in bulk{{src:inngest-replay}}, as Cronlyn's **Retry all** does.
 
+## Performance
+
+Throughput, latency and memory, measured against Hangfire, Quartz.NET and TickerQ on the same machine, are on the [benchmarks](../benchmarks/index.html) page.
+
 ## Sources
 
 <!-- SOURCES -->

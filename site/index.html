@@ -70,37 +70,18 @@
 
 <div class="shell">
 
-  <!-- App chrome: the navigation is the product's own sidebar. -->
-  <header class="side">
-    <a class="side__brand" href="#overview" aria-label="Cronlyn, back to the top">
+  <header class="top">
+    <a class="top__brand" href="./" aria-label="Cronlyn home">
       <svg class="lockup" viewBox="0 8 308 66" width="132" height="28" aria-hidden="true" focusable="false">
         <g transform="matrix(1.1304 0 0 1.1304 -10.174 -2.174)"><path style="fill:var(--cr-color-logo-mark)" d="M34 9h-8A17 17 0 0 0 9 26v12a17 17 0 0 0 17 17h29V45H26a7 7 0 0 1-7-7V26a7 7 0 0 1 7-7h8z"/><path class="lockup__cell" style="fill:var(--cr-color-accent)" d="M43 9h9a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3z"/></g>
         <path style="fill:var(--cr-color-logo-word)" fill-rule="evenodd" transform="translate(72)" d="M28 24H14A14 14 0 0 0 0 38v8a14 14 0 0 0 14 14h14v-8H14a6 6 0 0 1-6-6v-8a6 6 0 0 1 6-6h14zM35 60V24h12a12 12 0 0 1 12 12h-8a4 4 0 0 0-4-4h-4v28zM78 24h4a14 14 0 0 1 14 14v8a14 14 0 0 1-14 14h-4a14 14 0 0 1-14-14v-8a14 14 0 0 1 14-14zm0 8a6 6 0 0 0-6 6v8a6 6 0 0 0 6 6h4a6 6 0 0 0 6-6v-8a6 6 0 0 0-6-6zM103 60V24h18a14 14 0 0 1 14 14v22h-8V38a6 6 0 0 0-6-6h-10v28zM142 8h8v38a6 6 0 0 0 6 6h4v8h-4a14 14 0 0 1-14-14zM165 24h8v22a6 6 0 0 0 6 6h10V24h8v36a14 14 0 0 1-14 14h-14v-8h14a6 6 0 0 0 6-6h-10a14 14 0 0 1-14-14zM204 60V24h18a14 14 0 0 1 14 14v22h-8V38a6 6 0 0 0-6-6h-10v28z"/>
       </svg>
     </a>
-    <nav class="side__nav" aria-label="Sections">
-      <ol>
-        <li><a href="#overview" data-nav="overview"><svg class="g"><use href="#g-scheduled"/></svg>Overview</a></li>
-        <li><a href="#jobs" data-nav="jobs"><svg class="g"><use href="#g-scheduled"/></svg>Jobs</a></li>
-        <li><a href="#retries" data-nav="retries"><svg class="g"><use href="#g-scheduled"/></svg>Retries</a></li>
-        <li><a href="#dashboard" data-nav="dashboard"><svg class="g"><use href="#g-scheduled"/></svg>Dashboard</a></li>
-        <li><a href="#llm-jobs" data-nav="llm-jobs"><svg class="g"><use href="#g-scheduled"/></svg>LLM jobs</a></li>
-        <li><a href="#agents" data-nav="agents"><svg class="g"><use href="#g-scheduled"/></svg>MCP server</a></li>
-        <li><a href="#packages" data-nav="packages"><svg class="g"><use href="#g-scheduled"/></svg>Packages</a></li>
-        <li><a href="#try" data-nav="try"><svg class="g"><use href="#g-scheduled"/></svg>Try a schedule</a></li>
-      </ol>
-    </nav>
-    <nav class="side__more" aria-label="Site">
+    <nav class="top__nav" aria-label="Site">
       <a href="docs/index.html">Docs</a>
-      <a href="tutorial/index.html">Tutorial</a>
       <a href="compare/index.html">Compare</a>
-      <a href="benchmarks/index.html">Benchmarks</a>
-      <a href="architecture/index.html">Architecture</a>
       <a href="https://github.com/Atypical-Consulting/Cronlyn">GitHub</a>
     </nav>
-    <div class="side__foot">
-      <a class="btn btn--primary" href="docs/getting-started.html">Get started</a>
-    </div>
   </header>
 
   <main id="main">
@@ -241,7 +222,7 @@ app.MapPost("/users/{id:int}/welcome",
 });</code></pre>
         </div>
         <figure class="shot" data-sc-reveal="up" data-sc-reveal-at="0.12 0.5">
-          <img src="assets/dashboard-overview.webp" srcset="assets/dashboard-overview-800.webp 800w, assets/dashboard-overview.webp 1600w" sizes="(max-width: 860px) 100vw, min(72rem, 100vw - 18rem)" width="1600" height="900" loading="lazy" decoding="async"
+          <img src="assets/dashboard-overview.webp" srcset="assets/dashboard-overview-800.webp 800w, assets/dashboard-overview.webp 1600w" sizes="(max-width: 860px) 100vw, min(72rem, 100vw - 4rem)" width="1600" height="900" loading="lazy" decoding="async"
                alt="The Cronlyn dashboard Overview in the dark theme: 5 jobs failing and 225 dead-lettered; tiles for 8 running on 1 worker with 16 waiting, 4.7k succeeded at a 95.4 % success rate, 225 dead-lettered across 6 jobs and 0.6842 EUR of estimated LLM spend today; the factory floor with crates waiting on the default and bulk belts, the worker running 8 jobs and the dead letters stacked on pallets per error code; and Needs attention, with a Retry button per failing job and an approval waiting for review.">
           <figcaption>The Overview of the demo app (<code>samples/Cronlyn.Demo</code>), from a local build.</figcaption>
         </figure>
@@ -418,6 +399,8 @@ dotnet add package Cronlyn.Dashboard</code></pre>
             <a href="docs/index.html">Documentation</a>
             <a href="tutorial/index.html">Tutorial</a>
             <a href="compare/index.html">Compare</a>
+            <a href="benchmarks/index.html">Benchmarks</a>
+            <a href="architecture/index.html">Architecture</a>
             <a href="https://github.com/Atypical-Consulting/Cronlyn">GitHub</a>
             <a href="docs/changelog.html">Changelog</a>
             <a href="llms.txt">llms.txt</a>
