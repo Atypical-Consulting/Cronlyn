@@ -1,1 +1,21 @@
 #nullable enable
+Cronlyn.CronlynNodeJsExtensions
+static Cronlyn.CronlynNodeJsExtensions.AddNodeJs(this Cronlyn.CronlynBuilder! cronlyn, System.Action<Cronlyn.Scripts.NodeJsOptions!>? configure = null) -> Cronlyn.CronlynBuilder!
+static Cronlyn.CronlynNodeJsExtensions.AddNodeJsJob(this Cronlyn.CronlynBuilder! cronlyn, string! name, string! scriptPath, System.Action<Cronlyn.JobBuilder!>? configure = null) -> Cronlyn.CronlynBuilder!
+Cronlyn.CronlynPythonExtensions
+static Cronlyn.CronlynPythonExtensions.AddPython(this Cronlyn.CronlynBuilder! cronlyn, System.Action<Cronlyn.Scripts.PythonOptions!>? configure = null) -> Cronlyn.CronlynBuilder!
+static Cronlyn.CronlynPythonExtensions.AddPythonJob(this Cronlyn.CronlynBuilder! cronlyn, string! name, string! scriptPath, System.Action<Cronlyn.JobBuilder!>? configure = null) -> Cronlyn.CronlynBuilder!
+Cronlyn.Scripts.NodeJsOptions
+Cronlyn.Scripts.NodeJsOptions.NodeJsOptions() -> void
+Cronlyn.Scripts.NodeJsOptions.NodePath.get -> string!
+Cronlyn.Scripts.NodeJsOptions.NodePath.set -> void
+Cronlyn.Scripts.NodeJsOptions.StopGracePeriod.get -> System.TimeSpan
+Cronlyn.Scripts.NodeJsOptions.StopGracePeriod.set -> void
+Cronlyn.Scripts.PythonOptions
+Cronlyn.Scripts.PythonOptions.Interpreter.get -> string?
+Cronlyn.Scripts.PythonOptions.Interpreter.set -> void
+Cronlyn.Scripts.PythonOptions.PythonOptions() -> void
+Cronlyn.Scripts.PythonOptions.StopGracePeriod.get -> System.TimeSpan
+Cronlyn.Scripts.PythonOptions.StopGracePeriod.set -> void
+Cronlyn.Scripts.PythonOptions.UvPath.get -> string!
+Cronlyn.Scripts.PythonOptions.UvPath.set -> void
