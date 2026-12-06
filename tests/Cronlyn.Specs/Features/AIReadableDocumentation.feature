@@ -15,6 +15,11 @@ Feature: AI-readable documentation
     Then the package contains an "AGENTS.md" file at its root
     And the package contains every page of the "docs" folder and its "llms.txt" under "docs/"
 
-  Scenario: Keep code samples compilable
-    When every C# code block in the "docs" folder is compiled against the current Cronlyn source
+  Scenario Outline: Keep code samples compilable
+    When every C# code block in the "<folder>" folder is compiled against the current Cronlyn source
     Then every block compiles
+
+    Examples:
+      | folder       |
+      | docs         |
+      | site/content |

@@ -37,7 +37,7 @@ When they disagree, the `.feature` file wins. There is no generator between them
 - A docs page is added, renamed or removed: also update `docs/llms.txt` and the table in `docs/index.md`.
 - A package, component, storage or endpoint changes: update the architecture JSON and re-render it (see [CLAUDE.md](CLAUDE.md) for the command).
 
-Every C# block in `docs/*.md`, `README.md` and `src/*/README.md` is compiled against the current source by the specs, so a sample that drifts from the API fails the build.
+Every C# block in `docs/*.md`, `site/content/*.md`, `README.md` and `src/*/README.md` is compiled against the current source by the specs, so a sample that drifts from the API fails the build.
 
 Tests assert with [Shouldly](https://github.com/shouldly/shouldly), never xUnit's `Assert.*`, and use the exact value the scenario states. Time goes through `TimeProvider`: tests use `FakeTimeProvider`, not real waits.
 

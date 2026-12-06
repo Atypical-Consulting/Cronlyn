@@ -90,6 +90,11 @@ public static partial class DocSamples
                     declared.Add(type.Identifier.ValueText);
                 }
 
+                // A job declared inside a namespace (the tutorial's Jobs/*.cs files) still clashes with the stub of the same
+                // name: job names and the generated Add<Name>Job methods are global, whatever the namespace.
+                declared.UnionWith(member.DescendantNodes().OfType<ClassDeclarationSyntax>()
+                    .Where(c => c.AttributeLists.SelectMany(l => l.Attributes).Any(a => a.Name.ToString() is "CronlynJob" or "CronlynJobAttribute"))
+                    .Select(c => c.Identifier.ValueText));
                 source.Append(Mapped(member));
             }
         }
