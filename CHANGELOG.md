@@ -1,5 +1,83 @@
 # Changelog
 
+## [0.3.0](https://github.com/Atypical-Consulting/Cronlyn/compare/v0.2.0...v0.3.0) (2026-12-06)
+
+
+### Features
+
+* **api:** trigger a job from a signed webhook ([#76](https://github.com/Atypical-Consulting/Cronlyn/issues/76)) ([0ca01d2](https://github.com/Atypical-Consulting/Cronlyn/commit/0ca01d2f6d66c0833f13889ed1179e3c626ef002))
+* **core:** add a per-minute throughput series to the scheduler ([#75](https://github.com/Atypical-Consulting/Cronlyn/issues/75)) ([e8a8475](https://github.com/Atypical-Consulting/Cronlyn/commit/e8a8475b7bf1e147fff078362010510e711df0c1))
+* **core:** enqueue a batch of jobs over the HTTP API ([#87](https://github.com/Atypical-Consulting/Cronlyn/issues/87)) ([8c57072](https://github.com/Atypical-Consulting/Cronlyn/commit/8c5707243ea49906119c8feea009dc0e9783578a))
+* **core:** send a job's result to another system ([#35](https://github.com/Atypical-Consulting/Cronlyn/issues/35)) ([#40](https://github.com/Atypical-Consulting/Cronlyn/issues/40)) ([aef1efd](https://github.com/Atypical-Consulting/Cronlyn/commit/aef1efd492d2bac55e79c891bdf2e29541b62d57))
+* **core:** ship the docs inside the cronlyn package for coding assistants ([#33](https://github.com/Atypical-Consulting/Cronlyn/issues/33)) ([f18a9a7](https://github.com/Atypical-Consulting/Cronlyn/commit/f18a9a7919c6f1a75bed7a02a4f3536b0d5f3e9b))
+* **core:** stream job events over the HTTP API ([#91](https://github.com/Atypical-Consulting/Cronlyn/issues/91)) ([fcbeed6](https://github.com/Atypical-Consulting/Cronlyn/commit/fcbeed6ee5270486a639abeae5ee58aeb9d4d2f8))
+* **core:** tidy the public API added in 0.3 ([#122](https://github.com/Atypical-Consulting/Cronlyn/issues/122)) ([250af85](https://github.com/Atypical-Consulting/Cronlyn/commit/250af85f8371ec23331169abe7432d697b7055be))
+* **core:** trigger a job by polling a source with a durable cursor ([#86](https://github.com/Atypical-Consulting/Cronlyn/issues/86)) ([8f41143](https://github.com/Atypical-Consulting/Cronlyn/commit/8f4114350587c8cb91f4e3f36a87842a427ef16c))
+* **core:** trigger a job when a file lands in a folder ([#90](https://github.com/Atypical-Consulting/Cronlyn/issues/90)) ([f57a238](https://github.com/Atypical-Consulting/Cronlyn/commit/f57a2386cc52e3a073e523abdca5e1f473024098))
+* **dashboard:** add the dashboard shell with routes, navigation, palette and shared patterns ([#85](https://github.com/Atypical-Consulting/Cronlyn/issues/85)) ([e2aac53](https://github.com/Atypical-Consulting/Cronlyn/commit/e2aac5301fb8d91a17d22c008fe4a6a7e6d4deea))
+* **dashboard:** add the factory floor, the 3D queues scene ([#102](https://github.com/Atypical-Consulting/Cronlyn/issues/102)) ([d034241](https://github.com/Atypical-Consulting/Cronlyn/commit/d0342414d669fae6c18046e349b4fc4c4d554ed8))
+* **dashboard:** add the llm usage page with spend by job and by model ([#104](https://github.com/Atypical-Consulting/Cronlyn/issues/104)) ([e19f97d](https://github.com/Atypical-Consulting/Cronlyn/commit/e19f97dc69d2c86b9baba1c7e48ce8c94705ed36))
+* **dashboard:** add the overview's kpis, throughput and next runs ([#93](https://github.com/Atypical-Consulting/Cronlyn/issues/93)) ([eb5d84c](https://github.com/Atypical-Consulting/Cronlyn/commit/eb5d84cf38783c02e9a3a6e08f275469a155b217))
+* **dashboard:** add the queues and workers pages ([#94](https://github.com/Atypical-Consulting/Cronlyn/issues/94)) ([9cacb97](https://github.com/Atypical-Consulting/Cronlyn/commit/9cacb973748ecf2a90b71c4c34bbcace4f26fcee))
+* **dashboard:** add the runs and dead letters pages with bulk retry and cancel ([#95](https://github.com/Atypical-Consulting/Cronlyn/issues/95)) ([1122ba0](https://github.com/Atypical-Consulting/Cronlyn/commit/1122ba030af4bde27aaca07ed2f227f4a2f36abc))
+* **dashboard:** add the schedules and alerts pages ([#100](https://github.com/Atypical-Consulting/Cronlyn/issues/100)) ([56b51a0](https://github.com/Atypical-Consulting/Cronlyn/commit/56b51a0b993672baf74518e60b31a8538e6a6740))
+* **dashboard:** open an execution in a side sheet ([#99](https://github.com/Atypical-Consulting/Cronlyn/issues/99)) ([92cd7a3](https://github.com/Atypical-Consulting/Cronlyn/commit/92cd7a33a1a403d43980bc675493f0cabb3fe602))
+* **dashboard:** show a job's health, kpis, why it does not run, schedule and last 48 runs ([#92](https://github.com/Atypical-Consulting/Cronlyn/issues/92)) ([1ef73f6](https://github.com/Atypical-Consulting/Cronlyn/commit/1ef73f6e2db8ab6968f5e20e5bdd504fca3a880f))
+* **redis:** stream job events on Redis storage ([#96](https://github.com/Atypical-Consulting/Cronlyn/issues/96)) ([62fba6e](https://github.com/Atypical-Consulting/Cronlyn/commit/62fba6e2f89fbed020fa9dfcff78993cb9e8e340))
+* **scripts:** run node.js scripts as jobs ([#88](https://github.com/Atypical-Consulting/Cronlyn/issues/88)) ([587d95a](https://github.com/Atypical-Consulting/Cronlyn/commit/587d95aed1f9bb0cc8c607e8a2f802c5e41c43aa))
+* **scripts:** run python scripts as jobs ([#82](https://github.com/Atypical-Consulting/Cronlyn/issues/82)) ([81cb8fa](https://github.com/Atypical-Consulting/Cronlyn/commit/81cb8fa7a6227daf27ec9eab8803436d27fb29b0))
+* **site:** add a changelog page and icons to the docs menu ([#32](https://github.com/Atypical-Consulting/Cronlyn/issues/32)) ([1dc18ea](https://github.com/Atypical-Consulting/Cronlyn/commit/1dc18ea7090bbe1b7c534424014981af62119790))
+* **site:** add edit links, last-updated dates and llms-full.txt to the docs ([ffcfe75](https://github.com/Atypical-Consulting/Cronlyn/commit/ffcfe751ffa74d9501c2ebb766a88d76dcffbd36))
+* **site:** generate an API reference page per public type ([#83](https://github.com/Atypical-Consulting/Cronlyn/issues/83)) ([8ca8889](https://github.com/Atypical-Consulting/Cronlyn/commit/8ca88892d82ef93d842397a2229b7c397097f35c))
+* **site:** group the docs menu into sections ([88c6a72](https://github.com/Atypical-Consulting/Cronlyn/commit/88c6a72cb299c3ece529d0923fea2bed6bda7b56))
+* **site:** improve search discovery and page titles ([#44](https://github.com/Atypical-Consulting/Cronlyn/issues/44)) ([9e668af](https://github.com/Atypical-Consulting/Cronlyn/commit/9e668af2c0a974f9b9f06c23e9f59a2f6b2c9d8b))
+* **site:** shorter docs navigation and readable pages ([#101](https://github.com/Atypical-Consulting/Cronlyn/issues/101)) ([6bfda61](https://github.com/Atypical-Consulting/Cronlyn/commit/6bfda614efbfb63bf61cd7f3ce2f0b2adb4acf18)), closes [#98](https://github.com/Atypical-Consulting/Cronlyn/issues/98)
+
+
+### Bug Fixes
+
+* **ai:** record llm usage without lost entries or failed attempts ([#115](https://github.com/Atypical-Consulting/Cronlyn/issues/115)) ([6f4c44f](https://github.com/Atypical-Consulting/Cronlyn/commit/6f4c44fd51bd3d1745382156ff885e1c630b8faa))
+* **core:** cap a delivery's Retry-After at 1 hour and retry it whatever the job's DoNotRetry list ([#89](https://github.com/Atypical-Consulting/Cronlyn/issues/89)) ([75b5544](https://github.com/Atypical-Consulting/Cronlyn/commit/75b5544c1507e8b1bb5f0e8d85b5a6398f8ef699))
+* **core:** count jobs cancelled by CancelPrevious in the throughput series ([#109](https://github.com/Atypical-Consulting/Cronlyn/issues/109)) ([59c4283](https://github.com/Atypical-Consulting/Cronlyn/commit/59c42832606ab4533862c84c0e5e9670feb89322))
+* **core:** create one RunOnce catch-up, end after-completion intervals at EndAt and keep daily intervals on time after DST ([#131](https://github.com/Atypical-Consulting/Cronlyn/issues/131)) ([4b5b264](https://github.com/Atypical-Consulting/Cronlyn/commit/4b5b264617784461ae948b39b47c8621df433d29))
+* **core:** keep a dead-lettered attempt's event after a replay ([#110](https://github.com/Atypical-Consulting/Cronlyn/issues/110)) ([2138735](https://github.com/Atypical-Consulting/Cronlyn/commit/2138735d2a2e7a0045f9ebe466c27692a1390d78))
+* **core:** keep the log lines of a refused flush for the next one ([#136](https://github.com/Atypical-Consulting/Cronlyn/issues/136)) ([8a655f1](https://github.com/Atypical-Consulting/Cronlyn/commit/8a655f11c2e8766a4076201e634c1a585060a7d3))
+* **core:** keep the node's run tracking, heartbeat and outcomes sound under storage faults ([#127](https://github.com/Atypical-Consulting/Cronlyn/issues/127)) ([6a534e2](https://github.com/Atypical-Consulting/Cronlyn/commit/6a534e2089cf84a042dbc27d295b13cbcb97fdf7))
+* **core:** let the calls made at once in one EF Core scope take turns on its DbContext ([#145](https://github.com/Atypical-Consulting/Cronlyn/issues/145)) ([001436f](https://github.com/Atypical-Consulting/Cronlyn/commit/001436ff7cdb475ef4724a3fa84609537618072f))
+* **core:** never arm a wait's poll past its deadline ([#81](https://github.com/Atypical-Consulting/Cronlyn/issues/81)) ([767a8af](https://github.com/Atypical-Consulting/Cronlyn/commit/767a8afc8f0d58ea042256ffa0bf5b70c026eb8e)), closes [#45](https://github.com/Atypical-Consulting/Cronlyn/issues/45)
+* **core:** never run a file twice after its job is purged ([#106](https://github.com/Atypical-Consulting/Cronlyn/issues/106)) ([8cd5233](https://github.com/Atypical-Consulting/Cronlyn/commit/8cd5233ed2c0a1f69d01577e91c5b77d3a8eeea0))
+* **core:** publish an alert retry time only after its timer is armed ([#42](https://github.com/Atypical-Consulting/Cronlyn/issues/42)) ([#43](https://github.com/Atypical-Consulting/Cronlyn/issues/43)) ([b44e15a](https://github.com/Atypical-Consulting/Cronlyn/commit/b44e15a6e91e389a66f7c070a5e3fc4e9823cdcd))
+* **core:** refuse payload edits on result delivery jobs ([#103](https://github.com/Atypical-Consulting/Cronlyn/issues/103)) ([0928628](https://github.com/Atypical-Consulting/Cronlyn/commit/092862846646a91b696d20b0855d3e2ed903637d))
+* **core:** settle a fan-out whose last branch ends without running ([#135](https://github.com/Atypical-Consulting/Cronlyn/issues/135)) ([a232618](https://github.com/Atypical-Consulting/Cronlyn/commit/a232618427600a3cd9d6ee1e2a7ab17ee3ed3d13))
+* **core:** stop the host with the storage down and keep DST and retry noise out of previews, backfills and run logs ([#142](https://github.com/Atypical-Consulting/Cronlyn/issues/142)) ([21561d5](https://github.com/Atypical-Consulting/Cronlyn/commit/21561d5442f9ede5b348f2c7c3ee185804cd9885))
+* **dashboard:** apply tenant rules to the dashboard's read checks ([#108](https://github.com/Atypical-Consulting/Cronlyn/issues/108)) ([8c71627](https://github.com/Atypical-Consulting/Cronlyn/commit/8c716277eda6fba18a406a10f3f3ed56a245d987))
+* **dashboard:** cleanup lot before 0.3.0 ([#111](https://github.com/Atypical-Consulting/Cronlyn/issues/111)) ([70b031d](https://github.com/Atypical-Consulting/Cronlyn/commit/70b031d18d1978780e746ec95fcd36b2e4094efa))
+* **dashboard:** keep crates flowing on the factory floor at the shipped rate ([#120](https://github.com/Atypical-Consulting/Cronlyn/issues/120)) ([32d8293](https://github.com/Atypical-Consulting/Cronlyn/commit/32d8293a2709565b5e6a8f8ecb0dbb50b18a5a4a))
+* **dashboard:** keep every page inside its width from phone to wide screen ([#124](https://github.com/Atypical-Consulting/Cronlyn/issues/124)) ([591154f](https://github.com/Atypical-Consulting/Cronlyn/commit/591154f0e262f99f9686053e727b8ddddfdb501e))
+* **dashboard:** match the mock on runs, job, LLM usage, queues, workers and audit pages ([#130](https://github.com/Atypical-Consulting/Cronlyn/issues/130)) ([a058ba4](https://github.com/Atypical-Consulting/Cronlyn/commit/a058ba4a218647e4d535327fd6e5e4d3c7c165a2))
+* **dashboard:** meet WCAG 2.2 AA contrast, target size and names ([#138](https://github.com/Atypical-Consulting/Cronlyn/issues/138)) ([e29826c](https://github.com/Atypical-Consulting/Cronlyn/commit/e29826c6311575852808a4110db7c9ad280660e8))
+* **dashboard:** offer the api and webhook sources in the audit filter ([94e4c56](https://github.com/Atypical-Consulting/Cronlyn/commit/94e4c56c0973916e67a1737b829e6f29e75d4264))
+* **dashboard:** settle the factory floor's review findings ([#114](https://github.com/Atypical-Consulting/Cronlyn/issues/114)) ([b0df700](https://github.com/Atypical-Consulting/Cronlyn/commit/b0df700d33ebc7751bb6d1058b03595075be883f))
+* **dashboard:** show the floor's tray and shipping labels before the first pallet ([#155](https://github.com/Atypical-Consulting/Cronlyn/issues/155)) ([793d7e9](https://github.com/Atypical-Consulting/Cronlyn/commit/793d7e931bec2d533cad7b1752735b550ec970fc))
+* **dashboard:** show the Overview in the site and demo screenshots ([#133](https://github.com/Atypical-Consulting/Cronlyn/issues/133)) ([7a7a97d](https://github.com/Atypical-Consulting/Cronlyn/commit/7a7a97d3366ffe5e141167af00ecf71cf853ed9b))
+* **efcore:** free the idempotency key of a lost occurrence race and serialize overlap checks ([#128](https://github.com/Atypical-Consulting/Cronlyn/issues/128)) ([7fb0e1d](https://github.com/Atypical-Consulting/Cronlyn/commit/7fb0e1d383952d50d9c5c66b5e6bb8abebf8a873))
+* **efcore:** keep concurrent sql server claims from skipping claimable jobs ([#84](https://github.com/Atypical-Consulting/Cronlyn/issues/84)) ([9b945d9](https://github.com/Atypical-Consulting/Cronlyn/commit/9b945d9e72f8cde829bcac3d709567fbe71f9b1c)), closes [#48](https://github.com/Atypical-Consulting/Cronlyn/issues/48)
+* **efcore:** keep the key races Cronlyn handles out of the error logs ([#147](https://github.com/Atypical-Consulting/Cronlyn/issues/147)) ([ea866ef](https://github.com/Atypical-Consulting/Cronlyn/commit/ea866efa9cc0018505c45c9b2460414e20046dfe))
+* **generators:** register record jobs and report clashing registration methods ([#137](https://github.com/Atypical-Consulting/Cronlyn/issues/137)) ([19b6187](https://github.com/Atypical-Consulting/Cronlyn/commit/19b618754c838d249070699c725ae8d5d16bc26c))
+* **mcp:** match tool argument names exactly ([#121](https://github.com/Atypical-Consulting/Cronlyn/issues/121)) ([4d92713](https://github.com/Atypical-Consulting/Cronlyn/commit/4d927137c029adbef93f9fcd42006c199bfa9841))
+* **redis:** keep reading job changes past a short page ([#105](https://github.com/Atypical-Consulting/Cronlyn/issues/105)) ([d96c762](https://github.com/Atypical-Consulting/Cronlyn/commit/d96c76205e48d24eb89f6f30adb4610f5dad841b))
+* **site:** show the latest nuget.org version and link to the package ([#30](https://github.com/Atypical-Consulting/Cronlyn/issues/30)) ([7c0a436](https://github.com/Atypical-Consulting/Cronlyn/commit/7c0a4369a261ea0fe8e838e52c48adcd33fc5260))
+* **site:** size the architecture frame to its document, without a scrollbar ([#46](https://github.com/Atypical-Consulting/Cronlyn/issues/46)) ([86c0e23](https://github.com/Atypical-Consulting/Cronlyn/commit/86c0e2386403c6f5b07f67023001d31b6e067bf2))
+* **site:** state TickerQ's licence history as nuget.org and LICENSING.md give it ([#73](https://github.com/Atypical-Consulting/Cronlyn/issues/73)) ([22a619d](https://github.com/Atypical-Consulting/Cronlyn/commit/22a619d506f31b39720f7553d52edfe61925e500))
+* **workflows:** expire finished workflow and fan-out state ([#134](https://github.com/Atypical-Consulting/Cronlyn/issues/134)) ([72e7229](https://github.com/Atypical-Consulting/Cronlyn/commit/72e72297f829c97430133333bf79680343b9e2e3))
+
+
+### Performance Improvements
+
+* **core:** read throughput buckets without storing a zero counter for each ([#146](https://github.com/Atypical-Consulting/Cronlyn/issues/146)) ([0e5c1ee](https://github.com/Atypical-Consulting/Cronlyn/commit/0e5c1eee490194a291f890d0b31203e284373b7e))
+* **redis:** bound the acquire, promote and expire scripts ([#125](https://github.com/Atypical-Consulting/Cronlyn/issues/125)) ([eae3881](https://github.com/Atypical-Consulting/Cronlyn/commit/eae388161dc3ea3d51f148390bc063e9b3a2c9ed))
+* **redis:** bound the purge script ([#144](https://github.com/Atypical-Consulting/Cronlyn/issues/144)) ([627678b](https://github.com/Atypical-Consulting/Cronlyn/commit/627678b1522f8434c68bab6e6d30a435c5e8e56d))
+
 ## [0.2.0](https://github.com/Atypical-Consulting/Cronlyn/compare/v0.1.0...v0.2.0) (2026-12-05)
 
 
