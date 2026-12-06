@@ -37,7 +37,7 @@ code, pre, kbd { font-family: var(--cr-font-mono); }
    here so it never covers a pinned act */
 .top {
   display: flex; align-items: center; gap: var(--cr-space-4); min-height: 3.625rem;
-  padding: var(--cr-space-2) clamp(1rem, 3vw, 2rem); border-bottom: 1px solid var(--cr-color-border);
+  padding: var(--cr-space-2) max(var(--gap), (100% - 82rem) / 2); border-bottom: 1px solid var(--cr-color-border);
 }
 .top__brand { display: inline-flex; padding: var(--cr-space-1); margin-right: auto; }
 .top__nav { min-width: 0; display: flex; gap: var(--cr-space-1); }
@@ -81,7 +81,8 @@ code, pre, kbd { font-family: var(--cr-font-mono); }
 main { min-width: 0; }
 .stage {
   display: grid; align-content: center; gap: var(--gap); min-height: 100vh; min-height: 100svh;
-  padding: var(--cr-space-8) var(--gap) calc(var(--status-h) + var(--cr-space-6));
+  /* the 82rem column of .wrap, so pinned acts line up with the flow acts on a wide screen */
+  padding: var(--cr-space-8) max(var(--gap), (100% - 82rem) / 2) calc(var(--status-h) + var(--cr-space-6));
 }
 .two { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; }
 .two--llm { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); }
