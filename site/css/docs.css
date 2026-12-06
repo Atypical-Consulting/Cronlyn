@@ -226,6 +226,8 @@ pre.shiki, pre.shiki span { color: var(--shiki-light); font-style: var(--shiki-l
 .prose tbody tr:last-child > * { border-bottom: 0; }
 .prose td a { padding-block: 0.2rem; }
 /* "<them> | Cronlyn | Note" (coming-from pages): each row a pair, them on the left, Cronlyn on the right, the note under both */
+.table--list table { table-layout: fixed; }
+.table--list th:first-child { width: 30%; }
 .table--map { overflow: visible; background: none; }
 .table--map :is(table, thead, tbody) { display: block; }
 .table--map tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--cr-space-2); padding: var(--cr-space-2) var(--cr-space-2); }

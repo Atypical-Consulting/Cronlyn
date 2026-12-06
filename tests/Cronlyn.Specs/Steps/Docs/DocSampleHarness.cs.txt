@@ -1,4 +1,4 @@
-// Harness for the C# blocks of docs/*.md (AIReadableDocumentation.feature, "Keep code samples compilable").
+// Harness for the C# blocks of docs/*.md and site/content/*.md (AIReadableDocumentation.feature, "Keep code samples compilable").
 // Not part of the Specs build: DocSamples.cs compiles it in memory next to each block, with the Cronlyn generator running.
 //
 // - The global usings are those of an ASP.NET Core project plus every Cronlyn namespace, as a reader's project would have.
@@ -418,4 +418,30 @@ namespace Stripe
     }
 
     public sealed class StripeException : Exception;
+}
+
+// The payload of the tutorial's sync-invoices job (site/content/tutorial.md), declared in an earlier block than the one using it.
+public sealed record SyncInvoicesPayload(string Region);
+
+// The OllamaSharp constructor the tutorial calls.
+namespace OllamaSharp
+{
+    public sealed class OllamaApiClient(Uri uri, string defaultModel = "") : IChatClient
+    {
+        public Uri Uri => uri;
+        public string DefaultModel => defaultModel;
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+        public void Dispose() { }
+    }
+}
+
+// The JwtBearer extension the tutorial calls (package Microsoft.AspNetCore.Authentication.JwtBearer).
+namespace Microsoft.Extensions.DependencyInjection
+{
+    public static class JwtBearerExtensions
+    {
+        public static Microsoft.AspNetCore.Authentication.AuthenticationBuilder AddJwtBearer(this Microsoft.AspNetCore.Authentication.AuthenticationBuilder builder) => builder;
+    }
 }

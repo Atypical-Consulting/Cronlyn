@@ -142,6 +142,8 @@ Any `IChatClient` from `Microsoft.Extensions.AI` works: OpenAI, Anthropic, Azure
 Register the chat client and a model alias, then the job, in `Program.cs`:
 
 ```csharp
+using OllamaSharp;
+
 IChatClient ollama = new OllamaApiClient(new Uri("http://localhost:11434"), "llama3.2");
 builder.Services.AddKeyedChatClient("primary", ollama);
 
@@ -235,10 +237,14 @@ Admins see and change everything; viewers read history, logs, failure explanatio
 
 ## 6. Connect an MCP client
 
-The template already maps the MCP server at `/cronlyn/mcp` and exposes `heartbeat`, read-only. Add this line to the `AddSecurity` block of step 5 so agents can also schedule `sync-invoices`; the `CronlynOperator` role mapped there gives them the write permission:
+The template already maps the MCP server at `/cronlyn/mcp` and exposes `heartbeat`, read-only. Add `ExposeJobs` to the `AddSecurity` block of step 5 so agents can also schedule `sync-invoices`; the `CronlynOperator` role mapped there gives them the write permission:
 
 ```csharp
-s.ExposeJobs("heartbeat", "sync-invoices");
+cronlyn.AddSecurity(s =>
+{
+    // ... the MapRole lines of step 5
+    s.ExposeJobs("heartbeat", "sync-invoices");
+});
 ```
 
 The endpoint always requires an authenticated caller ([MCP server](docs/mcp.md#authentication)). For local development, replace the template's bearer-token scheme with JWT bearer and let the .NET tooling issue a token:

@@ -126,13 +126,15 @@ const TOP = [
 function cells(table) {
   const heads = [...(table.match(/<thead>[\s\S]*?<\/thead>/)?.[0] ?? '').matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((m) => text(m[1]));
   const map = heads.length === 3 && heads[1] === 'Cronlyn' && heads[2] === 'Note';
+  // The "Page | Covers" tables of docs/index.md follow one another: one column grid for all of them.
+  const list = heads.join('|') === 'Page|Covers';
   let col = 0;
   return table
     .replace(/<tr>|<td( style="[^"]*")?>/g, (m, st) => {
       if (m === '<tr>') { col = 0; return m; }
       return `<td${st ?? ''} data-label="${esc(heads[col++] ?? '')}">`;
     })
-    .replace('<div class="table">', `<div class="table${map ? ' table--map' : heads.length >= 3 ? ' table--stack' : ''}">`);
+    .replace('<div class="table">', `<div class="table${map ? ' table--map' : list ? ' table--list' : heads.length >= 3 ? ' table--stack' : ''}">`);
 }
 function enhance(html) {
   let last = '';
