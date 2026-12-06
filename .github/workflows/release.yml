@@ -3,7 +3,7 @@ name: Release
 # release-please keeps a release pull request up to date from the Conventional Commits on main. Merging it tags
 # vX.Y.Z, creates the GitHub release, and the publish job pushes every package to nuget.org with trusted publishing
 # (OIDC, no API key secret); the demo-image job pushes the demo app (samples/Cronlyn.Demo/Dockerfile) to GitHub Container
-# Registry. Setup for maintainers: CONTRIBUTING.md, "Releasing".
+# Registry; the site job redeploys the site once nuget.org lists the release. Setup for maintainers: CONTRIBUTING.md, "Releasing".
 on:
   push:
     branches: [main]
@@ -111,3 +111,32 @@ jobs:
           labels: |
             org.opencontainers.image.version=${{ needs.release-please.outputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}
+
+  # The site reads the version from nuget.org at build time, and nuget.org lists a release minutes to an hour after the
+  # push: this job waits for it, then redeploys the site so it shows the new version the moment it can be installed.
+  site:
+    name: Redeploy the site once nuget.org lists the release
+    needs: [release-please, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    permissions:
+      actions: write # start pages.yml
+    steps:
+      - name: Wait until nuget.org lists the release
+        # Same endpoint and rule as site/build.mjs: a listed version in the registration index.
+        run: |
+          for _ in $(seq 120); do
+            if curl -sf --compressed https://api.nuget.org/v3/registration5-gz-semver2/cronlyn/index.json \
+              | jq -e --arg v "$VERSION" '[.items[].items[]?.catalogEntry | select(.listed != false) | .version] | index($v)' > /dev/null; then
+              exit 0
+            fi
+            sleep 60
+          done
+          echo "::warning::nuget.org did not list Cronlyn $VERSION within 2 hours; the daily Pages rebuild will pick it up"
+          exit 1
+        env:
+          VERSION: ${{ needs.release-please.outputs.version }}
+      - name: Redeploy the site
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

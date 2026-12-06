@@ -11,8 +11,8 @@ on:
       - "docs/**"
       - "CHANGELOG.md"
       - ".github/workflows/pages.yml"
-  # The build reads the version from nuget.org: a daily rebuild picks up a release once nuget.org has indexed it,
-  # which takes minutes after release.yml pushes the packages, so a trigger on release.yml would read the old one.
+  # The build reads the version from nuget.org, which lists a release minutes to an hour after the push: release.yml's
+  # site job waits for it and starts this workflow; the daily rebuild is the fallback if that wait times out.
   schedule:
     - cron: "17 6 * * *"
   workflow_dispatch:
