@@ -111,12 +111,10 @@ function describe(src) {
 
 // ---------------------------------------------------------------- layout for content pages
 const LOCKUP = read(path.join(SITE, 'partials', 'lockup.svg')).trim();
+// Two sections and GitHub. The tutorial and the architecture live in the docs menu, the benchmarks under Compare.
 const TOP = [
   ['docs/index.html', 'Docs', 'docs'],
-  ['tutorial/index.html', 'Tutorial', 'tutorial'],
   ['compare/index.html', 'Compare', 'compare'],
-  ['benchmarks/index.html', 'Benchmarks', 'benchmarks'],
-  ['architecture/index.html', 'Architecture', 'architecture'],
 ];
 // Heading permalinks. Inline code of up to 30 characters never splits (job.RateLimit, CRN-INVALID-REQUEST); a longer
 // token may break after its dots and slashes (Cronlyn.<wbr>EntityFrameworkCore), never in the middle of a name.
@@ -218,7 +216,7 @@ ${body}
 </div>
 <footer class="site-foot">
   <span>Cronlyn is MIT-licensed. Built by Atypical Consulting. <a href="${NUGET}">Version ${VERSION} on nuget.org</a> · <a href="${r}docs/changelog.html">Changelog</a>.</span>
-  <span><a href="${r}llms.txt">llms.txt</a> · <a href="${REPO}">GitHub</a></span>
+  <span><a href="${r}benchmarks/index.html">Benchmarks</a> · <a href="${r}architecture/index.html">Architecture</a> · <a href="${r}llms.txt">llms.txt</a> · <a href="${REPO}">GitHub</a></span>
 </footer>
 </body>
 </html>
@@ -307,24 +305,28 @@ const ICONS = {
   'troubleshooting.md': '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="m4.93 4.93 4.24 4.24M14.83 9.17l4.24-4.24M14.83 14.83l4.24 4.24M9.17 14.83l-4.24 4.24"/>',
   'upgrading.md': '<circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/>',
   'reference.md': '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+  tutorial: '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/>',
+  architecture: '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>',
   apiref: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
   changelog: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
   page: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h6"/><path d="M16 13H8M16 17H8M10 9H8"/>',
 };
 const icon = (key) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[key] ?? ICONS.page}</svg>`;
 // The docs menu: a search field, then one collapsible group per section. Only the group of the current page is open;
-// docs.js remembers the groups a reader opens or closes. Tutorial and Architecture are in the top bar, not repeated here.
+// docs.js remembers the groups a reader opens or closes. The tutorial follows Getting started; the architecture is under
+// Reference. Hrefs are relative to docs/; a page elsewhere (the tutorial) passes base '../docs/'.
 const sideSearch = (up = '') => `<button class="side__search" type="button" data-search hidden aria-haspopup="dialog" aria-keyshortcuts="/"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.75"/><path d="m10.5 10.5 3.25 3.25"/></svg><span>Search the docs</span><kbd>/</kbd></button>${up}`;
 const sections = [...new Set(order.map(([, , sec]) => sec))];
 const sideItems = (sec) => [
-  ...order.filter(([, , s]) => s === sec).map(([g, l]) => [g, g.replace(/\.md$/, '.html'), l, g]),
-  ...(sec === 'Reference' ? [['apiref', '../api/index.html', 'API reference', 'apiref'], ['changelog', 'changelog.html', 'Changelog', 'changelog'], ['llms', 'llms.txt', 'llms.txt', 'page']] : []),
+  ...order.filter(([, , s]) => s === sec).flatMap(([g, l]) => [[g, g.replace(/\.md$/, '.html'), l, g],
+    ...(g === 'getting-started.md' ? [['tutorial', '../tutorial/index.html', 'Tutorial', 'tutorial']] : [])]),
+  ...(sec === 'Reference' ? [['architecture', '../architecture/index.html', 'Architecture', 'architecture'], ['apiref', '../api/index.html', 'API reference', 'apiref'], ['changelog', 'changelog.html', 'Changelog', 'changelog'], ['llms', 'llms.txt', 'llms.txt', 'page']] : []),
 ];
-const side = (current) => sideSearch() + sections.map((sec) => {
+const side = (current, base = '') => sideSearch() + sections.map((sec) => {
   const list = sideItems(sec);
   const open = list.some(([key]) => key === current);
   return `<details class="side__g" data-sec="${esc(sec)}"${open ? ' open' : ''}><summary>${esc(sec)}<span class="side__n">${list.length}<span class="vh"> pages</span></span></summary><ol>${list.map(([key, href, l, ic]) =>
-    `<li><a href="${href}"${key === current ? ' aria-current="page"' : ''}>${icon(ic)}${esc(l)}</a></li>`).join('')}</ol></details>`;
+    `<li><a href="${base}${href}"${key === current ? ' aria-current="page"' : ''}>${icon(ic)}${esc(l)}</a></li>`).join('')}</ol></details>`;
 }).join('');
 const pager = (i) => {
   const prev = order[i - 1], next = order[i + 1];
@@ -387,7 +389,8 @@ for (const name of ['tutorial', 'compare']) {
   let { body, toc } = siteMd.render(src);
   if (name === 'compare') body = compare.prose(body.replace('<!-- MATRIX -->', compare.matrix).replace('<!-- SOURCES -->', compare.sources));
   const file = `${name}/index.html`;
-  write(file, page({ file, title: meta.title, description: meta.description, body, active: name, toc, wide: name === 'compare' }));
+  const tutorial = name === 'tutorial';
+  write(file, page({ file, title: meta.title, description: meta.description, body, active: tutorial ? 'docs' : name, side: tutorial ? side('tutorial', '../docs/') : '', toc, wide: !tutorial }));
   pages.push(file);
 }
 
@@ -400,7 +403,7 @@ for (const name of ['tutorial', 'compare']) {
   const toc = rendered.toc;
   const body = rendered.body.replace('<!-- RESULTS -->', renderBenchmarks(data, esc));
   const file = 'benchmarks/index.html';
-  write(file, page({ file, title: meta.title, description: meta.description, body, active: 'benchmarks', toc }));
+  write(file, page({ file, title: meta.title, description: meta.description, body, active: 'compare', toc }));
   pages.push(file);
 }
 
@@ -410,7 +413,7 @@ for (const name of ['tutorial', 'compare']) {
 write('architecture/cronlyn.html', read(path.join(DOCS, 'architecture', 'cronlyn.html'))
   .replace('</head>', '<meta name="robots" content="noindex">\n<link rel="icon" href="../brand/favicon.svg" type="image/svg+xml">\n</head>'));
 write('architecture/index.html', page({
-  file: 'architecture/index.html', title: 'Architecture', active: 'architecture', wide: true,
+  file: 'architecture/index.html', title: 'Architecture', active: 'docs', wide: true,
   description: 'The Cronlyn architecture: packages, storage, endpoints, external systems and trust boundaries.',
   body: `<div class="arch-head"><div>
 <h1>Architecture</h1>

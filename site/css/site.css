@@ -1,5 +1,5 @@
 /* Cronlyn landing. Brand tokens (brand/tokens.css) drive everything; the scrollcraft tokens are mapped onto them.
-   The page is a live surface: an app shell with a sidebar, panels and a status bar. */
+   The page is a live surface: an app shell with panels and a status bar. */
 @font-face { font-family: Inter; src: url(../fonts/inter.woff2) format('woff2'); font-weight: 400 600; font-display: swap; }
 @font-face { font-family: 'Instrument Sans'; src: url(../fonts/instrument-sans.woff2) format('woff2'); font-weight: 500 700; font-display: swap; }
 @font-face { font-family: 'JetBrains Mono'; src: url(../fonts/jetbrains-mono.woff2) format('woff2'); font-weight: 400 500; font-display: swap; }
@@ -15,7 +15,6 @@
   --sc-font-display: var(--cr-font-display);
   --sc-font-text: var(--cr-font-body);
   --sc-font-mono: var(--cr-font-mono);
-  --side-w: 15rem;
   --status-h: 2.25rem;
   --gap: clamp(1.25rem, 3vw, 3rem);
 }
@@ -34,32 +33,23 @@ code, pre, kbd { font-family: var(--cr-font-mono); }
 .no-js [data-sc-in], .no-js [data-sc-stagger] > * { opacity: 1; transform: none; }
 .g { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 
-/* ------------------------------------------------------------ shell */
-.shell { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); }
-.side {
-  position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; flex-direction: column; gap: var(--cr-space-6);
-  padding: var(--cr-space-6) var(--cr-space-4) calc(var(--status-h) + var(--cr-space-4));
-  border-right: 1px solid var(--cr-color-border); background: var(--cr-color-surface-sunken); z-index: 30;
+/* ------------------------------------------------------------ top bar: the one of the content pages (docs.css), not sticky
+   here so it never covers a pinned act */
+.top {
+  display: flex; align-items: center; gap: var(--cr-space-4); min-height: 3.625rem;
+  padding: var(--cr-space-2) clamp(1rem, 3vw, 2rem); border-bottom: 1px solid var(--cr-color-border);
 }
-.side__brand { display: inline-flex; align-self: flex-start; padding: var(--cr-space-1); }
-.side__nav ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.side__nav a, .side__more a {
-  display: flex; align-items: center; gap: var(--cr-space-3); padding: 0.45rem var(--cr-space-3); border-radius: var(--cr-radius-md);
+.top__brand { display: inline-flex; padding: var(--cr-space-1); margin-right: auto; }
+.top__nav { min-width: 0; display: flex; gap: var(--cr-space-1); }
+.top__nav a {
   color: var(--cr-color-text-muted); text-decoration: none; font-size: var(--cr-text-sm); font-weight: 500;
+  padding: var(--cr-space-2) var(--cr-space-3); border-radius: var(--cr-radius-md); white-space: nowrap;
   transition: color var(--cr-duration-fast) var(--cr-ease), background-color var(--cr-duration-fast) var(--cr-ease);
 }
-.side__nav a:hover, .side__more a:hover { color: var(--cr-color-text); background: var(--cr-color-surface-raised); }
-.side__nav a[data-state="succeeded"] .g { color: var(--cr-state-succeeded); }
-.side__nav a[data-state="running"] { color: var(--cr-color-text); background: var(--cr-color-primary-subtle); }
-.side__nav a[data-state="running"] .g { color: var(--cr-state-running); }
-.side__more { display: grid; gap: 2px; padding-top: var(--cr-space-4); border-top: 1px solid var(--cr-color-border); }
-.side__more a { padding-block: 0.3rem; font-weight: 400; }
-.side__foot { margin-top: auto; display: grid; gap: var(--cr-space-2); }
+.top__nav a:hover { color: var(--cr-color-text); background: var(--cr-color-surface-sunken); }
 @media (prefers-reduced-motion: no-preference) {
-  .side__nav a[data-state="running"] .g { animation: spin 1.6s linear infinite; }
   .lockup__cell { animation: dispatch var(--cr-duration-slow) var(--cr-ease) both; animation-delay: 120ms; }
 }
-@keyframes spin { to { transform: rotate(360deg); } }
 @keyframes dispatch { from { transform: translateX(-6px); } to { transform: none; } }
 
 /* buttons */
@@ -282,7 +272,7 @@ pre.inline { border: 1px solid var(--cr-color-border); border-radius: var(--cr-r
 
 /* ------------------------------------------------------------ status bar: the page's FakeTimeProvider */
 .status {
-  position: fixed; left: var(--side-w); right: 0; bottom: 0; z-index: 40; height: var(--status-h);
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; height: var(--status-h);
   display: flex; align-items: center; gap: var(--cr-space-5); padding: 0 var(--cr-space-4);
   background: var(--cr-color-surface-sunken); border-top: 1px solid var(--cr-color-border);
   font: 400 0.8rem/1 var(--cr-font-mono); color: var(--cr-color-text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden;
@@ -294,21 +284,13 @@ pre.inline { border: 1px solid var(--cr-color-border); border-radius: var(--cr-r
 
 /* ------------------------------------------------------------ responsive */
 @media (max-width: 1100px) {
-  :root { --side-w: 13rem; }
   .meters { grid-template-columns: 1fr 1fr; }
   .meter:first-child { grid-column: 1 / -1; border-bottom: 1px solid var(--cr-color-border); }
   .meter:nth-child(2) { border-left: 0; }
   .status__i--wide { display: none; }
 }
 @media (max-width: 860px) {
-  :root { --side-w: 0px; --status-h: 2.5rem; }
-  .shell { display: block; }
-  .side { position: static; height: auto; flex-flow: row wrap; align-items: center; gap: var(--cr-space-3); padding: var(--cr-space-3) var(--cr-space-4); border-right: 0; border-bottom: 1px solid var(--cr-color-border); }
-  .side__nav { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; }
-  .side__nav ol { display: flex; gap: 2px; }
-  .side__nav a { white-space: nowrap; padding: 0.4rem 0.6rem; }
-  .side__more { display: none; }
-  .side__foot { margin: 0 0 0 auto; }
+  :root { --status-h: 2.5rem; }
   .stage, .two, .two--llm, .hero, .dash, .pk, .close, .wrap.two { grid-template-columns: minmax(0, 1fr); }
   .stage { align-content: start; gap: var(--cr-space-5); padding: var(--cr-space-6) var(--cr-space-4) calc(var(--status-h) + var(--cr-space-4)); }
   .flow { padding: var(--cr-space-12) var(--cr-space-4); }
@@ -353,7 +335,6 @@ pre.inline { border: 1px solid var(--cr-color-border); border-radius: var(--cr-r
 }
 @media (max-width: 420px) {
   .hero__title { font-size: 2.15rem; }
-  .side__brand .lockup { width: 108px; }
 }
 .mcp .panel__meta { text-transform: none; letter-spacing: 0; }
 @media (min-width: 861px) { .meter__short { display: none; } }

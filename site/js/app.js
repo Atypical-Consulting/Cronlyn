@@ -239,23 +239,6 @@
     $('s-tokens').textContent = num(u.tokens + (heroDone ? HERO_LLM.tokens : 0));
     $('s-cost').textContent = eur(u.cost + (heroDone ? HERO_LLM.cost : 0));
   }
-  var navLinks = [].slice.call(document.querySelectorAll('[data-nav]'));
-  var sections = navLinks.map(function (a) { return document.getElementById(a.getAttribute('data-nav')); });
-  function renderNav() {
-    var mid = innerHeight * 0.4, cur = 0;
-    sections.forEach(function (s, i) { if (s && s.getBoundingClientRect().top <= mid) cur = i; });
-    // At the bottom of the page nothing comes after the last section: it has finished, not still running.
-    var end = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
-    navLinks.forEach(function (a, i) {
-      var st = i < cur || (end && i === cur) ? 'succeeded' : i === cur ? 'running' : 'scheduled';
-      if (a._st === st) return;
-      a._st = st; a.setAttribute('data-state', st);
-      a.querySelector('use').setAttribute('href', '#g-' + st);
-      if (i === cur) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
-    });
-    return cur;
-  }
-
   // ------------------------------------------------------------------ hero planes (depth)
   var planes = [].slice.call(document.querySelectorAll('[data-plane]'));
   var heroAct = document.getElementById('overview');
@@ -272,13 +255,12 @@
   function tick() {
     queued = false;
     renderPlanes();
-    var cur = renderNav();
     var t = clockNow();
     if (t !== lastT) {
       lastT = t;
       renderHero(t); renderRetries(t); renderLlm(t); renderStatus(t); renderCron();
     }
-    statusEl.setAttribute('data-sc-verify-state', t.toFixed(1) + '|' + cur);
+    statusEl.setAttribute('data-sc-verify-state', t.toFixed(1));
   }
   function request() { if (!queued) { queued = true; requestAnimationFrame(tick); } }
   addEventListener('scroll', request, { passive: true });
