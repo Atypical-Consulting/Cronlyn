@@ -27,7 +27,11 @@ Cronlyn is an open-source job scheduler for .NET 10 and .NET 11.
 - **AI agents can operate it** through a built-in MCP server, with permissions, dry runs and an audit log.
 - **Everything else a modern scheduler needs**: cron with time zones, retries, a dead letter queue, a real-time dashboard, OpenTelemetry, clustering on the database you already have. MIT, every feature free.
 
-> **First release.** `0.1.0` is the first public release, before 1.0. See [Status](#status) before you depend on it.
+> **Before 1.0.** The API can still change between 0.x releases. See [Status](#status) before you depend on it.
+
+<p align="center">
+  <a href="https://atypical-consulting.github.io/Cronlyn/"><img alt="The Cronlyn dashboard Overview: running, succeeded and dead-lettered jobs, LLM spend today, the queues and the jobs that need attention" src="site/assets/dashboard-overview.webp" width="800"></a>
+</p>
 
 ## Quick start
 
@@ -36,9 +40,9 @@ From [Getting started](https://atypical-consulting.github.io/Cronlyn/docs/gettin
 **1. Install.**
 
 ```bash
-dotnet add package Cronlyn --prerelease
-dotnet add package Cronlyn.EntityFrameworkCore --prerelease
-dotnet add package Cronlyn.Dashboard --prerelease
+dotnet add package Cronlyn
+dotnet add package Cronlyn.EntityFrameworkCore
+dotnet add package Cronlyn.Dashboard
 dotnet add package Npgsql.EntityFrameworkCore.PostgreSQL
 dotnet add package Microsoft.EntityFrameworkCore.Design
 ```
@@ -129,7 +133,7 @@ dotnet new cronlyn-job -n SendReport
 
 | Package | Contains |
 | --- | --- |
-| [`Cronlyn`](src/Cronlyn) | Core scheduler, source generator, Roslyn analyzers, in-memory storage, natural-language schedules, OpenTelemetry instrumentation, health checks |
+| [`Cronlyn`](src/Cronlyn) | Core scheduler, source generator, Roslyn analyzers, in-memory storage, natural-language schedules, OpenTelemetry instrumentation, health checks, alerts to Slack, Teams and webhooks, result delivery to HTTP endpoints |
 | [`Cronlyn.EntityFrameworkCore`](src/Cronlyn.EntityFrameworkCore) | Storage in your DbContext: PostgreSQL, SQL Server, SQLite, MySQL |
 | [`Cronlyn.Redis`](src/Cronlyn.Redis) | Storage in Redis: one server, Sentinel or Cluster, TLS |
 | [`Cronlyn.Dashboard`](src/Cronlyn.Dashboard) | Real-time Blazor dashboard |
@@ -155,6 +159,9 @@ dotnet new cronlyn-job -n SendReport
 | Node.js jobs | A JavaScript or TypeScript script as a job, through the same runner: `node <script>` with no flag, packages from the `node_modules` installed at deploy | [Node.js jobs](https://atypical-consulting.github.io/Cronlyn/docs/node-jobs.html) |
 | LLM jobs | `LlmJob<TPayload, TOutput>`, token budget per execution, tokens per minute, HTTP 429, daily cost limit, model fallback | [LLM jobs](https://atypical-consulting.github.io/Cronlyn/docs/llm-jobs.html) |
 | MCP server | List, schedule, retry and diagnose jobs from an agent, with permissions, dry runs, audit log and secret redaction | [MCP server](https://atypical-consulting.github.io/Cronlyn/docs/mcp.html) |
+| Alerts | Slack, Microsoft Teams and signed webhook messages when a job fails, misses its deadline, runs too long or has not succeeded lately, and when it recovers; deduplicated across nodes | [Alerts](https://atypical-consulting.github.io/Cronlyn/docs/alerts.html) |
+| Security | One permission model for the dashboard, the MCP server and the HTTP API: roles, scopes, API keys, OIDC sign-in, rules per job, four-eyes approvals | [Security](https://atypical-consulting.github.io/Cronlyn/docs/security.html) |
+| HTTP API | REST with OpenAPI and ProblemDetails, batch enqueue, a live event stream over Server-Sent Events, dry runs, and a remote client that enqueues with no storage credentials | [HTTP API](https://atypical-consulting.github.io/Cronlyn/docs/api.html) |
 | Dashboard | Live activity, logs and progress, retry and cancel, one permission model shared with the MCP server | [Dashboard](https://atypical-consulting.github.io/Cronlyn/docs/dashboard.html) |
 | Observability | `ActivitySource` and `Meter` named `Cronlyn`, structured logs, health checks | [Observability](https://atypical-consulting.github.io/Cronlyn/docs/observability.html) |
 | Aspire | A "Cronlyn dashboard" link on the AppHost resource, telemetry in the Aspire dashboard | [Aspire](https://atypical-consulting.github.io/Cronlyn/docs/aspire.html) |
@@ -192,7 +199,7 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org) (`fea
 
 ## Status
 
-`0.1.0` is the first release, before 1.0:
+Cronlyn is before 1.0:
 
 - The API can change between 0.x releases without a deprecation period. A breaking change is called out in the changelog (`!` in the commit type).
 - Known limits: delivery is at least once, so make jobs idempotent; the dashboard (Blazor Server) is not NativeAOT-compatible, the `Cronlyn` core package is.
@@ -201,3 +208,5 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org) (`fea
 ## License
 
 [MIT](LICENSE). Every feature, the dashboard included, is free.
+
+If Cronlyn is useful to you, a star on GitHub helps other .NET developers find it.
