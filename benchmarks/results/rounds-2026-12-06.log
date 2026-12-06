@@ -1,0 +1,288 @@
+2026-12-06 00:48:31 START compare r1 Cronlyn enqueue load1=3.95
+2026-12-06 00:48:37 END   compare r1 Cronlyn enqueue rc=0 load1=5.79 during=3.95-5.79
+2026-12-06 00:48:37 START compare r1 Cronlyn latency load1=5.79
+2026-12-06 00:48:54 END   compare r1 Cronlyn latency rc=0 load1=4.66 during=4.89-5.79
+2026-12-06 00:48:54 START compare r1 Hangfire enqueue load1=4.66
+2026-12-06 00:49:02 END   compare r1 Hangfire enqueue rc=0 load1=4.69 during=4.66-4.69
+2026-12-06 00:49:02 START compare r1 Hangfire latency load1=4.69
+2026-12-06 00:49:20 END   compare r1 Hangfire latency rc=0 load1=4.53 during=4.69-4.84
+2026-12-06 00:49:20 START compare r1 Quartz.NET enqueue load1=4.53
+2026-12-06 00:49:50 END   compare r1 Quartz.NET enqueue rc=0 load1=5.51 during=4.53-5.51
+2026-12-06 00:49:50 START compare r1 Quartz.NET latency load1=5.51
+2026-12-06 00:50:07 END   compare r1 Quartz.NET latency rc=0 load1=4.99 during=4.99-5.71
+2026-12-06 00:50:07 START compare r1 TickerQ enqueue load1=4.99
+2026-12-06 00:50:13 END   compare r1 TickerQ enqueue rc=0 load1=5.50 during=4.67-4.99
+2026-12-06 00:50:13 START compare r1 TickerQ latency load1=5.50
+2026-12-06 00:50:31 END   compare r1 TickerQ latency rc=0 load1=5.01 during=5.01-5.50
+2026-12-06 00:50:31 START compare r2 Hangfire enqueue load1=5.01
+2026-12-06 00:50:40 END   compare r2 Hangfire enqueue rc=0 load1=5.80 during=5.01-5.09
+2026-12-06 00:50:40 START compare r2 Hangfire latency load1=5.80
+2026-12-06 00:50:57 END   compare r2 Hangfire latency rc=0 load1=6.02 during=5.67-6.02
+2026-12-06 00:50:57 START compare r2 Quartz.NET enqueue load1=6.02
+2026-12-06 00:51:28 END   compare r2 Quartz.NET enqueue rc=0 load1=5.98 during=5.98-6.80
+2026-12-06 00:51:28 START compare r2 Quartz.NET latency load1=5.98
+2026-12-06 00:51:44 END   compare r2 Quartz.NET latency rc=0 load1=5.22 during=5.67-5.99
+2026-12-06 00:51:45 START compare r2 TickerQ enqueue load1=5.22
+2026-12-06 00:51:51 END   compare r2 TickerQ enqueue rc=0 load1=5.60 during=5.22-5.60
+2026-12-06 00:51:51 START compare r2 TickerQ latency load1=5.60
+2026-12-06 00:52:08 END   compare r2 TickerQ latency rc=0 load1=4.71 during=4.95-5.60
+2026-12-06 00:52:08 START compare r2 Cronlyn enqueue load1=4.71
+2026-12-06 00:52:14 END   compare r2 Cronlyn enqueue rc=0 load1=5.30 during=4.71-5.30
+2026-12-06 00:52:14 START compare r2 Cronlyn latency load1=5.30
+2026-12-06 00:52:31 END   compare r2 Cronlyn latency rc=0 load1=6.39 during=5.27-6.39
+2026-12-06 00:52:32 START compare r3 Quartz.NET enqueue load1=6.39
+2026-12-06 00:53:02 END   compare r3 Quartz.NET enqueue rc=0 load1=5.72 during=5.72-6.39
+2026-12-06 00:53:02 START compare r3 Quartz.NET latency load1=5.72
+2026-12-06 00:53:19 END   compare r3 Quartz.NET latency rc=0 load1=4.38 during=4.68-5.72
+2026-12-06 00:53:19 START compare r3 TickerQ enqueue load1=4.38
+2026-12-06 00:53:26 END   compare r3 TickerQ enqueue rc=0 load1=4.75 during=4.38-4.75
+2026-12-06 00:53:26 START compare r3 TickerQ latency load1=4.75
+2026-12-06 00:53:44 END   compare r3 TickerQ latency rc=0 load1=4.20 during=4.48-4.85
+2026-12-06 00:53:44 START compare r3 Cronlyn enqueue load1=4.20
+2026-12-06 00:53:49 END   compare r3 Cronlyn enqueue rc=0 load1=4.91 during=4.20-4.91
+2026-12-06 00:53:49 START compare r3 Cronlyn latency load1=4.91
+2026-12-06 00:54:06 END   compare r3 Cronlyn latency rc=0 load1=4.47 during=4.47-4.91
+2026-12-06 00:54:06 START compare r3 Hangfire enqueue load1=4.47
+2026-12-06 00:54:15 END   compare r3 Hangfire enqueue rc=0 load1=4.95 during=4.43-4.47
+2026-12-06 00:54:15 START compare r3 Hangfire latency load1=4.95
+2026-12-06 00:54:33 END   compare r3 Hangfire latency rc=0 load1=4.31 during=4.31-4.95
+2026-12-06 00:54:33 START compare r4 TickerQ enqueue load1=4.31
+2026-12-06 00:54:39 END   compare r4 TickerQ enqueue rc=0 load1=4.04 during=4.04-4.31
+2026-12-06 00:54:39 START compare r4 TickerQ latency load1=4.04
+2026-12-06 00:54:57 END   compare r4 TickerQ latency rc=0 load1=3.81 during=3.81-4.04
+2026-12-06 00:54:57 START compare r4 Cronlyn enqueue load1=3.81
+2026-12-06 00:55:03 END   compare r4 Cronlyn enqueue rc=0 load1=3.74 during=3.74-3.81
+2026-12-06 00:55:03 START compare r4 Cronlyn latency load1=3.74
+2026-12-06 00:55:20 END   compare r4 Cronlyn latency rc=0 load1=4.68 during=3.74-4.56
+2026-12-06 00:55:20 START compare r4 Hangfire enqueue load1=4.68
+2026-12-06 00:55:28 END   compare r4 Hangfire enqueue rc=0 load1=4.30 during=4.30-4.68
+2026-12-06 00:55:28 START compare r4 Hangfire latency load1=4.30
+2026-12-06 00:55:46 END   compare r4 Hangfire latency rc=0 load1=3.84 during=3.84-4.30
+2026-12-06 00:55:46 START compare r4 Quartz.NET enqueue load1=3.84
+2026-12-06 00:56:17 END   compare r4 Quartz.NET enqueue rc=0 load1=4.00 during=3.63-4.08
+2026-12-06 00:56:17 START compare r4 Quartz.NET latency load1=4.00
+2026-12-06 00:56:34 END   compare r4 Quartz.NET latency rc=0 load1=6.36 during=4.00-6.56
+2026-12-06 00:56:34 START compare r5 Cronlyn enqueue load1=6.36
+2026-12-06 00:56:39 END   compare r5 Cronlyn enqueue rc=0 load1=6.73 during=6.36-6.73
+2026-12-06 00:56:39 START compare r5 Cronlyn latency load1=6.73
+2026-12-06 00:56:56 END   compare r5 Cronlyn latency rc=0 load1=5.52 during=5.52-6.73
+2026-12-06 00:56:56 START compare r5 Hangfire enqueue load1=5.52
+2026-12-06 00:57:05 END   compare r5 Hangfire enqueue rc=0 load1=5.84 during=5.52-5.56
+2026-12-06 00:57:05 START compare r5 Hangfire latency load1=5.84
+2026-12-06 00:57:22 END   compare r5 Hangfire latency rc=0 load1=5.34 during=5.34-5.84
+2026-12-06 00:57:22 START compare r5 Quartz.NET enqueue load1=5.34
+2026-12-06 00:57:54 END   compare r5 Quartz.NET enqueue rc=0 load1=6.35 during=4.84-5.34
+2026-12-06 00:57:54 START compare r5 Quartz.NET latency load1=6.35
+2026-12-06 00:58:11 END   compare r5 Quartz.NET latency rc=0 load1=5.37 during=5.37-6.35
+2026-12-06 00:58:11 START compare r5 TickerQ enqueue load1=5.37
+2026-12-06 00:58:17 END   compare r5 TickerQ enqueue rc=0 load1=5.02 during=5.02-5.37
+2026-12-06 00:58:17 START compare r5 TickerQ latency load1=5.02
+2026-12-06 00:58:35 END   compare r5 TickerQ latency rc=0 load1=4.17 during=4.36-5.02
+DONE compare
+2026-12-06 00:58:35 START load r1 PostgreSQL load1=4.17
+2026-12-06 00:58:42 END   load r1 PostgreSQL rc=0 load1=3.83 during=3.83-4.17
+2026-12-06 00:58:42 START load r1 SQL Server load1=3.83
+2026-12-06 00:59:00 END   load r1 SQL Server rc=0 load1=4.28 during=3.77-3.96
+2026-12-06 00:59:00 START load r1 MySQL load1=4.28
+2026-12-06 00:59:18 END   load r1 MySQL rc=0 load1=4.30 during=4.18-4.32
+2026-12-06 00:59:18 START load r1 Redis load1=4.30
+2026-12-06 00:59:24 END   load r1 Redis rc=0 load1=4.11 during=4.03-4.30
+2026-12-06 00:59:24 START load r2 SQL Server load1=4.11
+2026-12-06 00:59:41 END   load r2 SQL Server rc=0 load1=4.04 during=3.86-4.11
+2026-12-06 00:59:41 START load r2 MySQL load1=4.04
+2026-12-06 01:00:00 END   load r2 MySQL rc=0 load1=5.60 during=4.00-4.35
+2026-12-06 01:00:00 START load r2 Redis load1=5.60
+2026-12-06 01:00:05 END   load r2 Redis rc=0 load1=6.91 during=5.60-6.91
+2026-12-06 01:00:05 START load r2 PostgreSQL load1=6.91
+2026-12-06 01:00:13 END   load r2 PostgreSQL rc=0 load1=6.52 during=6.52-6.91
+2026-12-06 01:00:13 START load r3 MySQL load1=6.52
+2026-12-06 01:00:27 END   load r3 MySQL rc=0 load1=6.77 during=5.97-6.52
+2026-12-06 01:00:27 START load r3 Redis load1=6.77
+2026-12-06 01:00:33 END   load r3 Redis rc=0 load1=6.39 during=6.39-6.77
+2026-12-06 01:00:33 START load r3 PostgreSQL load1=6.39
+2026-12-06 01:00:41 END   load r3 PostgreSQL rc=0 load1=6.50 during=6.28-6.39
+2026-12-06 01:00:41 START load r3 SQL Server load1=6.50
+2026-12-06 01:00:59 END   load r3 SQL Server rc=0 load1=8.77 during=6.13-6.62
+DONE load
+  gate: load 8.77 >= 8, waiting
+2026-12-06 01:01:14 START micro r1 StorageBenchmarks load1=7.03
+EXCLUDED load r3 SQL Server (661.1 jobs/s, removed from load.jsonl and load.md): Blender, not part of the benchmark, started at 01:00:37 and used about 170% CPU during the run; the driver was stopped and the run repeated after Blender exited
+2026-12-06 01:01:48 START load r3 SQL Server repeat load1=5.73
+2026-12-06 01:02:07 END   load r3 SQL Server repeat rc=0 load1=6.79 during=5.73-6.77
+ALLDONE
+2026-12-06 01:02:07 START micro r1 StorageBenchmarks load1=6.79
+EXCLUDED load r3 SQL Server repeat (removed from load.jsonl and load.md): Blender ran again during it, at 220-300% CPU
+ABORTED micro r1 StorageBenchmarks: stopped by hand when Blender came back; no result kept
+  gate: load 5.18, foreign: 295.2 Blender, waiting
+  gate: load 5.80, foreign: 264.0 Blender, waiting
+  gate: load 4.92, foreign: 288.2 Blender, waiting
+  gate: load 4.55, foreign: 260.2 Blender, waiting
+2026-12-06 01:05:10 START load r3 SQL Server load1=4.02
+2026-12-06 01:05:27 END   load r3 SQL Server rc=0 load1=4.95 during=4.02-4.95
+  gate: load 4.95, foreign: 172.9 Blender, waiting
+  gate: load 4.68, foreign: 270.9 Blender, waiting
+2026-12-06 01:06:28 START micro r1 StorageBenchmarks load1=6.89
+2026-12-06 01:10:57 END   micro r1 StorageBenchmarks rc=0 load1=4.61 during=4.18-8.10
+EXCLUDED micro r1 StorageBenchmarks: foreign process during the run:  81.6 backupd; 84.0 backupd;110.3 node;
+  gate: load 4.28, foreign: 259.5 Blender, waiting
+  gate: load 4.57, foreign: 282.5 Blender, waiting
+  gate: load 3.61, foreign: 351.2 Blender, waiting
+  gate: load 3.84, foreign: 268.9 Blender, waiting
+  gate: load 3.17, foreign: 280.4 Blender, waiting
+  gate: load 4.16, foreign: 263.7 Blender, waiting
+  gate: load 3.78, foreign: 183.4 Blender, waiting
+  gate: load 7.34, foreign: 188.3 Blender, waiting
+  gate: load 7.55, foreign: 136.3 Blender, waiting
+  gate: load 7.00, foreign: 325.7 Blender, waiting
+  gate: load 6.05, foreign: 286.6 Blender, waiting
+  gate: load 5.98, foreign: 350.5 Blender, waiting
+  gate: load 5.10, foreign: 261.1 Blender, waiting
+  gate: load 4.82, foreign: 247.6 Blender, waiting
+  gate: load 6.76, foreign: 197.6 Blender, waiting
+  gate: load 6.92, foreign: 147.2 Blender, waiting
+  gate: load 8.18, foreign: 100.4 Blender, waiting
+  gate: load 7.63, foreign: 148.2 Blender, waiting
+  gate: load 7.96, foreign: 150.2 Blender, waiting
+  gate: load 7.61, foreign: 111.1 backupd, waiting
+  gate: load 6.89, foreign: 103.0 Blender, waiting
+  gate: load 6.68, foreign: 112.0 Blender, waiting
+  gate: load 6.43, foreign: 145.7 Blender, waiting
+  gate: load 5.91, foreign: 250.1 backupd, waiting
+  gate: load 5.38, foreign: 161.2 Blender, waiting
+  gate: load 4.86, foreign: 172.1 Blender, waiting
+  gate: load 4.23, foreign: 145.7 Blender, waiting
+  gate: load 4.11, foreign: 174.2 Blender, waiting
+  gate: load 3.88, foreign: 184.4 Blender, waiting
+  gate: load 4.71, foreign:  95.9 ffmpeg, waiting
+  gate: load 4.13, foreign: 324.8 Blender, waiting
+  gate: load 3.68, foreign: 285.7 Blender, waiting
+  gate: load 5.20, foreign: 123.7 Blender, waiting
+  gate: load 4.40, foreign: 250.1 Blender, waiting
+  gate: load 6.07, foreign: 248.2 Blender, waiting
+  gate: load 7.03, foreign: 157.7 Blender, waiting
+  gate: load 6.28, foreign: 152.7 Blender, waiting
+  gate: load 5.86, foreign: 117.8 Blender, waiting
+  gate: load 5.07, foreign: 140.2 Blender, waiting
+  gate: load 4.60, foreign: 129.3 Blender, waiting
+  gate: load 4.32, foreign: 135.3 Blender, waiting
+  gate: load 3.87, foreign: 178.7 Blender, waiting
+  gate: load 3.38, foreign: 167.9 Blender, waiting
+  gate: load 2.99, foreign: 121.3 Blender, waiting
+  gate: load 2.92, foreign: 172.7 Blender, waiting
+  gate: load 3.59, foreign: 164.9 Blender, waiting
+  gate: load 4.19, foreign: 114.0 Blender, waiting
+  gate: load 4.24, foreign: 118.6 Blender, waiting
+  gate: load 6.80, foreign: 166.3 Blender, waiting
+  gate: load 6.55, foreign: 138.4 Blender, waiting
+  gate: load 6.01, foreign: 129.2 Blender, waiting
+2026-12-06 01:26:07 START micro r1 StorageBenchmarks load1=4.68
+2026-12-06 01:30:41 END   micro r1 StorageBenchmarks rc=0 load1=5.27 during=3.20-5.78
+EXCLUDED micro r1 StorageBenchmarks: foreign process during the run:  83.9 node; 84.7 jetbrains-toolbox; 92.3 node;
+  gate: load 5.27, foreign: 163.4 Blender, waiting
+  gate: load 5.96, foreign: 152.5 Blender, waiting
+ABORTED micro r1 StorageBenchmarks try 3: stopped by hand (Blender back); micro runs restarted one provider per run
+  gate: load 4.32, foreign: 131.1 Blender, waiting
+  gate: load 4.09, foreign: 100.3 ClaudeCockpit, waiting
+EXCLUDED load r3 PostgreSQL (1446.5 jobs/s, removed from load.jsonl and load.md): it ran 01:00:33-01:00:41 and Blender started at 01:00:37; repeated after the micro runs
+  gate: load 3.36, foreign:  81.0 /usr/libexec/duetexpertd, waiting
+2026-12-06 01:32:45 START micro r1 StorageBenchmarks InMemory load1=2.39
+2026-12-06 01:32:48 END   micro r1 StorageBenchmarks InMemory rc=0 load1=2.39 during=2.39-2.39
+2026-12-06 01:33:18 START micro r1 StorageBenchmarks SQLite load1=2.66
+2026-12-06 01:33:29 END   micro r1 StorageBenchmarks SQLite rc=0 load1=2.48 during=2.48-2.66
+2026-12-06 01:33:59 START micro r1 StorageBenchmarks PostgreSQL load1=1.76
+2026-12-06 01:34:23 END   micro r1 StorageBenchmarks PostgreSQL rc=0 load1=3.17 during=1.76-3.30
+2026-12-06 01:34:53 START micro r1 StorageBenchmarks SQL Server load1=2.69
+2026-12-06 01:36:46 END   micro r1 StorageBenchmarks SQL Server rc=0 load1=3.24 during=2.67-3.77
+2026-12-06 01:37:16 START micro r1 StorageBenchmarks MySQL load1=2.90
+2026-12-06 01:38:47 END   micro r1 StorageBenchmarks MySQL rc=0 load1=3.15 during=2.81-3.58
+EXCLUDED micro r1 StorageBenchmarks MySQL: foreign process during the run:  81.8 node;
+2026-12-06 01:39:18 START micro r1 StorageBenchmarks MySQL load1=2.58
+2026-12-06 01:40:47 END   micro r1 StorageBenchmarks MySQL rc=0 load1=3.50 during=2.58-4.85
+EXCLUDED micro r1 StorageBenchmarks MySQL: foreign process during the run: 111.8 node;
+  gate: load 3.25, foreign:  86.2 Browser Helper, waiting
+2026-12-06 01:41:48 START micro r1 StorageBenchmarks MySQL load1=2.62
+2026-12-06 01:43:20 END   micro r1 StorageBenchmarks MySQL rc=0 load1=3.94 during=2.17-3.94
+2026-12-06 01:43:51 START micro r1 StorageBenchmarks Redis load1=3.55
+2026-12-06 01:43:59 END   micro r1 StorageBenchmarks Redis rc=0 load1=3.51 during=3.51-3.55
+2026-12-06 01:44:30 START micro r2 StorageBenchmarks InMemory load1=3.00
+2026-12-06 01:44:32 END   micro r2 StorageBenchmarks InMemory rc=0 load1=2.92 during=2.92-3.00
+2026-12-06 01:45:02 START micro r2 StorageBenchmarks SQLite load1=3.03
+2026-12-06 01:45:13 END   micro r2 StorageBenchmarks SQLite rc=0 load1=2.95 during=2.94-3.03
+2026-12-06 01:45:44 START micro r2 StorageBenchmarks PostgreSQL load1=2.44
+2026-12-06 01:46:07 END   micro r2 StorageBenchmarks PostgreSQL rc=0 load1=2.58 during=2.32-2.63
+2026-12-06 01:46:37 START micro r2 StorageBenchmarks SQL Server load1=2.10
+2026-12-06 01:48:32 END   micro r2 StorageBenchmarks SQL Server rc=0 load1=2.27 during=2.10-2.65
+2026-12-06 01:49:02 START micro r2 StorageBenchmarks MySQL load1=1.82
+2026-12-06 01:50:36 END   micro r2 StorageBenchmarks MySQL rc=0 load1=2.62 during=1.82-2.72
+EXCLUDED micro r2 StorageBenchmarks MySQL: foreign process during the run: 102.8 node;118.0 node;
+2026-12-06 01:51:06 START micro r2 StorageBenchmarks MySQL load1=2.38
+2026-12-06 01:52:39 END   micro r2 StorageBenchmarks MySQL rc=0 load1=3.39 during=2.22-3.39
+EXCLUDED micro r2 StorageBenchmarks MySQL: foreign process during the run: 106.6 node;
+2026-12-06 01:53:09 START micro r2 StorageBenchmarks MySQL load1=2.94
+2026-12-06 01:54:45 END   micro r2 StorageBenchmarks MySQL rc=0 load1=3.69 during=2.94-3.75
+2026-12-06 01:55:15 START micro r2 StorageBenchmarks Redis load1=3.15
+2026-12-06 01:55:24 END   micro r2 StorageBenchmarks Redis rc=0 load1=2.89 during=2.89-3.15
+2026-12-06 01:55:54 START micro r3 StorageBenchmarks InMemory load1=2.87
+2026-12-06 01:55:56 END   micro r3 StorageBenchmarks InMemory rc=0 load1=2.72 during=2.72-2.87
+  gate: load 2.46, foreign:  81.7 node, waiting
+2026-12-06 01:56:52 START micro r3 StorageBenchmarks SQLite load1=2.13
+2026-12-06 01:57:02 END   micro r3 StorageBenchmarks SQLite rc=0 load1=2.17 during=2.13-2.28
+2026-12-06 01:57:33 START micro r3 StorageBenchmarks PostgreSQL load1=2.41
+2026-12-06 01:57:56 END   micro r3 StorageBenchmarks PostgreSQL rc=0 load1=3.03 during=2.28-2.86
+2026-12-06 01:58:27 START micro r3 StorageBenchmarks SQL Server load1=2.66
+2026-12-06 02:00:23 END   micro r3 StorageBenchmarks SQL Server rc=0 load1=5.06 during=2.53-5.23
+EXCLUDED micro r3 StorageBenchmarks SQL Server: foreign process during the run:  85.0 node;
+  gate: load 4.40, foreign:  82.8 node, waiting
+2026-12-06 02:01:34 START micro r3 StorageBenchmarks SQL Server load1=4.55
+2026-12-06 02:03:27 END   micro r3 StorageBenchmarks SQL Server rc=0 load1=4.35 during=4.35-5.59
+EXCLUDED micro r3 StorageBenchmarks SQL Server: foreign process during the run:  97.8 node;
+2026-12-06 02:03:57 START micro r3 StorageBenchmarks SQL Server load1=3.11
+2026-12-06 02:05:51 END   micro r3 StorageBenchmarks SQL Server rc=0 load1=3.84 during=3.02-4.18
+  gate: load 3.84, foreign:  99.8 node, waiting
+2026-12-06 02:06:52 START micro r3 StorageBenchmarks MySQL load1=2.85
+2026-12-06 02:08:24 END   micro r3 StorageBenchmarks MySQL rc=0 load1=3.37 during=2.58-3.93
+2026-12-06 02:08:55 START micro r3 StorageBenchmarks Redis load1=3.40
+2026-12-06 02:09:03 END   micro r3 StorageBenchmarks Redis rc=0 load1=3.19 during=3.12-3.40
+DONE micro
+2026-12-06 02:09:34 START micro r1 ThroughputBenchmarks SQLite load1=2.97
+2026-12-06 02:09:37 END   micro r1 ThroughputBenchmarks SQLite rc=0 load1=3.05 during=2.97-2.97
+  gate: load 3.05, foreign:  85.1 node, waiting
+2026-12-06 02:10:22 START micro r1 ThroughputBenchmarks PostgreSQL load1=2.36
+2026-12-06 02:10:33 END   micro r1 ThroughputBenchmarks PostgreSQL rc=0 load1=2.62 during=2.36-2.62
+  gate: load 2.45, foreign:  97.9 backupd, waiting
+2026-12-06 02:11:28 START micro r1 ThroughputBenchmarks SQL Server load1=2.30
+2026-12-06 02:11:49 END   micro r1 ThroughputBenchmarks SQL Server rc=0 load1=3.16 during=2.30-3.18
+EXCLUDED micro r1 ThroughputBenchmarks SQL Server: foreign process during the run: 110.2 node;
+2026-12-06 02:12:19 START micro r1 ThroughputBenchmarks SQL Server load1=2.49
+2026-12-06 02:12:41 END   micro r1 ThroughputBenchmarks SQL Server rc=0 load1=3.03 during=2.49-3.03
+2026-12-06 02:13:11 START micro r1 ThroughputBenchmarks MySQL load1=2.97
+2026-12-06 02:13:29 END   micro r1 ThroughputBenchmarks MySQL rc=0 load1=3.14 during=2.89-3.14
+2026-12-06 02:13:59 START micro r1 ThroughputBenchmarks Redis load1=2.81
+2026-12-06 02:14:04 END   micro r1 ThroughputBenchmarks Redis rc=0 load1=2.98 during=2.81-2.98
+2026-12-06 02:14:35 START micro r2 ThroughputBenchmarks SQLite load1=2.99
+2026-12-06 02:14:38 END   micro r2 ThroughputBenchmarks SQLite rc=0 load1=3.55 during=2.99-3.55
+2026-12-06 02:15:08 START micro r2 ThroughputBenchmarks PostgreSQL load1=3.19
+2026-12-06 02:15:18 END   micro r2 ThroughputBenchmarks PostgreSQL rc=0 load1=3.49 during=3.10-3.19
+  gate: load 3.08, foreign: 135.6 backupd, waiting
+2026-12-06 02:16:19 START micro r2 ThroughputBenchmarks SQL Server load1=2.74
+2026-12-06 02:16:39 END   micro r2 ThroughputBenchmarks SQL Server rc=0 load1=3.34 during=2.68-3.34
+2026-12-06 02:17:10 START micro r2 ThroughputBenchmarks MySQL load1=2.97
+2026-12-06 02:17:28 END   micro r2 ThroughputBenchmarks MySQL rc=0 load1=3.00 during=2.82-2.97
+2026-12-06 02:17:58 START micro r2 ThroughputBenchmarks Redis load1=2.51
+2026-12-06 02:18:03 END   micro r2 ThroughputBenchmarks Redis rc=0 load1=2.63 during=2.51-2.63
+2026-12-06 02:18:34 START micro r3 ThroughputBenchmarks SQLite load1=1.93
+2026-12-06 02:18:37 END   micro r3 ThroughputBenchmarks SQLite rc=0 load1=2.09 during=1.93-1.93
+  gate: load 2.01, foreign: 112.7 node, waiting
+2026-12-06 02:19:27 START micro r3 ThroughputBenchmarks PostgreSQL load1=2.89
+2026-12-06 02:19:37 END   micro r3 ThroughputBenchmarks PostgreSQL rc=0 load1=3.23 during=2.82-2.89
+2026-12-06 02:20:08 START micro r3 ThroughputBenchmarks SQL Server load1=2.56
+2026-12-06 02:20:30 END   micro r3 ThroughputBenchmarks SQL Server rc=0 load1=2.54 during=2.50-2.59
+2026-12-06 02:21:01 START micro r3 ThroughputBenchmarks MySQL load1=2.75
+2026-12-06 02:21:20 END   micro r3 ThroughputBenchmarks MySQL rc=0 load1=3.58 during=2.75-3.58
+2026-12-06 02:21:50 START micro r3 ThroughputBenchmarks Redis load1=3.18
+2026-12-06 02:21:55 END   micro r3 ThroughputBenchmarks Redis rc=0 load1=2.92 during=2.92-3.18
+DONE throughput
+ALLDONE2
+2026-12-06 02:22:30 START load r3 PostgreSQL repeat load1=2.71
+2026-12-06 02:22:37 END   load r3 PostgreSQL repeat rc=0 load1=3.62 during=2.71-2.89
+ALLDONE2
