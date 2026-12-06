@@ -234,6 +234,9 @@ public sealed partial class FactoryFloorTests(WorkerApp app, FloorChromes chrome
             var problems = _problems
                 .Where(p => !p.Contains("/_framework/dotnet-browser-tools/", StringComparison.Ordinal))
                 .Where(p => !(hotReload && p.EndsWith("Failed to load resource: the server responded with a status of 404 (Not Found)", StringComparison.Ordinal)))
+                // On a runner without a GPU, Chrome relays the software GL driver's performance notes ("GPU stall due to ReadPixels") as console
+                // warnings: they come from the driver, not the page, which reads no pixels.
+                .Where(p => !p.Contains("GL Driver Message (OpenGL, Performance,", StringComparison.Ordinal))
                 .ToList();
             problems.ShouldBeEmpty("Problems on the floor pages:\n" + string.Join("\n", problems));
         }
