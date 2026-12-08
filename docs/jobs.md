@@ -27,7 +27,7 @@ Two jobs with the same name fail the build with `CRN001: Duplicate job name 'sen
 
 ## Registration
 
-The source generator creates one `Add<ClassName>Job` method per job on the Cronlyn builder: `SendWelcomeEmail` gets `AddSendWelcomeEmailJob`. A class name that already ends in `Job` gets the suffix once: `PipelineJob` gets `AddPipelineJob`, not `AddPipelineJobJob`. A class named exactly `Job` keeps `AddJobJob`, because `AddJob` is the builder's own method. A job can be a class or a record class. Two job classes whose methods would have the same name fail the build with `CRN002`, whether they share a class name in different namespaces or are `Pipeline` and `PipelineJob`: give them different class names.
+The source generator creates one `Add<ClassName>Job` method per job on the Cronlyn builder: `SendWelcomeEmail` gets `AddSendWelcomeEmailJob`. A class name that already ends in `Job` gets the suffix once: `PipelineJob` gets `AddPipelineJob`, not `AddPipelineJobJob`. A class named exactly `Job` keeps `AddJobJob`, because `AddJob` is the builder's own method. Enqueueing a job class that is not registered fails with the same name in its hint: `PipelineJob is not registered. Call cronlyn.AddPipelineJob().` A job can be a class or a record class. Two job classes whose methods would have the same name fail the build with `CRN002`, whether they share a class name in different namespaces or are `Pipeline` and `PipelineJob`: give them different class names.
 
 ```csharp
 builder.Services.AddCronlyn(cronlyn =>
