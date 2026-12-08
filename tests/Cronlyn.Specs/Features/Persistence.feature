@@ -82,3 +82,45 @@ Feature: Persistence
     When the daily cleanup runs
     Then succeeded, skipped, expired and cancelled executions that finished more than 30 days ago are deleted
     And dead-lettered executions are kept
+
+  Scenario: Put the Cronlyn tables in a schema of my choice
+    Given an application DbContext on PostgreSQL
+    When I call modelBuilder.ApplyCronlynConfiguration("ops")
+    Then the next EF Core migration creates the Cronlyn tables in schema "ops"
+    And it creates no table in schema "cronlyn"
+
+  Scenario Outline: The chosen schema becomes the prefix where schemas are not supported
+    Given an application DbContext on <provider>
+    When I call modelBuilder.ApplyCronlynConfiguration("ops")
+    Then the next EF Core migration creates the Cronlyn tables with the prefix "ops_"
+
+    Examples:
+      | provider |
+      | SQLite   |
+      | MySQL    |
+
+  # Needs Docker for the database servers; SQLite runs locally.
+  @infra
+  Scenario Outline: Jobs run with the Cronlyn tables in a schema of my choice
+    Given Cronlyn stores jobs in "<provider>" through the application's DbContext, whose model calls ApplyCronlynConfiguration("ops")
+    When 40 jobs are enqueued, one job with a concurrency limit of 1 is enqueued 3 times, and a recurring job of "hourly-sync" comes due
+    Then every job runs exactly once
+    And the "locks" table in "<location>" holds the concurrency row
+
+    Examples:
+      | provider   | location   |
+      | PostgreSQL | ops.locks  |
+      | SQL Server | ops.locks  |
+      | SQLite     | ops_locks  |
+
+  Scenario Outline: A schema that is not an identifier is refused
+    Given an application DbContext on PostgreSQL
+    When I call modelBuilder.ApplyCronlynConfiguration("<schema>")
+    Then building the model throws an ArgumentException naming "schema"
+
+    Examples:
+      | schema   |
+      |          |
+      | ops;drop |
+      | 1ops     |
+      | ops.jobs |
