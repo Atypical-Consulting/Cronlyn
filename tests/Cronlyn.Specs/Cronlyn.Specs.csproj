@@ -55,6 +55,7 @@
   <!-- The fake clock that reports armed timers, shared with Cronlyn.Tests and Cronlyn.Properties. -->
   <ItemGroup>
     <Compile Include="../Shared/TestClock.cs" Link="Support/TestClock.cs" />
+    <Compile Include="../Shared/RowCountingStorage.cs" Link="Support/RowCountingStorage.cs" />
   </ItemGroup>
 
 </Project>
