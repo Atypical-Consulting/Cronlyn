@@ -371,9 +371,8 @@ public sealed class StorageSteps(CronlynTestContext context)
         _recent = await SeedFinishedAsync(storage, JobState.Succeeded, now.AddDays(-1));
     }
 
-    private static async Task<JobId> SeedFinishedAsync(IJobStorage storage, JobState state, DateTimeOffset at)
+    internal static async Task<JobId> SeedFinishedAsync(IJobStorage storage, JobState state, DateTimeOffset at, string name = "retention-sample")
     {
-        const string name = "retention-sample";
         var job = new NewJob
         {
             Id = new JobId(Guid.CreateVersion7(at)), JobName = name, State = JobState.Enqueued, CreatedAt = at, DueAt = at,

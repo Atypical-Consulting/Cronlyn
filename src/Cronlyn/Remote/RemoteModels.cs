@@ -89,8 +89,8 @@ internal sealed record ApprovalSummary(
 /// <summary>The answer of <c>list_job_types</c>.</summary>
 internal sealed record JobTypeList(IReadOnlyList<JobTypeInfo> Items);
 
-/// <summary>A registered job type: its queue, whether remote callers may schedule it, its payload's JSON schema and its recurring jobs.</summary>
-internal sealed record JobTypeInfo(string Name, string Queue, bool Exposed, JsonElement? PayloadSchema, IReadOnlyList<ScheduleInfo> Schedules);
+/// <summary>A registered job type: its queue, whether remote callers may schedule it, its payload's JSON schema, its recurring jobs and its own retention (null: the global one).</summary>
+internal sealed record JobTypeInfo(string Name, string Queue, bool Exposed, JsonElement? PayloadSchema, IReadOnlyList<ScheduleInfo> Schedules, TimeSpan? Retention = null);
 
 /// <summary>A recurring schedule of a job type, with its next run and its pause.</summary>
 internal sealed record ScheduleInfo(

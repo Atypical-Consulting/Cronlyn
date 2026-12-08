@@ -1484,20 +1484,38 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
 
     // ---------------------------------------------------------------- retention
 
-    public async Task<int> PurgeFinishedJobsAsync(DateTimeOffset finishedBefore, IReadOnlyCollection<JobState> states, CancellationToken cancellationToken)
+    public async Task<int> PurgeFinishedJobsAsync(DateTimeOffset finishedBefore, IReadOnlyCollection<JobState> states, IReadOnlyCollection<string>? onlyJobNames, IReadOnlyCollection<string>? exceptJobNames, CancellationToken cancellationToken)
     {
         var t = Ticks(finishedBefore);
         var list = states.ToList();
         var total = 0;
         while (true)
         {
-            var ids = await Jobs.Where(j => list.Contains(j.State) && j.FinishedAt < t).OrderBy(j => j.FinishedAt).Select(j => j.Id).Take(500).ToListAsync(cancellationToken);
+            var due = Jobs.Where(j => list.Contains(j.State) && j.FinishedAt < t);
+            if (onlyJobNames is not null)
+            {
+                var only = onlyJobNames.ToList();
+                due = due.Where(j => only.Contains(j.JobName));
+            }
+
+            if (exceptJobNames is { Count: > 0 })
+            {
+                var except = exceptJobNames.ToList();
+                due = due.Where(j => !except.Contains(j.JobName));
+            }
+
+            var ids = await due.OrderBy(j => j.FinishedAt).Select(j => j.Id).Take(500).ToListAsync(cancellationToken);
             if (ids.Count == 0)
             {
                 break;
             }
 
             total += await InTransactionAsync(() => DeleteJobsAsync(ids, cancellationToken), cancellationToken);
+        }
+
+        if (onlyJobNames is not null)
+        {
+            return total;
         }
 
         // ponytail: the SPI passes no "now" to the value and counter calls, so expired values and counters are collected here, with the retention delay.

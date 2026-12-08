@@ -16,6 +16,8 @@ override Cronlyn.FanOutBranchOptions.GetHashCode() -> int
 override Cronlyn.FanOutBranchOptions.ToString() -> string!
 static Cronlyn.CronlynCron.GetNextOccurrences(string! cron, string? timeZone, System.DateTimeOffset after, int count, string? recurringJobName = null) -> System.Collections.Generic.IReadOnlyList<System.DateTimeOffset>!
 static Cronlyn.CronlynCron.TryParse(string? cron, string? timeZone, out string? error) -> bool
+Cronlyn.JobBuilder.Retention.get -> System.TimeSpan?
+Cronlyn.JobBuilder.Retention.set -> void
 static Cronlyn.FanOutBranchOptions.operator !=(Cronlyn.FanOutBranchOptions? left, Cronlyn.FanOutBranchOptions? right) -> bool
 static Cronlyn.FanOutBranchOptions.operator ==(Cronlyn.FanOutBranchOptions? left, Cronlyn.FanOutBranchOptions? right) -> bool
 Cronlyn.JobBuilder.JobBuilder() -> void

@@ -56,7 +56,7 @@ Routes live under the API's path and a version, `/cronlyn/api/v1`. Each route ha
 | `POST /v1/jobs/retry` | `retry_jobs` | `jobs:write` | Runs again the finished jobs that match a filter; see [Bulk routes](#bulk-routes) |
 | `POST /v1/jobs/cancel` | `cancel_jobs` | `jobs:write` | Cancels the waiting and running jobs that match a filter |
 | `POST /v1/jobs/delete` | `delete_jobs` | `jobs:delete` | Deletes the jobs that match a filter |
-| `GET /v1/job-types` | `list_job_types` | `jobs:read` | The registered job types, whether they are exposed, and their payload's JSON schema |
+| `GET /v1/job-types` | `list_job_types` | `jobs:read` | The registered job types, whether they are exposed, their own retention and their payload's JSON schema |
 | `GET /v1/job-types/{name}/diagnosis` | `diagnose_job_type` | `jobs:read` | Why a job name has not run |
 | `GET /v1/recurring-jobs` | `list_recurring_jobs` | `jobs:read` | Lists the [recurring jobs](#recurring-jobs), ordered by name, a page at a time; `?jobName=` keeps one job type's |
 | `GET /v1/recurring-jobs/{name}` | `get_recurring_job` | `jobs:read` | One recurring job: job type, schedule, payload, source, pause, next due time |

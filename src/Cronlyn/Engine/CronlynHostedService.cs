@@ -118,6 +118,11 @@ internal sealed partial class CronlynHostedService(
         recurring.LoadDeclarations(); // an invalid declaration or calendar fails the start
         ResultDelivery.CheckClients(services, registry); // so does the client of a job that sends its result
         FileTriggers.CheckFolders(registry); // and the missing folder of a job that runs on files
+        if (registry.All.FirstOrDefault(j => j.Options.Retention <= TimeSpan.Zero) is { } keepsNothing) // and the retention of a job that keeps nothing
+        {
+            throw new InvalidOperationException($"{keepsNothing.Name}: Retention must be more than zero");
+        }
+
         if (options.Node.Queues is { Count: 0 })
         {
             throw new InvalidOperationException(
@@ -349,7 +354,15 @@ internal sealed partial class CronlynHostedService(
                 await alerts.CheckAsync(storage, now, cancellationToken);
                 if (now >= _nextPurge)
                 {
-                    await storage.PurgeFinishedJobsAsync(now - options.Retention, PurgedStates, cancellationToken);
+                    // The job types on the global retention first, so a failure of a job type's own purge cannot starve them; then one delete per distinct own retention.
+                    var own = registry.All.Where(j => j.Options.Retention is not null).ToList();
+                    await storage.PurgeFinishedJobsAsync(now - options.Retention, PurgedStates, null, [.. own.Select(j => j.Name)], cancellationToken);
+                    foreach (var group in own.GroupBy(j => j.Options.Retention!.Value))
+                    {
+                        // A retention longer than the clock's range (TimeSpan.MaxValue for "forever") cuts off at the earliest date.
+                        var cutoff = group.Key >= now - DateTimeOffset.MinValue ? DateTimeOffset.MinValue : now - group.Key;
+                        await storage.PurgeFinishedJobsAsync(cutoff, PurgedStates, [.. group.Select(j => j.Name)], null, cancellationToken);
+                    }
                     _nextPurge = now.AddDays(1);
                 }
             }
