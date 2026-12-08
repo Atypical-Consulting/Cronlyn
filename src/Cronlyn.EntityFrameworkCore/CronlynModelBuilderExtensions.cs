@@ -1,29 +1,45 @@
+using System.Text.RegularExpressions;
 using Cronlyn.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Microsoft.EntityFrameworkCore;
 
 /// <summary>Adds Cronlyn's tables to an EF Core model (<c>ApplyCronlynConfiguration</c>).</summary>
-public static class CronlynModelBuilderExtensions
+public static partial class CronlynModelBuilderExtensions
 {
-    internal const string Schema = "cronlyn";
-    internal const string Prefix = "cronlyn_";
+    // \z, not $: a trailing newline is not part of an identifier.
+    [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*\z", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex Identifier { get; }
 
     /// <summary>
     /// Adds the Cronlyn tables to the model: in the <c>cronlyn</c> schema, or with the <c>cronlyn_</c> prefix on providers without schemas
     /// (SQLite, MySQL). Your next migration creates them.
     /// </summary>
-    public static ModelBuilder ApplyCronlynConfiguration(this ModelBuilder modelBuilder)
+    public static ModelBuilder ApplyCronlynConfiguration(this ModelBuilder modelBuilder) => modelBuilder.ApplyCronlynConfiguration("cronlyn");
+
+    /// <summary>
+    /// Adds the Cronlyn tables to the model in the given schema, or with <c>{schema}_</c> as the table prefix on providers without schemas
+    /// (SQLite, MySQL). Your next migration creates them, or moves the tables of an existing database.
+    /// </summary>
+    /// <param name="modelBuilder">The model of your DbContext.</param>
+    /// <param name="schema">An identifier: letters, digits and underscores, starting with a letter or an underscore.</param>
+    /// <exception cref="ArgumentException"><paramref name="schema"/> is null, blank or not an identifier.</exception>
+    public static ModelBuilder ApplyCronlynConfiguration(this ModelBuilder modelBuilder, string schema)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
+        if (schema is null || !Identifier.IsMatch(schema))
+        {
+            throw new ArgumentException(
+                $"The Cronlyn schema '{schema}' is not an identifier: use letters, digits and underscores, starting with a letter or an underscore.", nameof(schema));
+        }
 
         // ponytail: the provider is recognized by the annotations its conventions put on the model before OnModelCreating
         // (SQL Server and Npgsql support schemas; SQLite and MySQL do not, and MySQL would read a schema as another database).
         var annotations = modelBuilder.Model.GetAnnotations().ToList();
         var sqlServer = annotations.Any(a => a.Name.StartsWith("SqlServer:", StringComparison.Ordinal));
         var schemas = sqlServer || annotations.Any(a => a.Name.StartsWith("Npgsql:", StringComparison.Ordinal));
-        var schema = schemas ? Schema : null;
-        var prefix = schemas ? "" : Prefix;
+        var tableSchema = schemas ? schema : null;
+        var prefix = schemas ? "" : schema + "_";
 
         // Tags compare exactly. SQL Server and MySQL compare text case-insensitively by default, so the tag columns get a binary collation
         // (PostgreSQL and SQLite already compare ordinally). MySQL leaves no annotation of its own: it is the provider with 64-character names.
@@ -34,7 +50,7 @@ public static class CronlynModelBuilderExtensions
         EntityTypeBuilder<T> Table<T>(string name) where T : class
         {
             var entity = modelBuilder.Entity<T>();
-            entity.ToTable(prefix + name, schema);
+            entity.ToTable(prefix + name, tableSchema);
             return entity;
         }
 

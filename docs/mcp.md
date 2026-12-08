@@ -138,6 +138,8 @@ Every call to a tool that changes something, and every refused call, is recorded
 
 When the security requires approval for an action such as `CronlynAction.Delete`, an agent's call to `delete_job` does not delete anything. It creates an approval request, shown in the dashboard, and the tool returns the request's id.
 
+[![An approval request in the dashboard, opened as the demo approver: what is asked, a comment field, and the Approve and Reject buttons.](images/dashboard-approval.webp)](images/dashboard-approval.webp)
+
 ```csharp
 cronlyn.AddSecurity(s =>
 {
@@ -161,6 +163,8 @@ Any other call with that `approvalRequestId` is refused with `CRN-APPROVAL-INVAL
 The agent never approves its own request, even when its identity has `approvals:decide`: see [Four-eyes approvals](security.md#four-eyes-approvals). The agent can follow its requests with `list_approvals`. Both calls are in the audit log.
 
 ## Failure diagnosis
+
+[![The execution sheet of a dead-lettered execution after Explain: the summary, the probable cause and the suggested fixes written from the attempts and the redacted logs.](images/dashboard-explain.webp)](images/dashboard-explain.webp)
 
 `explain_failure`, the dashboard's Explain button, and `IFailureExplainer` in code all return:
 

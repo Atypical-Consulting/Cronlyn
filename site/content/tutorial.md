@@ -76,6 +76,10 @@ It runs every night at 02:00 Brussels time, once per occurrence even with severa
 
 To run it now without waiting for 02:00, use **Trigger** on its dashboard page, or `TriggerRecurringAsync("nightly-report")` ([runtime changes](docs/scheduling.md#manage-recurring-jobs-at-runtime)).
 
+[![The Schedules page of the demo: the recurring jobs with their schedule in words, time zone and next run, among them nightly-report at 02:00 in Europe/Brussels.](../docs/images/dashboard-schedules.webp)](../docs/images/dashboard-schedules.webp)
+
+*The Schedules page, captured from the demo app (`samples/Cronlyn.Demo`), whose job names differ from this tutorial's.*
+
 ## 3. A job that fails and backs off
 
 Create `Jobs/SyncInvoices.cs`. It calls an API that is down, so every attempt throws:
@@ -127,6 +131,14 @@ curl -X POST http://localhost:5000/invoices/sync/eu
 ```
 
 Watch it in the dashboard: 5 attempts, with delays of about 2, 4, 8 and 16 seconds between them, then `DeadLettered`. Every attempt and its exception stay in storage. Click **Explain** for a summary, the probable cause and suggested fixes, then **Retry** once the API is back: the replay starts a fresh retry budget ([Execution and reliability](docs/execution.md#retries)).
+
+[![The Dead letters page of the demo: the dead-lettered executions by job, among them charge-legacy-gateway, with their state, error code and attempts.](../docs/images/dashboard-dead-letters.webp)](../docs/images/dashboard-dead-letters.webp)
+
+*Dead letters, captured from the demo app, where the failing job is `charge-legacy-gateway`.*
+
+[![The execution sheet of a dead-lettered execution after Explain: the summary, the probable cause and the suggested fixes, above the timeline of its failed attempts.](../docs/images/dashboard-explain.webp)](../docs/images/dashboard-explain.webp)
+
+*The execution sheet after **Explain**, captured from the demo app.*
 
 Delivery is at least once, so make jobs idempotent, for example by using `context.JobId` as a deduplication key in your own writes.
 
@@ -219,6 +231,10 @@ What you get ([LLM jobs](docs/llm-jobs.md)):
 - An HTTP 429 reschedules the job after `Retry-After` without counting as a retry.
 - The valid output is stored before `HandleOutputAsync` runs. If the handler throws and the job is retried, the stored output is reused and the provider is not called again.
 - Each attempt records `llm.input_tokens`, `llm.output_tokens`, `llm.model` and `llm.alias` in its metadata, visible in the dashboard.
+
+[![The LLM usage page of the demo: spend today, calls, tokens, spend per day, spend by model and the table of spend by job with summarize-ticket listed.](../docs/images/dashboard-llm-usage.webp)](../docs/images/dashboard-llm-usage.webp)
+
+*The LLM usage page, captured from the demo app.*
 
 ## 5. Protect the dashboard
 

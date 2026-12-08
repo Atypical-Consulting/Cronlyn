@@ -92,8 +92,11 @@ The analyzers ship inside the `Cronlyn` package.
 
 ## Defaults
 
+`new JobBuilder()` and `new JobBuilder<TPayload>()` are public so a test can apply a job's configuring delegate ([Test a job's options](testing.md#test-a-jobs-options)); a builder made that way has these defaults.
+
 | Setting | Default |
 | --- | --- |
+| EF Core table schema (`ApplyCronlynConfiguration`) | `cronlyn` (prefix `cronlyn_` on SQLite and MySQL); `ApplyCronlynConfiguration("ops")` replaces it, and a name that is not an identifier throws `ArgumentException` |
 | Retry policy | 5 attempts, exponential from 2 seconds, ±20% jitter, every exception retried |
 | Timeout | None |
 | Time-to-live | None |
