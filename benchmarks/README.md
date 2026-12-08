@@ -85,14 +85,14 @@ dotnet run -c Release --project benchmarks/Cronlyn.Benchmarks -- load provider=P
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `provider` | `PostgreSQL` | `PostgreSQL`, `SQL Server`, `MySQL` or `Redis` |
+| `provider` | `PostgreSQL` | `PostgreSQL`, `SQL Server`, `MySQL`, `Redis` or `SQLite` (a new file in the temp folder, WAL mode) |
 | `nodes` | 4 | node processes |
 | `workers` | 20 | workers per node (`Node.Workers`) |
 | `jobs` | 3000 | jobs to run |
 | `ms` | 10 | duration of each job |
 | `job` | `short` | `short` (no limit), `limited` (`MaxConcurrency = limit`), `keyed` (one at a time per key) |
 | `keys`, `limit` | | keys for `keyed` jobs; the limit of `limited` jobs (3) |
-| `mode` | `backlog` | `backlog`: enqueue every job, then start the nodes (throughput of a full queue). `live`: start the nodes, then enqueue (latency under load). |
+| `mode` | `backlog` | `backlog`: enqueue every job, then start the nodes (throughput of a full queue). `live`: start the nodes, then enqueue (latency under load). `fanout`: one fan-out of `jobs` branches into a merge job that takes counts (`FanInOutputs.Counts`, `AllComplete`), then start the nodes, until the merge job runs. |
 | `rcsi` | 0 | `1` turns on read committed snapshot isolation on the SQL Server database (the label gets `+rcsi`) |
 | `label` | `cronlyn` | name of the run in the results, for comparisons |
 | `worker` | the chaos worker | path of the worker executable or `.dll`; the chaos worker registers its DbContext with `AddDbContextPool`, as Cronlyn's docs show |
@@ -106,6 +106,12 @@ It measures from the nodes' ledgers (what really ran), not from the storage:
 - **duplicates**: jobs started more than once (0 without faults).
 
 Each run appends one JSON line to `benchmarks/results/load.jsonl` and one row to `benchmarks/results/load.md`.
+
+A `fanout` run prints one `FANOUT` line instead, and records nothing: `settled_s`, from the fan-out's enqueue to the start of its merge job; `enqueue_ms`, the time `EnqueueAsync` took to store the branches; `fanin_checks`, the executions of the fan-in check on every node; and `fanin_rows`, the job rows those executions read (the branches read once when the fan-out settles, when the merge job takes outputs or a branch failed). For example, 60,000 branches of 0 ms on SQLite with 2 nodes:
+
+```sh
+dotnet run -c Release --project benchmarks/Cronlyn.Benchmarks -- load provider=SQLite mode=fanout nodes=2 jobs=60000 ms=0 timeout=3000
+```
 
 ### Load results
 

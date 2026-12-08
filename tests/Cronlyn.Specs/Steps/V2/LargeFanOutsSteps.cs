@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text;
+using System.Text.Json;
 using Cronlyn.Storage;
 using Cronlyn.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,10 +19,16 @@ public sealed class LargeFanOutsSteps(CronlynTestContext context, V2Scenario sce
     private RowCountingStorage? _rows;
     private int _count;
     private string _merge = "merge-results";
+    private FanInOutputs _outputs;
+    private readonly List<Page<FanOutBranch>> _pages = [];
 
     [Given(@"^a fan-out of ""process-batch"" over ([\d,]+) batches into ""(merge-results|count-results)"" with the policy ""([^""]+)""$")]
-    public void GivenAFanOut(string count, string merge, string policy)
+    public void GivenAFanOut(string count, string merge, string policy) => GivenAFanOut(count, merge, policy, nameof(FanInOutputs.Results));
+
+    [Given(@"^a fan-out of ""process-batch"" over ([\d,]+) batches into ""(merge-results|count-results)"" with the policy ""([^""]+)"" and the outputs ""([^""]+)""$")]
+    public void GivenAFanOut(string count, string merge, string policy, string outputs)
     {
+        _outputs = Enum.Parse<FanInOutputs>(outputs);
         _count = Number(count);
         _merge = merge;
         scenario.FanInPolicy = Enum.Parse<FanInPolicy>(policy);
@@ -36,7 +44,8 @@ public sealed class LargeFanOutsSteps(CronlynTestContext context, V2Scenario sce
             .AddFanOut()
             .UseMiddleware<FanInRowsMiddleware>()
             .AddJob<ProcessBatch, CatalogBatch, BatchOutput>("process-batch", job => job.Retry = RetryPolicy.Exponential(2, scenario.FanOut.RetryDelay))
-            .AddJob<MergeResults, BatchOutput?[]>("merge-results"));
+            .AddJob<MergeResults, BatchOutput?[]>("merge-results")
+            .AddJob<CountResults, FanOutCounts>("count-results"));
     }
 
     [When(@"^all (\d{1,3}(?:,\d{3})+) batch jobs succeed within the same second$")]
@@ -49,6 +58,29 @@ public sealed class LargeFanOutsSteps(CronlynTestContext context, V2Scenario sce
         context.Clock.GetUtcNow().ShouldBe(start);
         scenario.FanOut.Batches.Distinct().Count().ShouldBe(_count);
         await context.RunPendingAsync(TimeSpan.FromMinutes(5));
+    }
+
+    [When(@"^all (\d{1,3}(?:,\d{3})+) batch jobs succeed$")]
+    [Given(@"^all (\d{1,3}(?:,\d{3})+) batch jobs succeeded$")]
+    public async Task WhenAllBatchJobsSucceed(string count)
+    {
+        Number(count).ShouldBe(_count);
+        await StartAsync();
+        await context.RunPendingAsync(TimeSpan.FromMinutes(5));
+        scenario.FanOut.Batches.Distinct().Count().ShouldBe(_count);
+    }
+
+    [When(@"^its branches are read in pages of ([\d,]+)$")]
+    public async Task WhenItsBranchesAreReadInPagesOf(string size)
+    {
+        string? cursor = null;
+        do
+        {
+            var page = await FanOuts.GetBranchesAsync(scenario.FanOutId!.Value, cursor, Number(size));
+            _pages.Add(page);
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
     }
 
     [When(@"^batch (\d+) succeeds$")]
@@ -83,6 +115,31 @@ public sealed class LargeFanOutsSteps(CronlynTestContext context, V2Scenario sce
 
     [Then(@"^""merge-results"" runs once$")]
     public void ThenMergeResultsRunsOnce() => scenario.FanOut.Merges.ShouldHaveSingleItem().Length.ShouldBe(_count);
+
+    [Then(@"^""count-results"" runs once with ([\d,]+) succeeded and (\d+) failed for that fan-out$")]
+    public void ThenCountResultsRunsOnceWith(string succeeded, int failed)
+        => scenario.FanOut.Counts.ShouldHaveSingleItem().ShouldBe(new FanOutCounts(scenario.FanOutId!.Value, Number(succeeded), failed));
+
+    [Then(@"^its payload is shorter than (\d+) bytes$")]
+    public async Task ThenItsPayloadIsShorterThan(int bytes)
+    {
+        var merge = (await context.SharedInMemoryStorage.GetJobAsync((await StatusAsync()).MergeJobId!.Value)).ShouldNotBeNull();
+        Encoding.UTF8.GetByteCount(merge.Payload.ShouldNotBeNull()).ShouldBeLessThan(bytes);
+    }
+
+    [Then(@"^(\d+) pages are returned$")]
+    public void ThenPagesAreReturned(int count) => _pages.Count.ShouldBe(count);
+
+    [Then(@"^the first page holds batches (\d+) to ([\d,]+) with their outputs$")]
+    public async Task ThenTheFirstPageHoldsBatches(int first, string last)
+    {
+        var branches = (await StatusAsync()).Branches;
+        var expected = Enumerable.Range(first, Number(last) - first + 1).ToList();
+        var page = _pages[0].Items;
+        page.Select(b => b.JobId).ShouldBe(expected.Select(n => branches[n - 1]));
+        page.ShouldAllBe(b => b.State == JobState.Succeeded);
+        page.Select(b => JsonSerializer.Deserialize<BatchOutput>(b.Result!, JsonSerializerOptions.Web)).ShouldBe(expected.Select(n => new BatchOutput(n, 100 + n)));
+    }
 
     [Then(@"^the fan-in check read (\d+) job rows$")]
     public void ThenTheFanInCheckReadJobRows(int rows) => _rows.ShouldNotBeNull().Rows.ShouldBe(rows);
@@ -122,7 +179,9 @@ public sealed class LargeFanOutsSteps(CronlynTestContext context, V2Scenario sce
     {
         await context.EnsureStartedAsync();
         var fanOut = FanOuts.FanOut<ProcessBatch>(Enumerable.Range(1, _count).Select(i => new CatalogBatch(i)));
-        scenario.FanOutId = await fanOut.FanIn<MergeResults>(scenario.FanInPolicy).EnqueueAsync();
+        scenario.FanOutId = await (_merge == "count-results"
+            ? fanOut.FanIn<CountResults>(scenario.FanInPolicy, _outputs)
+            : fanOut.FanIn<MergeResults>(scenario.FanInPolicy, _outputs)).EnqueueAsync();
     }
 
     private async Task<FanOutStatus> StatusAsync() => (await FanOuts.GetAsync(scenario.FanOutId!.Value)).ShouldNotBeNull();
@@ -131,6 +190,16 @@ public sealed class LargeFanOutsSteps(CronlynTestContext context, V2Scenario sce
         => (await context.SharedInMemoryStorage.GetJobAsync((await StatusAsync()).Branches[batch - 1])).ShouldNotBeNull();
 
     private static int Number(string text) => int.Parse(text, NumberStyles.AllowThousands, CultureInfo.InvariantCulture);
+}
+
+/// <summary>"count-results": records the counts it receives.</summary>
+public sealed class CountResults(FanOutRecorder recorder) : IJob<FanOutCounts>
+{
+    public Task ExecuteAsync(FanOutCounts payload, JobContext context, CancellationToken cancellationToken)
+    {
+        recorder.Counts.Enqueue(payload);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>Sets <see cref="RowCountingStorage.Counting"/> for the executions of the fan-in check only.</summary>

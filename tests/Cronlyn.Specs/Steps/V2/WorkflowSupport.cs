@@ -244,4 +244,6 @@ public sealed class FanOutRecorder
     public ConcurrentQueue<int> Batches { get; } = new();
 
     public ConcurrentQueue<BatchOutput?[]> Merges { get; } = new();
+
+    public ConcurrentQueue<FanOutCounts> Counts { get; } = new();
 }
