@@ -116,6 +116,12 @@ Feature: Observability
     Then the counter "cronlyn.jobs.misfired" has counted 2 for "hourly-sync"
     And while its catch-up run executes, the up-down counter "cronlyn.jobs.running" reports 1 for "hourly-sync"
 
+  Scenario: Count every missed occurrence when RunOnce runs the on-time one
+    Given "hourly-sync" runs with cron "0 * * * *"
+    And no node was up from 2026-12-04T10:05:00Z to 2026-12-04T13:00:30Z
+    When a node starts at 2026-12-04T13:00:30Z
+    Then the counter "cronlyn.jobs.misfired" has counted 2 for "hourly-sync"
+
   Scenario: Time every storage call, and trace those made inside a trace
     Given a request span is current
     When "send-welcome-email" is enqueued and runs
