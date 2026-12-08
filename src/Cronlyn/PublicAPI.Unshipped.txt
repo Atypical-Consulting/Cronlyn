@@ -1,1 +1,3 @@
 #nullable enable
+Cronlyn.CronlynSecurityBuilder.KeepLocalDashboard.get -> bool
+Cronlyn.CronlynSecurityBuilder.KeepLocalDashboard.set -> void

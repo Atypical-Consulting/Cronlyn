@@ -30,7 +30,7 @@ internal sealed class DashboardActions(
 {
     public const string Source = "dashboard";
 
-    /// <summary>What a local request can do while <c>cronlyn.Security</c> is not configured: the endpoint already refused remote ones.</summary>
+    /// <summary>What a local request can do while <c>cronlyn.Security</c> is not configured, or keeps the local dashboard: the endpoint already refused remote ones.</summary>
     private const CronlynPermissions LocalPermissions =
         CronlynPermissions.JobsRead | CronlynPermissions.JobsWrite | CronlynPermissions.JobsDelete | CronlynPermissions.AuditRead;
 
@@ -41,7 +41,7 @@ internal sealed class DashboardActions(
     public async Task<(ClaimsPrincipal User, CronlynPermissions Permissions)> AccessAsync()
     {
         var user = await UserAsync();
-        return (user, authorization.GetPermissions(user) | (authorization.IsConfigured ? CronlynPermissions.None : LocalPermissions));
+        return (user, authorization.GetPermissions(user) | (authorization.IsConfigured && !authorization.KeepLocalDashboard ? CronlynPermissions.None : LocalPermissions));
     }
 
     /// <summary>Whether <paramref name="access"/> allows <paramref name="action"/> on <paramref name="job"/>: the same check as the actions below.</summary>
