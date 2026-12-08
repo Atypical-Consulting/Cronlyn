@@ -1,3 +1,6 @@
 #nullable enable
 Cronlyn.CronlynSecurityBuilder.KeepLocalDashboard.get -> bool
 Cronlyn.CronlynSecurityBuilder.KeepLocalDashboard.set -> void
+Cronlyn.CronlynCron
+static Cronlyn.CronlynCron.GetNextOccurrences(string! cron, string? timeZone, System.DateTimeOffset after, int count, string? recurringJobName = null) -> System.Collections.Generic.IReadOnlyList<System.DateTimeOffset>!
+static Cronlyn.CronlynCron.TryParse(string? cron, string? timeZone, out string? error) -> bool
