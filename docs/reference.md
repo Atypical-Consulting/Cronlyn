@@ -166,6 +166,7 @@ The analyzers ship inside the `Cronlyn` package.
 | API key scheme | `CronlynApiKey`; keys in `Authorization: Bearer` or `X-Api-Key`, accepted by the MCP endpoint and the HTTP API; audit actor `api-key:<name>` |
 | Audit sources | `code`, `dashboard`, `mcp`, `api`, `webhook` |
 | OIDC preset cookie | `cronlyn.<scheme>`, HTTP-only, `SameSite=Lax`, 8 hours, sliding |
+| Local dashboard next to API keys (`s.KeepLocalDashboard`) | `false`; `true` keeps the local-only dashboard with every job action and the audit log when `AddSecurity` is configured; with `AddOidc`, startup fails with `KeepLocalDashboard cannot be combined with a dashboard sign-in` |
 | Open dashboard revalidation (`s.DashboardRevalidationInterval`) | The sign-in cookie's expiry on every action; `RevalidateDashboardUser` checks every 1 minute |
 | Approving your own approval request | Refused (four-eyes), whatever your permissions |
 | Approval timeout | None: a request without a timeout never expires |
