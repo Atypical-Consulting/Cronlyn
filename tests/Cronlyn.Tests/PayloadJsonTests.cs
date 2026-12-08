@@ -126,4 +126,27 @@ public class PayloadJsonTests
         generated.ShouldContain("""[global::System.Obsolete("Use AddPipelineJob; AddPipelineJobJob will be removed in a later version.")]""");
         generated.ShouldContain("AddPipelineJobJob(this");
     }
+
+    [Fact]
+    public void A_forwarder_is_dropped_when_another_job_owns_the_doubled_name()
+    {
+        var (diagnostics, generated) = InProcessGenerator.Run("""
+            using System.Threading;
+            using System.Threading.Tasks;
+            namespace Good;
+            [Cronlyn.CronlynJob("foo")]
+            public sealed class FooJob : Cronlyn.IJob
+            {
+                public Task ExecuteAsync(Cronlyn.JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+            }
+            [Cronlyn.CronlynJob("foo-job")]
+            public sealed class FooJobJob : Cronlyn.IJob
+            {
+                public Task ExecuteAsync(Cronlyn.JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+            }
+            """);
+        diagnostics.ShouldNotContain(d => d.Id == "CRN002");
+        generated.Split("AddFooJobJob(this").Length.ShouldBe(2);
+        generated.ShouldNotContain("Use AddFooJob;");
+    }
 }

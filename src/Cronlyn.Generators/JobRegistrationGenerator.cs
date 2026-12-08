@@ -105,6 +105,7 @@ public sealed class JobRegistrationGenerator : IIncrementalGenerator
         }
 
         var methods = new StringBuilder();
+        var taken = new System.Collections.Generic.HashSet<string>(registered.Select(j => MethodName(j.ClassName)), System.StringComparer.Ordinal);
         foreach (var job in registered)
         {
             var method = MethodName(job.ClassName);
@@ -114,7 +115,7 @@ public sealed class JobRegistrationGenerator : IIncrementalGenerator
             {
                 methods.Append($"        public static global::Cronlyn.CronlynBuilder {method}(this global::Cronlyn.CronlynBuilder builder, global::System.Action<global::Cronlyn.JobBuilder>? configure = null)\n");
                 methods.Append($"            => builder.AddJob<{job.TypeName}>({name}, configure);\n");
-                AppendForwarder(methods, job.ClassName, "global::Cronlyn.JobBuilder");
+                AppendForwarder(methods, taken, job.ClassName, "global::Cronlyn.JobBuilder");
                 continue;
             }
 
@@ -124,7 +125,7 @@ public sealed class JobRegistrationGenerator : IIncrementalGenerator
                 : $"global::Cronlyn.Generated.CronlynJsonMetadata.Get<{job.PayloadType}>(), global::Cronlyn.Generated.CronlynJsonMetadata.Get<{job.ResultType}>()";
             methods.Append($"        public static global::Cronlyn.CronlynBuilder {method}(this global::Cronlyn.CronlynBuilder builder, global::System.Action<global::Cronlyn.JobBuilder<{job.PayloadType}>>? configure = null)\n");
             methods.Append($"            => builder.AddJob<{arguments}>({name}, {metadata}, configure);\n");
-            AppendForwarder(methods, job.ClassName, $"global::Cronlyn.JobBuilder<{job.PayloadType}>");
+            AppendForwarder(methods, taken, job.ClassName, $"global::Cronlyn.JobBuilder<{job.PayloadType}>");
         }
 
         var types = registered.SelectMany(j => j.JsonTypes).GroupBy(t => t.TypeName, System.StringComparer.Ordinal).Select(g => g.First()).ToList();
@@ -171,11 +172,12 @@ public sealed class JobRegistrationGenerator : IIncrementalGenerator
         => className.Length > 3 && className.EndsWith("Job", System.StringComparison.Ordinal) ? $"Add{className}" : $"Add{className}Job";
 
     // Before 0.4 every class got Add{ClassName}Job; keep that name callable for one release, pointing at the new one.
-    private static void AppendForwarder(StringBuilder methods, string className, string builderType)
+    private static void AppendForwarder(StringBuilder methods, System.Collections.Generic.HashSet<string> taken, string className, string builderType)
     {
         var method = MethodName(className);
         var old = $"Add{className}Job";
-        if (method == old)
+        // No forwarder when the old name is a real method of another job (FooJob and FooJobJob): that one wins.
+        if (method == old || taken.Contains(old))
         {
             return;
         }
