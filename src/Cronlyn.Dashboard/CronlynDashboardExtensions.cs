@@ -55,7 +55,7 @@ namespace Microsoft.AspNetCore.Builder
     {
         /// <summary>
         /// Maps the dashboard at <paramref name="path"/>. With <c>cronlyn.AddSecurity(...)</c>, it needs an authenticated user with
-        /// <c>jobs:read</c>; without, it answers local requests only.
+        /// <c>jobs:read</c>; without, or with <c>KeepLocalDashboard</c>, it answers local requests only.
         /// </summary>
         /// <exception cref="InvalidOperationException">Cronlyn, or its dashboard (<c>cronlyn.AddDashboard()</c>), is not registered.</exception>
         public static IEndpointConventionBuilder MapCronlynDashboard(this IEndpointRouteBuilder endpoints, string path = "/cronlyn")
@@ -81,7 +81,12 @@ namespace Microsoft.AspNetCore.Builder
             group.MapRazorComponents<App>().AddInteractiveServerRenderMode().DisableAntiforgery();
 
             var authorization = endpoints.ServiceProvider.GetRequiredService<CronlynAuthorization>();
-            if (authorization.IsConfigured)
+            if (authorization is { KeepLocalDashboard: true, DashboardSchemes.Count: > 0 })
+            {
+                throw new InvalidOperationException("KeepLocalDashboard cannot be combined with a dashboard sign-in");
+            }
+
+            if (authorization.IsConfigured && !authorization.KeepLocalDashboard)
             {
                 // Never the local-only shortcut once Security is configured, whatever address the request comes from.
                 var policy = new AuthorizationPolicyBuilder([.. authorization.DashboardSchemes])
@@ -92,6 +97,7 @@ namespace Microsoft.AspNetCore.Builder
             }
             else
             {
+                // KeepLocalDashboard lands here too: the endpoint admits local requests only, whatever the permission model says.
                 ((IEndpointConventionBuilder)group).Add(endpoint =>
                 {
                     if (endpoint.RequestDelegate is { } next)

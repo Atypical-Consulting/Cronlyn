@@ -73,6 +73,8 @@ Without `cronlyn.AddSecurity(...)`, Cronlyn behaves as it always has:
 
 Once `AddSecurity` is called, nothing is implicit: a signed-in user who matches no rule can do nothing. To keep approvers in their usual role, map it: `s.MapRole("CronlynApprover", CronlynPermissions.ApprovalsDecide)`.
 
+A local app with no sign-in of its own that adds an API key for an agent would lose its dashboard to the table's second column. `s.KeepLocalDashboard = true` (default `false`) keeps the dashboard answering [local requests](dashboard.md#authorization) with every job action and the audit log, as without `AddSecurity`; remote requests still get HTTP 403. The MCP endpoint and the HTTP API keep their own authentication: a local request without a key has no permission there. Combining it with a dashboard sign-in (`AddOidc`) stops the app at startup with `KeepLocalDashboard cannot be combined with a dashboard sign-in`.
+
 ## API keys
 
 `AddApiKeys` (in `Cronlyn.Api`, which `Cronlyn.Mcp` references) lets agents, CI pipelines and scripts call the MCP endpoint and the [HTTP API](api.md) with a key. Each key has a name, the SHA-256 of the key (never the key itself) and its permissions:
