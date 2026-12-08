@@ -65,6 +65,7 @@ public static class CronlynServiceCollectionExtensions
         if (!isClient)
         {
             services.AddHostedService(sp => sp.GetRequiredService<CronlynHostedService>());
+            services.TryAddSingleton<ICronlynNode>(sp => sp.GetRequiredService<CronlynHostedService>());
         }
 
         return services;

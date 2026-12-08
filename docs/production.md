@@ -17,6 +17,7 @@ Go through this page before the first deploy, and again when you add nodes. Each
 - **Size the workers.** `cronlyn.Node.Workers` defaults to 5 per processor, at most 20. Each running job holds one.
 - **Split the work if needed.** Use [node roles](storage-and-clustering.md#node-roles) to keep heavy jobs off web nodes, and [queues per node](storage-and-clustering.md#queues-per-node) to dedicate nodes to a queue. An application that only enqueues runs in [client mode](storage-and-clustering.md#client-mode).
 - **Know the dead-node delay.** A node silent for 60 seconds (`cronlyn.NodeTimeout`) is marked `Dead` and its jobs run again elsewhere. A shorter delay recovers faster and risks releasing the jobs of a node that is only slow.
+- **Report this node from a status endpoint.** `ICronlynNode.IsRunning` and `NodeId` answer for this process; `GetNodesAsync` lists every node, and reads a node whose scheduler died as `Active` until the dead-node delay passes. See [The current node](storage-and-clustering.md#the-current-node).
 - **Give jobs time to finish on shutdown.** Running jobs get the host's `HostOptions.ShutdownTimeout`, then are cancelled and released to another node. Raise it if your jobs run longer than the default; see [Graceful shutdown](execution.md#graceful-shutdown).
 
 ## Jobs
@@ -25,7 +26,7 @@ Go through this page before the first deploy, and again when you add nodes. Each
 - **Set a timeout on jobs that call the network**, and pass the `CancellationToken` to every async call; analyzer `CRN020` points at the calls that do not. See [Timeouts](execution.md#timeouts).
 - **Review the retry policy.** The default is 5 attempts, exponential from 2 seconds with ±20% jitter, every exception retried. Mark the exceptions that cannot succeed with `DoNotRetry<T>()`, so they dead-letter at once; see [Retries](execution.md#retries).
 - **Give every recurring schedule a time zone.** Without one, it runs in UTC; see [Time zones and daylight saving time](scheduling.md#time-zones-and-daylight-saving-time).
-- **Choose the misfire and overlap policies.** By default a late occurrence runs once (`RunOnce`) and an occurrence that finds the previous run still going is skipped (`Skip`); see [Misfires](scheduling.md#misfires) and [Overlapping runs](scheduling.md#overlapping-runs).
+- **Choose the misfire and overlap policies.** By default a downtime gets one catch-up run, none when an occurrence is due within the threshold (`RunOnce`), and an occurrence that finds the previous run still going is skipped (`Skip`); see [Misfires](scheduling.md#misfires) and [Overlapping runs](scheduling.md#overlapping-runs).
 - **Limit what calls a scarce resource** with [concurrency limits](execution.md#concurrency-limits) and [rate limits](execution.md#rate-limits).
 
 ## Security

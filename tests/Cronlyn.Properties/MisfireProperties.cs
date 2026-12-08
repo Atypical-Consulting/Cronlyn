@@ -27,7 +27,7 @@ public class MisfireProperties
             var expected = policy switch
             {
                 MisfirePolicy.Skip => onTime,
-                MisfirePolicy.RunOnce => Math.Min(late, 1) + onTime,
+                MisfirePolicy.RunOnce => onTime > 0 ? onTime : Math.Min(late, 1),
                 _ => due.Count,
             };
 

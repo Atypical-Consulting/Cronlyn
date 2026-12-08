@@ -31,7 +31,7 @@ internal sealed partial class CronlynHostedService(
     JobEvents events,
     Throughput throughput,
     AlertMonitor alerts,
-    RecurringEngine recurring) : IHostedService
+    RecurringEngine recurring) : IHostedService, ICronlynNode
 {
     internal static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
 
@@ -52,6 +52,8 @@ internal sealed partial class CronlynHostedService(
     private Task? _stop;
     private volatile bool _started;
     private volatile bool _stopping;
+    private volatile bool _stopRequested;
+    private CancellationTokenSource? _stopToken; // cancelled by the token of any StopAsync caller, so a later host shutdown can cut a stop an earlier caller started
     private bool _seeded;
     private DateTimeOffset _startedAt;
     private DateTimeOffset? _lastHeartbeat;
@@ -80,7 +82,11 @@ internal sealed partial class CronlynHostedService(
         .Where(j => j.Options.MaxConcurrency is not null || j.Options.MaxConcurrencyPerKey is not null)
         .ToDictionary(j => j.Name, j => new ConcurrencyLimit(j.Options.MaxConcurrency, j.Options.MaxConcurrencyPerKey), StringComparer.Ordinal);
 
-    private string NodeId => options.Node.Name;
+    /// <inheritdoc />
+    public string NodeId => options.Node.Name;
+
+    /// <inheritdoc />
+    public bool IsRunning => _started && !_stopRequested;
 
     /// <summary>True once shutdown began: the node picks up no new job.</summary>
     internal bool IsStopping => _stopping;
@@ -101,6 +107,14 @@ internal sealed partial class CronlynHostedService(
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        lock (_stopLoop)
+        {
+            if (_stop is not null)
+            {
+                return; // ICronlynNode.StopAsync came first: this node never claims a job
+            }
+        }
+
         recurring.LoadDeclarations(); // an invalid declaration or calendar fails the start
         ResultDelivery.CheckClients(services, registry); // so does the client of a job that sends its result
         FileTriggers.CheckFolders(registry); // and the missing folder of a job that runs on files
@@ -127,7 +141,34 @@ internal sealed partial class CronlynHostedService(
             Log.SeedFailed(logger, redactor.ForLogs(exception));
         }
 
-        _started = true;
+        var stoppedDuringStart = false;
+        lock (_stopLoop)
+        {
+            if (_stop is not null)
+            {
+                stoppedDuringStart = true; // StopAsync ran while the storage answered: the node does not start, but it was registered above
+            }
+            else
+            {
+                _started = true;
+            }
+        }
+
+        if (stoppedDuringStart)
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<IJobStorage>().StopNodeAsync(NodeId, timeProvider.GetUtcNow(), CancellationToken.None);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                Log.NodeStopNotRecorded(logger, redactor.ForLogs(exception), NodeId);
+            }
+
+            return;
+        }
+
         CronlynTelemetry.Nodes[this] = 0;
         using (ExecutionContext.SuppressFlow())
         {
@@ -140,7 +181,14 @@ internal sealed partial class CronlynHostedService(
     {
         lock (_stopLoop)
         {
-            return _stop ??= _started ? StopCoreAsync(cancellationToken) : Task.CompletedTask;
+            _stopRequested = true;
+            _stopToken ??= new CancellationTokenSource();
+            if (cancellationToken.CanBeCanceled)
+            {
+                cancellationToken.Register(static source => ((CancellationTokenSource)source!).Cancel(), _stopToken);
+            }
+
+            return _stop ??= _started ? StopCoreAsync(_stopToken.Token) : Task.CompletedTask;
         }
     }
 

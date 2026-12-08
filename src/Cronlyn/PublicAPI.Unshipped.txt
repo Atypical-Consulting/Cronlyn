@@ -43,3 +43,7 @@ override Cronlyn.RetryPolicyContext.GetHashCode() -> int
 override Cronlyn.RetryPolicyContext.ToString() -> string!
 static Cronlyn.RetryPolicyContext.operator !=(Cronlyn.RetryPolicyContext? left, Cronlyn.RetryPolicyContext? right) -> bool
 static Cronlyn.RetryPolicyContext.operator ==(Cronlyn.RetryPolicyContext? left, Cronlyn.RetryPolicyContext? right) -> bool
+Cronlyn.ICronlynNode
+Cronlyn.ICronlynNode.IsRunning.get -> bool
+Cronlyn.ICronlynNode.NodeId.get -> string!
+Cronlyn.ICronlynNode.StopAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!

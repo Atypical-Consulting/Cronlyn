@@ -63,6 +63,14 @@ The analyzers ship inside the `Cronlyn` package.
 | `CronlynCron.TryParse(cron, timeZone, out error)` | Validates a cron expression and an IANA time zone with no host; never throws. See [Validate and preview a cron expression](scheduling.md#validate-and-preview-a-cron-expression) |
 | `CronlynCron.GetNextOccurrences(cron, timeZone, after, count, recurringJobName)` | The next 1 to 100 occurrences strictly after `after`, in the schedule's local offset, without calendars; `recurringJobName` is required for an `H` expression |
 
+## Current node
+
+| Member | Behavior |
+| --- | --- |
+| `ICronlynNode.NodeId` | The `Node.Name` the node writes to storage |
+| `ICronlynNode.IsRunning` | `true` from the end of the host's start until the node begins to stop |
+| `ICronlynNode.StopAsync(cancellationToken)` | Stops this node alone, idempotent; there is no restart. Registered by `AddCronlyn`, not by `AddCronlynClient`. See [The current node](storage-and-clustering.md#the-current-node) |
+
 ## Telemetry names
 
 | Kind | Name |
