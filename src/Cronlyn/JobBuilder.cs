@@ -10,7 +10,11 @@ public class JobBuilder
     /// <summary>Adds a role the job's nodes need (<see cref="JobBuilderExtensions.RequireRole{T}"/>).</summary>
     internal void AddRole(string role) => _roles.Add(role);
 
-    internal JobBuilder()
+    /// <summary>
+    /// Creates a builder with the default options, to unit-test a job's configuring delegate; it registers nothing and is not
+    /// validated until a delegate is passed to registration.
+    /// </summary>
+    public JobBuilder()
     {
     }
 
@@ -295,7 +299,11 @@ public static class JobBuilderExtensions
 /// <summary>The options of a job that takes a <typeparamref name="TPayload"/>.</summary>
 public sealed class JobBuilder<TPayload> : JobBuilder
 {
-    internal JobBuilder()
+    /// <summary>
+    /// Creates a builder with the default options, to unit-test a job's configuring delegate; it registers nothing and is not
+    /// validated until a delegate is passed to registration.
+    /// </summary>
+    public JobBuilder()
     {
     }
 

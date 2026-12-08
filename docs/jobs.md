@@ -27,7 +27,7 @@ Two jobs with the same name fail the build with `CRN001: Duplicate job name 'sen
 
 ## Registration
 
-The source generator creates one `Add<ClassName>Job` method per job on the Cronlyn builder: `SendWelcomeEmail` gets `AddSendWelcomeEmailJob`. A class name that already ends in `Job` gets the suffix once: `PipelineJob` gets `AddPipelineJob`, not `AddPipelineJobJob`. A class named exactly `Job` keeps `AddJobJob`, because `AddJob` is the builder's own method. A job can be a class or a record class. Two job classes whose methods would have the same name fail the build with `CRN002`, whether they share a class name in different namespaces or are `Pipeline` and `PipelineJob`: give them different class names.
+The source generator creates one `Add<ClassName>Job` method per job on the Cronlyn builder: `SendWelcomeEmail` gets `AddSendWelcomeEmailJob`. A class name that already ends in `Job` gets the suffix once: `PipelineJob` gets `AddPipelineJob`, not `AddPipelineJobJob`. A class named exactly `Job` keeps `AddJobJob`, because `AddJob` is the builder's own method. Enqueueing a job class that is not registered fails with the same name in its hint: `PipelineJob is not registered. Call cronlyn.AddPipelineJob().` A job can be a class or a record class. Two job classes whose methods would have the same name fail the build with `CRN002`, whether they share a class name in different namespaces or are `Pipeline` and `PipelineJob`: give them different class names.
 
 ```csharp
 builder.Services.AddCronlyn(cronlyn =>
@@ -41,7 +41,7 @@ builder.Services.AddCronlyn(cronlyn =>
 });
 ```
 
-The optional delegate sets the job's options: its recurring schedules, calendars, overlap and misfire policies ([Scheduling](scheduling.md)), retries, timeout, queue, concurrency and time-to-live ([Execution and reliability](execution.md)), node role ([Storage and clustering](storage-and-clustering.md#node-roles)), and its health rules and alerts ([Alerts](alerts.md)).
+The optional delegate sets the job's options: its recurring schedules, calendars, overlap and misfire policies ([Scheduling](scheduling.md)), retries, timeout, queue, concurrency and time-to-live ([Execution and reliability](execution.md)), node role ([Storage and clustering](storage-and-clustering.md#node-roles)), and its health rules and alerts ([Alerts](alerts.md)). To unit-test the options a delegate sets, see [Test a job's options](testing.md#test-a-jobs-options).
 
 ## Dependency injection
 

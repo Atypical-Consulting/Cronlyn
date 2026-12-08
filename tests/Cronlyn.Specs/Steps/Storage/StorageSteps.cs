@@ -20,6 +20,8 @@ public sealed class StorageSteps(CronlynTestContext context)
 
     private DbContextOptions<CronlynTestDbContext>? _designOptions;
     private IReadOnlyList<MigrationOperation> _migration = [];
+    private Exception? _buildException;
+    private string _designProvider = "";
     private AsyncServiceScope? _scope;
     private IDbContextTransaction? _transaction;
 
@@ -29,7 +31,8 @@ public sealed class StorageSteps(CronlynTestContext context)
     /// <param name="context">The scenario.</param>
     /// <param name="provider">A provider name of the features.</param>
     /// <param name="pooled">Registers the EF Core DbContext with <c>AddDbContextPool</c> instead of <c>AddDbContext</c>.</param>
-    public static async Task UseProviderAsync(CronlynTestContext context, string provider, bool pooled = false)
+    /// <param name="inOpsSchema">Uses <see cref="CronlynOpsTestDbContext"/>, whose model calls <c>ApplyCronlynConfiguration("ops")</c>.</param>
+    public static async Task UseProviderAsync(CronlynTestContext context, string provider, bool pooled = false, bool inOpsSchema = false)
     {
         switch (provider)
         {
@@ -48,7 +51,14 @@ public sealed class StorageSteps(CronlynTestContext context)
         }
 
         var configure = await TestDatabases.ConfigureAsync(provider);
-        await TestDatabases.CreateTablesAsync(configure);
+        await TestDatabases.CreateTablesAsync(configure, inOpsSchema);
+        if (inOpsSchema)
+        {
+            context.Storage = c => c.UseEntityFrameworkCore<CronlynOpsTestDbContext>();
+            context.ServiceConfiguration.Add(services => services.AddDbContext<CronlynOpsTestDbContext>(configure));
+            return;
+        }
+
         context.Storage = c => c.UseEntityFrameworkCore<CronlynTestDbContext>();
         context.ServiceConfiguration.Add(services => _ = pooled
             ? services.AddDbContextPool<CronlynTestDbContext>(configure)
@@ -114,6 +124,7 @@ public sealed class StorageSteps(CronlynTestContext context)
             _ => options.UseMySQL("Server=localhost;Database=app"),
         };
         _designOptions = options.Options;
+        _designProvider = provider;
     }
 
     /// <summary>The test DbContext calls it in <c>OnModelCreating</c>; this computes what the next migration contains, as <c>dotnet ef migrations add</c> does.</summary>
@@ -123,6 +134,44 @@ public sealed class StorageSteps(CronlynTestContext context)
         using var db = new CronlynTestDbContext(_designOptions!);
         var model = db.GetService<IDesignTimeModel>().Model;
         _migration = db.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel());
+    }
+
+    [When(@"^I call modelBuilder\.ApplyCronlynConfiguration\(""([^""]*)""\)$")]
+    public void WhenICallApplyCronlynConfigurationWithASchema(string schema)
+    {
+        try
+        {
+            var options = new DbContextOptionsBuilder<CronlynSchemaTestDbContext>();
+            _ = _designProvider switch
+            {
+                "PostgreSQL" => options.UseNpgsql("Host=localhost;Database=app"),
+                "SQL Server" => options.UseSqlServer("Server=localhost;Database=app"),
+                "SQLite" => options.UseSqlite("Data Source=app.db"),
+                _ => options.UseMySQL("Server=localhost;Database=app"),
+            };
+            using var db = new CronlynSchemaTestDbContext(options.Options, schema);
+            var model = db.GetService<IDesignTimeModel>().Model;
+            _migration = db.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel());
+        }
+        catch (Exception e)
+        {
+            _buildException = e;
+        }
+    }
+
+    [Then(@"^building the model throws an ArgumentException naming ""([^""]+)""$")]
+    public void ThenBuildingTheModelThrowsAnArgumentException(string parameter)
+    {
+        // EF Core may wrap what OnModelCreating throws; accept either shape.
+        var argument = (_buildException is ArgumentException a ? a : _buildException?.InnerException as ArgumentException).ShouldNotBeNull();
+        argument.ParamName.ShouldBe(parameter);
+    }
+
+    [Then(@"^it creates no table in schema ""([^""]+)""$")]
+    public void ThenItCreatesNoTableInSchema(string schema)
+    {
+        _migration.OfType<CreateTableOperation>().ShouldNotBeEmpty();
+        _migration.OfType<CreateTableOperation>().Where(t => t.Schema == schema).ShouldBeEmpty();
     }
 
     [Then(@"^the next EF Core migration creates the Cronlyn tables in schema ""([^""]+)""$")]
@@ -244,6 +293,62 @@ public sealed class StorageSteps(CronlynTestContext context)
         Context.Runs.Of(CronlynTestContext.DefaultJobName).Select(r => r.JobId.Value).Order().ShouldBe(_enqueued.Select(id => id.Value).Order());
         (await Context.JobStorage.CountJobsAsync(new JobQuery { States = [JobState.Succeeded] })).ShouldBe(count + 1);
         (await Context.JobStorage.CountJobsAsync(new JobQuery())).ShouldBe(count + 1); // the rolled-back job was never stored
+    }
+
+    // ---------------------------------------------------------------- schema
+
+    private const string Limited = "limited-sync";
+    private const string Recurring = "hourly-sync";
+    private readonly List<JobId> _bulk = [];
+
+    [Given(@"^Cronlyn stores jobs in ""([^""]+)"" through the application's DbContext, whose model calls ApplyCronlynConfiguration\(""ops""\)$")]
+    public async Task GivenCronlynStoresJobsInTheOpsSchema(string provider)
+    {
+        await UseProviderAsync(Context, provider, inOpsSchema: true);
+        Context.EnsureJobRegistered(CronlynTestContext.DefaultJobName);
+        Context.RegisterJob(Limited, job => job.MaxConcurrency = 1);
+        Context.RegisterJob(Recurring, job => job.RunOn("0 * * * *"));
+    }
+
+    [When(@"^(\d+) jobs are enqueued, one job with a concurrency limit of (\d+) is enqueued (\d+) times, and a recurring job of ""([^""]+)"" comes due$")]
+    public async Task WhenJobsAreEnqueuedAndARecurringJobComesDue(int count, int limit, int times, string recurring)
+    {
+        _ = (limit, recurring); // registered by the Given
+        await Context.EnsureStartedAsync();
+        for (var i = 0; i < count; i++)
+        {
+            _bulk.Add(await Context.Scheduler.EnqueueAsync(CronlynTestContext.DefaultJobName));
+        }
+
+        for (var i = 0; i < times; i++)
+        {
+            _bulk.Add(await Context.Scheduler.EnqueueAsync(Limited));
+        }
+
+        await Context.AdvanceAsync(TimeSpan.FromHours(1));
+        await Context.WaitUntilIdleAsync();
+    }
+
+    [Then(@"^every job runs exactly once$")]
+    public void ThenEveryJobRunsExactlyOnce()
+    {
+        var runs = Context.Runs.All.Where(r => r.JobName != Recurring).Select(r => r.JobId.Value).Order();
+        runs.ShouldBe(_bulk.Select(id => id.Value).Order());
+        Context.Runs.Of(Recurring).Count.ShouldBe(1);
+    }
+
+    [Then(@"^the ""locks"" table in ""([^""]+)"" holds the concurrency row$")]
+    public async Task ThenTheLocksTableHoldsTheConcurrencyRow(string location)
+    {
+        await using var scope = Context.FirstNode.Host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CronlynOpsTestDbContext>();
+        var connection = db.Database.GetDbConnection();
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+#pragma warning disable CA2100 // the location is a table name written in the feature file, not user input
+        command.CommandText = $"SELECT COUNT(*) FROM {location}";
+#pragma warning restore CA2100
+        Convert.ToInt32(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture).ShouldBe(1);
     }
 
     // ---------------------------------------------------------------- retention
