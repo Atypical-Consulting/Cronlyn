@@ -6,3 +6,5 @@ static Cronlyn.CronlynCron.GetNextOccurrences(string! cron, string? timeZone, Sy
 static Cronlyn.CronlynCron.TryParse(string? cron, string? timeZone, out string? error) -> bool
 Cronlyn.JobBuilder.JobBuilder() -> void
 Cronlyn.JobBuilder<TPayload>.JobBuilder() -> void
+Cronlyn.RetryPolicy.Delays.get -> System.Collections.Generic.IReadOnlyList<System.TimeSpan>?
+static Cronlyn.RetryPolicy.Intervals(int attempts, params System.TimeSpan[]! delays) -> Cronlyn.RetryPolicy!

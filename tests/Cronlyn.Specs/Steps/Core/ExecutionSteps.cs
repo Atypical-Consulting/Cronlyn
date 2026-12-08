@@ -31,6 +31,34 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     public void GivenNonRetryable(string name)
         => context.RegisterJob(name, job => job.Retry = RetryPolicy.Default.DoNotRetry<ValidationException>());
 
+    [Given(@"^""([^""]+)"" has a retry policy of (\d+) attempts with the delays (.+)$")]
+    public void GivenARetryPolicyWithDelays(string name, int attempts, string delays)
+        => context.RegisterJob(name, job => job.Retry = RetryPolicy.Intervals(attempts, ParseDelays(delays)));
+
+    [When(@"^the code creates a retry policy of (\d+) attempts with the delays (.+)$")]
+    public void WhenTheCodeCreatesARetryPolicyWithDelays(int attempts, string delays)
+        => context.LastException = Should.Throw<ArgumentOutOfRangeException>(() => RetryPolicy.Intervals(attempts, delays == "none" ? [] : ParseDelays(delays)));
+
+    [Then(@"^the call throws an ArgumentOutOfRangeException naming ""([^""]+)""$")]
+    public void ThenTheCallThrowsNaming(string parameter)
+        => context.LastException.ShouldBeOfType<ArgumentOutOfRangeException>().ParamName.ShouldBe(parameter);
+
+    [Then(@"^the delays between attempts are exactly ([\d, and]+) seconds$")]
+    public async Task ThenTheDelaysAreExactly(string list)
+    {
+        var expected = list.Replace(" and ", ", ", StringComparison.Ordinal).Split(", ").Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToList();
+        await context.RunPendingAsync();
+        var attempts = await context.JobStorage.GetAttemptsAsync(context.LastJobId!.Value);
+        attempts.Zip(attempts.Skip(1), (previous, next) => (next.StartedAt - previous.FinishedAt!.Value).TotalSeconds).ShouldBe(expected);
+    }
+
+    /// <summary>"1 minute, 5 minutes and 30 minutes", "-1 second".</summary>
+    private static TimeSpan[] ParseDelays(string list) => [.. list.Replace(" and ", ", ", StringComparison.Ordinal).Split(", ").Select(item =>
+    {
+        var parts = item.Split(' ');
+        return CronlynTestContext.ParseDuration(int.Parse(parts[0], CultureInfo.InvariantCulture), parts[1].TrimEnd('s'));
+    })];
+
     [When(@"^""([^""]+)"" throws an? (\w+)$")]
     public async Task WhenThrows(string name, string exception)
     {
