@@ -33,6 +33,13 @@ Feature: LLM jobs
     Then the job is rescheduled in 1 second
     And the attempt does not count toward the retry limit
 
+  Scenario: Wait the delay of the retry policy provider after a 429 without Retry-After
+    Given the provider returns HTTP 429 without a Retry-After header
+    And a retry policy provider answers 3 attempts with the delays 10 minutes for "summarize-ticket"
+    When the job fails with that response
+    Then the job is rescheduled in 600 seconds
+    And the attempt does not count toward the retry limit
+
   Scenario: Stop a job throttled for too long
     Given the provider returns HTTP 429 with a Retry-After header of 20 seconds to every call
     When the job has been throttled for more than 1 hour in total

@@ -102,7 +102,6 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state, 
 
     private void AnswerRetryPolicy(string name, Func<RetryPolicy?> answer)
     {
-        context.EnsureJobRegistered(name);
         retryProbe.Answers[name] = answer;
         if (!retryProbe.Registered)
         {

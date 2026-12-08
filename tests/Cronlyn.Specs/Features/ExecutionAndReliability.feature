@@ -302,6 +302,17 @@ Feature: Execution and reliability
     Then "run-pipeline" was attempted 3 times
     And the job state is "DeadLettered"
 
+  Scenario: A new attempt budget from the provider applies to the same execution
+    Given the current time is 2026-12-04T10:00:00Z
+    And a retry policy provider answers 5 attempts with the delays 10 minutes for "run-pipeline"
+    And "run-pipeline" throws an HttpRequestException on every attempt
+    When "run-pipeline" is enqueued
+    Then its next attempt is due at 2026-12-04T10:10:00Z
+    When the provider now answers 2 attempts with the delays 10 minutes for "run-pipeline"
+    And the clock advances to 2026-12-04T10:10:00Z
+    Then "run-pipeline" was attempted 2 times
+    And the job state is "DeadLettered"
+
   Scenario: The job's own policy applies when the provider has no answer
     Given "sync-invoices" has a retry policy of 2 attempts with the delays 30 seconds
     And a retry policy provider answers nothing for "sync-invoices"

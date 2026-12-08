@@ -80,6 +80,9 @@ public static class ProviderErrors
     public static Exception TooManyRequests(string retryAfter)
         => new ClientResultException("429 Too Many Requests", new FakeResponse(429, ("Retry-After", retryAfter)));
 
+    /// <summary>HTTP 429 without <c>Retry-After</c>: the retry policy sets the delay.</summary>
+    public static Exception TooManyRequests() => new ClientResultException("429 Too Many Requests", new FakeResponse(429));
+
     public static Exception Unavailable() => new HttpRequestException("503 Service Unavailable", null, System.Net.HttpStatusCode.ServiceUnavailable);
 
     private sealed class FakeResponse(int status, params (string Name, string Value)[] headers) : PipelineResponse
