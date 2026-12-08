@@ -65,7 +65,7 @@ public enum MisfirePolicy
 {
     /// <summary>None: missed occurrences are dropped.</summary>
     Skip,
-    /// <summary>One, whatever the number missed (the default).</summary>
+    /// <summary>At most one per downtime (the default): none when an occurrence is due within the threshold, since that one runs; otherwise the last missed one, whatever the number missed.</summary>
     RunOnce,
     /// <summary>One per missed occurrence, run one after another.</summary>
     RunAll,

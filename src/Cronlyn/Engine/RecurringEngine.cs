@@ -311,13 +311,14 @@ internal sealed partial class RecurringEngine(
                 toRun = onTime;
                 break;
             case MisfirePolicy.RunOnce:
+                // One execution per downtime: an occurrence due within the threshold is that one, and the missed ones are dropped (misfired).
                 // A full read whose next occurrence is still late is followed by more missed ones: the one catch-up is the last of them,
                 // decided once the read reaches the threshold. Until then the cursor moves past each read without an execution.
                 toRun = occurrences.Count == MaxOccurrencesPerCycle
                         && ScheduleMath.Next(recurring.Name, recurring.Schedule, occurrences[^1], occurrences.Count > 1 ? occurrences[^2] : recurring.LastOccurrence) is { } after
                         && after < lateBefore
                     ? []
-                    : [.. late.TakeLast(1), .. onTime];
+                    : onTime.Count > 0 ? onTime : [.. late.TakeLast(1)];
                 break;
             default:
                 if (late.Count == 0)
