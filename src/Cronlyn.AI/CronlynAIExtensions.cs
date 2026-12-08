@@ -60,7 +60,7 @@ public static class CronlynAIExtensions
             : throw new CronlynException(
                 CronlynErrorCodes.LlmToolNotAllowed,
                 $"Job '{job.Name}' is not allowed as a tool for an LLM.",
-                $"Call job.AllowAsTool(\"<what the job does>\") in its registration (cronlyn.Add{typeof(TJob).Name}Job).");
+                $"Call job.AllowAsTool(\"<what the job does>\") in its registration (cronlyn.{JobRegistry.RegistrationMethodName(typeof(TJob))}).");
     }
 
     extension(JobBuilder job)
