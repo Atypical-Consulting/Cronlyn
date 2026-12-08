@@ -79,7 +79,7 @@ The fan-in policy decides when the merge job runs:
 
 ### Branch keys and tags
 
-By default a branch has the key `cronlyn-fan-out:<id>:<index>` and no tags. Pass a selector to give each branch its own [idempotency key](execution.md#idempotency-keys) and [tags](jobs.md#tags), for work whose result depends only on its payload:
+By default a branch has the key `cronlyn-fan-out:<id>:<index>` and no tags of its own (only the reserved membership tag). Pass a selector to give each branch its own [idempotency key](execution.md#idempotency-keys) and [tags](jobs.md#tags), for work whose result depends only on its payload:
 
 ```csharp
 await fanOut.FanOut<ProcessBatch>(Enumerable.Range(1, 10).Select(n => new CatalogBatch(n)), (batch, index) => new FanOutBranchOptions
@@ -94,7 +94,7 @@ await fanOut.FanOut<ProcessBatch>(Enumerable.Range(1, 10).Select(n => new Catalo
 - A branch whose key names an existing job (within `IdempotencyWindow`, 24 hours by default) reuses that job instead of running again. A succeeded job gives its output, a dead-lettered or cancelled one settles as a failed branch, and a waiting or running one is waited for. When every branch is already final, the merge job is enqueued at once.
 - Membership no longer depends on the key. A new branch carries the reserved tag `cronlyn.fan-out` (the fan-out id), and a reused job's membership is recorded with the fan-out's state, so a custom key never breaks the fan-in.
 - The selector may return null for a branch: it keeps the default key and no tags.
-- The whole fan-out is refused with `CRN-INVALID-REQUEST`, and nothing is stored, when two branches have the same key (`branches[2]: the idempotency key same is already used by branches[1]`), a key starts with `cronlyn-` (reserved), or a tag breaks the tag rules or looks like a secret.
+- The whole fan-out is refused with `CRN-INVALID-REQUEST`, and nothing is stored, when two branches have the same key (`branches[2]: the idempotency key same is already used by branches[1]`), a key is empty or starts with `cronlyn-` (reserved), or a tag breaks the tag rules or looks like a secret.
 
 Cancel a whole fan-out with its id:
 

@@ -152,6 +152,11 @@ public sealed class FanOutScheduler
             var key = chosen?.IdempotencyKey;
             if (key is not null)
             {
+                if (string.IsNullOrWhiteSpace(key))
+                {
+                    throw Refused($"branches[{i}]: the idempotency key is empty", "Give the branch a key, or return null to keep the default.");
+                }
+
                 if (key.StartsWith("cronlyn-", StringComparison.Ordinal))
                 {
                     throw Refused($"branches[{i}]: idempotency keys starting with cronlyn- are reserved", "Choose a key that does not start with cronlyn-.");
@@ -260,14 +265,14 @@ public sealed class FanOutScheduler
         {
             ids.Add(fromTag);
         }
-        else if (job.IdempotencyKey is { } key && key.StartsWith(KeyPrefix, StringComparison.Ordinal) && Guid.TryParse(key.AsSpan(KeyPrefix.Length, 32), out var fromKey))
+        else if (job.IdempotencyKey is { } key && key.Length >= KeyPrefix.Length + 32 && key.StartsWith(KeyPrefix, StringComparison.Ordinal) && Guid.TryParse(key.AsSpan(KeyPrefix.Length, 32), out var fromKey))
         {
             ids.Add(fromKey);
         }
 
         if (await storage.GetValueAsync(MemberScope, job.Id.ToString(), cancellationToken) is { } recorded)
         {
-            ids.AddRange(recorded.Split(',').Select(Guid.Parse).Except(ids));
+            ids.AddRange(recorded.Split(',').Select(r => Guid.TryParseExact(r, "N", out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).Except(ids));
         }
 
         return ids;

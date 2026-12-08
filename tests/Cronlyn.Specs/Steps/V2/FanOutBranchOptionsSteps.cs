@@ -15,6 +15,7 @@ public sealed partial class FanOutBranchOptionsSteps(CronlynTestContext context,
     private string? _keyPrefix;
     private bool _tagBatchNumber;
     private bool _registered;
+    private JobId _running;
     private CronlynException? _refusal;
 
     [Given(@"^a fan-out of ""process-batch"" over batches (.+) into ""merge-results""$")]
@@ -92,7 +93,7 @@ public sealed partial class FanOutBranchOptionsSteps(CronlynTestContext context,
         await context.EnsureStartedAsync();
         scenario.FanOut.GatedBatch = batch;
         context.Runs.ExternallyBlocked = id => scenario.FanOut.Blocked.ContainsKey(id);
-        await context.Scheduler.EnqueueAsync<ProcessBatch>(new CatalogBatch(batch), new EnqueueOptions { IdempotencyKey = key });
+        _running = await context.Scheduler.EnqueueAsync<ProcessBatch>(new CatalogBatch(batch), new EnqueueOptions { IdempotencyKey = key });
         (await scenario.FanOut.Started.WaitAsync(TimeSpan.FromSeconds(10))).ShouldBeTrue();
         await context.WaitUntilIdleAsync();
     }
@@ -136,6 +137,7 @@ public sealed partial class FanOutBranchOptionsSteps(CronlynTestContext context,
     {
         batch.ShouldBe(output);
         scenario.FanOut.Gate.SetResult();
+        await context.UntilAsync(async () => (await context.SharedInMemoryStorage.GetJobAsync(_running))?.State == JobState.Succeeded, "the released job succeeds");
         await context.RunPendingAsync(TimeSpan.FromMinutes(5));
     }
 
