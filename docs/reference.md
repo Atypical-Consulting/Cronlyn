@@ -182,6 +182,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Approval timeout | None: a request without a timeout never expires |
 | Fan-in policy | `AllMustSucceed` |
 | Fan-out branches | Stored in one atomic batch: all or none |
+| Fan-out branch key and tags | `cronlyn-fan-out:<id>:<index>` and the reserved tag `cronlyn.fan-out` (the fan-out id); `FanOutBranchOptions` sets the key and adds tags |
 | Fan-in check | After each branch execution, and once a minute while the fan-out runs |
 | Workflow version | 1 (`AddWorkflow` without a version); a run resumes only with the version it started with |
 | Published workflow events kept | The finished-execution retention, 30 days |

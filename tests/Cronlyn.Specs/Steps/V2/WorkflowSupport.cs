@@ -180,6 +180,14 @@ public sealed class ProcessBatch(FanOutRecorder recorder) : IJob<CatalogBatch, B
     public async Task<BatchOutput> ExecuteAsync(CatalogBatch payload, JobContext context, CancellationToken cancellationToken)
     {
         recorder.Batches.Enqueue(payload.Index);
+        if (payload.Index == recorder.GatedBatch)
+        {
+            recorder.Blocked.TryAdd(context.JobId, 0);
+            recorder.Started.Release();
+            await recorder.Gate.Task.WaitAsync(cancellationToken);
+            recorder.Blocked.TryRemove(context.JobId, out _);
+        }
+
         if (recorder.RunUntilCancelled)
         {
             recorder.Running.Release();
@@ -220,6 +228,15 @@ public sealed class FanOutRecorder
     public bool RunUntilCancelled { get; set; }
 
     public SemaphoreSlim Running { get; } = new(0);
+
+    /// <summary>This batch job waits on <see cref="Gate"/> after it starts (null: none does).</summary>
+    public int? GatedBatch { get; set; }
+
+    public TaskCompletionSource Gate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public SemaphoreSlim Started { get; } = new(0);
+
+    public ConcurrentDictionary<JobId, byte> Blocked { get; } = new();
 
     public ConcurrentQueue<int> Batches { get; } = new();
 
