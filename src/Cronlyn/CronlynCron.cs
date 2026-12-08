@@ -25,7 +25,7 @@ public static class CronlynCron
             error = null;
             return true;
         }
-        catch (ArgumentException exception)
+        catch (Exception exception) when (exception is ArgumentException or OverflowException)
         {
             error = Message(exception);
             return false;
@@ -48,18 +48,18 @@ public static class CronlynCron
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(count, MaxCount);
-        if (recurringJobName is null && !string.IsNullOrWhiteSpace(cron) && UsesHash(cron))
-        {
-            throw new ArgumentException("The cron expression uses H, whose times depend on the recurring job: pass recurringJobName.", nameof(recurringJobName));
-        }
-
         try
         {
+            if (recurringJobName is null && !string.IsNullOrWhiteSpace(cron) && UsesHash(cron))
+            {
+                throw new ArgumentException("The cron expression uses H, whose times depend on the recurring job: pass recurringJobName.", nameof(recurringJobName));
+            }
+
             return Parse(cron, timeZone, recurringJobName ?? string.Empty).NextOccurrences(after, count);
         }
-        catch (ArgumentException exception)
+        catch (OverflowException exception)
         {
-            throw new ArgumentException(Message(exception), exception.ParamName, exception);
+            throw new ArgumentException(Message(exception), nameof(cron), exception);
         }
     }
 
@@ -74,10 +74,15 @@ public static class CronlynCron
             .SequenceEqual(cron.Split(' ', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
 
     // ArgumentException.Message appends " (Parameter 'x')"; the scheduler's own message is what a form shows.
-    private static string Message(ArgumentException exception)
+    private static string Message(Exception exception)
     {
-        var suffix = $" (Parameter '{exception.ParamName}')";
-        return exception.ParamName is not null && exception.Message.EndsWith(suffix, StringComparison.Ordinal)
+        if (exception is OverflowException)
+        {
+            return "Invalid cron expression: a number in an H form is too large.";
+        }
+
+        var suffix = $" (Parameter '{(exception as ArgumentException)?.ParamName}')";
+        return exception is ArgumentException { ParamName: not null } && exception.Message.EndsWith(suffix, StringComparison.Ordinal)
             ? exception.Message[..^suffix.Length]
             : exception.Message;
     }
