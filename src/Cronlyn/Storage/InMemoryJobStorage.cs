@@ -685,15 +685,21 @@ internal sealed class InMemoryJobStorage : IJobStorage
     // ---------------------------------------------------------------- retention
 
     /// <inheritdoc />
-    public Task<int> PurgeFinishedJobsAsync(DateTimeOffset finishedBefore, IReadOnlyCollection<JobState> states, CancellationToken cancellationToken = default)
+    public Task<int> PurgeFinishedJobsAsync(DateTimeOffset finishedBefore, IReadOnlyCollection<JobState> states, IReadOnlyCollection<string>? onlyJobNames, IReadOnlyCollection<string>? exceptJobNames, CancellationToken cancellationToken = default)
     {
         lock (_lock)
         {
             var purged = _jobs.Values
-                .Where(s => states.Contains(s.Job.State) && s.Job.FinishedAt < finishedBefore)
+                .Where(s => states.Contains(s.Job.State) && s.Job.FinishedAt < finishedBefore
+                    && (onlyJobNames is null || onlyJobNames.Contains(s.Job.JobName, StringComparer.Ordinal)) && !(exceptJobNames?.Contains(s.Job.JobName, StringComparer.Ordinal) ?? false))
                 .Select(s => s.Job.Id)
                 .ToList();
             purged.ForEach(id => Delete(id));
+
+            if (onlyJobNames is not null)
+            {
+                return Task.FromResult(purged.Count);
+            }
 
             // The provider never reads the clock, so expired values and counters are dropped here, once they are older than the retention period.
             foreach (var key in _values.Where(v => v.Value.ExpiresAt < finishedBefore).Select(v => v.Key).ToList())

@@ -120,6 +120,14 @@ cronlyn.Retention = TimeSpan.FromDays(30);
 
 A daily cleanup deletes succeeded, skipped, expired and cancelled executions that finished longer ago than the retention period (30 days by default). Dead-lettered executions are kept until someone replays or deletes them.
 
+A job type can keep its finished executions for a period of its own, shorter or longer than the global one:
+
+```csharp
+cronlyn.AddChargeOrderJob(job => job.Retention = TimeSpan.FromDays(2));
+```
+
+The cleanup deletes the executions of that job type once they finished longer ago than its `Retention`, and those of every other job type after `cronlyn.Retention`. Dead-lettered executions are kept whatever the retention. A `Retention` of zero or less stops the app at startup with `<job name>: Retention must be more than zero`. `list_job_types` and `GET /v1/job-types` report each job type's `retention` (null when it follows the global one). The cleanup reads the existing `(State, FinishedAt)` index and the job name.
+
 The same cleanup deletes the state of what finished with them. A [workflow](workflows.md#durable-workflows-cronlynworkflows) run that succeeded is deleted with its step results, approval ids and event waiters once it finished longer ago than the retention period; until then `WorkflowClient.GetAsync` still returns it. A run that failed is kept, like its dead-lettered job, until it is replayed. A [fan-out](workflows.md#fan-out-and-fan-in)'s status is deleted the same way once it succeeded, failed or was cancelled; `FanOutScheduler.GetAsync` then returns null. A published workflow event is kept for the retention period after it is published, and deleted by a cleanup after that.
 
 The [throughput](observability.md#throughput) counters expire after 2 hours (per minute), 2 days (per hour) and 8 days (per day), and the same daily cleanup removes them, so an expired counter stays in the storage for up to the retention period. Only the buckets a node wrote a count to are stored: reading an empty bucket stores nothing.
@@ -137,6 +145,16 @@ Run as many instances as you need: they share the work through the storage. Mult
 - **At least once.** A job released from a dead node can run a second time if the node was only slow. Make jobs idempotent; see [Execution and reliability](execution.md).
 - **Claims in batches.** A node claims as many due jobs as it has free workers in one transaction (one script on Redis), and nodes never wait for each other: each one locks the jobs it claims and skips those another node is claiming (`FOR UPDATE SKIP LOCKED` on PostgreSQL and MySQL, `UPDLOCK, READPAST` on SQL Server, one Lua script on Redis). Jobs with a concurrency limit are claimed by one node at a time per job name, so the limit holds across nodes.
 - **Key races stay out of your logs.** Two nodes can store the same thing at once: the same recurring occurrence, idempotency key, recurring job or lock. The second insert hits the unique key and Cronlyn takes it as "already there". On EF Core, that insert goes to the connection directly, so EF Core does not log it as `Failed executing DbCommand` and your `DbCommandInterceptor`s do not see it. An insert that fails for any other reason (a value longer than its column, a lost connection) runs once more through EF Core, which logs it as an error as usual.
+
+### The current node
+
+`ICronlynNode`, registered by `AddCronlyn`, describes the scheduler of this process, where `IJobScheduler.GetNodesAsync` lists every node from the storage:
+
+- `NodeId` is the `Node.Name` the node writes to storage, available as soon as the container is built.
+- `IsRunning` is `true` from the end of the host's start until the node begins to stop; unlike a `GetNodesAsync` entry, which reads `Active` until the node timeout passes, it answers for this process at once.
+- `StopAsync` stops this node alone, as the host's shutdown does; see [Stop a node in a test](testing.md#stop-a-node-in-a-test).
+
+`AddCronlynClient` has no node: it does not register `ICronlynNode`.
 
 ### Database settings for several nodes
 

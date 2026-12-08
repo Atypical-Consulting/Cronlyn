@@ -63,6 +63,14 @@ The analyzers ship inside the `Cronlyn` package.
 | `CronlynCron.TryParse(cron, timeZone, out error)` | Validates a cron expression and an IANA time zone with no host; never throws. See [Validate and preview a cron expression](scheduling.md#validate-and-preview-a-cron-expression) |
 | `CronlynCron.GetNextOccurrences(cron, timeZone, after, count, recurringJobName)` | The next 1 to 100 occurrences strictly after `after`, in the schedule's local offset, without calendars; `recurringJobName` is required for an `H` expression |
 
+## Current node
+
+| Member | Behavior |
+| --- | --- |
+| `ICronlynNode.NodeId` | The `Node.Name` the node writes to storage |
+| `ICronlynNode.IsRunning` | `true` from the end of the host's start until the node begins to stop |
+| `ICronlynNode.StopAsync(cancellationToken)` | Stops this node alone, idempotent; there is no restart. Registered by `AddCronlyn`, not by `AddCronlynClient`. See [The current node](storage-and-clustering.md#the-current-node) |
+
 ## Telemetry names
 
 | Kind | Name |
@@ -87,7 +95,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Failed attempt metadata | `cronlyn.event`: `DeadLettered` or `RetryScheduled`, and `cronlyn.next_attempt_at` (UTC, ISO 8601) for a retry: the [event](api.md#event-stream) the attempt's end made, kept when the job is retried by hand |
 | Job event kinds | `Started`, `Succeeded`, `RetryScheduled`, `DeadLettered`, `Cancelled`, `Skipped`, `Expired` |
 | Health item kinds that alert | `Failing`, `Slow`, `MissedDeadline`, `NoRecentSuccess`; also the first items of `IJobScheduler.GetHealthAsync`, `get_health` and `GET /v1/health`, one per job (one per execution for `Slow`) |
-| Log events | `FollowUpJobsDropped` (error), `ExecutionLogsDropped` (error), `CostLimitReached` (warning), `LlmUsageNotRecorded` (warning), `JobEventHandlerFailed` (warning), `JobEventsDropped` (warning, at most once a minute), `AlertNotSent` (warning), `AlertDropped` (error), `AlertCheckFailed` (warning), `ThroughputCountsDropped` (warning, at most once a minute), `FileNotMoved` (warning), `JobChangeReadFailed` (warning, the API's event stream; retried a second later); [Python](python-jobs.md) and [Node.js](node-jobs.md) jobs: `ScriptStarting` (information), `ScriptOutput` (information, one per standard output line), `ScriptError` (warning, one per standard error line), `ScriptReportInvalid` (warning), `ScriptMetricRefused` (warning) |
+| Log events | `FollowUpJobsDropped` (error), `ExecutionLogsDropped` (error), `CostLimitReached` (warning), `LlmUsageNotRecorded` (warning), `JobEventHandlerFailed` (warning), `RetryPolicyProviderFailed` (warning, the job's own retry policy applies), `JobEventsDropped` (warning, at most once a minute), `AlertNotSent` (warning), `AlertDropped` (error), `AlertCheckFailed` (warning), `ThroughputCountsDropped` (warning, at most once a minute), `FileNotMoved` (warning), `JobChangeReadFailed` (warning, the API's event stream; retried a second later); [Python](python-jobs.md) and [Node.js](node-jobs.md) jobs: `ScriptStarting` (information), `ScriptOutput` (information, one per standard output line), `ScriptError` (warning, one per standard error line), `ScriptReportInvalid` (warning), `ScriptMetricRefused` (warning) |
 | Throughput counters | `cronlyn:throughput:m:{yyyyMMddHHmm}:{State}`, `cronlyn:throughput:h:{yyyyMMddHH}:{State}`, `cronlyn:throughput:d:{yyyyMMdd}:{State}`; UTC, `{State}` a final state or `Running` (minute only); read with `IJobScheduler.GetThroughputAsync` |
 
 ## Defaults
@@ -98,6 +106,7 @@ The analyzers ship inside the `Cronlyn` package.
 | --- | --- |
 | EF Core table schema (`ApplyCronlynConfiguration`) | `cronlyn` (prefix `cronlyn_` on SQLite and MySQL); `ApplyCronlynConfiguration("ops")` replaces it, and a name that is not an identifier throws `ArgumentException` |
 | Retry policy | 5 attempts, exponential from 2 seconds, ±20% jitter, every exception retried |
+| Retry policy provider (`AddRetryPolicyProvider`) | None: `job.Retry` decides every retry |
 | Timeout | None |
 | Time-to-live | None |
 | Misfire policy | `RunOnce` |
@@ -141,6 +150,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Idempotency window | 24 hours |
 | Redis keys | Prefixed `{cronlyn}:`, one hash slot of a Redis Cluster; every Lua script declares the prefix as its key; `{cronlyn}:changes` is the event stream's index (members `<job id>:<attempt>:s`, `<job id>:<attempt>:e`, `<job id>:f`, scored by the change time in milliseconds since 0001-01-01 UTC) |
 | Finished execution retention | 30 days, every final state except `DeadLettered` |
+| Retention of a job type (`job.Retention`) | None: the finished execution retention; at least more than zero, or startup fails with `<job>: Retention must be more than zero`; reported as `retention` by `list_job_types` and `GET /v1/job-types` |
 | Dead node delay | 60 seconds without a heartbeat |
 | Lost-claim check | Every half `NodeTimeout` (30 seconds), and on a graceful stop: a node releases the jobs `Running` under its name that it is not running |
 | Heartbeat during a long cycle | Every quarter `NodeTimeout` (15 seconds), from a timer outside the cycle |

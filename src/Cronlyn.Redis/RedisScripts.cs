@@ -488,15 +488,18 @@ internal static class RedisScripts
     /// <summary>ARGV: id. Returns 1 when deleted.</summary>
     public const string Delete = Prelude + "return delete(ARGV[1])";
 
-    /// <summary>ARGV: finished before, states as JSON, offset. Returns { deleted, scanned } for one page of 500.</summary>
+    /// <summary>ARGV: finished before, states as JSON, offset, only these job names as JSON (empty: every job), except these as JSON (empty: none). Returns { deleted, scanned } for one page of 500.</summary>
     public const string Purge = Prelude + """
         local states = {}
         for _, s in ipairs(cjson.decode(ARGV[2])) do states[s] = true end
+        local only, except
+        if ARGV[4] ~= '' then only = {}; for _, n in ipairs(cjson.decode(ARGV[4])) do only[n] = true end end
+        if ARGV[5] ~= '' then except = {}; for _, n in ipairs(cjson.decode(ARGV[5])) do except[n] = true end end
         local ids = redis.call('ZRANGEBYSCORE', P .. 'finished', '-inf', '(' .. ARGV[1], 'LIMIT', ARGV[3], 500)
         local deleted = 0
         for _, id in ipairs(ids) do
           local j = load(id)
-          if j and states[j.state] then deleted = deleted + delete(id) end
+          if j and states[j.state] and (not only or only[j.name]) and not (except and except[j.name]) then deleted = deleted + delete(id) end
         end
         return { deleted, #ids }
         """;

@@ -1,5 +1,7 @@
+using Cronlyn.Engine;
 using Cronlyn.Tests.Payloads;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Cronlyn.Tests;
 
@@ -54,5 +56,61 @@ public class RetryEngineTests
         var history = await host.Storage.GetAttemptsAsync(retried);
         history.Count.ShouldBe(6);
         ((await host.Storage.GetJobAsync(retried))!.State).ShouldBe(JobState.DeadLettered);
+    }
+
+    [Fact]
+    public async Task The_provider_is_not_asked_about_a_failure_the_engine_never_retries()
+    {
+        var provider = new CountingRetryPolicyProvider();
+        await using var host = await TestHost.StartAsync(
+            cronlyn => cronlyn.AddVersionedJob(job => job.PayloadVersion = 3).AddRetryPolicyProvider<CountingRetryPolicyProvider>(),
+            services => services.AddSingleton(provider));
+        var id = JobId.New(host.Clock);
+        await host.Storage.EnqueueAsync(new Cronlyn.Storage.NewJob
+        {
+            Id = id, JobName = "versioned", State = JobState.Enqueued, Payload = """{"path":[]}""", PayloadVersion = 1,
+            CreatedAt = host.Clock.GetUtcNow(), DueAt = host.Clock.GetUtcNow(),
+        });
+        await host.RunUntilDoneAsync();
+
+        var job = (await host.Storage.GetJobAsync(id))!;
+        (job.State, job.ErrorCode, job.Attempt).ShouldBe((JobState.DeadLettered, CronlynErrorCodes.PayloadNoMigration, 1));
+        provider.Calls.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_result_delivery_keeps_the_job_s_list_of_delays_and_is_never_passed_to_the_provider()
+    {
+        var provider = new CountingRetryPolicyProvider();
+        await using var services = new ServiceCollection()
+            .AddSingleton(provider)
+            .AddCronlyn(cronlyn => cronlyn.UseInMemory().AddRetryPolicyProvider<CountingRetryPolicyProvider>().AddVersionedJob(job =>
+            {
+                job.Retry = RetryPolicy.Intervals(4, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5)).DoNotRetry<TimeoutException>();
+                job.SendResultTo("orders", "api/orders");
+            }))
+            .BuildServiceProvider();
+        var delivery = services.GetRequiredService<JobRegistry>().Find(ResultDelivery.JobName("versioned"))!;
+        delivery.Options.Retry.Attempts.ShouldBe(4);
+        delivery.Options.Retry.Delays.ShouldBe([TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5)]);
+        (delivery.Options.Retry.ShouldRetry(new TimeoutException())).ShouldBeTrue();
+
+        var policy = await RetryPolicies.ResolveAsync(
+            services.GetRequiredService<IServiceScopeFactory>(), delivery, null, 1, new TimeoutException(), NullLogger.Instance, CancellationToken.None);
+        policy.ShouldBeSameAs(delivery.Options.Retry);
+        provider.Calls.ShouldBe(0);
+    }
+
+    private sealed class CountingRetryPolicyProvider : IRetryPolicyProvider
+    {
+        private int _calls;
+
+        public int Calls => Volatile.Read(ref _calls);
+
+        public ValueTask<RetryPolicy?> GetPolicyAsync(RetryPolicyContext context, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _calls);
+            return ValueTask.FromResult<RetryPolicy?>(RetryPolicy.Intervals(9, TimeSpan.FromSeconds(1)));
+        }
     }
 }

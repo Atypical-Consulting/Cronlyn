@@ -640,14 +640,16 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
 
     // ---------------------------------------------------------------- retention
 
-    public async Task<int> PurgeFinishedJobsAsync(DateTimeOffset finishedBefore, IReadOnlyCollection<JobState> states, CancellationToken cancellationToken)
+    public async Task<int> PurgeFinishedJobsAsync(DateTimeOffset finishedBefore, IReadOnlyCollection<JobState> states, IReadOnlyCollection<string>? onlyJobNames, IReadOnlyCollection<string>? exceptJobNames, CancellationToken cancellationToken)
     {
         var before = Ticks(finishedBefore);
         var stateList = JsonSerializer.Serialize(states.Select(s => Int((int)s)));
+        var only = onlyJobNames is null ? "" : JsonSerializer.Serialize(onlyJobNames);
+        var except = exceptJobNames is null ? "" : JsonSerializer.Serialize(exceptJobNames);
         var total = 0;
         for (var offset = 0; ;)
         {
-            var result = (RedisResult[])(await EvalAsync(RedisScripts.Purge, [before, stateList, offset]))!;
+            var result = (RedisResult[])(await EvalAsync(RedisScripts.Purge, [before, stateList, offset, only, except]))!;
             int deleted = (int)result[0], scanned = (int)result[1];
             total += deleted;
             offset += scanned - deleted;
@@ -655,6 +657,11 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
             {
                 break;
             }
+        }
+
+        if (onlyJobNames is not null)
+        {
+            return total;
         }
 
         // ponytail: the SPI passes no "now" to the value and counter calls, so expired values and counters are collected here, with the retention delay.

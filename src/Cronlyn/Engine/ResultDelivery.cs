@@ -74,7 +74,7 @@ internal static class ResultDelivery
             var options = new JobBuilder
             {
                 // The delivery is idempotent, so a failure that may pass is retried whatever the job excludes: DoNotRetry protects the job's own work.
-                Retry = RetryPolicy.Exponential(job.Options.Retry.Attempts, job.Options.Retry.InitialDelay, job.Options.Retry.Jitter),
+                Retry = job.Options.Retry.WithoutDoNotRetry(),
                 Queue = job.Options.Queue,
                 AlertChannels = job.Options.AlertChannels,
                 Timeout = job.Options.Timeout ?? DefaultTimeout,
@@ -218,7 +218,7 @@ internal static class ResultDelivery
     }
 
     /// <summary>The job type of a delivery job: it has no class of its own.</summary>
-    private sealed class DeliveryJob;
+    internal sealed class DeliveryJob;
 
     /// <summary>The response body for the run report, or empty when it cannot be read (an unknown charset, for one): the status alone decides.</summary>
     private static async Task<string> ReadBodyAsync(HttpResponseMessage response, CancellationToken cancellationToken)

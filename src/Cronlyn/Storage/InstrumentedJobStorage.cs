@@ -195,6 +195,6 @@ internal sealed class InstrumentedJobStorage(IJobStorage inner, bool oneAtATime 
     public Task<long> IncrementCounterAsync(string key, long delta, DateTimeOffset expiresAt, CancellationToken cancellationToken = default)
         => RunAsync("increment_counter", () => Inner.IncrementCounterAsync(key, delta, expiresAt, cancellationToken));
 
-    public Task<int> PurgeFinishedJobsAsync(DateTimeOffset finishedBefore, IReadOnlyCollection<JobState> states, CancellationToken cancellationToken = default)
-        => RunAsync("purge_finished_jobs", () => Inner.PurgeFinishedJobsAsync(finishedBefore, states, cancellationToken));
+    public Task<int> PurgeFinishedJobsAsync(DateTimeOffset finishedBefore, IReadOnlyCollection<JobState> states, IReadOnlyCollection<string>? onlyJobNames, IReadOnlyCollection<string>? exceptJobNames, CancellationToken cancellationToken = default)
+        => RunAsync("purge_finished_jobs", () => Inner.PurgeFinishedJobsAsync(finishedBefore, states, onlyJobNames, exceptJobNames, cancellationToken));
 }

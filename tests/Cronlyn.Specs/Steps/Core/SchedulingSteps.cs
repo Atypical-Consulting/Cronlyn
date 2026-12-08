@@ -213,4 +213,22 @@ public sealed class SchedulingSteps(CronlynTestContext context, CoreState state)
         var executions = await context.Scheduler.GetExecutionsAsync(context.RegisteredJobNames.Single());
         (executions.Count - state.ExecutionsBefore).ShouldBe(count);
     }
+
+    [Then(@"^executions are created for the (.+) occurrences only$")]
+    public async Task ThenExecutionsAreCreatedForTheOccurrencesOnly(string occurrences)
+    {
+        var day = DateOnly.FromDateTime(context.Clock.GetUtcNow().UtcDateTime);
+        var expected = occurrences.Split([", ", " and "], StringSplitOptions.None)
+            .Select(time => At(day, TimeOnly.Parse(time, CultureInfo.InvariantCulture)))
+            .ToHashSet();
+        var executions = await context.Scheduler.GetExecutionsAsync(context.RegisteredJobNames.Single());
+        var downFrom = At(day, state.DownFrom);
+        var created = executions
+            .Select(e => Parse(e.OccurrenceKey!.Split('@')[1]))
+            .Where(o => o > downFrom)
+            .ToHashSet();
+
+        created.ShouldBe(expected, ignoreOrder: true);
+        (executions.Count - state.ExecutionsBefore).ShouldBe(expected.Count);
+    }
 }

@@ -1832,6 +1832,29 @@ public abstract class StorageContractTests
     }
 
     [Fact]
+    public async Task Purging_by_job_name_deletes_only_the_named_jobs_or_all_but_the_named_jobs()
+    {
+        await using var h = await CreateAsync();
+        var old = T0.AddDays(-40);
+        var short1 = await JobInStateAsync(h.Storage, JobState.Succeeded, old, "pdf");
+        var long1 = await JobInStateAsync(h.Storage, JobState.Succeeded, old, "sync");
+        var other = await JobInStateAsync(h.Storage, JobState.Succeeded, old, "other");
+        var deadLettered = await JobInStateAsync(h.Storage, JobState.DeadLettered, old, "pdf");
+        await h.Storage.SetValueAsync("workflow:1", "step", "x", T0.AddDays(-40), Ct);
+
+        (await h.Storage.PurgeFinishedJobsAsync(T0.AddDays(-30), [JobState.Succeeded], ["pdf"], null, Ct)).ShouldBe(1);
+        (await h.Storage.GetJobAsync(short1, Ct)).ShouldBeNull();
+        (await h.Storage.GetJobAsync(long1, Ct)).ShouldNotBeNull();
+        (await h.Storage.GetJobAsync(deadLettered, Ct)).ShouldNotBeNull();
+        (await h.Storage.GetValueAsync("workflow:1", "step", Ct)).ShouldBe("x"); // a purge of named jobs leaves values and counters to the other
+
+        (await h.Storage.PurgeFinishedJobsAsync(T0.AddDays(-30), [JobState.Succeeded], null, ["sync"], Ct)).ShouldBe(1);
+        (await h.Storage.GetJobAsync(other, Ct)).ShouldBeNull();
+        (await h.Storage.GetJobAsync(long1, Ct)).ShouldNotBeNull();
+        (await h.Storage.GetValueAsync("workflow:1", "step", Ct)).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Purging_forgets_every_expired_value_and_counter_however_many()
     {
         await using var h = await CreateAsync();

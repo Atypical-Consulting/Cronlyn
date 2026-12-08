@@ -1,3 +1,4 @@
+using System.Globalization;
 using Cronlyn.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -153,5 +154,24 @@ public class MisfireTests
 
             return leases;
         }
+    }
+
+    /// <summary>
+    /// RunOnce makes one run per downtime: a restart within the threshold of an occurrence runs that occurrence, not a catch-up next to it,
+    /// also when the missed occurrences fill a whole cycle (1,000) and the one after them is the on-time one.
+    /// </summary>
+    [Theory]
+    [InlineData("2026-12-04T13:00:30Z", "hourly@2026-12-04T13:00:00.0000000Z")]
+    [InlineData("2027-01-15T03:00:30Z", "hourly@2027-01-15T03:00:00.0000000Z")]
+    public async Task RunOnce_runs_the_on_time_occurrence_instead_of_a_catch_up(string restart, string occurrence)
+    {
+        var start = new DateTimeOffset(2026, 12, 4, 10, 5, 0, TimeSpan.Zero);
+        await using var host = await TestHost.StartAsync(cronlyn => cronlyn.AddHourlyJob(job => job.RunOn("0 * * * *").Misfire = MisfirePolicy.RunOnce), now: start);
+        await host.RunUntilDoneAsync(maxClockMoves: 0);
+        host.Clock.SetUtcNow(DateTimeOffset.Parse(restart, CultureInfo.InvariantCulture));
+        await host.RunUntilDoneAsync(maxClockMoves: 0);
+
+        var jobs = (await host.Storage.QueryJobsAsync(new JobQuery { JobName = "hourly", Limit = 100 })).Items;
+        jobs.Select(j => j.OccurrenceKey).ShouldBe([occurrence]);
     }
 }

@@ -168,7 +168,7 @@ internal sealed class RemoteOperations(
             }
             while (cursor is not null);
 
-            items.Add(new JobTypeInfo(job.Name, queue, authorization.ExposedJobs.Contains(job.Name), schema, schedules));
+            items.Add(new JobTypeInfo(job.Name, queue, authorization.ExposedJobs.Contains(job.Name), schema, schedules, job.Options.Retention));
         }
 
         return new JobTypeList(items);

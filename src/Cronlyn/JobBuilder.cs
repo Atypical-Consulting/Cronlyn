@@ -33,6 +33,12 @@ public class JobBuilder
     /// <summary>How a failing execution is retried. <see cref="RetryPolicy.Default"/> by default.</summary>
     public RetryPolicy Retry { get; set; } = RetryPolicy.Default;
 
+    /// <summary>
+    /// How long the job's finished executions are kept, shorter or longer than <see cref="CronlynBuilder.Retention"/>; null (the default) follows it.
+    /// Dead-lettered executions are kept whatever the value. Zero or less stops the app at startup.
+    /// </summary>
+    public TimeSpan? Retention { get; set; }
+
     /// <summary>No timeout by default.</summary>
     public TimeSpan? Timeout { get; set; }
 
