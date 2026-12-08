@@ -164,9 +164,9 @@ The agent never approves its own request, even when its identity has `approvals:
 
 ## Failure diagnosis
 
-`explain_failure`, the dashboard's Explain button, and `IFailureExplainer` in code all return:
-
 [![The execution sheet of a dead-lettered execution after Explain: the summary, the probable cause and the suggested fixes written from the attempts and the redacted logs.](images/dashboard-explain.webp)](images/dashboard-explain.webp)
+
+`explain_failure`, the dashboard's Explain button, and `IFailureExplainer` in code all return:
 
 - a summary,
 - the probable cause,

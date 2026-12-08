@@ -36,13 +36,8 @@ public sealed class ScreenshotTests(DemoApp demo, Chrome chrome) : IClassFixture
         await EventuallyAsync(async () =>
         {
             var status = await demo.Http.GetFromJsonAsync<JsonElement>("/demo/status", Cancellation);
-            return status.GetProperty("demos").EnumerateArray()
-                    .SelectMany(d => d.GetProperty("jobs").EnumerateArray())
-                    .Where(j => j.GetProperty("name").GetString() is "charge-legacy-gateway" or "summarize-ticket")
-                    .SelectMany(j => j.GetProperty("latest").EnumerateArray())
-                    .Select(e => e.GetProperty("state").GetString())
-                    .Distinct()
-                    .Count() >= 2
+            return Has(status, "charge-legacy-gateway", "DeadLettered")
+                && Has(status, "summarize-ticket", "Succeeded")
                 && status.GetProperty("pendingApprovals").EnumerateArray().Any(a => a.GetProperty("source").GetString() == "workflow");
         }, "the startup round of the demo", TimeSpan.FromSeconds(90));
 
@@ -108,6 +103,13 @@ public sealed class ScreenshotTests(DemoApp demo, Chrome chrome) : IClassFixture
 
         AssertNoConsoleErrors();
     }
+
+    private static bool Has(JsonElement status, string job, string state)
+        => status.GetProperty("demos").EnumerateArray()
+            .SelectMany(d => d.GetProperty("jobs").EnumerateArray())
+            .Where(j => j.GetProperty("name").GetString() == job)
+            .SelectMany(j => j.GetProperty("latest").EnumerateArray())
+            .Any(e => e.GetProperty("state").GetString() == state);
 
     /// <summary>Chrome's own WebP encoder, through the DevTools protocol: no package, no conversion step.</summary>
     private static async Task CaptureAsync(ICDPSession cdp, string path, double scale)

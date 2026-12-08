@@ -188,9 +188,9 @@ Secrets in log lines, logged exceptions and attempt errors (passwords, keys and 
 
 ## Schedules
 
-A job type can have several [recurring jobs](scheduling.md#recurring-jobs-and-their-names), one per customer for example. The Schedules page (`<dashboard path>/schedules`) lists every recurring job you may see (the first 500): those with a next run first, soonest first, then the paused ones, then the ended ones, each group by name. Each row shows:
-
 [![The Schedules page: the table of recurring jobs with its schedule in words and as written, its time zone, its next run and a Run now button per row.](images/dashboard-schedules.webp)](images/dashboard-schedules.webp)
+
+A job type can have several [recurring jobs](scheduling.md#recurring-jobs-and-their-names), one per customer for example. The Schedules page (`<dashboard path>/schedules`) lists every recurring job you may see (the first 500): those with a next run first, soonest first, then the paused ones, then the ended ones, each group by name. Each row shows:
 
 - **Job**: the recurring job's name, which opens its page, and under it the job type when it differs from the name, then where it comes from: **Declared in code**, **From configuration** or **Added at runtime**;
 - **Runs**: the schedule in words ("Every 5 minutes", "Every day at 03:00"), with the schedule as written and its time zone on hover (`0 3 * * * (Europe/Paris)`); a cron expression the dashboard cannot phrase shows as written;
@@ -227,9 +227,9 @@ A job's page answers, top to bottom: is it fine, what holds it back, how is it s
 
 ## Execution sheet
 
-An execution opens in a side sheet over the page it was opened from: from its id in a job's **Recent runs**, a bar of its **Last 48 runs**, the Runs and Dead letters lists, and the factory floor's lists. The address carries the open sheet as `?run=<id>` (`/cronlyn/jobs/charge-order?run=0193a4f2c1d84e6f9b2a7c3d5e8f9c1d`), so Back closes it and the address can be shared. `/cronlyn/executions/<id>` stays a working address: it shows the execution's job page with the sheet open over it. Closing the sheet (its **Close** button, Escape or a click beside it) removes `run` from the address; from `/cronlyn/executions/<id>` it goes to the job's page.
-
 [![The execution sheet of a dead-lettered charge-legacy-gateway execution after Explain: the summary, the probable cause and the suggested fixes, above the timeline of its three failed attempts.](images/dashboard-explain.webp)](images/dashboard-explain.webp)
+
+An execution opens in a side sheet over the page it was opened from: from its id in a job's **Recent runs**, a bar of its **Last 48 runs**, the Runs and Dead letters lists, and the factory floor's lists. The address carries the open sheet as `?run=<id>` (`/cronlyn/jobs/charge-order?run=0193a4f2c1d84e6f9b2a7c3d5e8f9c1d`), so Back closes it and the address can be shared. `/cronlyn/executions/<id>` stays a working address: it shows the execution's job page with the sheet open over it. Closing the sheet (its **Close** button, Escape or a click beside it) removes `run` from the address; from `/cronlyn/executions/<id>` it goes to the job's page.
 
 From top to bottom, the sheet shows:
 
