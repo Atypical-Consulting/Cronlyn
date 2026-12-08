@@ -20,3 +20,7 @@ static Cronlyn.FanOutBranchOptions.operator !=(Cronlyn.FanOutBranchOptions? left
 static Cronlyn.FanOutBranchOptions.operator ==(Cronlyn.FanOutBranchOptions? left, Cronlyn.FanOutBranchOptions? right) -> bool
 Cronlyn.JobBuilder.JobBuilder() -> void
 Cronlyn.JobBuilder<TPayload>.JobBuilder() -> void
+Cronlyn.ICronlynNode
+Cronlyn.ICronlynNode.IsRunning.get -> bool
+Cronlyn.ICronlynNode.NodeId.get -> string!
+Cronlyn.ICronlynNode.StopAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!

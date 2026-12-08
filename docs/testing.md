@@ -68,3 +68,17 @@ job.Retry.Attempts.ShouldBe(3);
 ```
 
 A builder made this way registers nothing and is not validated: an invalid cron in `RunOn` or an unknown calendar still fails only when the delegate is used to register the job, at startup. Registration always creates its own builder; it never takes yours.
+
+## Stop a node in a test
+
+`ICronlynNode` is the scheduler of the current process. Stopping it stops claiming on this node only; the host, and the web server under test, keep running.
+
+```csharp
+await app.Services.GetRequiredService<ICronlynNode>().StopAsync(cancellationToken);
+```
+
+- The node stops claiming, running jobs follow the [graceful shutdown](execution.md#graceful-shutdown) rules (their token is signalled once the host's shutdown timeout has passed, on the `TimeProvider`), and `GetNodesAsync` lists the node `Stopped`.
+- A job enqueued afterwards stays `Enqueued`.
+- It is idempotent and safe to combine with the host's own shutdown: calling it twice, then stopping the host, throws nothing and records the stop once.
+- There is no restart: a stopped node stays stopped until the process restarts. A node stopped before the host starts never claims a job.
+- `ICronlynNode` is not registered in [client mode](storage-and-clustering.md#client-mode); `GetService<ICronlynNode>()` returns `null`.

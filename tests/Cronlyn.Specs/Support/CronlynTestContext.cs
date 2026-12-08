@@ -161,8 +161,8 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
         return Nodes[0];
     }
 
-    /// <summary>Builds and starts one more node with the scenario's configuration.</summary>
-    public async Task<TestNode> StartNodeAsync(int index)
+    /// <summary>Builds one more node with the scenario's configuration and starts its host, unless <paramref name="start"/> is false.</summary>
+    public async Task<TestNode> StartNodeAsync(int index, bool start = true)
     {
         var name = $"node-{index + 1}";
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
@@ -211,7 +211,11 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
         global::Cronlyn.Storage.InstrumentedJobStorage.Decorate(builder.Services); // again, over the storage the scenario put in place
 
         var host = builder.Build();
-        await host.StartAsync();
+        if (start)
+        {
+            await host.StartAsync();
+        }
+
         return new TestNode(name, host);
     }
 

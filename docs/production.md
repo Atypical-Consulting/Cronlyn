@@ -17,6 +17,7 @@ Go through this page before the first deploy, and again when you add nodes. Each
 - **Size the workers.** `cronlyn.Node.Workers` defaults to 5 per processor, at most 20. Each running job holds one.
 - **Split the work if needed.** Use [node roles](storage-and-clustering.md#node-roles) to keep heavy jobs off web nodes, and [queues per node](storage-and-clustering.md#queues-per-node) to dedicate nodes to a queue. An application that only enqueues runs in [client mode](storage-and-clustering.md#client-mode).
 - **Know the dead-node delay.** A node silent for 60 seconds (`cronlyn.NodeTimeout`) is marked `Dead` and its jobs run again elsewhere. A shorter delay recovers faster and risks releasing the jobs of a node that is only slow.
+- **Report this node from a status endpoint.** `ICronlynNode.IsRunning` and `NodeId` answer for this process; `GetNodesAsync` lists every node, and reads a node whose scheduler died as `Active` until the dead-node delay passes. See [The current node](storage-and-clustering.md#the-current-node).
 - **Give jobs time to finish on shutdown.** Running jobs get the host's `HostOptions.ShutdownTimeout`, then are cancelled and released to another node. Raise it if your jobs run longer than the default; see [Graceful shutdown](execution.md#graceful-shutdown).
 
 ## Jobs
