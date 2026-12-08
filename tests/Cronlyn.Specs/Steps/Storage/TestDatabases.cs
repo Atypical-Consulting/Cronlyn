@@ -1,6 +1,7 @@
 using System.Data.Common;
 using DotNet.Testcontainers.Containers;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using StackExchange.Redis;
 using Testcontainers.MsSql;
 using Testcontainers.MySql;
@@ -160,8 +161,17 @@ public static class TestDatabases
     }
 
     /// <summary>Creates the Cronlyn tables (and the test tables) in the context's database.</summary>
-    public static async Task CreateTablesAsync(Action<DbContextOptionsBuilder> configure)
+    public static async Task CreateTablesAsync(Action<DbContextOptionsBuilder> configure, bool inOpsSchema = false)
     {
+        if (inOpsSchema)
+        {
+            var ops = new DbContextOptionsBuilder<CronlynOpsTestDbContext>();
+            configure(ops);
+            await using var opsDb = new CronlynOpsTestDbContext(ops.Options);
+            await opsDb.Database.EnsureCreatedAsync();
+            return;
+        }
+
         var options = new DbContextOptionsBuilder<CronlynTestDbContext>();
         configure(options);
         await using var db = new CronlynTestDbContext(options.Options);
@@ -192,6 +202,25 @@ public sealed class CronlynTestDbContext(DbContextOptions<CronlynTestDbContext> 
         modelBuilder.ApplyCronlynConfiguration();
         modelBuilder.Entity<TestOrder>().Property(o => o.Customer).HasMaxLength(100);
     }
+}
+
+/// <summary>An application DbContext whose model puts the Cronlyn tables in a schema of the test's choice.</summary>
+public class CronlynSchemaTestDbContext(DbContextOptions options, string schema) : DbContext(options)
+{
+    public string Schema { get; } = schema;
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        => optionsBuilder.ReplaceService<IModelCacheKeyFactory, SchemaModelCacheKeyFactory>(); // one model per schema, not per context type
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyCronlynConfiguration(Schema);
+}
+
+/// <summary>The schema <c>ops</c>, for the scenarios that run jobs on the moved tables.</summary>
+public sealed class CronlynOpsTestDbContext(DbContextOptions<CronlynOpsTestDbContext> options) : CronlynSchemaTestDbContext(options, "ops");
+
+internal sealed class SchemaModelCacheKeyFactory : IModelCacheKeyFactory
+{
+    public object Create(DbContext context, bool designTime) => (context.GetType(), (context as CronlynSchemaTestDbContext)?.Schema, designTime);
 }
 
 public sealed class TestOrder

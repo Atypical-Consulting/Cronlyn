@@ -510,7 +510,7 @@ internal sealed class JobScheduler(
         }
 
         var definitions = chain.Steps.Select(s => Registry.Find(s.JobType)
-            ?? throw new InvalidOperationException($"{s.JobType.Name} is not registered. Call cronlyn.Add{s.JobType.Name}Job().")).ToList();
+            ?? throw new InvalidOperationException($"{s.JobType.Name} is not registered. Call cronlyn.{JobRegistry.RegistrationMethodName(s.JobType)}().")).ToList();
         var first = chain.Steps[0];
         var job = CreateJob(definitions[0], first.HasPayload ? definitions[0].SerializePayload(first.Payload) : null, null, options, timeProvider);
 

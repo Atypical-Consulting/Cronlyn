@@ -77,6 +77,25 @@ The fan-in policy decides when the merge job runs:
 
 `EnqueueAsync` stores the branches in one atomic batch: either all 10 are stored or none is, so a storage failure half-way never leaves 6 branches running for a fan-out that will never merge. When the storage refuses the batch, for example because a job with the same id already exists, `EnqueueAsync` throws `InvalidOperationException`, no branch is stored and there is no fan-out to cancel. Every provider stores a batch atomically: in-memory under its lock, EF Core in one transaction (inside yours behind a savepoint, so a refused batch leaves the rest of your transaction usable), Redis in one Lua script.
 
+### Branch keys and tags
+
+By default a branch has the key `cronlyn-fan-out:<id>:<index>` and no tags of its own (only the reserved membership tag). Pass a selector to give each branch its own [idempotency key](execution.md#idempotency-keys) and [tags](jobs.md#tags), for work whose result depends only on its payload:
+
+```csharp
+await fanOut.FanOut<ProcessBatch>(Enumerable.Range(1, 10).Select(n => new CatalogBatch(n)), (batch, index) => new FanOutBranchOptions
+    {
+        IdempotencyKey = $"batch-{((CatalogBatch)batch).Number}",
+        Tags = new Dictionary<string, string> { ["batch"] = ((CatalogBatch)batch).Number.ToString() },
+    })
+    .FanIn<MergeResults>()
+    .EnqueueAsync();
+```
+
+- A branch whose key names an existing job (within `IdempotencyWindow`, 24 hours by default) reuses that job instead of running again. A succeeded job gives its output, a dead-lettered or cancelled one settles as a failed branch, and a waiting or running one is waited for. When every branch is already final, the merge job is enqueued at once.
+- Membership no longer depends on the key. A new branch carries the reserved tag `cronlyn.fan-out` (the fan-out id), and a reused job's membership is recorded with the fan-out's state, so a custom key never breaks the fan-in.
+- The selector may return null for a branch: it keeps the default key and no tags.
+- The whole fan-out is refused with `CRN-INVALID-REQUEST`, and nothing is stored, when two branches have the same key (`branches[2]: the idempotency key same is already used by branches[1]`), a key is empty or starts with `cronlyn-` (reserved), or a tag breaks the tag rules or looks like a secret.
+
 Cancel a whole fan-out with its id:
 
 ```csharp

@@ -36,7 +36,10 @@ public sealed class TestJobRegistry
     public CancellationToken ScenarioEnd => _scenarioEnd.Token;
 
     /// <summary>True while a run of this job waits in <see cref="TestRun.BlockOn"/> on something the scenario controls (a gate, the fake clock).</summary>
-    public bool IsBlocked(JobId jobId) => _runs.Any(r => r.JobId == jobId && r.IsBlocked);
+    public bool IsBlocked(JobId jobId) => (ExternallyBlocked?.Invoke(jobId) ?? false) || _runs.Any(r => r.JobId == jobId && r.IsBlocked);
+
+    /// <summary>Jobs that are not test jobs but wait on a gate the scenario controls: the engine's idle wait does not wait for them either.</summary>
+    public Func<JobId, bool>? ExternallyBlocked { get; set; }
 
     public void EndScenario() => _scenarioEnd.Cancel();
 

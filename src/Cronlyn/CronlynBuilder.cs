@@ -442,5 +442,9 @@ internal sealed class JobRegistry(IEnumerable<JobDefinition> jobs)
 
     /// <summary>The job registered for <typeparamref name="TJob"/>; throws when it is not registered.</summary>
     public JobDefinition Get<TJob>() => Find(typeof(TJob))
-        ?? throw new InvalidOperationException($"{typeof(TJob).Name} is not registered. Call cronlyn.Add{typeof(TJob).Name}Job().");
+        ?? throw new InvalidOperationException($"{typeof(TJob).Name} is not registered. Call cronlyn.{RegistrationMethodName(typeof(TJob))}().");
+
+    /// <summary>The method the source generator emits for a job class: <c>Add{Class}</c> when the name is longer than three characters and ends in <c>Job</c> (counted once), else <c>Add{Class}Job</c>. Mirrors <c>JobRegistrationGenerator.MethodName</c>, which lives in the netstandard2.0 generator.</summary>
+    internal static string RegistrationMethodName(Type jobType)
+        => jobType.Name.Length > 3 && jobType.Name.EndsWith("Job", StringComparison.Ordinal) ? $"Add{jobType.Name}" : $"Add{jobType.Name}Job";
 }
