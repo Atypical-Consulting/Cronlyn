@@ -78,6 +78,11 @@ public interface IEmailSender
     Task SendWelcomeAsync(int userId, CancellationToken cancellationToken);
 }
 
+public interface ISettingsStore
+{
+    ValueTask<RetryPolicy?> GetRetryPolicyAsync(string? recurringJobName, CancellationToken cancellationToken);
+}
+
 public sealed class SmtpEmailSender : IEmailSender
 {
     public Task SendWelcomeAsync(int userId, CancellationToken cancellationToken) => Task.CompletedTask;
@@ -181,6 +186,12 @@ public sealed class NotifyOwner : IJobEventHandler
 
 [CronlynJob("sync-invoices")]
 public sealed class SyncInvoices : IJob
+{
+    public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+[CronlynJob("run-pipeline")]
+public sealed class RunPipeline : IJob
 {
     public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
 }

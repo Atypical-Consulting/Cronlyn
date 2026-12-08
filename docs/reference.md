@@ -95,7 +95,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Failed attempt metadata | `cronlyn.event`: `DeadLettered` or `RetryScheduled`, and `cronlyn.next_attempt_at` (UTC, ISO 8601) for a retry: the [event](api.md#event-stream) the attempt's end made, kept when the job is retried by hand |
 | Job event kinds | `Started`, `Succeeded`, `RetryScheduled`, `DeadLettered`, `Cancelled`, `Skipped`, `Expired` |
 | Health item kinds that alert | `Failing`, `Slow`, `MissedDeadline`, `NoRecentSuccess`; also the first items of `IJobScheduler.GetHealthAsync`, `get_health` and `GET /v1/health`, one per job (one per execution for `Slow`) |
-| Log events | `FollowUpJobsDropped` (error), `ExecutionLogsDropped` (error), `CostLimitReached` (warning), `LlmUsageNotRecorded` (warning), `JobEventHandlerFailed` (warning), `JobEventsDropped` (warning, at most once a minute), `AlertNotSent` (warning), `AlertDropped` (error), `AlertCheckFailed` (warning), `ThroughputCountsDropped` (warning, at most once a minute), `FileNotMoved` (warning), `JobChangeReadFailed` (warning, the API's event stream; retried a second later); [Python](python-jobs.md) and [Node.js](node-jobs.md) jobs: `ScriptStarting` (information), `ScriptOutput` (information, one per standard output line), `ScriptError` (warning, one per standard error line), `ScriptReportInvalid` (warning), `ScriptMetricRefused` (warning) |
+| Log events | `FollowUpJobsDropped` (error), `ExecutionLogsDropped` (error), `CostLimitReached` (warning), `LlmUsageNotRecorded` (warning), `JobEventHandlerFailed` (warning), `RetryPolicyProviderFailed` (warning, the job's own retry policy applies), `JobEventsDropped` (warning, at most once a minute), `AlertNotSent` (warning), `AlertDropped` (error), `AlertCheckFailed` (warning), `ThroughputCountsDropped` (warning, at most once a minute), `FileNotMoved` (warning), `JobChangeReadFailed` (warning, the API's event stream; retried a second later); [Python](python-jobs.md) and [Node.js](node-jobs.md) jobs: `ScriptStarting` (information), `ScriptOutput` (information, one per standard output line), `ScriptError` (warning, one per standard error line), `ScriptReportInvalid` (warning), `ScriptMetricRefused` (warning) |
 | Throughput counters | `cronlyn:throughput:m:{yyyyMMddHHmm}:{State}`, `cronlyn:throughput:h:{yyyyMMddHH}:{State}`, `cronlyn:throughput:d:{yyyyMMdd}:{State}`; UTC, `{State}` a final state or `Running` (minute only); read with `IJobScheduler.GetThroughputAsync` |
 
 ## Defaults
@@ -106,6 +106,7 @@ The analyzers ship inside the `Cronlyn` package.
 | --- | --- |
 | EF Core table schema (`ApplyCronlynConfiguration`) | `cronlyn` (prefix `cronlyn_` on SQLite and MySQL); `ApplyCronlynConfiguration("ops")` replaces it, and a name that is not an identifier throws `ArgumentException` |
 | Retry policy | 5 attempts, exponential from 2 seconds, ±20% jitter, every exception retried |
+| Retry policy provider (`AddRetryPolicyProvider`) | None: `job.Retry` decides every retry |
 | Timeout | None |
 | Time-to-live | None |
 | Misfire policy | `RunOnce` |

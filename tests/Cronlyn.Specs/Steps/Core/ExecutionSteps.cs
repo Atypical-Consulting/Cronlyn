@@ -4,13 +4,14 @@ using System.Text.Json.Nodes;
 using Cronlyn.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Cronlyn.Specs.Steps.Core;
 
 /// <summary>CORE: ExecutionAndReliability.feature.</summary>
 [Binding]
-public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
+public sealed class ExecutionSteps(CronlynTestContext context, CoreState state, RetryPolicyProbe retryProbe)
 {
     private const string BusyJob = "busy-job";
 
@@ -30,6 +31,92 @@ public sealed class ExecutionSteps(CronlynTestContext context, CoreState state)
     [Given(@"^the retry policy of ""([^""]+)"" marks ValidationException as non-retryable$")]
     public void GivenNonRetryable(string name)
         => context.RegisterJob(name, job => job.Retry = RetryPolicy.Default.DoNotRetry<ValidationException>());
+
+    [Given(@"^""([^""]+)"" has a retry policy of (\d+) attempts with the delays (.+)$")]
+    public void GivenARetryPolicyWithDelays(string name, int attempts, string delays)
+        => context.RegisterJob(name, job => job.Retry = RetryPolicy.Intervals(attempts, ParseDelays(delays)));
+
+    [When(@"^the code creates a retry policy of (\d+) attempts with the delays (.+)$")]
+    public void WhenTheCodeCreatesARetryPolicyWithDelays(int attempts, string delays)
+        => context.LastException = Should.Throw<ArgumentOutOfRangeException>(() => RetryPolicy.Intervals(attempts, delays == "none" ? [] : ParseDelays(delays)));
+
+    [Then(@"^the call throws an ArgumentOutOfRangeException naming ""([^""]+)""$")]
+    public void ThenTheCallThrowsNaming(string parameter)
+        => context.LastException.ShouldBeOfType<ArgumentOutOfRangeException>().ParamName.ShouldBe(parameter);
+
+    [Then(@"^the delays between attempts are exactly ([\d, and]+) seconds$")]
+    public async Task ThenTheDelaysAreExactly(string list)
+    {
+        var expected = list.Replace(" and ", ", ", StringComparison.Ordinal).Split(", ").Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToList();
+        await context.RunPendingAsync();
+        var attempts = await context.JobStorage.GetAttemptsAsync(context.LastJobId!.Value);
+        attempts.Zip(attempts.Skip(1), (previous, next) => (next.StartedAt - previous.FinishedAt!.Value).TotalSeconds).ShouldBe(expected);
+    }
+
+    [Given(@"^a retry policy provider answers (\d+) attempts with the delays (.+) for ""([^""]+)""$")]
+    [When(@"^the provider now answers (\d+) attempts with the delays (.+) for ""([^""]+)""$")]
+    public void GivenTheProviderAnswers(int attempts, string delays, string name)
+    {
+        var policy = RetryPolicy.Intervals(attempts, ParseDelays(delays));
+        AnswerRetryPolicy(name, () => policy);
+    }
+
+    [Given(@"^a retry policy provider answers nothing for ""([^""]+)""$")]
+    public void GivenTheProviderAnswersNothing(string name) => AnswerRetryPolicy(name, () => null);
+
+    [Given(@"^the retry policy provider throws an InvalidOperationException for ""([^""]+)""$")]
+    public void GivenTheProviderThrows(string name)
+        => AnswerRetryPolicy(name, () => throw new InvalidOperationException("The settings store is unreachable (simulated)."));
+
+    [Given(@"^a retry policy provider records what it is asked for ""([^""]+)"" and answers (\d+) attempts with the delays (.+)$")]
+    public void GivenTheProviderRecordsAndAnswers(string name, int attempts, string delays) => GivenTheProviderAnswers(attempts, delays, name);
+
+    [Then(@"^its next attempt is due at (\S+)$")]
+    public async Task ThenItsNextAttemptIsDueAt(string time)
+    {
+        await context.WaitUntilIdleAsync();
+        var job = await context.Scheduler.GetJobAsync(context.LastJobId!.Value);
+        job!.State.ShouldBe(JobState.Scheduled);
+        job.DueAt.ShouldBe(CronlynTestContext.ParseTime(time));
+    }
+
+    [Then(@"^the provider was asked (\d+) times, for the attempts ([\d, and]+), each with an? (\w+)$")]
+    public async Task ThenTheProviderWasAsked(int times, string attempts, string exception)
+    {
+        await context.RunPendingAsync();
+        var asked = retryProbe.Asked.ToList();
+        asked.Count.ShouldBe(times);
+        asked.Select(c => c.Attempt).ShouldBe(attempts.Replace(" and ", ", ", StringComparison.Ordinal).Split(", ").Select(a => int.Parse(a, CultureInfo.InvariantCulture)));
+        var type = ExceptionType(exception);
+        asked.ShouldAllBe(c => c.Exception.GetType() == type && c.RecurringJobName == null);
+    }
+
+    [Then(@"^the warning ""(\w+)"" was logged with the job name ""([^""]+)""$")]
+    public async Task ThenTheWarningWasLogged(string eventName, string name)
+    {
+        await context.RunPendingAsync();
+        var warnings = retryProbe.Logs.Entries.Where(e => e.EventName == eventName && e.Level == LogLevel.Warning).ToList();
+        warnings.ShouldNotBeEmpty();
+        warnings.ShouldAllBe(w => (string?)w.Values["JobName"] == name && !w.Message.Contains("simulated", StringComparison.Ordinal));
+    }
+
+    private void AnswerRetryPolicy(string name, Func<RetryPolicy?> answer)
+    {
+        retryProbe.Answers[name] = answer;
+        if (!retryProbe.Registered)
+        {
+            retryProbe.Registered = true;
+            context.ServiceConfiguration.Add(services => services.AddSingleton(retryProbe).AddSingleton<ILoggerProvider>(retryProbe.Logs));
+            context.CronlynConfiguration.Add(cronlyn => cronlyn.AddRetryPolicyProvider<TestRetryPolicyProvider>());
+        }
+    }
+
+    /// <summary>"1 minute, 5 minutes and 30 minutes", "-1 second".</summary>
+    private static TimeSpan[] ParseDelays(string list) => [.. list.Replace(" and ", ", ", StringComparison.Ordinal).Split(", ").Select(item =>
+    {
+        var parts = item.Split(' ');
+        return CronlynTestContext.ParseDuration(int.Parse(parts[0], CultureInfo.InvariantCulture), parts[1].TrimEnd('s'));
+    })];
 
     [When(@"^""([^""]+)"" throws an? (\w+)$")]
     public async Task WhenThrows(string name, string exception)

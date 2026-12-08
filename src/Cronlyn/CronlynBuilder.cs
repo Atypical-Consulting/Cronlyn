@@ -198,6 +198,20 @@ public sealed class CronlynBuilder
         return this;
     }
 
+    /// <summary>
+    /// Registers the application's retry policy provider, asked at each failed attempt for the policy that replaces the job's own
+    /// <see cref="JobBuilder.Retry"/>; a second call replaces the first provider.
+    /// </summary>
+    /// <typeparam name="TProvider">The provider type, created by DI with a scoped lifetime.</typeparam>
+    /// <returns>This builder.</returns>
+    public CronlynBuilder AddRetryPolicyProvider<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TProvider>()
+        where TProvider : class, IRetryPolicyProvider
+    {
+        Services.RemoveAll<IRetryPolicyProvider>();
+        Services.AddScoped<IRetryPolicyProvider, TProvider>();
+        return this;
+    }
+
     internal CronlynAlertsBuilder Alerts { get; } = new();
 
     /// <summary>

@@ -67,4 +67,46 @@ public class RetryPolicyTests
         original.NonRetryableExceptions.ShouldBeEmpty();
         (original.ShouldRetry(new ArgumentException())).ShouldBeTrue();
     }
+    [Fact]
+    public void Intervals_follows_the_list_and_repeats_the_last_delay_without_jitter()
+    {
+        var policy = RetryPolicy.Intervals(5, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(30));
+        (policy.Attempts, policy.InitialDelay, policy.Jitter).ShouldBe((5, TimeSpan.FromMinutes(1), 0.0));
+        policy.Delays.ShouldBe([TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(30)]);
+        policy.GetDelay(1, 0.9).ShouldBe(TimeSpan.FromMinutes(1));
+        policy.GetDelay(2, 0.9).ShouldBe(TimeSpan.FromMinutes(5));
+        policy.GetDelay(3, 0.9).ShouldBe(TimeSpan.FromMinutes(30));
+        policy.GetDelay(4, 0.9).ShouldBe(TimeSpan.FromMinutes(30));
+        RetryPolicy.Exponential(3, TimeSpan.FromSeconds(1)).Delays.ShouldBeNull();
+    }
+
+    [Fact]
+    public void DoNotRetry_keeps_the_list_of_delays()
+    {
+        var policy = RetryPolicy.Intervals(3, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20)).DoNotRetry<TimeoutException>();
+        policy.Delays.ShouldBe([TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20)]);
+        policy.GetDelay(3, 0).ShouldBe(TimeSpan.FromSeconds(20));
+        (policy.ShouldRetry(new TimeoutException())).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_list_of_delays_cannot_be_changed_through_Delays_and_survives_WithoutDoNotRetry()
+    {
+        var policy = RetryPolicy.Intervals(3, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20)).DoNotRetry<TimeoutException>();
+        (policy.Delays is TimeSpan[]).ShouldBeFalse();
+        var copy = policy.WithoutDoNotRetry();
+        copy.Attempts.ShouldBe(3);
+        copy.Delays.ShouldBeSameAs(policy.Delays);
+        copy.GetDelay(2, 0).ShouldBe(TimeSpan.FromSeconds(20));
+        (copy.ShouldRetry(new TimeoutException())).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Intervals_rejects_no_attempt_no_delay_and_a_negative_delay()
+    {
+        Should.Throw<ArgumentOutOfRangeException>(() => RetryPolicy.Intervals(0, TimeSpan.FromMinutes(1))).ParamName.ShouldBe("attempts");
+        Should.Throw<ArgumentOutOfRangeException>(() => RetryPolicy.Intervals(3)).ParamName.ShouldBe("delays");
+        Should.Throw<ArgumentOutOfRangeException>(() => RetryPolicy.Intervals(3, TimeSpan.FromSeconds(-1))).ParamName.ShouldBe("delays");
+        RetryPolicy.Intervals(1, TimeSpan.Zero).GetDelay(1, 0).ShouldBe(TimeSpan.Zero);
+    }
 }

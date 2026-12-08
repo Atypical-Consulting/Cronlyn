@@ -300,7 +300,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
     private async Task<Exception> OnRateLimitedAsync(
         IJobStorage storage, string scope, LlmModelOptions model, TimeSpan? retryAfter, JobContext context, JobDefinition job, Exception error, CancellationToken cancellationToken)
     {
-        var delay = retryAfter ?? await NextRetryDelayAsync(storage, context, job, cancellationToken);
+        var delay = retryAfter ?? await NextRetryDelayAsync(storage, context, job, error, cancellationToken);
         if (delay < MinThrottle)
         {
             delay = MinThrottle;
@@ -322,14 +322,15 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
         return new JobThrottledException(until, $"The provider answered HTTP 429; job '{job.Name}' retries at {until:O}.") { Reason = ProviderRateLimitReason };
     }
 
-    /// <summary>Without <c>Retry-After</c>: the next delay of the job's retry policy, the attempt still not counted.</summary>
+    /// <summary>Without <c>Retry-After</c>: the next delay of the retry policy (the provider's, else the job's), the attempt still not counted.</summary>
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Retry jitter spreads load; it protects nothing.")]
-    private static async Task<TimeSpan> NextRetryDelayAsync(IJobStorage storage, JobContext context, JobDefinition job, CancellationToken cancellationToken)
+    private async Task<TimeSpan> NextRetryDelayAsync(IJobStorage storage, JobContext context, JobDefinition job, Exception error, CancellationToken cancellationToken)
     {
         var execution = await storage.GetJobAsync(context.JobId, cancellationToken);
         var attempts = await storage.GetAttemptsAsync(context.JobId, cancellationToken);
         var counted = 1 + attempts.Count(a => a.Number > (execution?.RetryBudgetStart ?? 0) && a.Number != context.Attempt && a.CountsTowardRetries);
-        return job.Options.Retry.GetDelay(counted, Random.Shared.NextDouble());
+        var policy = await RetryPolicies.ResolveAsync(context.Services.GetRequiredService<IServiceScopeFactory>(), job, execution?.RecurringJobName, context.Attempt, error, logger, cancellationToken);
+        return policy.GetDelay(counted, Random.Shared.NextDouble());
     }
 
     /// <summary>Throttles the job, without calling the provider, while its chat client is held back or its tokens-per-minute limit is reached.</summary>

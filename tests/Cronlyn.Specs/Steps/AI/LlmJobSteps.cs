@@ -114,6 +114,13 @@ public sealed class LlmJobSteps(CronlynTestContext context)
         }
     }
 
+    [Given(@"^the provider returns HTTP 429 without a Retry-After header$")]
+    public void GivenTheProviderReturns429WithoutRetryAfter()
+    {
+        context.RegisterSummarizeTicket();
+        Client.Then((_, _) => throw ProviderErrors.TooManyRequests());
+    }
+
     [When(@"^the job fails with that response$")]
     public async Task WhenTheJobFailsWithThatResponse()
     {

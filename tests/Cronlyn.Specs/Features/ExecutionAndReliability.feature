@@ -270,3 +270,68 @@ Feature: Execution and reliability
     Then "import-catalog" is still running in the storage, and its node keeps trying to record the outcome
     When the storage comes back
     Then "import-catalog" is recorded as succeeded within 30 seconds
+
+  Scenario: Retry after a list of delays, the last one repeating
+    Given "sync-invoices" has a retry policy of 5 attempts with the delays 1 minute, 5 minutes and 30 minutes
+    And "sync-invoices" throws an HttpRequestException on every attempt
+    When "sync-invoices" is enqueued
+    Then "sync-invoices" was attempted 5 times
+    And the delays between attempts are exactly 60, 300, 1800 and 1800 seconds
+    And the job state is "DeadLettered"
+
+  Scenario Outline: A list of delays is refused when it cannot be used
+    When the code creates a retry policy of <attempts> attempts with the delays <delays>
+    Then the call throws an ArgumentOutOfRangeException naming "<parameter>"
+
+    Examples:
+      | attempts | delays    | parameter |
+      | 0        | 1 minute  | attempts  |
+      | 3        | none      | delays    |
+      | 3        | -1 second | delays    |
+
+  Scenario: Resolve the retry policy at each failure
+    Given the current time is 2026-12-04T10:00:00Z
+    And a retry policy provider answers 3 attempts with the delays 10 minutes for "run-pipeline"
+    And "run-pipeline" throws an HttpRequestException on every attempt
+    When "run-pipeline" is enqueued
+    Then its next attempt is due at 2026-12-04T10:10:00Z
+    When the provider now answers 3 attempts with the delays 2 minutes for "run-pipeline"
+    And the clock advances to 2026-12-04T10:10:00Z
+    Then its next attempt is due at 2026-12-04T10:12:00Z
+    When the clock advances to 2026-12-04T10:12:00Z
+    Then "run-pipeline" was attempted 3 times
+    And the job state is "DeadLettered"
+
+  Scenario: A new attempt budget from the provider applies to the same execution
+    Given the current time is 2026-12-04T10:00:00Z
+    And a retry policy provider answers 5 attempts with the delays 10 minutes for "run-pipeline"
+    And "run-pipeline" throws an HttpRequestException on every attempt
+    When "run-pipeline" is enqueued
+    Then its next attempt is due at 2026-12-04T10:10:00Z
+    When the provider now answers 2 attempts with the delays 10 minutes for "run-pipeline"
+    And the clock advances to 2026-12-04T10:10:00Z
+    Then "run-pipeline" was attempted 2 times
+    And the job state is "DeadLettered"
+
+  Scenario: The job's own policy applies when the provider has no answer
+    Given "sync-invoices" has a retry policy of 2 attempts with the delays 30 seconds
+    And a retry policy provider answers nothing for "sync-invoices"
+    And "sync-invoices" throws an HttpRequestException on every attempt
+    When "sync-invoices" is enqueued
+    Then "sync-invoices" was attempted 2 times
+    And the delays between attempts are exactly 30 seconds
+
+  Scenario: A provider that fails leaves the job's own policy in charge
+    Given "sync-invoices" has a retry policy of 2 attempts with the delays 30 seconds
+    And the retry policy provider throws an InvalidOperationException for "sync-invoices"
+    And "sync-invoices" throws an HttpRequestException on every attempt
+    When "sync-invoices" is enqueued
+    Then "sync-invoices" was attempted 2 times
+    And the delays between attempts are exactly 30 seconds
+    And the warning "RetryPolicyProviderFailed" was logged with the job name "sync-invoices"
+
+  Scenario: The provider is told which attempt failed and why
+    Given a retry policy provider records what it is asked for "sync-invoices" and answers 3 attempts with the delays 1 second
+    And "sync-invoices" throws an HttpRequestException on every attempt
+    When "sync-invoices" is enqueued
+    Then the provider was asked 3 times, for the attempts 1, 2 and 3, each with an HttpRequestException
