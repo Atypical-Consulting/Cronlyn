@@ -62,7 +62,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 }
 ```
 
-Your next EF Core migration creates the Cronlyn tables in the `cronlyn` schema. On SQLite and MySQL, whose EF Core providers do not support schemas, the tables get the prefix `cronlyn_` instead. Cronlyn upgrades come with their table changes, which you pick up with a new migration. What each version changes in the tables, and what to run, is in [Upgrading](upgrading.md).
+Your next EF Core migration creates the Cronlyn tables in the `cronlyn` schema. On SQLite and MySQL, whose EF Core providers do not support schemas, the tables get the prefix `cronlyn_` instead.
+
+To use another schema (`ops`, `infra`, `scheduler`), pass it: `modelBuilder.ApplyCronlynConfiguration("ops")` puts the tables in `ops.jobs`, `ops.attempts` and so on. On SQLite and MySQL the name becomes the prefix: `ops_jobs`, `ops_attempts`. The name is an identifier (letters, digits and underscores, starting with a letter or an underscore); anything else, a blank name included, throws an `ArgumentException` naming `schema` when the model is built, before any migration. Changing the schema of an existing database is an ordinary model change: the next migration creates the new schema and renames the tables into it. Stop every node before you apply it, and start them on the version of your application whose model has the new name.
+
+Cronlyn upgrades come with their table changes, which you pick up with a new migration. What each version changes in the tables, and what to run, is in [Upgrading](upgrading.md).
 
 Tags are stored in the `job_tags` table (one row per [tag](jobs.md#tags), indexed by key and value, so a search by tag reads only the matching jobs) and in the `Tags` column of `jobs` (a JSON copy of the job's tags, read with the job). Tags compare exactly, case included: on SQL Server and MySQL, whose default collations ignore case, the key and value columns of `job_tags` get a binary collation (`Latin1_General_100_BIN2`, `utf8mb4_bin`), so `order=A1` and `order=a1` are two tags.
 

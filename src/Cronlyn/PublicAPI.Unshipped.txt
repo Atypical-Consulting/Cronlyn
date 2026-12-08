@@ -1,6 +1,22 @@
 #nullable enable
+Cronlyn.CronlynCron
 Cronlyn.CronlynSecurityBuilder.KeepLocalDashboard.get -> bool
 Cronlyn.CronlynSecurityBuilder.KeepLocalDashboard.set -> void
-Cronlyn.CronlynCron
+Cronlyn.FanOutBranchOptions
+Cronlyn.FanOutBranchOptions.<Clone>$() -> Cronlyn.FanOutBranchOptions!
+Cronlyn.FanOutBranchOptions.Equals(Cronlyn.FanOutBranchOptions? other) -> bool
+Cronlyn.FanOutBranchOptions.FanOutBranchOptions() -> void
+Cronlyn.FanOutBranchOptions.IdempotencyKey.get -> string?
+Cronlyn.FanOutBranchOptions.IdempotencyKey.init -> void
+Cronlyn.FanOutBranchOptions.Tags.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Cronlyn.FanOutBranchOptions.Tags.init -> void
+Cronlyn.FanOutScheduler.FanOut<TJob>(System.Collections.Generic.IEnumerable<object!>! payloads, System.Func<object!, int, Cronlyn.FanOutBranchOptions?>! branch) -> Cronlyn.FanOut!
+override Cronlyn.FanOutBranchOptions.Equals(object? obj) -> bool
+override Cronlyn.FanOutBranchOptions.GetHashCode() -> int
+override Cronlyn.FanOutBranchOptions.ToString() -> string!
 static Cronlyn.CronlynCron.GetNextOccurrences(string! cron, string? timeZone, System.DateTimeOffset after, int count, string? recurringJobName = null) -> System.Collections.Generic.IReadOnlyList<System.DateTimeOffset>!
 static Cronlyn.CronlynCron.TryParse(string? cron, string? timeZone, out string? error) -> bool
+static Cronlyn.FanOutBranchOptions.operator !=(Cronlyn.FanOutBranchOptions? left, Cronlyn.FanOutBranchOptions? right) -> bool
+static Cronlyn.FanOutBranchOptions.operator ==(Cronlyn.FanOutBranchOptions? left, Cronlyn.FanOutBranchOptions? right) -> bool
+Cronlyn.JobBuilder.JobBuilder() -> void
+Cronlyn.JobBuilder<TPayload>.JobBuilder() -> void
