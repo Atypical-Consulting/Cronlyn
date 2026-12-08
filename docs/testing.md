@@ -39,3 +39,32 @@ Assert.Equal(4, executions.Items.Count);
 - `QueryJobsAsync` returns a page of executions (50 by default, `limit` up to 500), newest first, by creation time. Executions created at the same instant, which a fake clock makes common, come in job id order, not in the order they were enqueued; every storage provider, in-memory included, returns the same order.
 - To assert a schedule without a host, use `CronlynCron.GetNextOccurrences`; see [Validate and preview a cron expression](scheduling.md#validate-and-preview-a-cron-expression).
 - To wait for one job instead of every job, use `WaitForCompletionAsync`; see [Wait for a job](execution.md#wait-for-a-job).
+
+## Test a job's options
+
+`JobBuilder` and `JobBuilder<TPayload>` have public constructors, so the delegate you pass to `Add<ClassName>Job` can run against a builder in a unit test, without a host. Keep the delegate in a static method, share it with the registration, and read the options back through their public getters.
+
+```csharp
+public static class PipelineJobOptions
+{
+    public static void Configure(JobBuilder job)
+    {
+        job.MaxConcurrency = 1;
+        job.Overlap = OverlapPolicy.BufferOne;
+        job.Misfire = MisfirePolicy.Skip;
+        job.Retry = RetryPolicy.Exponential(attempts: 3, initialDelay: TimeSpan.FromSeconds(10));
+    }
+}
+
+// Program.cs
+cronlyn.AddScheduledPipelineJob(PipelineJobOptions.Configure);
+
+// Unit test, no host
+var job = new JobBuilder();
+PipelineJobOptions.Configure(job);
+job.MaxConcurrency.ShouldBe(1);
+job.Overlap.ShouldBe(OverlapPolicy.BufferOne);
+job.Retry.Attempts.ShouldBe(3);
+```
+
+A builder made this way registers nothing and is not validated: an invalid cron in `RunOn` or an unknown calendar still fails only when the delegate is used to register the job, at startup. Registration always creates its own builder; it never takes yours.
