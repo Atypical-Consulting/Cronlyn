@@ -92,6 +92,8 @@ The analyzers ship inside the `Cronlyn` package.
 
 ## Defaults
 
+`new JobBuilder()` and `new JobBuilder<TPayload>()` are public so a test can apply a job's configuring delegate ([Test a job's options](testing.md#test-a-jobs-options)); a builder made that way has these defaults.
+
 | Setting | Default |
 | --- | --- |
 | Retry policy | 5 attempts, exponential from 2 seconds, ±20% jitter, every exception retried |
