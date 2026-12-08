@@ -2051,6 +2051,18 @@ public abstract class StorageContractTests
     }
 
     [Fact]
+    public async Task A_batch_of_more_jobs_than_a_query_takes_parameters_is_stored_whole()
+    {
+        // 2,500 ids are more parameters than SQL Server takes in one query (2,100): the batch checks its ids a thousand at a time.
+        await using var h = await CreateAsync();
+        var jobs = Enumerable.Range(0, 2500).Select(i => Job(created: T0.AddMilliseconds(i))).ToList();
+        (await h.Storage.EnqueueBatchAsync(jobs, Ct)).Count(r => r.Created).ShouldBe(2500);
+        (await h.Storage.CountJobsAsync(new JobQuery(), Ct)).ShouldBe(2500);
+        await Should.ThrowAsync<InvalidOperationException>(() => h.Storage.EnqueueBatchAsync([Job(created: T0.AddHours(1)), jobs[2400]], Ct));
+        (await h.Storage.CountJobsAsync(new JobQuery(), Ct)).ShouldBe(2500);
+    }
+
+    [Fact]
     public async Task Jobs_are_counted_by_a_tag_and_several_states_as_they_move_from_state_to_state()
     {
         // The counts a fan-out settles on: its branches by the reserved tag, waiting (scheduled, enqueued or running) and succeeded.
