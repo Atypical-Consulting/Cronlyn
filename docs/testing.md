@@ -57,7 +57,7 @@ public static class PipelineJobOptions
 }
 
 // Program.cs
-cronlyn.AddScheduledPipelineJob(PipelineJobOptions.Configure);
+cronlyn.AddHeartbeatJob(PipelineJobOptions.Configure);
 
 // Unit test, no host
 var job = new JobBuilder();
