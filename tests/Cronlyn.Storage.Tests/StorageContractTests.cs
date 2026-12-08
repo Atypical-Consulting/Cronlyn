@@ -688,6 +688,23 @@ public abstract class StorageContractTests
     }
 
     [Fact]
+    public async Task Claims_take_the_jobs_of_a_tenant_by_due_time_when_they_were_enqueued_out_of_order()
+    {
+        await using var h = await CreateAsync();
+        await h.Storage.EnqueueAsync(Job(due: T0.AddSeconds(3), created: T0) with { Tenant = "acme" }, Ct);
+        await h.Storage.EnqueueAsync(Job(due: T0.AddSeconds(1), created: T0.AddSeconds(1)) with { Tenant = "acme" }, Ct);
+        await h.Storage.EnqueueAsync(Job(due: T0.AddSeconds(2), created: T0.AddSeconds(2)) with { Tenant = "globex" }, Ct);
+
+        var claims = new List<(string? Tenant, DateTimeOffset DueAt)>();
+        while (await h.Storage.TryAcquireAsync(Acquire(now: T0.AddMinutes(1)), Ct) is { } lease)
+        {
+            claims.Add((lease.Job.Tenant, lease.Job.DueAt));
+        }
+
+        claims.ShouldBe([("acme", T0.AddSeconds(1)), ("globex", T0.AddSeconds(2)), ("acme", T0.AddSeconds(3))]);
+    }
+
+    [Fact]
     public async Task Jobs_without_a_tenant_share_one_turn_once_a_queue_has_tenants()
     {
         await using var h = await CreateAsync();
@@ -2059,6 +2076,11 @@ public abstract class StorageContractTests
         (await h.Storage.EnqueueBatchAsync(jobs, Ct)).Count(r => r.Created).ShouldBe(2500);
         (await h.Storage.CountJobsAsync(new JobQuery(), Ct)).ShouldBe(2500);
         await Should.ThrowAsync<InvalidOperationException>(() => h.Storage.EnqueueBatchAsync([Job(created: T0.AddHours(1)), jobs[2400]], Ct));
+        (await h.Storage.CountJobsAsync(new JobQuery(), Ct)).ShouldBe(2500);
+
+        // An existing job past the first thousand ids of a batch is found too.
+        await Should.ThrowAsync<InvalidOperationException>(() => h.Storage.EnqueueBatchAsync(
+            [.. Enumerable.Range(0, 1500).Select(i => Job(created: T0.AddHours(2).AddMilliseconds(i))), jobs[0]], Ct));
         (await h.Storage.CountJobsAsync(new JobQuery(), Ct)).ShouldBe(2500);
     }
 

@@ -132,7 +132,7 @@ public sealed class CountResults(FanOutScheduler fanOut) : IJob<FanOutCounts>
 }
 ```
 
-`GetBranchesAsync` returns the branches in the order of the payloads, at most 1,000 per page (`limit` from 1 to 1,000, 1,000 by default), each with its job id, its state and its result. It reads only the branches of the page. A fan-out of 10 branches into a merge job that takes the outputs still gets its 10 outputs.
+`GetBranchesAsync` returns the branches in the order of the payloads, at most 1,000 per page (`limit` from 1 to 1,000, 1,000 by default; another limit throws `ArgumentOutOfRangeException`), each with its job id, its state and its result. It reads only the branches of the page. A fan-out of 10 branches into a merge job that takes the outputs still gets its 10 outputs.
 
 Cancel a whole fan-out with its id:
 

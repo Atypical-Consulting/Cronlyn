@@ -21,6 +21,7 @@ public sealed class LargeFanOutsSteps(CronlynTestContext context, V2Scenario sce
     private string _merge = "merge-results";
     private FanInOutputs _outputs;
     private readonly List<Page<FanOutBranch>> _pages = [];
+    private ArgumentOutOfRangeException? _refused;
 
     [Given(@"^a fan-out of ""process-batch"" over ([\d,]+) batches into ""(merge-results|count-results)"" with the policy ""([^""]+)""$")]
     public void GivenAFanOut(string count, string merge, string policy) => GivenAFanOut(count, merge, policy, nameof(FanInOutputs.Results));
@@ -76,11 +77,26 @@ public sealed class LargeFanOutsSteps(CronlynTestContext context, V2Scenario sce
         string? cursor = null;
         do
         {
-            var page = await FanOuts.GetBranchesAsync(scenario.FanOutId!.Value, cursor, Number(size));
-            _pages.Add(page);
-            cursor = page.NextCursor;
+            try
+            {
+                var page = await FanOuts.GetBranchesAsync(scenario.FanOutId!.Value, cursor, Number(size));
+                _pages.Add(page);
+                cursor = page.NextCursor;
+            }
+            catch (ArgumentOutOfRangeException e)
+            {
+                _refused = e;
+                return;
+            }
         }
         while (cursor is not null);
+    }
+
+    [Then(@"^the read is refused$")]
+    public void ThenTheReadIsRefused()
+    {
+        _refused.ShouldNotBeNull().ParamName.ShouldBe("limit");
+        _pages.ShouldBeEmpty();
     }
 
     [When(@"^batch (\d+) succeeds$")]

@@ -39,6 +39,12 @@ Feature: Large fan-outs
     Then 10 pages are returned
     And the first page holds batches 1 to 1,000 with their outputs
 
+  Scenario: Pages of more than 1,000 branches are refused
+    Given a fan-out of "process-batch" over 1,000 batches into "count-results" with the policy "AllComplete" and the outputs "Counts"
+    And all 1,000 batch jobs succeeded
+    When its branches are read in pages of 1,001
+    Then the read is refused
+
   Scenario: A small fan-out still merges with its outputs
     Given a fan-out of "process-batch" over 10 batches into "merge-results" with the policy "AllComplete"
     When all 10 batch jobs succeed
