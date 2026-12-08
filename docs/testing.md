@@ -74,7 +74,7 @@ A builder made this way registers nothing and is not validated: an invalid cron 
 `ICronlynNode` is the scheduler of the current process. Stopping it stops claiming on this node only; the host, and the web server under test, keep running.
 
 ```csharp
-await host.Services.GetRequiredService<ICronlynNode>().StopAsync(cancellationToken);
+await app.Services.GetRequiredService<ICronlynNode>().StopAsync(cancellationToken);
 ```
 
 - The node stops claiming, running jobs follow the [graceful shutdown](execution.md#graceful-shutdown) rules (their token is signalled once the host's shutdown timeout has passed, on the `TimeProvider`), and `GetNodesAsync` lists the node `Stopped`.

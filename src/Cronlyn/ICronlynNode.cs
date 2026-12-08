@@ -13,7 +13,7 @@ public interface ICronlynNode
 
     /// <summary>
     /// Stops this node alone, as the host's shutdown would: it claims no more jobs, running jobs follow the graceful shutdown rules,
-    /// and the node is recorded <c>Stopped</c>. Idempotent and safe next to the host's own shutdown; a stopped node stays stopped until the process restarts.
+    /// and a node that was running is recorded <c>Stopped</c>. Idempotent and safe next to the host's own shutdown; a stopped node stays stopped until the process restarts.
     /// </summary>
     /// <param name="cancellationToken">Bounds the wait for running jobs, like the host's shutdown token.</param>
     Task StopAsync(CancellationToken cancellationToken = default);
