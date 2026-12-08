@@ -76,6 +76,8 @@ On a phone, a tab bar at the bottom reaches Overview, Runs, Dead letters (with a
 
 The dashboard's root answers "is the scheduler fine, and if not, what do I do" on one page.
 
+[![The Overview page of the dashboard in the dark theme: tiles for running, succeeded and dead-lettered executions and the LLM spend today, the factory floor of the queues, and Needs attention with a Retry button per failing job and an approval waiting for review.](images/dashboard-overview.webp)](images/dashboard-overview.webp)
+
 **Headline.** Under the title: "1 job failing · 312 dead-lettered" when a job's alert rule is broken, "2 items need attention" when something else is, or "All clear · 3 running".
 
 **KPI tiles.** Four tiles, each a link to its page:
@@ -146,6 +148,8 @@ When a job starts, succeeds or fails, the dashboard shows the new state without 
 
 **Runs** (`/cronlyn/runs`) lists every execution in storage, newest first. **Dead letters** (`/cronlyn/dead-letters`) is the same list pinned to the dead-lettered ones, the executions that used every attempt; `/cronlyn/runs?state=DeadLettered` is a valid Runs view of them too.
 
+[![The Dead letters page: the dead-lettered executions listed by job, among them charge-legacy-gateway, with their state, error code, queue, attempts and age.](images/dashboard-dead-letters.webp)](images/dashboard-dead-letters.webp)
+
 Above the list, one tab per state, after **All**, shows how many executions are in it within the rest of the filter, written in metric form from 1 000 up (`2.4k`, the exact `2 400` on hover). The counts are left out when [rules for single jobs](security.md#rules-for-single-jobs) are set, since a count would reveal the jobs a rule hides. **Dead-lettered** opens Dead letters; every other tab opens `runs?state=<State>`; every tab keeps the rest of the filter.
 
 The filter bar holds the job name (**/** focuses it), a queue select ("All queues", then the queues you may read), [tags](jobs.md#tags) and a creation range (`from` inclusive, `to` exclusive). The criteria combine, and the name, queue and tags match exactly. A tag is written `key:value`, for example `order:981`; the filter can hold several, and a job must carry them all. Enter in a text field, or a change of the queue or a date, applies the filter. Each row shows its job's tags, and clicking one adds it to the filter. The filter is the page's query string, for example `/cronlyn/runs?queue=bulk&from=2026-12-05T09:00&to=2026-12-05T10:00` or `/cronlyn/runs?tag=order:981&tag=customer:42`, so a filtered list is a link you can share: a viewer who opens it sees the same executions. Times without an offset are UTC.
@@ -186,6 +190,8 @@ Secrets in log lines, logged exceptions and attempt errors (passwords, keys and 
 
 A job type can have several [recurring jobs](scheduling.md#recurring-jobs-and-their-names), one per customer for example. The Schedules page (`<dashboard path>/schedules`) lists every recurring job you may see (the first 500): those with a next run first, soonest first, then the paused ones, then the ended ones, each group by name. Each row shows:
 
+[![The Schedules page: the table of recurring jobs with its schedule in words and as written, its time zone, its next run and a Run now button per row.](images/dashboard-schedules.webp)](images/dashboard-schedules.webp)
+
 - **Job**: the recurring job's name, which opens its page, and under it the job type when it differs from the name, then where it comes from: **Declared in code**, **From configuration** or **Added at runtime**;
 - **Runs**: the schedule in words ("Every 5 minutes", "Every day at 03:00"), with the schedule as written and its time zone on hover (`0 3 * * * (Europe/Paris)`); a cron expression the dashboard cannot phrase shows as written;
 - **Expression**: the cron expression, or the interval (`every 00:45:00`), and **Time zone**: the schedule's own, `UTC` when it has none;
@@ -222,6 +228,8 @@ A job's page answers, top to bottom: is it fine, what holds it back, how is it s
 ## Execution sheet
 
 An execution opens in a side sheet over the page it was opened from: from its id in a job's **Recent runs**, a bar of its **Last 48 runs**, the Runs and Dead letters lists, and the factory floor's lists. The address carries the open sheet as `?run=<id>` (`/cronlyn/jobs/charge-order?run=0193a4f2c1d84e6f9b2a7c3d5e8f9c1d`), so Back closes it and the address can be shared. `/cronlyn/executions/<id>` stays a working address: it shows the execution's job page with the sheet open over it. Closing the sheet (its **Close** button, Escape or a click beside it) removes `run` from the address; from `/cronlyn/executions/<id>` it goes to the job's page.
+
+[![The execution sheet of a dead-lettered charge-legacy-gateway execution after Explain: the summary, the probable cause and the suggested fixes, above the timeline of its three failed attempts.](images/dashboard-explain.webp)](images/dashboard-explain.webp)
 
 From top to bottom, the sheet shows:
 
@@ -282,6 +290,8 @@ The page lists channels, not incidents: what is wrong right now ("sync-invoices 
 ## LLM usage
 
 For [LLM jobs](llm-jobs.md#cost-per-execution-and-per-day), the LLM usage page (`<dashboard path>/llm`, in the sidebar under **Monitor** after Dead letters, and in the command palette as "LLM usage") shows what the calls cost. Its head says: "Estimated from the token counts providers return and the prices you configured with `ai.AddModel`. Check the provider's invoice for the real figure."
+
+[![The LLM usage page: the spend of today and of the last days, by model, and the table of spend by job with summarize-ticket listed.](images/dashboard-llm-usage.webp)](images/dashboard-llm-usage.webp)
 
 | Tile | Value | Caption |
 | ---- | ----- | ------- |

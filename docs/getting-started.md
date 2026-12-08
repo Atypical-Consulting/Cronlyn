@@ -121,6 +121,8 @@ It runs every night at 02:00 Brussels time, once per occurrence even with severa
 
 Browse to `/cronlyn`. Until you configure `cronlyn.AddSecurity`, the dashboard only answers requests from the local machine. Protect it before you deploy; see [Security](security.md).
 
+[![The Overview page of the dashboard in the dark theme: tiles for running, succeeded and dead-lettered executions and the LLM spend today, and Needs attention with a Retry button per failing job.](images/dashboard-overview.webp)](images/dashboard-overview.webp)
+
 ## Next steps
 
 - [Retries, timeouts and concurrency limits](execution.md)
