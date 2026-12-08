@@ -50,7 +50,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Id | Severity | Reports | Code fix |
 | --- | --- | --- | --- |
 | `CRN001` | Error | Two jobs with the same name, for example `Duplicate job name 'send-welcome-email'` | |
-| `CRN002` | Error | Two `[CronlynJob]` classes with the same class name in different namespaces, whose `Add<ClassName>Job` methods would clash, for example `Job classes Billing.SendWelcomeEmail and Marketing.SendWelcomeEmail would generate the same method AddSendWelcomeEmailJob: give them different class names` | |
+| `CRN002` | Error | Two `[CronlynJob]` classes whose generated registration methods would clash: the same class name in different namespaces, or `Pipeline` and `PipelineJob` (a trailing `Job` is counted once, so both give `AddPipelineJob`), for example `Job classes Billing.SendWelcomeEmail and Marketing.SendWelcomeEmail would generate the same method AddSendWelcomeEmailJob: give them different class names` | |
 | `CRN010` | Error | An invalid cron expression in `RunOn` or in the `Cron` of a `RecurringSchedule`, `H` forms and `L`, `W`, `#` included, for example `Invalid cron expression, hour must be 0-23` | |
 | `CRN020` | Warning | An async call in a job that does not pass the `CancellationToken` although the method accepts one | Adds the token to the call |
 | `CRN030` | Error | A payload type that is not JSON-serializable, for example a `Stream` property | |

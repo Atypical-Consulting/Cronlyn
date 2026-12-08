@@ -2,6 +2,16 @@
 
 Each release with breaking changes gets a section here: what to do before the upgrade, then every change that stops your code compiling or changes what it does. Read the sections from your current version up. [Changelog](../CHANGELOG.md) lists every change, breaking or not.
 
+## From 0.3 to 0.4
+
+### Registration methods of classes ending in `Job`
+
+The generator no longer doubles the suffix: a job class `PipelineJob` registers with `AddPipelineJob`, where 0.3 generated `AddPipelineJobJob`. Classes whose name does not end in `Job` are unchanged, and so is a class named exactly `Job` (`AddJobJob`). See [Registration](jobs.md#registration).
+
+1. Call the new name. 0.4 still generates `AddPipelineJobJob` as an `[Obsolete]` forwarder, hidden from IntelliSense, so existing code builds and gets a warning (CS0618) naming the new method; with `TreatWarningsAsErrors` it fails until you rename the call.
+2. The forwarders are removed in a later version.
+3. `Pipeline` and `PipelineJob` in one project now generate the same method, so they fail the build with `CRN002`: give them different class names.
+
 ## From 0.2 to 0.3
 
 ### Before you deploy 0.3

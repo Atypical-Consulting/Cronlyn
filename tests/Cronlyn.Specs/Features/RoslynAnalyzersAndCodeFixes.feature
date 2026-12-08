@@ -65,3 +65,23 @@ Feature: Roslyn analyzers and code fixes
     And the code builds a batch request for "send-welcome-email" with an OrderPayload
     When the project is compiled
     Then the build fails with diagnostic "CRN031: Payload type OrderPayload does not match job 'send-welcome-email', which expects WelcomeEmailPayload"
+
+  Scenario: A job class whose name ends in Job does not get a doubled suffix
+    Given a class "PipelineJob" implementing IJob<WelcomeEmailPayload>
+    And the class is marked with [CronlynJob("pipeline")]
+    When the project is compiled
+    Then a generated method "AddPipelineJob" exists on the Cronlyn builder
+    And the generated method "AddPipelineJobJob" is obsolete with the message "Use AddPipelineJob; AddPipelineJobJob will be removed in a later version."
+
+  Scenario: A class named Job keeps the suffix
+    Given a class "Job" implementing IJob<WelcomeEmailPayload>
+    And the class is marked with [CronlynJob("job")]
+    When the project is compiled
+    Then a generated method "AddJobJob" exists on the Cronlyn builder
+
+  Scenario: Detect a class with and a class without the Job suffix that would generate the same method
+    Given a job class "Pipeline" in the namespace "Billing" named "billing-pipeline"
+    And a job class "PipelineJob" in the namespace "Marketing" named "marketing-pipeline"
+    When the project is compiled
+    Then the build fails with diagnostic "CRN002: Job classes Billing.Pipeline and Marketing.PipelineJob would generate the same method AddPipelineJob: give them different class names"
+    And no generated code fails to compile
