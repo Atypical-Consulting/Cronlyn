@@ -99,6 +99,23 @@ Besides `*`, lists, ranges and steps, Cronlyn reads these extras:
 
 `H` spreads recurring jobs that share a schedule, so 1000 per-customer syncs do not all start at 02:00. Its value comes from a stable hash of the recurring job name and the field's position: it is the same on every node, after every restart and in every version. `H` takes the whole range of its field (1 to 28 in day of month), `H(a-b)` a range, and `H/n` or `H(a-b)/n` a step with a picked offset: `H/15` in minutes runs every 15 minutes, at the same offset each hour. The previews show the actual times.
 
+#### Validate and preview a cron expression
+
+An app that lets people type a cron expression can check it, and show its next occurrences, with `CronlynCron`: static, synchronous, with no host, no DI scope and no storage, and with the grammar and the time-zone rules the scheduler runs.
+
+```csharp
+if (!CronlynCron.TryParse("0 6 * * 1-5", "Europe/Brussels", out var error))
+    return ValidationProblem(error); // "Invalid cron expression '0 25 * * *': ..." or "Unknown time zone 'Europe/Bruxelles'. Use an IANA id such as 'Europe/Brussels'."
+
+IReadOnlyList<DateTimeOffset> next = CronlynCron.GetNextOccurrences(
+    "0 6 * * 1-5", "Europe/Brussels", after: timeProvider.GetUtcNow(), count: 5);
+```
+
+- `TryParse` never throws: it returns `false` with the scheduler's message for an invalid expression or time zone, and `The cron expression is empty.` for a null or blank one. It accepts `H` as it stands.
+- `GetNextOccurrences` returns the occurrences strictly after `after`, in the schedule's local offset; a null time zone is UTC. It throws `ArgumentException` for an invalid expression or time zone and `ArgumentOutOfRangeException` when `count` is not between 1 and 100.
+- `H` depends on the recurring job's name: pass `recurringJobName`, and the times are the ones `GetNextOccurrencesAsync` previews for that job. Without it, `GetNextOccurrences` throws an `ArgumentException` for an `H` expression.
+- Calendars, `StartAt`, `EndAt` and `MaxOccurrences` are not applied: this previews a cron, not a recurring job. Use `IJobScheduler.GetNextOccurrencesAsync` for a recurring job's real next runs.
+
 ### Fixed intervals
 
 Cron cannot run "every 45 minutes": `*/45` runs at :00 and :45. An `Interval` can:

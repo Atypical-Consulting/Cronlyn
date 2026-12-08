@@ -56,6 +56,13 @@ The analyzers ship inside the `Cronlyn` package.
 | `CRN030` | Error | A payload type that is not JSON-serializable, for example a `Stream` property | |
 | `CRN031` | Error | A payload passed to `EnqueueAsync<TJob>`, `ScheduleAsync<TJob>`, `AddOrUpdateRecurringAsync<TJob>` or `JobRequest.Create<TJob>` that does not match the job's payload type | |
 
+## Cron validation
+
+| Member | Behavior |
+| --- | --- |
+| `CronlynCron.TryParse(cron, timeZone, out error)` | Validates a cron expression and an IANA time zone with no host; never throws. See [Validate and preview a cron expression](scheduling.md#validate-and-preview-a-cron-expression) |
+| `CronlynCron.GetNextOccurrences(cron, timeZone, after, count, recurringJobName)` | The next 1 to 100 occurrences strictly after `after`, in the schedule's local offset, without calendars; `recurringJobName` is required for an `H` expression |
+
 ## Telemetry names
 
 | Kind | Name |
