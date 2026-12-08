@@ -84,6 +84,17 @@ public sealed class GeneratorSteps(CronlynTestContext context)
         }
     }
 
+    [Then(@"^the generated method ""([^""]+)"" is obsolete with the message ""([^""]+)""$")]
+    public void ThenTheGeneratedMethodIsObsolete(string methodName, string message)
+    {
+        var outcome = Compiled();
+        var method = outcome.Compilation.GetSymbolsWithName(methodName, SymbolFilter.Member).OfType<IMethodSymbol>().SingleOrDefault();
+        method.ShouldNotBeNull();
+        var obsolete = method.GetAttributes().SingleOrDefault(a => a.AttributeClass?.Name == "ObsoleteAttribute");
+        obsolete.ShouldNotBeNull();
+        obsolete.ConstructorArguments[0].Value.ShouldBe(message);
+    }
+
     [Given(@"^two job classes both declare the name ""([^""]+)""$")]
     public void GivenTwoJobClassesBothDeclareTheName(string name) => context.Sources.Add($$"""
         [CronlynJob("{{name}}")]
