@@ -38,7 +38,17 @@ cronlyn.AddSyncInvoicesJob(job => job.Retry = RetryPolicy
 
 Without `job.Retry`, a job uses 5 attempts, exponential from 2 seconds, with 20% jitter, and retries every exception.
 
-The policy is set per job; there is no application-wide setting. For one policy across many jobs, share a `RetryPolicy` value in your registration code:
+`RetryPolicy.Intervals` follows a list of delays instead of a formula:
+
+```csharp
+// 4 attempts: retries after 1 minute, 5 minutes, then 30 minutes; a 5th attempt would wait 30 minutes again.
+cronlyn.AddRunPipelineJob(job => job.Retry = RetryPolicy.Intervals(
+    attempts: 4, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(30)));
+```
+
+The delay after failed attempt `n` is the `n`th of the list, and the last one repeats once the list runs out. The delays get no jitter. `DoNotRetry<T>()` works as on any policy. `Intervals` throws an `ArgumentOutOfRangeException` for fewer than 1 attempt (`attempts`), an empty list or a negative delay (`delays`).
+
+`job.Retry` is set per job type, when the application starts. For one policy across many jobs, share a `RetryPolicy` value in your registration code:
 
 ```csharp
 RetryPolicy standard = RetryPolicy.Exponential(attempts: 3, initialDelay: TimeSpan.FromSeconds(5));
@@ -46,6 +56,30 @@ RetryPolicy standard = RetryPolicy.Exponential(attempts: 3, initialDelay: TimeSp
 cronlyn.AddSyncInvoicesJob(job => job.Retry = standard);
 cronlyn.AddSyncCustomerJob(job => job.Retry = standard);
 ```
+
+### Retry policy chosen at runtime
+
+When the number of attempts or their delays come from settings that change while the application runs (a settings table your users edit, a value per tenant), register a retry policy provider. Cronlyn asks it, in a new DI scope, each time an attempt fails:
+
+```csharp
+public sealed class PipelineRetryPolicies(ISettingsStore settings) : IRetryPolicyProvider
+{
+    public async ValueTask<RetryPolicy?> GetPolicyAsync(RetryPolicyContext context, CancellationToken cancellationToken)
+        => context.JobName == "run-pipeline"
+            ? await settings.GetRetryPolicyAsync(context.RecurringJobName, cancellationToken)
+            : null; // null: the job's own job.Retry applies
+}
+
+builder.Services.AddCronlyn(cronlyn => cronlyn.AddRetryPolicyProvider<PipelineRetryPolicies>());
+```
+
+- `RetryPolicyContext` carries the job name, the recurring job that created the execution (`null` for a one-off job), the number of the attempt that failed (1 for the first) and the exception it threw.
+- The answer replaces `job.Retry` for that failure only: the number of attempts, the delay and the `DoNotRetry` list. A policy whose attempts are already used up sends the job to `DeadLettered` at once.
+- `null` keeps `job.Retry`. So does a provider that throws, or that is cancelled because the host stops: Cronlyn logs the warning `RetryPolicyProviderFailed` with the job name and the exception type, never its message, and the failure is never lost.
+- There is one provider per application; a second `AddRetryPolicyProvider` replaces the first.
+- An LLM job refused with HTTP 429 and no `Retry-After` waits the provider's delay too. [Result deliveries](integrations.md#send-a-jobs-result) keep the sending job's own `job.Retry`.
+
+The order, at each failure: the engine's own rules come first (a [throttled](#rate-limits) attempt does not count, and the engine's non-retryable codes, such as `CRN-PAYLOAD-NO-MIGRATION` and `CRN-LLM-*`, dead-letter the job). Then the provider's policy, or `job.Retry`, decides whether to retry and the delay. A `Retry-After` still replaces that delay.
 
 ## Dead letter and replay
 
