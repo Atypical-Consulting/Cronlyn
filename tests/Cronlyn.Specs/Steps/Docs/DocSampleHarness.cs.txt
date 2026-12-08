@@ -30,6 +30,7 @@ global using Microsoft.Extensions.Logging;
 global using Microsoft.Extensions.Time.Testing;
 global using OpenTelemetry.Metrics;
 global using OpenTelemetry.Trace;
+global using Shouldly;
 global using Xunit;
 
 public sealed partial class Snippet

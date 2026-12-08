@@ -18,3 +18,5 @@ static Cronlyn.CronlynCron.GetNextOccurrences(string! cron, string? timeZone, Sy
 static Cronlyn.CronlynCron.TryParse(string? cron, string? timeZone, out string? error) -> bool
 static Cronlyn.FanOutBranchOptions.operator !=(Cronlyn.FanOutBranchOptions? left, Cronlyn.FanOutBranchOptions? right) -> bool
 static Cronlyn.FanOutBranchOptions.operator ==(Cronlyn.FanOutBranchOptions? left, Cronlyn.FanOutBranchOptions? right) -> bool
+Cronlyn.JobBuilder.JobBuilder() -> void
+Cronlyn.JobBuilder<TPayload>.JobBuilder() -> void
