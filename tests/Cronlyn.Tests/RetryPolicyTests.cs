@@ -90,6 +90,18 @@ public class RetryPolicyTests
     }
 
     [Fact]
+    public void A_list_of_delays_cannot_be_changed_through_Delays_and_survives_WithoutDoNotRetry()
+    {
+        var policy = RetryPolicy.Intervals(3, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20)).DoNotRetry<TimeoutException>();
+        (policy.Delays is TimeSpan[]).ShouldBeFalse();
+        var copy = policy.WithoutDoNotRetry();
+        copy.Attempts.ShouldBe(3);
+        copy.Delays.ShouldBeSameAs(policy.Delays);
+        copy.GetDelay(2, 0).ShouldBe(TimeSpan.FromSeconds(20));
+        (copy.ShouldRetry(new TimeoutException())).ShouldBeTrue();
+    }
+
+    [Fact]
     public void Intervals_rejects_no_attempt_no_delay_and_a_negative_delay()
     {
         Should.Throw<ArgumentOutOfRangeException>(() => RetryPolicy.Intervals(0, TimeSpan.FromMinutes(1))).ParamName.ShouldBe("attempts");

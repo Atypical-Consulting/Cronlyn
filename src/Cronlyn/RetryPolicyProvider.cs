@@ -17,6 +17,6 @@ public interface IRetryPolicyProvider
 /// <summary>The failed attempt an <see cref="IRetryPolicyProvider"/> is asked about.</summary>
 /// <param name="JobName">The registered name of the job type.</param>
 /// <param name="RecurringJobName">The recurring job that created the execution; <see langword="null"/> for a one-off job.</param>
-/// <param name="Attempt">The number of the attempt that failed, 1 for the first.</param>
+/// <param name="Attempt">The number of the attempt that failed, as <see cref="JobContext.Attempt"/> counts it: 1 for the first, still counting after a replay.</param>
 /// <param name="Exception">The exception the attempt threw.</param>
 public sealed record RetryPolicyContext(string JobName, string? RecurringJobName, int Attempt, Exception Exception);

@@ -8,10 +8,11 @@ namespace Cronlyn.Engine;
 internal static partial class RetryPolicies
 {
     /// <summary>
-    /// Asks the registered provider, if any; <see langword="null"/>, or a provider that throws (logged without its message, which may hold
-    /// business data), keeps <see cref="JobBuilder.Retry"/>.
+    /// Asks the registered provider, if any, in a new DI scope; <see langword="null"/>, or a provider that cannot be created or throws (logged
+    /// without its message, which may hold business data), keeps <see cref="JobBuilder.Retry"/>. Cronlyn's own delivery and poll jobs keep
+    /// their policies and are never passed to the provider.
     /// </summary>
-    /// <param name="services">The DI scope of this failure.</param>
+    /// <param name="scopes">Creates the DI scope of this failure.</param>
     /// <param name="definition">The job type that failed.</param>
     /// <param name="recurringJobName">The recurring job that created the execution, if any.</param>
     /// <param name="attempt">The number of the attempt that failed, 1 for the first.</param>
@@ -20,17 +21,20 @@ internal static partial class RetryPolicies
     /// <param name="cancellationToken">Signalled when the host stops.</param>
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Whatever the provider throws, the job's own policy applies: a broken settings store never loses a failure.")]
     public static async ValueTask<RetryPolicy> ResolveAsync(
-        IServiceProvider services, JobDefinition definition, string? recurringJobName, int attempt, Exception exception, ILogger logger, CancellationToken cancellationToken)
+        IServiceScopeFactory scopes, JobDefinition definition, string? recurringJobName, int attempt, Exception exception, ILogger logger, CancellationToken cancellationToken)
     {
-        if (services.GetService<IRetryPolicyProvider>() is not { } provider)
+        if (definition.JobType == typeof(ResultDelivery.DeliveryJob) || definition.JobType == typeof(PollTriggers.PollJob))
         {
             return definition.Options.Retry;
         }
 
         try
         {
-            return await provider.GetPolicyAsync(new RetryPolicyContext(definition.Name, recurringJobName, attempt, exception), cancellationToken)
-                ?? definition.Options.Retry;
+            await using var scope = scopes.CreateAsyncScope();
+            return scope.ServiceProvider.GetService<IRetryPolicyProvider>() is { } provider
+                && await provider.GetPolicyAsync(new RetryPolicyContext(definition.Name, recurringJobName, attempt, exception), cancellationToken) is { } policy
+                ? policy
+                : definition.Options.Retry;
         }
         catch (Exception failure)
         {

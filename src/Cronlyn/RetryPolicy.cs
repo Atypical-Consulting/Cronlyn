@@ -3,15 +3,13 @@ namespace Cronlyn;
 /// <summary>How a failing job is retried. <see cref="Attempts"/> counts every attempt, the first included.</summary>
 public sealed class RetryPolicy
 {
-    private readonly TimeSpan[]? _delays;
-
-    private RetryPolicy(int attempts, TimeSpan initialDelay, double jitter, IReadOnlyList<Type> doNotRetry, TimeSpan[]? delays = null)
+    private RetryPolicy(int attempts, TimeSpan initialDelay, double jitter, IReadOnlyList<Type> doNotRetry, IReadOnlyList<TimeSpan>? delays = null)
     {
         Attempts = attempts;
         InitialDelay = initialDelay;
         Jitter = jitter;
         NonRetryableExceptions = doNotRetry;
-        _delays = delays;
+        Delays = delays;
     }
 
     /// <summary>5 attempts, exponential from 2 seconds, 20% jitter, every exception retried.</summary>
@@ -27,7 +25,7 @@ public sealed class RetryPolicy
     public double Jitter { get; }
 
     /// <summary>The delays of a policy made by <see cref="Intervals"/>, the last one repeating; <see langword="null"/> for an exponential policy.</summary>
-    public IReadOnlyList<TimeSpan>? Delays => _delays;
+    public IReadOnlyList<TimeSpan>? Delays { get; }
 
     internal IReadOnlyList<Type> NonRetryableExceptions { get; }
 
@@ -54,12 +52,15 @@ public sealed class RetryPolicy
             throw new ArgumentOutOfRangeException(nameof(delays), "A list of delays needs at least one delay, and none negative.");
         }
 
-        return new RetryPolicy(attempts, delays[0], 0, [], [.. delays]);
+        return new RetryPolicy(attempts, delays[0], 0, [], Array.AsReadOnly([.. delays]));
     }
 
     /// <summary>An exception of this type (or a derived one) sends the job to <see cref="JobState.DeadLettered"/> at once.</summary>
     public RetryPolicy DoNotRetry<TException>() where TException : Exception
-        => new(Attempts, InitialDelay, Jitter, [.. NonRetryableExceptions, typeof(TException)], _delays);
+        => new(Attempts, InitialDelay, Jitter, [.. NonRetryableExceptions, typeof(TException)], Delays);
+
+    /// <summary>The same attempts and delays, every exception retried.</summary>
+    internal RetryPolicy WithoutDoNotRetry() => new(Attempts, InitialDelay, Jitter, [], Delays);
 
     internal bool ShouldRetry(Exception exception) => !NonRetryableExceptions.Any(t => t.IsInstanceOfType(exception));
 
@@ -68,9 +69,9 @@ public sealed class RetryPolicy
     /// <param name="random">A value in [0, 1), for example <see cref="Random.NextDouble"/>.</param>
     internal TimeSpan GetDelay(int failedAttempt, double random)
     {
-        if (_delays is not null)
+        if (Delays is { } delays)
         {
-            return _delays[Math.Clamp(failedAttempt, 1, _delays.Length) - 1];
+            return delays[Math.Clamp(failedAttempt, 1, delays.Count) - 1];
         }
 
         var baseDelay = InitialDelay * Math.Pow(2, failedAttempt - 1);

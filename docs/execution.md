@@ -73,11 +73,11 @@ public sealed class PipelineRetryPolicies(ISettingsStore settings) : IRetryPolic
 builder.Services.AddCronlyn(cronlyn => cronlyn.AddRetryPolicyProvider<PipelineRetryPolicies>());
 ```
 
-- `RetryPolicyContext` carries the job name, the recurring job that created the execution (`null` for a one-off job), the number of the attempt that failed (1 for the first) and the exception it threw.
+- `RetryPolicyContext` carries the job name, the recurring job that created the execution (`null` for a one-off job), the number of the attempt that failed, as `JobContext.Attempt` counts it (1 for the first; it keeps counting after a [replay](#dead-letter-and-replay)) and the exception it threw.
 - The answer replaces `job.Retry` for that failure only: the number of attempts, the delay and the `DoNotRetry` list. A policy whose attempts are already used up sends the job to `DeadLettered` at once.
 - `null` keeps `job.Retry`. So does a provider that throws, or that is cancelled because the host stops: Cronlyn logs the warning `RetryPolicyProviderFailed` with the job name and the exception type, never its message, and the failure is never lost.
 - There is one provider per application; a second `AddRetryPolicyProvider` replaces the first.
-- An LLM job refused with HTTP 429 and no `Retry-After` waits the provider's delay too. [Result deliveries](integrations.md#send-a-jobs-result) keep the sending job's own `job.Retry`.
+- An LLM job refused with HTTP 429 and no `Retry-After` waits the provider's delay too. [Result deliveries](integrations.md#send-a-jobs-result) keep the sending job's own `job.Retry`, and [poll triggers](integrations.md#trigger-a-job-by-polling) their own policy: Cronlyn never passes them to the provider.
 
 The order, at each failure: the engine's own rules come first (a [throttled](#rate-limits) attempt does not count, and the engine's non-retryable codes, such as `CRN-PAYLOAD-NO-MIGRATION` and `CRN-LLM-*`, dead-letter the job). Then the provider's policy, or `job.Retry`, decides whether to retry and the delay. A `Retry-After` still replaces that delay.
 

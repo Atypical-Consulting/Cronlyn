@@ -85,5 +85,5 @@ internal static class PollTriggers
     }
 
     /// <summary>The job type of a poll job: it has no class of its own.</summary>
-    private sealed class PollJob;
+    internal sealed class PollJob;
 }

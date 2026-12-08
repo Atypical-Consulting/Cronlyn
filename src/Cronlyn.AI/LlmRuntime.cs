@@ -329,7 +329,7 @@ internal sealed partial class LlmRuntime(CronlynAIBuilder ai, JobRegistry regist
         var execution = await storage.GetJobAsync(context.JobId, cancellationToken);
         var attempts = await storage.GetAttemptsAsync(context.JobId, cancellationToken);
         var counted = 1 + attempts.Count(a => a.Number > (execution?.RetryBudgetStart ?? 0) && a.Number != context.Attempt && a.CountsTowardRetries);
-        var policy = await RetryPolicies.ResolveAsync(context.Services, job, execution?.RecurringJobName, context.Attempt, error, logger, cancellationToken);
+        var policy = await RetryPolicies.ResolveAsync(context.Services.GetRequiredService<IServiceScopeFactory>(), job, execution?.RecurringJobName, context.Attempt, error, logger, cancellationToken);
         return policy.GetDelay(counted, Random.Shared.NextDouble());
     }
 

@@ -756,8 +756,7 @@ internal sealed partial class CronlynHostedService(
         var policy = definition.Options.Retry;
         if (retryable)
         {
-            await using var scope = scopes.CreateAsyncScope();
-            policy = await RetryPolicies.ResolveAsync(scope.ServiceProvider, definition, job.RecurringJobName, running.Lease.Attempt, exception, logger, running.Shutdown.Token);
+            policy = await RetryPolicies.ResolveAsync(scopes, definition, job.RecurringJobName, running.Lease.Attempt, exception, logger, running.Shutdown.Token);
             retryable = policy.ShouldRetry(exception);
         }
 
