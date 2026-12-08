@@ -119,10 +119,10 @@ A daily cleanup deletes succeeded, skipped, expired and cancelled executions tha
 A job type can keep its finished executions for a period of its own, shorter or longer than the global one:
 
 ```csharp
-cronlyn.AddCheckAdrJob(job => job.Retention = TimeSpan.FromDays(2));
+cronlyn.AddChargeOrderJob(job => job.Retention = TimeSpan.FromDays(2));
 ```
 
-The cleanup deletes the executions of that job type once they finished longer ago than its `Retention`, and those of every other job type after `cronlyn.Retention`. Dead-lettered executions are kept whatever the retention. A `Retention` of zero or less stops the app at startup with `check-adr: Retention must be more than zero`. `list_job_types` and `GET /v1/job-types` report each job type's `retention` (null when it follows the global one). The cleanup reads the existing `(State, FinishedAt)` index and the job name.
+The cleanup deletes the executions of that job type once they finished longer ago than its `Retention`, and those of every other job type after `cronlyn.Retention`. Dead-lettered executions are kept whatever the retention. A `Retention` of zero or less stops the app at startup with `<job name>: Retention must be more than zero`. `list_job_types` and `GET /v1/job-types` report each job type's `retention` (null when it follows the global one). The cleanup reads the existing `(State, FinishedAt)` index and the job name.
 
 The same cleanup deletes the state of what finished with them. A [workflow](workflows.md#durable-workflows-cronlynworkflows) run that succeeded is deleted with its step results, approval ids and event waiters once it finished longer ago than the retention period; until then `WorkflowClient.GetAsync` still returns it. A run that failed is kept, like its dead-lettered job, until it is replayed. A [fan-out](workflows.md#fan-out-and-fan-in)'s status is deleted the same way once it succeeded, failed or was cancelled; `FanOutScheduler.GetAsync` then returns null. A published workflow event is kept for the retention period after it is published, and deleted by a cleanup after that.
 

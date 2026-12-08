@@ -278,5 +278,14 @@ internal interface IJobStorage
     // ---------------------------------------------------------------- retention
 
     /// <summary>Deletes jobs in one of <paramref name="states"/> whose <see cref="JobExecution.FinishedAt"/> is before <paramref name="finishedBefore"/>, with their attempts, logs and values. Returns how many were deleted.</summary>
-    Task<int> PurgeFinishedJobsAsync(DateTimeOffset finishedBefore, IReadOnlyCollection<JobState> states, CancellationToken cancellationToken = default);
+    Task<int> PurgeFinishedJobsAsync(DateTimeOffset finishedBefore, IReadOnlyCollection<JobState> states, CancellationToken cancellationToken = default)
+        => PurgeFinishedJobsAsync(finishedBefore, states, null, null, cancellationToken);
+
+    /// <summary>
+    /// Deletes jobs in one of <paramref name="states"/> whose <see cref="JobExecution.FinishedAt"/> is before <paramref name="finishedBefore"/>, with their attempts, logs and values,
+    /// among those named in <paramref name="onlyJobNames"/> (every job when null) and not named in <paramref name="exceptJobNames"/>. Expired values and counters are
+    /// collected only when <paramref name="onlyJobNames"/> is null. Returns how many jobs were deleted.
+    /// </summary>
+    Task<int> PurgeFinishedJobsAsync(
+        DateTimeOffset finishedBefore, IReadOnlyCollection<JobState> states, IReadOnlyCollection<string>? onlyJobNames, IReadOnlyCollection<string>? exceptJobNames, CancellationToken cancellationToken = default);
 }
