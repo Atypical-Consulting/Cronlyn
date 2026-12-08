@@ -8,3 +8,24 @@ Cronlyn.JobBuilder.JobBuilder() -> void
 Cronlyn.JobBuilder<TPayload>.JobBuilder() -> void
 Cronlyn.RetryPolicy.Delays.get -> System.Collections.Generic.IReadOnlyList<System.TimeSpan>?
 static Cronlyn.RetryPolicy.Intervals(int attempts, params System.TimeSpan[]! delays) -> Cronlyn.RetryPolicy!
+Cronlyn.CronlynBuilder.AddRetryPolicyProvider<TProvider>() -> Cronlyn.CronlynBuilder!
+Cronlyn.IRetryPolicyProvider
+Cronlyn.IRetryPolicyProvider.GetPolicyAsync(Cronlyn.RetryPolicyContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Cronlyn.RetryPolicy?>
+Cronlyn.RetryPolicyContext
+Cronlyn.RetryPolicyContext.Attempt.get -> int
+Cronlyn.RetryPolicyContext.Attempt.init -> void
+Cronlyn.RetryPolicyContext.Exception.get -> System.Exception!
+Cronlyn.RetryPolicyContext.Exception.init -> void
+Cronlyn.RetryPolicyContext.JobName.get -> string!
+Cronlyn.RetryPolicyContext.JobName.init -> void
+Cronlyn.RetryPolicyContext.RecurringJobName.get -> string?
+Cronlyn.RetryPolicyContext.RecurringJobName.init -> void
+Cronlyn.RetryPolicyContext.RetryPolicyContext(string! JobName, string? RecurringJobName, int Attempt, System.Exception! Exception) -> void
+Cronlyn.RetryPolicyContext.<Clone>$() -> Cronlyn.RetryPolicyContext!
+Cronlyn.RetryPolicyContext.Deconstruct(out string! JobName, out string? RecurringJobName, out int Attempt, out System.Exception! Exception) -> void
+Cronlyn.RetryPolicyContext.Equals(Cronlyn.RetryPolicyContext? other) -> bool
+override Cronlyn.RetryPolicyContext.Equals(object? obj) -> bool
+override Cronlyn.RetryPolicyContext.GetHashCode() -> int
+override Cronlyn.RetryPolicyContext.ToString() -> string!
+static Cronlyn.RetryPolicyContext.operator !=(Cronlyn.RetryPolicyContext? left, Cronlyn.RetryPolicyContext? right) -> bool
+static Cronlyn.RetryPolicyContext.operator ==(Cronlyn.RetryPolicyContext? left, Cronlyn.RetryPolicyContext? right) -> bool

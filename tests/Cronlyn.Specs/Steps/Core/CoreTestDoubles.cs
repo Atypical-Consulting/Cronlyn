@@ -204,6 +204,32 @@ public sealed class CapturingLoggerProvider : ILoggerProvider, ISupportExternalS
     }
 }
 
+/// <summary>
+/// Scenario state of the retry policy provider, a singleton on every node: what <see cref="TestRetryPolicyProvider"/> answers per job, what it
+/// was asked, and the log lines of the nodes.
+/// </summary>
+public sealed class RetryPolicyProbe
+{
+    /// <summary>Per job name, the provider's answer: a policy, <see langword="null"/>, or an exception to throw.</summary>
+    public ConcurrentDictionary<string, Func<RetryPolicy?>> Answers { get; } = new(StringComparer.Ordinal);
+
+    public ConcurrentQueue<RetryPolicyContext> Asked { get; } = new();
+
+    public LogCapture Logs { get; } = new();
+
+    public bool Registered { get; set; }
+}
+
+/// <summary>An <see cref="IRetryPolicyProvider"/> that answers what <see cref="RetryPolicyProbe.Answers"/> holds for the job, and records each question.</summary>
+public sealed class TestRetryPolicyProvider(RetryPolicyProbe probe) : IRetryPolicyProvider
+{
+    public ValueTask<RetryPolicy?> GetPolicyAsync(RetryPolicyContext context, CancellationToken cancellationToken)
+    {
+        probe.Asked.Enqueue(context);
+        return ValueTask.FromResult(probe.Answers.TryGetValue(context.JobName, out var answer) ? answer() : null);
+    }
+}
+
 /// <summary>A storage whose <see cref="IJobStorage.PingAsync"/> fails like an unreachable database; everything else goes to the inner storage.</summary>
 public class UnreachableStorage : DispatchProxy
 {

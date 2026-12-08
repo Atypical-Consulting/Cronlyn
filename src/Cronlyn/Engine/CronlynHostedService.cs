@@ -750,10 +750,17 @@ internal sealed partial class CronlynHostedService(
             failure = failure with { Outcome = AttemptOutcome.TimedOut };
         }
 
-        var policy = definition.Options.Retry;
-        var retryable = policy.ShouldRetry(exception)
-            && exception is not CronlynException { Code: CronlynErrorCodes.PayloadNoMigration or CronlynErrorCodes.WorkflowVersionMissing or CronlynErrorCodes.DeliveryRefused }
+        // The engine's own non-retryable codes come first; only then is the policy resolved (the provider's answer, else job.Retry).
+        var retryable = exception is not CronlynException { Code: CronlynErrorCodes.PayloadNoMigration or CronlynErrorCodes.WorkflowVersionMissing or CronlynErrorCodes.DeliveryRefused }
             && !(exception is CronlynException cronlyn && cronlyn.Code.StartsWith("CRN-LLM-", StringComparison.Ordinal));
+        var policy = definition.Options.Retry;
+        if (retryable)
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            policy = await RetryPolicies.ResolveAsync(scope.ServiceProvider, definition, job.RecurringJobName, running.Lease.Attempt, exception, logger, running.Shutdown.Token);
+            retryable = policy.ShouldRetry(exception);
+        }
+
         // The attempts are read until the storage answers, as the outcome is written: a read that failed here would lose the failure.
         if (retryable && await UntilStoredAsync(job.Id, async storage =>
             {
