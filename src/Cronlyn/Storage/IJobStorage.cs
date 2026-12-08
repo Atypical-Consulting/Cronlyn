@@ -284,7 +284,7 @@ internal interface IJobStorage
     /// <summary>
     /// Deletes jobs in one of <paramref name="states"/> whose <see cref="JobExecution.FinishedAt"/> is before <paramref name="finishedBefore"/>, with their attempts, logs and values,
     /// among those named in <paramref name="onlyJobNames"/> (every job when null) and not named in <paramref name="exceptJobNames"/>. Expired values and counters are
-    /// collected only when <paramref name="onlyJobNames"/> is null. Returns how many jobs were deleted.
+    /// collected only when <paramref name="onlyJobNames"/> is null, so a caller that purges named jobs also runs a purge without that list. Returns how many jobs were deleted.
     /// </summary>
     Task<int> PurgeFinishedJobsAsync(
         DateTimeOffset finishedBefore, IReadOnlyCollection<JobState> states, IReadOnlyCollection<string>? onlyJobNames, IReadOnlyCollection<string>? exceptJobNames, CancellationToken cancellationToken = default);

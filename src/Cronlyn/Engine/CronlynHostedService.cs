@@ -306,14 +306,15 @@ internal sealed partial class CronlynHostedService(
                 await alerts.CheckAsync(storage, now, cancellationToken);
                 if (now >= _nextPurge)
                 {
-                    // One delete per distinct retention of a job type, then one for every other job type.
+                    // The job types on the global retention first, so a failure of a job type's own purge cannot starve them; then one delete per distinct own retention.
                     var own = registry.All.Where(j => j.Options.Retention is not null).ToList();
+                    await storage.PurgeFinishedJobsAsync(now - options.Retention, PurgedStates, null, [.. own.Select(j => j.Name)], cancellationToken);
                     foreach (var group in own.GroupBy(j => j.Options.Retention!.Value))
                     {
-                        await storage.PurgeFinishedJobsAsync(now - group.Key, PurgedStates, [.. group.Select(j => j.Name)], null, cancellationToken);
+                        // A retention longer than the clock's range (TimeSpan.MaxValue for "forever") cuts off at the earliest date.
+                        var cutoff = group.Key >= now - DateTimeOffset.MinValue ? DateTimeOffset.MinValue : now - group.Key;
+                        await storage.PurgeFinishedJobsAsync(cutoff, PurgedStates, [.. group.Select(j => j.Name)], null, cancellationToken);
                     }
-
-                    await storage.PurgeFinishedJobsAsync(now - options.Retention, PurgedStates, null, [.. own.Select(j => j.Name)], cancellationToken);
                     _nextPurge = now.AddDays(1);
                 }
             }
