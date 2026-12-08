@@ -148,7 +148,15 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
             return await Redis.SortedSetLengthAsync(P + "jobs:name:" + name);
         }
 
-        // ponytail: other filters (tags included: the smallest tag set) scan the smallest index and filter in memory.
+        if (query is { Queue: null, RecurringJobName: null, NodeId: null, DueAtOrBefore: null, CreatedAtOrAfter: null, CreatedBefore: null, JobName: null, Tags.Count: > 0, States: { } tagStates })
+        {
+            // Tags and states only (a fan-out counting its branches): intersect the tag sets with each state set, no job read.
+            var tagKeys = query.Tags.Select(t => (RedisKey)(P + "jobs:tag:" + t.Key + ":" + t.Value)).ToArray();
+            var counts = await Task.WhenAll(tagStates.Distinct().Select(s => Redis.SortedSetIntersectionLengthAsync([.. tagKeys, StateKey(s)])));
+            return counts.Sum();
+        }
+
+        // ponytail: other filters (tags with a name or a time range included: the smallest tag set) scan the smallest index and filter in memory.
         long count = 0;
         await foreach (var _ in ScanAsync(query, null).WithCancellation(cancellationToken))
         {

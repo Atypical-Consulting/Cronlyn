@@ -20,3 +20,9 @@ static Cronlyn.FanOutBranchOptions.operator !=(Cronlyn.FanOutBranchOptions? left
 static Cronlyn.FanOutBranchOptions.operator ==(Cronlyn.FanOutBranchOptions? left, Cronlyn.FanOutBranchOptions? right) -> bool
 Cronlyn.JobBuilder.JobBuilder() -> void
 Cronlyn.JobBuilder<TPayload>.JobBuilder() -> void
+Cronlyn.FanOutStatus.BranchCount.get -> int
+Cronlyn.FanOutStatus.BranchCount.init -> void
+Cronlyn.FanOutStatus.FailedCount.get -> int
+Cronlyn.FanOutStatus.FailedCount.init -> void
+Cronlyn.FanOutStatus.SucceededCount.get -> int
+Cronlyn.FanOutStatus.SucceededCount.init -> void

@@ -35,7 +35,7 @@ A fan-out splits work into parallel jobs, for example a catalog into 10 batches.
 cronlyn.AddFanOut();
 ```
 
-It is opt-in because it adds a middleware that reads each finished job from storage to see whether it belongs to a fan-out. After a branch execution, an internal job, `cronlyn-fan-in`, checks the fan-out at the start of the next second and enqueues the merge job when the fan-in condition is met. Branches that finish in the same second share one check (key `cronlyn-fan-out:<id>:check:<second>`). It also checks once a minute while the fan-out runs, because a branch can end without an execution of its own: cancelled, expired or deleted while it waits, or dead-lettered before it starts because its payload has no migration path. Such a branch settles the fan-out within a minute.
+It is opt-in because it adds a middleware that reads each finished job from storage to see whether it belongs to a fan-out. After a branch execution, an internal job, `cronlyn-fan-in`, checks the fan-out at the start of the second after next (one to two seconds later, so that the engine has stored the outcome of the executions that end last) and enqueues the merge job when the fan-in condition is met. Branches that finish in the same second share one check (key `cronlyn-fan-out:<id>:check:<second>`). It also checks once a minute while the fan-out runs, because a branch can end without an execution of its own: cancelled, expired or deleted while it waits, or dead-lettered before it starts because its payload has no migration path. Such a branch settles the fan-out within a minute.
 
 Each branch is an `IJob<TPayload, TResult>`; the merge job takes an array of `TResult`:
 

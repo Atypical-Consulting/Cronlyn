@@ -2051,6 +2051,36 @@ public abstract class StorageContractTests
     }
 
     [Fact]
+    public async Task Jobs_are_counted_by_a_tag_and_several_states_as_they_move_from_state_to_state()
+    {
+        // The counts a fan-out settles on: its branches by the reserved tag, waiting (scheduled, enqueued or running) and succeeded.
+        await using var h = await CreateAsync();
+        var member = Tags(("cronlyn.fan-out", "f1"));
+        JobState[] waiting = [JobState.Scheduled, JobState.Enqueued, JobState.Running];
+        var running = Job(created: T0) with { Tags = member };
+        var succeeded = Job(created: T0.AddSeconds(1)) with { Tags = member };
+        var deadLettered = Job(created: T0.AddSeconds(2)) with { Tags = member };
+        var deleted = Job(created: T0.AddSeconds(3)) with { Tags = member };
+        var scheduled = Job("job", JobState.Scheduled, due: T0.AddHours(1), created: T0.AddSeconds(4)) with { Tags = member };
+        var other = Job(created: T0.AddSeconds(5)) with { Tags = Tags(("cronlyn.fan-out", "f2")) };
+        await h.Storage.EnqueueBatchAsync([running, succeeded, deadLettered, deleted, scheduled, other], Ct);
+        (await h.Storage.CountJobsAsync(new JobQuery { Tags = member, States = waiting }, Ct)).ShouldBe(5);
+
+        await AcquireAsync(h.Storage, running.Id, T0.AddSeconds(10));
+        var lease = await AcquireAsync(h.Storage, succeeded.Id, T0.AddSeconds(10));
+        (await h.Storage.CompleteAttemptAsync(lease, Completion(JobState.Succeeded, T0.AddSeconds(11)), Ct)).ShouldBeTrue();
+        lease = await AcquireAsync(h.Storage, deadLettered.Id, T0.AddSeconds(10));
+        (await h.Storage.CompleteAttemptAsync(lease, Completion(JobState.DeadLettered, T0.AddSeconds(11)), Ct)).ShouldBeTrue();
+        (await h.Storage.DeleteJobAsync(deleted.Id, Ct)).ShouldBeTrue();
+
+        (await h.Storage.CountJobsAsync(new JobQuery { Tags = member, States = waiting }, Ct)).ShouldBe(2);
+        (await h.Storage.CountJobsAsync(new JobQuery { Tags = member, States = [JobState.Succeeded] }, Ct)).ShouldBe(1);
+        (await h.Storage.CountJobsAsync(new JobQuery { Tags = member, States = [JobState.DeadLettered, JobState.Succeeded] }, Ct)).ShouldBe(2);
+        (await h.Storage.CountJobsAsync(new JobQuery { Tags = Tags(("cronlyn.fan-out", "f2")), States = waiting }, Ct)).ShouldBe(1);
+        (await h.Storage.CountJobsAsync(new JobQuery { Tags = Tags(("cronlyn.fan-out", "f3")), States = waiting }, Ct)).ShouldBe(0);
+    }
+
+    [Fact]
     public async Task The_backlog_counts_the_enqueued_jobs_per_job_name_and_queue_with_their_earliest_due_time()
     {
         await using var h = await CreateAsync();

@@ -183,7 +183,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Fan-in policy | `AllMustSucceed` |
 | Fan-out branches | Stored in one atomic batch: all or none |
 | Fan-out branch key and tags | `cronlyn-fan-out:<id>:<index>` and the reserved tag `cronlyn.fan-out` (the fan-out id); `FanOutBranchOptions` sets the key and adds tags |
-| Fan-in check | At most one per fan-out and second after branch executions (key `cronlyn-fan-out:<id>:check:<second>`, run at the start of the next second), and once a minute while the fan-out runs; it counts the branches by tag and state and reads no branch |
+| Fan-in check | At most one per fan-out and second after branch executions (key `cronlyn-fan-out:<id>:check:<second>`, run at the start of the second after next), and once a minute while the fan-out runs; it counts the branches by tag and state and reads no branch |
 | Fan-in outputs | `FanInOutputs.Results` (the array of outputs); `FanInOutputs.Counts` gives the merge job a `FanOutCounts` |
 | Fan-out branch page (`GetBranchesAsync`) | 1 000 branches, at most 1 000, in the order of the payloads |
 | Workflow version | 1 (`AddWorkflow` without a version); a run resumes only with the version it started with |

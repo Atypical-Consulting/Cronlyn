@@ -194,7 +194,7 @@ public sealed class ProcessBatch(FanOutRecorder recorder) : IJob<CatalogBatch, B
             await Task.Delay(Timeout.Infinite, cancellationToken);
         }
 
-        return payload.Index == recorder.FailingBatch || (payload.Index == recorder.FailOnceBatch && context.Attempt == 1)
+        return payload.Index == recorder.FailingBatch || (context.Attempt == 1 && (payload.Index == recorder.FailOnceBatch || recorder.OnlySucceeding is { } only && payload.Index != only))
             ? throw new InvalidOperationException($"Batch {payload.Index} failed.")
             : new BatchOutput(payload.Index, 100 + payload.Index);
     }
@@ -215,6 +215,9 @@ public sealed class FanOutRecorder
 
     /// <summary>This batch fails its first attempt only, then waits <see cref="RetryDelay"/> for its retry.</summary>
     public int? FailOnceBatch { get; set; }
+
+    /// <summary>Every batch but this one fails its first attempt (null: none does).</summary>
+    public int? OnlySucceeding { get; set; }
 
     public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(1);
 
