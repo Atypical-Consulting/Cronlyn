@@ -171,11 +171,13 @@ This table applies to schedules at fixed times, and to intervals of whole days. 
 
 An occurrence is misfired when it should have run while no node was up: a node finds it later than the misfire threshold, 1 minute by default. One found within the threshold, for example at 11:01:00 for an 11:00 occurrence, is not misfired and runs normally, whatever the policy. When a node starts again, the misfire policy decides how many catch-up executions to create:
 
-| Policy | Catch-up runs | After downtime from 10:05 to 13:05, for a job at minute 0 of every hour |
-| --- | --- | --- |
-| `Skip` | None | 0 |
-| `RunOnce` (default) | One, whatever the number missed | 1 |
-| `RunAll` | One per missed occurrence | 3 (11:00, 12:00, 13:00) |
+| Policy | Catch-up runs | Executions after downtime from 10:05 to 13:05 (13:00 is late), for a job at minute 0 of every hour | Executions with a restart at 13:00:30 instead (13:00 is on time) |
+| --- | --- | --- | --- |
+| `Skip` | None | 0 | 1 (13:00) |
+| `RunOnce` (default) | One, whatever the number missed, and none when an occurrence is due within the threshold: one execution per downtime | 1 (13:00) | 1 (13:00) |
+| `RunAll` | One per missed occurrence | 3 (11:00, 12:00, 13:00) | 3 (11:00, 12:00, 13:00) |
+
+With `RunOnce`, a restart shortly after an occurrence runs that occurrence once: the missed ones before it are dropped and counted by `cronlyn.jobs.misfired`, rather than run back to back with it.
 
 ```csharp
 cronlyn.MisfireThreshold = TimeSpan.FromMinutes(5);
