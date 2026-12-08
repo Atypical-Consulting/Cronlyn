@@ -6,3 +6,7 @@ static Cronlyn.CronlynCron.GetNextOccurrences(string! cron, string? timeZone, Sy
 static Cronlyn.CronlynCron.TryParse(string? cron, string? timeZone, out string? error) -> bool
 Cronlyn.JobBuilder.JobBuilder() -> void
 Cronlyn.JobBuilder<TPayload>.JobBuilder() -> void
+Cronlyn.ICronlynNode
+Cronlyn.ICronlynNode.IsRunning.get -> bool
+Cronlyn.ICronlynNode.NodeId.get -> string!
+Cronlyn.ICronlynNode.StopAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!

@@ -17,6 +17,9 @@ public class StorageProbe : DispatchProxy
     /// <summary>Every <see cref="IJobStorage.IncrementCounterAsync"/> call (key, delta, expiry), in call order.</summary>
     public ConcurrentQueue<(string Key, long Delta, DateTimeOffset ExpiresAt)> Counters { get; } = new();
 
+    /// <summary>The node id of every <see cref="IJobStorage.StopNodeAsync"/> call, in call order.</summary>
+    public ConcurrentQueue<string> StoppedNodes { get; } = new();
+
     /// <summary>While true, a counter write (a delta other than 0) throws <see cref="InvalidOperationException"/>; a read (adding 0) still answers.</summary>
     public bool RefuseCounterWrites { get; set; }
 
@@ -45,6 +48,11 @@ public class StorageProbe : DispatchProxy
                 _onCall();
                 return Task.FromException<long>(new InvalidOperationException($"The storage refused the write of the counter '{key}'."));
             }
+        }
+
+        if (targetMethod.Name == nameof(IJobStorage.StopNodeAsync))
+        {
+            StoppedNodes.Enqueue((string)args![0]!);
         }
 
         if (targetMethod.Name == nameof(IJobStorage.QueryJobsAsync) && BeforeQueryJobs is { } before)

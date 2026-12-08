@@ -31,7 +31,7 @@ internal sealed partial class CronlynHostedService(
     JobEvents events,
     Throughput throughput,
     AlertMonitor alerts,
-    RecurringEngine recurring) : IHostedService
+    RecurringEngine recurring) : IHostedService, ICronlynNode
 {
     internal static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
 
@@ -80,7 +80,11 @@ internal sealed partial class CronlynHostedService(
         .Where(j => j.Options.MaxConcurrency is not null || j.Options.MaxConcurrencyPerKey is not null)
         .ToDictionary(j => j.Name, j => new ConcurrencyLimit(j.Options.MaxConcurrency, j.Options.MaxConcurrencyPerKey), StringComparer.Ordinal);
 
-    private string NodeId => options.Node.Name;
+    /// <inheritdoc />
+    public string NodeId => options.Node.Name;
+
+    /// <inheritdoc />
+    public bool IsRunning => _started && !_stopping;
 
     /// <summary>True once shutdown began: the node picks up no new job.</summary>
     internal bool IsStopping => _stopping;
@@ -101,6 +105,14 @@ internal sealed partial class CronlynHostedService(
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        lock (_stopLoop)
+        {
+            if (_stop is not null)
+            {
+                return; // ICronlynNode.StopAsync came first: this node never claims a job
+            }
+        }
+
         recurring.LoadDeclarations(); // an invalid declaration or calendar fails the start
         ResultDelivery.CheckClients(services, registry); // so does the client of a job that sends its result
         FileTriggers.CheckFolders(registry); // and the missing folder of a job that runs on files
