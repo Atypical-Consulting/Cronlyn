@@ -187,5 +187,35 @@ public sealed class JobSetupSteps(CronlynTestContext context)
         context.Runs.Of(VersionedJob).ShouldBeEmpty();
     }
 
+    // ------------------------------------------------------------ job context across attempts
+
+    [Given(@"^""([^""]+)"" records the JobId and Attempt of its JobContext on each attempt$")]
+    public void GivenRecordsTheJobContext(string name)
+        => context.RegisterJob(name, job => job.Retry = RetryPolicy.Exponential(3, TimeSpan.FromSeconds(1)));
+
+    [Given(@"^""([^""]+)"" throws on its first (\d+) attempts and succeeds on its third$")]
+    public void GivenThrowsOnItsFirstAttempts(string name, int failures)
+        => context.Runs.SetBehaviour(name, run => run.Attempt <= failures ? Task.FromException(new HttpRequestException("transient")) : Task.CompletedTask);
+
+    [When(@"^""([^""]+)"" is enqueued and every retry is due$")]
+    public async Task WhenEnqueuedAndEveryRetryIsDue(string name)
+    {
+        await context.EnsureStartedAsync();
+        context.LastJobId = await context.Scheduler.EnqueueAsync(name);
+        await context.RunPendingAsync();
+    }
+
+    [Then(@"^""([^""]+)"" recorded the attempts 1, 2 and 3$")]
+    public void ThenRecordedTheAttempts(string name)
+        => context.Runs.Of(name).Select(r => r.Attempt).Order().ShouldBe([1, 2, 3]);
+
+    [Then(@"^the (\d+) recorded job ids are the id that EnqueueAsync returned$")]
+    public void ThenTheRecordedJobIds(int count)
+    {
+        var ids = context.Runs.All.Select(r => r.JobId).ToList();
+        ids.Count.ShouldBe(count);
+        ids.ShouldAllBe(id => id == context.LastJobId!.Value);
+    }
+
     private EmailSenderLog EmailLog() => context.FirstNode.Host.Services.GetRequiredService<EmailSenderLog>();
 }

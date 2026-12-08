@@ -83,3 +83,10 @@ Feature: Job definition and registration
     Then the job state is "DeadLettered"
     And the attempt is recorded with code "CRN-PAYLOAD-NO-MIGRATION"
     And the job is not retried
+
+  Scenario: The job context keeps the job id across attempts and numbers each attempt
+    Given "sync-invoices" records the JobId and Attempt of its JobContext on each attempt
+    And "sync-invoices" throws on its first 2 attempts and succeeds on its third
+    When "sync-invoices" is enqueued and every retry is due
+    Then "sync-invoices" recorded the attempts 1, 2 and 3
+    And the 3 recorded job ids are the id that EnqueueAsync returned

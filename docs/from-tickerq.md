@@ -1,6 +1,6 @@
 # Coming from TickerQ
 
-This page is for .NET developers who run TickerQ today and want to know what moving to Cronlyn involves: what each TickerQ concept becomes, the same code in both, the defaults that differ, and how to switch without losing jobs. Facts about TickerQ were checked on 2026-12-05 against TickerQ 5.x and its documentation; each one links to its source.
+This page is for .NET developers who run TickerQ today and want to know what moving to Cronlyn involves: what each TickerQ concept becomes, the same code in both, the defaults that differ, and how to switch without losing jobs. Facts about TickerQ were checked on 2026-12-05 against TickerQ 5.x and its documentation, and TickerQ 10.4.0, the last MIT release and the version most migrations start from, against its [NuGet package](https://www.nuget.org/packages/TickerQ/10.4.0); each one links to its source.
 
 ## Concepts
 
@@ -13,6 +13,9 @@ This page is for .NET developers who run TickerQ today and want to know what mov
 | `SeedCronTickers` ([TickerQ docs](https://tickerq.net/docs/5.x/guides/scheduling/cron-ticker)) | `job.RunOn(cron, timeZone)` in the job's registration | See [Run on a recurring schedule](scheduling.md#run-on-a-recurring-schedule) |
 | `ICronTickerManager<CronTickerEntity>.AddAsync`, `UpdateAsync`, `DeleteAsync` ([TickerQ docs](https://tickerq.net/docs/5.x/guides/managers)) | `AddOrUpdateRecurringAsync`, `RemoveRecurringAsync` | A recurring job is identified by its name; see [Add or update](scheduling.md#add-or-update) |
 | `SetEnabledAsync(cronId, false)` and cron `RunNowAsync` ([TickerQ docs](https://tickerq.net/docs/5.x/guides/managers)) | `PauseRecurringAsync`, `ResumeRecurringAsync`, `TriggerRecurringAsync` | See [Pause, resume, trigger](scheduling.md#pause-resume-trigger) |
+| `TickerFunctionContext.RetryCount` ([TickerQ 10.4.0 package](https://www.nuget.org/packages/TickerQ/10.4.0)) | `JobContext.Attempt` | `Attempt` = `RetryCount` + 1, and `JobId` is the same for every attempt of one execution; see [The job context](jobs.md#the-job-context) |
+| `services.MapTicker("name", delegate)` ([TickerQ 10.4.0 package](https://www.nuget.org/packages/TickerQ/10.4.0)) | `cronlyn.AddJob("name", (context, cancellationToken) => ...)` | See [Delegate jobs](jobs.md#delegate-jobs) |
+| `ITickerQHostScheduler`, its `IsRunning`, and `app.UseTickerQ(TickerQStartMode.Immediate)` ([TickerQ 10.4.0 package](https://www.nuget.org/packages/TickerQ/10.4.0)) | Nothing to call | Cronlyn's hosted service starts with the host, so there is no start mode; there is no public equivalent of `IsRunning` yet (#168) |
 | `Retries` and `RetryIntervals` in seconds, on each job or schedule ([TickerQ docs](https://tickerq.net/docs/5.x/guides/job-lifecycle)) | `job.Retry = RetryPolicy.Exponential(...)`, per job type | `attempts` counts the first attempt; see [Retries](execution.md#retries) |
 | `TimeoutSeconds` ([TickerQ docs](https://tickerq.net/docs/5.x/guides/job-lifecycle)) | `job.Timeout` | See [Timeouts](execution.md#timeouts) |
 | `SkipIfAlreadyRunning` on a cron ticker ([TickerQ docs](https://tickerq.net/docs/5.x/guides/cron-overlap)) | `job.Overlap`: `Skip`, `Allow`, `BufferOne` or `CancelPrevious` | See [Overlapping runs](scheduling.md#overlapping-runs) |

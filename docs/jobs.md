@@ -53,12 +53,14 @@ A job's constructor dependencies come from the DI container. Cronlyn creates a n
 
 | Member | Meaning |
 | --- | --- |
-| `JobId` | The job's id |
+| `JobId` | The execution's id, the same for every attempt of it |
 | `JobName` | The name from `[CronlynJob]` |
 | `Attempt` | 1 for the first attempt, 2 for the first retry, and so on |
 | `ReportProgressAsync(int percent)` | Shows progress live in the [dashboard](dashboard.md#logs-and-progress) |
 | `Tags` | The job's [tags](#tags), read-only |
 | `Summary`, `SetMetric(name, value)` | The attempt's [run report](#run-report) |
+
+`JobId` is the same for every attempt of one execution, so it is a safe idempotency key for side effects a retry might repeat.
 
 Logs written through `ILogger` during an execution carry the job id, job name and attempt number; see [Observability](observability.md#logs).
 
