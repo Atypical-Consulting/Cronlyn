@@ -35,7 +35,7 @@ internal static class LoadHarness
         var label = Opt("label", "cronlyn");
         var timeout = TimeSpan.FromSeconds(Int("timeout", 600));
         string[] jobOptions = [$"job={job}", $"ms={ms}", .. o.TryGetValue("keys", out var keys) ? new[] { $"keys={keys}" } : []];
-        string[] nodeOptions = [$"workers={workers}", .. o.TryGetValue("limit", out var limit) ? new[] { $"limit={limit}" } : []];
+        string[] nodeOptions = [$"workers={workers}", .. o.TryGetValue("limit", out var limit) ? new[] { $"limit={limit}" } : [], .. mode == "fanout" ? ["fanout=1"] : Array.Empty<string>()];
 
         if (!File.Exists(worker))
         {
@@ -49,8 +49,8 @@ internal static class LoadHarness
         }
 
         Console.WriteLine($"load: {label} {provider} nodes={nodes} workers={workers} jobs={jobs} job={job} ms={ms} mode={mode}");
-        var connection = await FreshStorageAsync(provider);
         var directory = Directory.CreateTempSubdirectory("cronlyn-load-").FullName;
+        var connection = await FreshStorageAsync(provider, directory);
         var ledger = Directory.CreateDirectory(Path.Combine(directory, "ledger")).FullName;
         await RunToEndAsync(worker, "init", provider, connection, o.TryGetValue("rcsi", out var rcsi) ? [$"rcsi={rcsi}"] : []);
 
@@ -172,12 +172,12 @@ internal static class LoadHarness
     }
 
     /// <summary>A new database on the chaos suite's server (or the next Redis logical database), so every run starts empty.</summary>
-    private static async Task<string> FreshStorageAsync(string provider)
+    private static async Task<string> FreshStorageAsync(string provider, string directory)
     {
         if (provider == "SQLite")
         {
-            // A new file; the busy timeout lets the node processes wait for each other's writes.
-            return $"Data Source={Path.Combine(Path.GetTempPath(), $"cronlyn-load-{Guid.NewGuid():N}.db")};Default Timeout=60";
+            // A new file in the run's directory, deleted with it; the busy timeout lets the node processes wait for each other's writes.
+            return $"Data Source={Path.Combine(directory, "cronlyn-load.db")};Default Timeout=60";
         }
 
         var server = await Infrastructure.ServerAsync(provider);
@@ -191,7 +191,6 @@ internal static class LoadHarness
         return builder.ConnectionString;
     }
 
-    /// <summary>The job id is a Guid v7: its first 48 bits are the creation time in Unix milliseconds.</summary>
     /// <summary>A node's fan-in count from its STATS line (<c>fanin checks=N rows=M</c>).</summary>
     private static long FanIn(string output, string name)
         => output.Split('\n').LastOrDefault(l => l.StartsWith("STATS", StringComparison.Ordinal)) is { } stats
@@ -199,6 +198,7 @@ internal static class LoadHarness
             ? long.Parse(pair[(name.Length + 1)..], CultureInfo.InvariantCulture)
             : 0;
 
+    /// <summary>The job id is a Guid v7: its first 48 bits are the creation time in Unix milliseconds.</summary>
     private static long CreatedMs(string jobId) => Convert.ToInt64(jobId[..12], 16);
 
     private static double Percentile(double[] sorted, double p) => sorted.Length == 0 ? 0 : sorted[Math.Min(sorted.Length - 1, (int)(sorted.Length * p))];

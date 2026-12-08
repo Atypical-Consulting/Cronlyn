@@ -15,6 +15,9 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
     private static readonly RedisKey[] Slot = [P];
     private readonly Lazy<ConnectionMultiplexer> _connection;
 
+    // Set once the server refuses ZINTERCARD (before Redis 7.0): counts by tag and state then scan.
+    private volatile bool _noIntersectionCount;
+
     /// <param name="options">A StackExchange.Redis configuration: one server, a cluster's nodes, or Sentinels with <c>serviceName</c>; TLS, password and so on. Copied, never changed.</param>
     public RedisJobStorage(ConfigurationOptions options)
     {
@@ -148,12 +151,21 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
             return await Redis.SortedSetLengthAsync(P + "jobs:name:" + name);
         }
 
-        if (query is { Queue: null, RecurringJobName: null, NodeId: null, DueAtOrBefore: null, CreatedAtOrAfter: null, CreatedBefore: null, JobName: null, Tags.Count: > 0, States: { } tagStates })
+        if (!_noIntersectionCount
+            && query is { Queue: null, RecurringJobName: null, NodeId: null, DueAtOrBefore: null, CreatedAtOrAfter: null, CreatedBefore: null, JobName: null, Tags.Count: > 0, States: { } tagStates })
         {
             // Tags and states only (a fan-out counting its branches): intersect the tag sets with each state set, no job read.
             var tagKeys = query.Tags.Select(t => (RedisKey)(P + "jobs:tag:" + t.Key + ":" + t.Value)).ToArray();
-            var counts = await Task.WhenAll(tagStates.Distinct().Select(s => Redis.SortedSetIntersectionLengthAsync([.. tagKeys, StateKey(s)])));
-            return counts.Sum();
+            try
+            {
+                var counts = await Task.WhenAll(tagStates.Distinct().Select(s => Redis.SortedSetIntersectionLengthAsync([.. tagKeys, StateKey(s)])));
+                return counts.Sum();
+            }
+            catch (RedisServerException e) when (e.Message.Contains("unknown command", StringComparison.OrdinalIgnoreCase))
+            {
+                // ZINTERCARD needs Redis 7.0: an older server counts by the scan below from now on.
+                _noIntersectionCount = true;
+            }
         }
 
         // ponytail: other filters (tags with a name or a time range included: the smallest tag set) scan the smallest index and filter in memory.

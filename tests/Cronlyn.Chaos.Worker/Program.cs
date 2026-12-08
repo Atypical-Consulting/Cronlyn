@@ -2,7 +2,7 @@
 //   init     creates the Cronlyn tables (EF Core providers) or empties the Redis database (rcsi=1: SQL Server read committed snapshot)
 //   enqueue  enqueues jobs in client mode (count, job, ms, keys, idem, idemkeys, parallel, startat); fanout=1: one fan-out of count
 //            chaos-short branches into chaos-merge, AllComplete, on counts
-//   run      runs a node until SIGTERM or SIGKILL (node, workers, nodetimeout, shutdown, recurring, ledger)
+//   run      runs a node until SIGTERM or SIGKILL (node, workers, nodetimeout, shutdown, recurring, ledger); fanout=1: with the fan-out support
 //   report   prints every job, the attempts of jobs attempted more than once, and the nodes
 // Every option is key=value; provider and conn are always required.
 using System.Diagnostics;
@@ -47,8 +47,13 @@ void Configure(CronlynBuilder c, bool recurring)
     }
 
     c.AddChaosShortJob();
-    c.AddChaosMergeJob();
-    c.AddFanOut().UseMiddleware<FanInCounter>();
+    if (Opt("fanout", "0") == "1")
+    {
+        // Only for a fan-out: the fan-out middleware reads every finished job, which the other load runs must not pay.
+        c.AddChaosMergeJob();
+        c.AddFanOut().UseMiddleware<FanInCounter>();
+    }
+
     c.AddChaosLimitedJob(j => j.MaxConcurrency = Int("limit", 3));
     c.AddChaosKeyedJob(j => j.LimitConcurrency(1, perKey: p => p.Key ?? ""));
     if (recurring)

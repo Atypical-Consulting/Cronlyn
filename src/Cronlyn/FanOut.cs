@@ -208,7 +208,7 @@ public sealed class FanOutScheduler
             succeeded += reused.Count(j => j.State == JobState.Succeeded);
         }
 
-        return status with { SucceededCount = (int)succeeded, FailedCount = status.BranchCount - (int)(succeeded + waiting) };
+        return status with { SucceededCount = (int)succeeded, FailedCount = Math.Max(0, status.BranchCount - (int)(succeeded + waiting)) };
     }
 
     /// <summary>
@@ -343,7 +343,8 @@ public sealed class FanOutScheduler
         }
 
         // ponytail: a fan-in check already past its state read when this lands can still enqueue the merge job; a compare-and-set on the status closes it.
-        await SaveAsync(status with { State = FanOutState.Cancelled }, cancellationToken);
+        // Every branch that has not succeeded is cancelled below: the counts are fixed now.
+        await SaveAsync(status with { State = FanOutState.Cancelled, FailedCount = status.BranchCount - status.SucceededCount }, cancellationToken);
 
         // Waiting branches first: a running branch that stops frees a worker, which would otherwise claim a branch not cancelled yet.
         var running = new List<JobId>();
@@ -498,29 +499,27 @@ internal sealed class FanInJob(IJobStorage storage, IJobScheduler jobs, FanOutSc
             return;
         }
 
-        List<JobExecution?>? branches = null;
-        if (status.BranchCount == 0)
-        {
-            // A fan-out started before its branches were counted: its branches are read.
-            branches = await fanOuts.ReadBranchesAsync(status.Branches, cancellationToken);
-            if (branches.Any(b => b is { State: JobState.Scheduled or JobState.Enqueued or JobState.Running }))
-            {
-                await WatchAsync(jobs, status.Id, clock.GetUtcNow());
-                return;
-            }
-        }
-        else if (status.SucceededCount + status.FailedCount < status.BranchCount)
+        if (status.SucceededCount + status.FailedCount < status.BranchCount)
         {
             // A later branch execution asks again; the watch asks in a minute, for a branch that ends without one.
             await WatchAsync(jobs, status.Id, clock.GetUtcNow());
             return;
         }
 
-        // Every branch has ended. The branches are read once, for their outputs or to name the failed ones; counts with no failure read none.
+        // Every branch has ended by the counts (or the fan-out was started before its branches were counted, BranchCount 0). The branches are read
+        // once, for their outputs or to name the failed ones; counts with no failure read none.
+        List<JobExecution?>? branches = null;
         List<JobId> failed = [];
-        if (branches is not null || status is not { Outputs: FanInOutputs.Counts, FailedCount: 0 })
+        if (status is not { Outputs: FanInOutputs.Counts, FailedCount: 0 })
         {
-            branches ??= await fanOuts.ReadBranchesAsync(status.Branches, cancellationToken);
+            branches = await fanOuts.ReadBranchesAsync(status.Branches, cancellationToken);
+            if (branches.Any(b => b is { State: JobState.Scheduled or JobState.Enqueued or JobState.Running }))
+            {
+                // The counts are separate reads, so a branch retried or replayed between them looks ended; a fan-out without counts has none.
+                await WatchAsync(jobs, status.Id, clock.GetUtcNow());
+                return;
+            }
+
             failed = [.. status.Branches.Where((_, i) => branches[i]?.State != JobState.Succeeded)];
         }
 
