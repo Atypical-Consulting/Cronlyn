@@ -29,6 +29,16 @@ public enum FanOutState
     Cancelled,
 }
 
+/// <summary>The idempotency key and tags of one fan-out branch, chosen by the selector of <see cref="FanOutScheduler.FanOut{TJob}(IEnumerable{object}, Func{object, int, FanOutBranchOptions?})"/>.</summary>
+public sealed record FanOutBranchOptions
+{
+    /// <summary>The branch's idempotency key: a job that already holds it (within the idempotency window) is reused instead of running again. Null keeps the default key. Keys starting with <c>cronlyn-</c> are reserved.</summary>
+    public string? IdempotencyKey { get; init; }
+
+    /// <summary>The branch's tags, checked like <see cref="EnqueueOptions.Tags"/>; null for none.</summary>
+    public IReadOnlyDictionary<string, string>? Tags { get; init; }
+}
+
 /// <summary>A fan-out: its branches, its merge job, and where it stands.</summary>
 public sealed record FanOutStatus
 {
@@ -54,7 +64,7 @@ public sealed record FanOutStatus
     public JobId? MergeJobId { get; init; }
 }
 
-/// <summary>Splits work into parallel jobs, then runs one merge job with their outputs. Built by <see cref="FanOutScheduler.FanOut{TJob}"/>.</summary>
+/// <summary>Splits work into parallel jobs, then runs one merge job with their outputs. Built by <see cref="FanOutScheduler.FanOut{TJob}(IEnumerable{object})"/>.</summary>
 public sealed class FanOut
 {
     private readonly FanOutScheduler _scheduler;
@@ -105,6 +115,13 @@ public sealed class FanOutScheduler
     /// <summary>Starts a fan-out: one <typeparamref name="TJob"/> per payload, run in parallel. Finish it with <see cref="FanOut.FanIn{TJob}"/>.</summary>
     public FanOut FanOut<TJob>(IEnumerable<object> payloads) where TJob : class
         => new(this, Scheduler.Registry.Get<TJob>(), [.. payloads]);
+
+    /// <summary>
+    /// Starts a fan-out whose branches carry their own key and tags: <paramref name="branch"/> gets each payload and its index and returns the
+    /// branch's options (null keeps the defaults). A branch whose key names an existing job reuses it. Finish it with <see cref="FanOut.FanIn{TJob}"/>.
+    /// </summary>
+    public FanOut FanOut<TJob>(IEnumerable<object> payloads, Func<object, int, FanOutBranchOptions?> branch) where TJob : class
+        => branch is null ? throw new ArgumentNullException(nameof(branch)) : new(this, Scheduler.Registry.Get<TJob>(), [.. payloads]);
 
     /// <summary>The state of fan-out <paramref name="id"/>, or null when there is none (or its branches are still being enqueued).</summary>
     public async Task<FanOutStatus?> GetAsync(Guid id, CancellationToken cancellationToken = default)
