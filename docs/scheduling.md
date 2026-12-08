@@ -105,10 +105,13 @@ An app that lets people type a cron expression can check it, and show its next o
 
 ```csharp
 if (!CronlynCron.TryParse("0 6 * * 1-5", "Europe/Brussels", out var error))
-    return ValidationProblem(error); // "Invalid cron expression '0 25 * * *': ..." or "Unknown time zone 'Europe/Bruxelles'. Use an IANA id such as 'Europe/Brussels'."
+{
+    // "Invalid cron expression '0 25 * * *': ..." or "Unknown time zone 'Europe/Bruxelles'. Use an IANA id such as 'Europe/Brussels'."
+    Console.WriteLine(error);
+}
 
 IReadOnlyList<DateTimeOffset> next = CronlynCron.GetNextOccurrences(
-    "0 6 * * 1-5", "Europe/Brussels", after: timeProvider.GetUtcNow(), count: 5);
+    "0 6 * * 1-5", "Europe/Brussels", after: DateTimeOffset.UtcNow, count: 5);
 ```
 
 - `TryParse` never throws: it returns `false` with the scheduler's message for an invalid expression or time zone, and `The cron expression is empty.` for a null or blank one. It accepts `H` as it stands.
