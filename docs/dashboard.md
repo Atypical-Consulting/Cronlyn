@@ -35,6 +35,7 @@ The dashboard uses your application's authentication, and the permissions of [Se
 | An authenticated user without `jobs:read` | HTTP 403 |
 | An anonymous user | A challenge: HTTP 401 or a sign-in redirect, depending on your authentication scheme |
 | No `cronlyn.AddSecurity` configured | Requests from the local machine only, which can do every job action; every remote request gets HTTP 403 |
+| `s.KeepLocalDashboard = true` | The same, next to the permission model of the MCP endpoint and the HTTP API; not with `AddOidc` ([Defaults](security.md#defaults)) |
 
 "Local" means the connection comes from a loopback address (or none: Unix socket, named pipe), the `Host` is `localhost` or a loopback IP, and the request carries no forwarding header (`X-Forwarded-For`, `X-Forwarded-Host`, `X-Original-For`, `X-Real-IP`, `Forwarded`). A request relayed by a reverse proxy, even one on the same machine, is therefore refused, and so is a web page that reaches the dashboard through DNS rebinding. Do not rely on it to protect a deployed app: configure `cronlyn.AddSecurity` before you deploy. Once it is configured, the local-only shortcut is off.
 

@@ -50,11 +50,18 @@ The analyzers ship inside the `Cronlyn` package.
 | Id | Severity | Reports | Code fix |
 | --- | --- | --- | --- |
 | `CRN001` | Error | Two jobs with the same name, for example `Duplicate job name 'send-welcome-email'` | |
-| `CRN002` | Error | Two `[CronlynJob]` classes with the same class name in different namespaces, whose `Add<ClassName>Job` methods would clash, for example `Job classes Billing.SendWelcomeEmail and Marketing.SendWelcomeEmail would generate the same method AddSendWelcomeEmailJob: give them different class names` | |
+| `CRN002` | Error | Two `[CronlynJob]` classes whose generated registration methods would clash: the same class name in different namespaces, or `Pipeline` and `PipelineJob` (a trailing `Job` is counted once, so both give `AddPipelineJob`), for example `Job classes Billing.SendWelcomeEmail and Marketing.SendWelcomeEmail would generate the same method AddSendWelcomeEmailJob: give them different class names` | |
 | `CRN010` | Error | An invalid cron expression in `RunOn` or in the `Cron` of a `RecurringSchedule`, `H` forms and `L`, `W`, `#` included, for example `Invalid cron expression, hour must be 0-23` | |
 | `CRN020` | Warning | An async call in a job that does not pass the `CancellationToken` although the method accepts one | Adds the token to the call |
 | `CRN030` | Error | A payload type that is not JSON-serializable, for example a `Stream` property | |
 | `CRN031` | Error | A payload passed to `EnqueueAsync<TJob>`, `ScheduleAsync<TJob>`, `AddOrUpdateRecurringAsync<TJob>` or `JobRequest.Create<TJob>` that does not match the job's payload type | |
+
+## Cron validation
+
+| Member | Behavior |
+| --- | --- |
+| `CronlynCron.TryParse(cron, timeZone, out error)` | Validates a cron expression and an IANA time zone with no host; never throws. See [Validate and preview a cron expression](scheduling.md#validate-and-preview-a-cron-expression) |
+| `CronlynCron.GetNextOccurrences(cron, timeZone, after, count, recurringJobName)` | The next 1 to 100 occurrences strictly after `after`, in the schedule's local offset, without calendars; `recurringJobName` is required for an `H` expression |
 
 ## Telemetry names
 
@@ -166,6 +173,7 @@ The analyzers ship inside the `Cronlyn` package.
 | API key scheme | `CronlynApiKey`; keys in `Authorization: Bearer` or `X-Api-Key`, accepted by the MCP endpoint and the HTTP API; audit actor `api-key:<name>` |
 | Audit sources | `code`, `dashboard`, `mcp`, `api`, `webhook` |
 | OIDC preset cookie | `cronlyn.<scheme>`, HTTP-only, `SameSite=Lax`, 8 hours, sliding |
+| Local dashboard next to API keys (`s.KeepLocalDashboard`) | `false`; `true` keeps the local-only dashboard with every job action and the audit log when `AddSecurity` is configured; with `AddOidc`, startup fails with `KeepLocalDashboard cannot be combined with a dashboard sign-in` |
 | Open dashboard revalidation (`s.DashboardRevalidationInterval`) | The sign-in cookie's expiry on every action; `RevalidateDashboardUser` checks every 1 minute |
 | Approving your own approval request | Refused (four-eyes), whatever your permissions |
 | Approval timeout | None: a request without a timeout never expires |

@@ -143,6 +143,18 @@ public sealed class CronlynSecurityBuilder
     }
 
     /// <summary>
+    /// Keeps the dashboard answering local requests with every job action and the audit log, as without <c>AddSecurity</c>, next to the
+    /// permission model: for a local app with no sign-in of its own that only adds API keys for agents. <see langword="false"/> by default.
+    /// Remote requests are still refused, and the MCP endpoint and the HTTP API keep their own authentication. Cannot be combined with a
+    /// dashboard sign-in (<c>AddOidc</c>): the app then fails at startup.
+    /// </summary>
+    public bool KeepLocalDashboard
+    {
+        get => Authorization.KeepLocalDashboard;
+        set => Authorization.KeepLocalDashboard = value;
+    }
+
+    /// <summary>
     /// The permission a user needs to see job payloads, on the dashboard and through MCP: <see cref="CronlynPermissions.JobsWrite"/> by default,
     /// since a payload often holds personal data. Users without it see <c>[REDACTED]</c> in place of the whole payload; users with it see the
     /// payload with its secrets redacted. <see cref="CronlynPermissions.JobsRead"/> shows payloads to every reader.
@@ -256,6 +268,9 @@ public sealed class CronlynAuthorization
 
     /// <summary>The schemes the MCP endpoint authenticates with on top of the app's default scheme (API keys).</summary>
     internal List<string> RemoteSchemes { get; } = [];
+
+    /// <summary>See <see cref="CronlynSecurityBuilder.KeepLocalDashboard"/>.</summary>
+    internal bool KeepLocalDashboard { get; set; }
 
     /// <summary>True once <c>cronlyn.AddSecurity(...)</c> is called.</summary>
     internal bool IsConfigured { get; set; }
