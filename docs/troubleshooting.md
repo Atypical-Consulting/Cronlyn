@@ -110,6 +110,7 @@ The message names the missing call or the bad value:
 | `Cronlyn is not registered: call builder.Services.AddCronlyn(...) before app.MapCronlynDashboard().` | Call `AddCronlyn` |
 | `The Cronlyn dashboard is not registered: call cronlyn.AddDashboard() in AddCronlyn.` | Add `cronlyn.AddDashboard()`; see [Dashboard](dashboard.md) |
 | `The Cronlyn MCP server is not registered: call cronlyn.AddMcp() in AddCronlyn.` | Add `cronlyn.AddMcp()`; see [MCP server](mcp.md) |
+| `PipelineJob is not registered. Call cronlyn.AddPipelineJob().` | Register the job class with the method named in the message (the name follows the generator's rule, see [Jobs](jobs.md)) |
 | A calendar that was never added | Add the calendar, or fix its name; see [Define a calendar](scheduling.md#define-a-calendar) |
 | Two recurring jobs with the same name | Rename one: names are unique across all jobs; see [Recurring jobs and their names](scheduling.md#recurring-jobs-and-their-names) |
 

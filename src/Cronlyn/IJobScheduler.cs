@@ -339,7 +339,7 @@ public sealed class JobRequest
             return (JobName, Payload is { ValueKind: not (JsonValueKind.Undefined or JsonValueKind.Null) } payload ? payload.GetRawText() : null);
         }
 
-        var definition = registry.Find(JobType) ?? throw new InvalidOperationException($"{JobType.Name} is not registered. Call cronlyn.Add{JobType.Name}Job().");
+        var definition = registry.Find(JobType) ?? throw new InvalidOperationException($"{JobType.Name} is not registered. Call cronlyn.{JobRegistry.RegistrationMethodName(JobType)}().");
         return (definition.Name, definition.SerializePayload(TypedPayload));
     }
 }

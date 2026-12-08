@@ -230,7 +230,7 @@ fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 
 // Static files and brand assets.
-for (const dir of ['css', 'js', 'vendor', 'fonts', 'assets', 'data']) copy(path.join(SITE, dir), dir);
+for (const dir of ['css', 'js', 'vendor', 'fonts', 'data']) copy(path.join(SITE, dir), dir);
 fs.rmSync(path.join(OUT, 'js', 'cron.check.mjs'), { force: true });
 copy(path.join(SITE, 'robots.txt'), 'robots.txt');
 for (const f of ['tokens.css', 'favicon.svg', 'favicon.ico', 'favicon-32.png', 'icon-512.png', 'social-preview.png'])
