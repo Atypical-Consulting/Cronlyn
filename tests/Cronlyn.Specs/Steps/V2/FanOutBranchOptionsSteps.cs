@@ -14,12 +14,25 @@ public sealed partial class FanOutBranchOptionsSteps(CronlynTestContext context,
     private readonly Dictionary<int, Dictionary<string, string>> _tags = [];
     private string? _keyPrefix;
     private bool _tagBatchNumber;
+    private bool _registered;
     private CronlynException? _refusal;
 
     [Given(@"^a fan-out of ""process-batch"" over batches (.+) into ""merge-results""$")]
     public void GivenAFanOutOver(string batches)
     {
         _batches = Numbers(batches);
+        Register();
+    }
+
+    // Registered by the first step of a scenario that needs the jobs: the Given of an earlier job may start the node before the fan-out is described.
+    private void Register()
+    {
+        if (_registered)
+        {
+            return;
+        }
+
+        _registered = true;
         context.ServiceConfiguration.Add(services => services.AddSingleton(scenario.FanOut));
         context.CronlynConfiguration.Add(cronlyn => cronlyn
             .AddFanOut()
@@ -48,6 +61,7 @@ public sealed partial class FanOutBranchOptionsSteps(CronlynTestContext context,
     [Given(@"^""process-batch"" succeeded for batch(?:es)? (.+?) with the idempotency keys? (.+?)(?: and the output \d+)?$")]
     public async Task GivenProcessBatchSucceeded(string batches, string keys)
     {
+        Register();
         await context.EnsureStartedAsync();
         var numbers = Numbers(batches);
         var names = Quoted().Matches(keys).Select(m => m.Groups[1].Value).ToList();
@@ -63,6 +77,7 @@ public sealed partial class FanOutBranchOptionsSteps(CronlynTestContext context,
     [Given(@"^""process-batch"" was dead-lettered for batch (\d+) with the idempotency key ""([^""]+)""$")]
     public async Task GivenProcessBatchWasDeadLettered(int batch, string key)
     {
+        Register();
         await context.EnsureStartedAsync();
         scenario.FanOut.FailingBatch = batch;
         var id = await context.Scheduler.EnqueueAsync<ProcessBatch>(new CatalogBatch(batch), new EnqueueOptions { IdempotencyKey = key });
@@ -73,6 +88,7 @@ public sealed partial class FanOutBranchOptionsSteps(CronlynTestContext context,
     [Given(@"^""process-batch"" is running for batch (\d+) with the idempotency key ""([^""]+)""$")]
     public async Task GivenProcessBatchIsRunning(int batch, string key)
     {
+        Register();
         await context.EnsureStartedAsync();
         scenario.FanOut.GatedBatch = batch;
         context.Runs.ExternallyBlocked = id => scenario.FanOut.Blocked.ContainsKey(id);
@@ -95,7 +111,10 @@ public sealed partial class FanOutBranchOptionsSteps(CronlynTestContext context,
         catch (CronlynException e)
         {
             _refusal = e;
+            return;
         }
+
+        await context.WaitUntilIdleAsync();
     }
 
     [When(@"^all batch jobs finish$")]
@@ -107,6 +126,9 @@ public sealed partial class FanOutBranchOptionsSteps(CronlynTestContext context,
         await context.RunPendingAsync(TimeSpan.FromMinutes(5));
         scenario.FanOut.Batches.ShouldContain(1);
         scenario.FanOut.Batches.ShouldContain(3);
+
+        // The shared "has not run" step only sees test jobs: the merge job is checked here, where its recorder is at hand.
+        scenario.FanOut.Merges.ShouldBeEmpty();
     }
 
     [When(@"^the running job of batch (\d+) succeeds with the output (\d+)$")]
@@ -131,9 +153,6 @@ public sealed partial class FanOutBranchOptionsSteps(CronlynTestContext context,
     [Then(@"^""merge-results"" runs once with the outputs (.+)$")]
     public void ThenMergeResultsRunsOnce(string outputs)
         => scenario.FanOut.Merges.ShouldHaveSingleItem().Select(o => o!.Index).ShouldBe(Numbers(outputs));
-
-    [Then(@"^""merge-results"" has not run$")]
-    public void ThenMergeResultsHasNotRun() => scenario.FanOut.Merges.ShouldBeEmpty();
 
     [Then(@"^the fan-out state is ""([^""]+)"" with the branch of batch (\d+) identified$")]
     public async Task ThenTheStateWithTheBranchIdentified(string state, int batch)

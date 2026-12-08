@@ -82,10 +82,10 @@ The fan-in policy decides when the merge job runs:
 By default a branch has the key `cronlyn-fan-out:<id>:<index>` and no tags. Pass a selector to give each branch its own [idempotency key](execution.md#idempotency-keys) and [tags](jobs.md#tags), for work whose result depends only on its payload:
 
 ```csharp
-await fanOut.FanOut<ProcessBatch>(batches, (batch, index) => new FanOutBranchOptions
+await fanOut.FanOut<ProcessBatch>(Enumerable.Range(1, 10).Select(n => new CatalogBatch(n)), (batch, index) => new FanOutBranchOptions
     {
-        IdempotencyKey = $"batch-{((CatalogBatch)batch).Index}",
-        Tags = new Dictionary<string, string> { ["batch"] = ((CatalogBatch)batch).Index.ToString() },
+        IdempotencyKey = $"batch-{((CatalogBatch)batch).Number}",
+        Tags = new Dictionary<string, string> { ["batch"] = ((CatalogBatch)batch).Number.ToString() },
     })
     .FanIn<MergeResults>()
     .EnqueueAsync();
