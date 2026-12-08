@@ -246,3 +246,20 @@ Feature: Scheduling
     And an application in client mode does not register "nightly-report"
     When that application starts
     Then "nightly-report" is still stored as a recurring job
+
+  Scenario Outline: A restart within the threshold of an occurrence runs once with RunOnce
+    Given "<job>" runs with cron "<cron>"
+    And the application was down from <down> to <restart>
+    And the misfire policy is "<policy>"
+    When the application restarts
+    Then executions are created for the <occurrences> occurrences only
+
+    Examples:
+      | job         | cron      | down     | restart  | policy  | occurrences            |
+      | minute-sync | * * * * * | 18:18:30 | 18:20:30 | RunOnce | 18:20                  |
+      | minute-sync | * * * * * | 18:18:30 | 18:20:30 | Skip    | 18:20                  |
+      | minute-sync | * * * * * | 18:18:30 | 18:20:30 | RunAll  | 18:19 and 18:20        |
+      | hourly-sync | 0 * * * * | 10:05    | 13:00:30 | RunOnce | 13:00                  |
+      | hourly-sync | 0 * * * * | 10:05    | 13:00:30 | Skip    | 13:00                  |
+      | hourly-sync | 0 * * * * | 10:05    | 13:00:30 | RunAll  | 11:00, 12:00 and 13:00 |
+      | hourly-sync | 0 * * * * | 10:05    | 13:05    | RunOnce | 13:00                  |
