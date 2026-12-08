@@ -56,7 +56,7 @@ dotnet test --project tests/Cronlyn.Tests -p:CronlynTargetFramework=net10.0
 dotnet test --project tests/Cronlyn.Specs -p:CronlynTargetFramework=net10.0 -- --filter-not-trait "Category=infra" --filter-not-trait "Category=slow"
 ```
 
-Gherkin tags become xUnit `Category` traits (`v1`, `v2`, `ai`, `infra`); a scenario tag overrides its feature's tag. `tests/Cronlyn.E2E` (trait `slow`) packs the packages, creates an app from the template and drives it in a real browser; add `--filter-not-trait "Category=slow"` to leave it out. A scenario with no step definitions fails by design: it stays red until it is implemented.
+Gherkin tags become xUnit `Category` traits (`v1`, `v2`, `ai`, `infra`); a scenario tag overrides its feature's tag. `tests/Cronlyn.E2E` (trait `slow`) packs the packages, creates an app from the template and drives it in a real browser; add `--filter-not-trait "Category=slow"` to leave it out. `CRONLYN_SCREENSHOTS=1 dotnet test --project tests/Cronlyn.E2E -- --filter-class "*ScreenshotTests*"` regenerates the dashboard screenshots in `docs/images` from the demo (Chrome required); run it locally before a release, next to the benchmark re-measure, and commit the images. A scenario with no step definitions fails by design: it stays red until it is implemented.
 
 ## Commits and pull requests
 

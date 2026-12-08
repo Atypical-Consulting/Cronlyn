@@ -30,7 +30,7 @@ Cronlyn is an open-source job scheduler for .NET 10 and .NET 11.
 > **Before 1.0.** The API can still change between 0.x releases. See [Status](#status) before you depend on it.
 
 <p align="center">
-  <a href="https://atypical-consulting.github.io/Cronlyn/"><img alt="The Cronlyn dashboard Overview: running, succeeded and dead-lettered jobs, LLM spend today, the queues and the jobs that need attention" src="site/assets/dashboard-overview.webp" width="800"></a>
+  <a href="https://atypical-consulting.github.io/Cronlyn/"><img alt="The Cronlyn dashboard Overview: running, succeeded and dead-lettered jobs, LLM spend today, the queues and the jobs that need attention" src="docs/images/dashboard-overview.webp" width="800"></a>
 </p>
 
 ## Quick start
