@@ -22,6 +22,49 @@ static Cronlyn.FanOutBranchOptions.operator !=(Cronlyn.FanOutBranchOptions? left
 static Cronlyn.FanOutBranchOptions.operator ==(Cronlyn.FanOutBranchOptions? left, Cronlyn.FanOutBranchOptions? right) -> bool
 Cronlyn.JobBuilder.JobBuilder() -> void
 Cronlyn.JobBuilder<TPayload>.JobBuilder() -> void
+Cronlyn.FanOutStatus.BranchCount.get -> int
+Cronlyn.FanOutStatus.BranchCount.init -> void
+Cronlyn.FanOutStatus.FailedCount.get -> int
+Cronlyn.FanOutStatus.FailedCount.init -> void
+Cronlyn.FanOutStatus.SucceededCount.get -> int
+Cronlyn.FanOutStatus.SucceededCount.init -> void
+Cronlyn.FanInOutputs
+Cronlyn.FanInOutputs.Counts = 1 -> Cronlyn.FanInOutputs
+Cronlyn.FanInOutputs.Results = 0 -> Cronlyn.FanInOutputs
+Cronlyn.FanOut.FanIn<TJob>(Cronlyn.FanInPolicy policy, Cronlyn.FanInOutputs outputs) -> Cronlyn.FanOut!
+Cronlyn.FanOutBranch
+Cronlyn.FanOutBranch.<Clone>$() -> Cronlyn.FanOutBranch!
+Cronlyn.FanOutBranch.Deconstruct(out Cronlyn.JobId JobId, out Cronlyn.JobState? State, out string? Result) -> void
+Cronlyn.FanOutBranch.Equals(Cronlyn.FanOutBranch? other) -> bool
+Cronlyn.FanOutBranch.FanOutBranch(Cronlyn.JobId JobId, Cronlyn.JobState? State, string? Result) -> void
+Cronlyn.FanOutBranch.JobId.get -> Cronlyn.JobId
+Cronlyn.FanOutBranch.JobId.init -> void
+Cronlyn.FanOutBranch.Result.get -> string?
+Cronlyn.FanOutBranch.Result.init -> void
+Cronlyn.FanOutBranch.State.get -> Cronlyn.JobState?
+Cronlyn.FanOutBranch.State.init -> void
+Cronlyn.FanOutCounts
+Cronlyn.FanOutCounts.<Clone>$() -> Cronlyn.FanOutCounts!
+Cronlyn.FanOutCounts.Deconstruct(out System.Guid FanOutId, out int Succeeded, out int Failed) -> void
+Cronlyn.FanOutCounts.Equals(Cronlyn.FanOutCounts? other) -> bool
+Cronlyn.FanOutCounts.Failed.get -> int
+Cronlyn.FanOutCounts.Failed.init -> void
+Cronlyn.FanOutCounts.FanOutCounts(System.Guid FanOutId, int Succeeded, int Failed) -> void
+Cronlyn.FanOutCounts.FanOutId.get -> System.Guid
+Cronlyn.FanOutCounts.FanOutId.init -> void
+Cronlyn.FanOutCounts.Succeeded.get -> int
+Cronlyn.FanOutCounts.Succeeded.init -> void
+Cronlyn.FanOutScheduler.GetBranchesAsync(System.Guid id, string? cursor = null, int limit = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.Page<Cronlyn.FanOutBranch!>!>!
+override Cronlyn.FanOutBranch.Equals(object? obj) -> bool
+override Cronlyn.FanOutBranch.GetHashCode() -> int
+override Cronlyn.FanOutBranch.ToString() -> string!
+override Cronlyn.FanOutCounts.Equals(object? obj) -> bool
+override Cronlyn.FanOutCounts.GetHashCode() -> int
+override Cronlyn.FanOutCounts.ToString() -> string!
+static Cronlyn.FanOutBranch.operator !=(Cronlyn.FanOutBranch? left, Cronlyn.FanOutBranch? right) -> bool
+static Cronlyn.FanOutBranch.operator ==(Cronlyn.FanOutBranch? left, Cronlyn.FanOutBranch? right) -> bool
+static Cronlyn.FanOutCounts.operator !=(Cronlyn.FanOutCounts? left, Cronlyn.FanOutCounts? right) -> bool
+static Cronlyn.FanOutCounts.operator ==(Cronlyn.FanOutCounts? left, Cronlyn.FanOutCounts? right) -> bool
 Cronlyn.RetryPolicy.Delays.get -> System.Collections.Generic.IReadOnlyList<System.TimeSpan>?
 static Cronlyn.RetryPolicy.Intervals(int attempts, params System.TimeSpan[]! delays) -> Cronlyn.RetryPolicy!
 Cronlyn.CronlynBuilder.AddRetryPolicyProvider<TProvider>() -> Cronlyn.CronlynBuilder!

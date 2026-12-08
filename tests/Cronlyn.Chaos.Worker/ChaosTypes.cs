@@ -37,6 +37,32 @@ public sealed class ChaosKeyed : IJob<ChaosPayload>
         => Ledger.RunAsync(context, payload.DurationMs, cancellationToken, payload.Key);
 }
 
+/// <summary>The merge job of the load harness's fan-out (mode=fanout): writes <c>M</c> to the ledger with the counts.</summary>
+[CronlynJob("chaos-merge")]
+public sealed class ChaosMerge : IJob<FanOutCounts>
+{
+    public Task ExecuteAsync(FanOutCounts payload, JobContext context, CancellationToken cancellationToken)
+    {
+        Ledger.Write('M', context, $"{payload.Succeeded}/{payload.Failed}");
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Counts the executions of the fan-in check, and marks their async flow so that <see cref="TimedStorage"/> counts the job rows they read.</summary>
+public sealed class FanInCounter : IJobMiddleware
+{
+    public async Task InvokeAsync(JobContext context, JobDelegate next)
+    {
+        TimedStorage.InFanIn.Value = context.JobName == "cronlyn-fan-in";
+        if (TimedStorage.InFanIn.Value)
+        {
+            TimedStorage.FanInCheck();
+        }
+
+        await next(context);
+    }
+}
+
 [CronlynJob("chaos-tick")]
 public sealed class ChaosTick : IJob
 {
@@ -78,7 +104,7 @@ public static class Ledger
         Write('E', context, key);
     }
 
-    private static void Write(char kind, JobContext context, string? key)
+    public static void Write(char kind, JobContext context, string? key)
     {
         lock (Gate)
         {
@@ -89,7 +115,8 @@ public static class Ledger
 
 /// <summary>
 /// Times <see cref="IJobStorage.TryAcquireAsync"/> and <see cref="IJobStorage.AcquireBatchAsync"/> (lock contention, held-back scans) without
-/// touching the providers: a hit is a call that claimed at least one job, <c>claimed</c> the jobs those calls claimed.
+/// touching the providers: a hit is a call that claimed at least one job, <c>claimed</c> the jobs those calls claimed. Also counts the job rows
+/// read by the executions of the fan-in check (<see cref="FanInCounter"/>).
 /// </summary>
 public class TimedStorage : DispatchProxy
 {
@@ -97,6 +124,12 @@ public class TimedStorage : DispatchProxy
     private static readonly ConcurrentBag<double> Misses = [];
     private static int _errors;
     private static int _claimed;
+    private static long _fanInChecks;
+    private static long _fanInRows;
+
+    public static AsyncLocal<bool> InFanIn { get; } = new();
+
+    public static void FanInCheck() => Interlocked.Increment(ref _fanInChecks);
     private IJobStorage _inner = null!;
 
     public static void Decorate(IServiceCollection services)
@@ -132,7 +165,7 @@ public class TimedStorage : DispatchProxy
                 : string.Create(CultureInfo.InvariantCulture, $"{name}={ms.Length} avg={ms.Average():F1} p50={ms[ms.Length / 2]:F1} p99={ms[(int)(ms.Length * 0.99)]:F1} max={ms[^1]:F1}");
         }
 
-        return $"STATS acquire {Stats("hit", [.. Hits])} {Stats("miss", [.. Misses])} claimed={_claimed} errors={_errors}";
+        return $"STATS acquire {Stats("hit", [.. Hits])} {Stats("miss", [.. Misses])} claimed={_claimed} errors={_errors} fanin checks={_fanInChecks} rows={_fanInRows}";
     }
 
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
@@ -145,7 +178,14 @@ public class TimedStorage : DispatchProxy
             {
                 nameof(IJobStorage.TryAcquireAsync) => TrackAsync((Task<JobLease?>)result!, started),
                 nameof(IJobStorage.AcquireBatchAsync) => TrackBatchAsync((Task<IReadOnlyList<JobLease>>)result!, started),
-                _ => result,
+                _ when !InFanIn.Value => result,
+                _ => result switch
+                {
+                    Task<JobExecution?> one => RowsAsync(one, j => j is null ? 0 : 1),
+                    Task<IReadOnlyList<JobExecution>> many => RowsAsync(many, l => l.Count),
+                    Task<Page<JobExecution>> page => RowsAsync(page, p => p.Items.Count),
+                    _ => result,
+                },
             };
         }
         catch (TargetInvocationException exception)
@@ -153,6 +193,13 @@ public class TimedStorage : DispatchProxy
             ExceptionDispatchInfo.Throw(exception.InnerException!);
             throw;
         }
+    }
+
+    private static async Task<T> RowsAsync<T>(Task<T> read, Func<T, int> rows)
+    {
+        var value = await read;
+        Interlocked.Add(ref _fanInRows, rows(value));
+        return value;
     }
 
     private static async Task<JobLease?> TrackAsync(Task<JobLease?> task, long started)

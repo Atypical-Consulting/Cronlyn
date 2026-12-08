@@ -49,6 +49,9 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
     /// <summary>What the nodes use when <see cref="Storage"/> is null: <see cref="SharedInMemoryStorage"/>, pulsing <see cref="Clock"/> after every call.</summary>
     internal IJobStorage ProbedStorage => field ??= StorageProbe.Wrap(SharedInMemoryStorage, () => Clock.Pulse());
 
+    /// <summary>The real time <see cref="WaitUntilIdleAsync"/> waits at most: 30 seconds, more for scenarios that run thousands of jobs.</summary>
+    public TimeSpan IdleTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
     /// <summary>How many nodes <see cref="EnsureStartedAsync"/> starts.</summary>
     public int NodeCount { get; set; } = 1;
 
@@ -248,7 +251,7 @@ public sealed partial class CronlynTestContext : IAsyncDisposable
     public async Task WaitUntilIdleAsync()
     {
         await EnsureStartedAsync();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var timeout = new CancellationTokenSource(IdleTimeout);
         bool again;
         do
         {

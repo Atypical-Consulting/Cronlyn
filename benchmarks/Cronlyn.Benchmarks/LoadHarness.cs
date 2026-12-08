@@ -28,12 +28,14 @@ internal static class LoadHarness
         var ms = Int("ms", 10);
         var workers = Int("workers", 20);
         var job = Opt("job", "short");
-        var mode = Opt("mode", "backlog"); // backlog: enqueue everything, then start the nodes; live: start the nodes, then enqueue
+        // backlog: enqueue everything, then start the nodes; live: start the nodes, then enqueue; fanout: one fan-out of `jobs` branches into a
+        // merge job that takes counts, then start the nodes, until the merge job runs
+        var mode = Opt("mode", "backlog");
         var worker = Opt("worker", DefaultWorker());
         var label = Opt("label", "cronlyn");
         var timeout = TimeSpan.FromSeconds(Int("timeout", 600));
         string[] jobOptions = [$"job={job}", $"ms={ms}", .. o.TryGetValue("keys", out var keys) ? new[] { $"keys={keys}" } : []];
-        string[] nodeOptions = [$"workers={workers}", .. o.TryGetValue("limit", out var limit) ? new[] { $"limit={limit}" } : []];
+        string[] nodeOptions = [$"workers={workers}", .. o.TryGetValue("limit", out var limit) ? new[] { $"limit={limit}" } : [], .. mode == "fanout" ? ["fanout=1"] : Array.Empty<string>()];
 
         if (!File.Exists(worker))
         {
@@ -47,16 +49,17 @@ internal static class LoadHarness
         }
 
         Console.WriteLine($"load: {label} {provider} nodes={nodes} workers={workers} jobs={jobs} job={job} ms={ms} mode={mode}");
-        var connection = await FreshStorageAsync(provider);
         var directory = Directory.CreateTempSubdirectory("cronlyn-load-").FullName;
+        var connection = await FreshStorageAsync(provider, directory);
         var ledger = Directory.CreateDirectory(Path.Combine(directory, "ledger")).FullName;
         await RunToEndAsync(worker, "init", provider, connection, o.TryGetValue("rcsi", out var rcsi) ? [$"rcsi={rcsi}"] : []);
 
         var processes = new List<(string Name, Process Process, System.Text.StringBuilder Output)>();
         var enqueueLine = "";
+        var enqueuedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         try
         {
-            if (mode == "backlog")
+            if (mode is "backlog" or "fanout")
             {
                 enqueueLine = await EnqueueAsync();
             }
@@ -75,12 +78,14 @@ internal static class LoadHarness
                 }
             }
 
-            if (mode != "backlog")
+            if (mode == "live")
             {
                 enqueueLine = await EnqueueAsync();
             }
 
-            await WaitUntilAsync(() => Read(ledger).Where(e => e.Kind == 'E').Select(e => e.JobId).Distinct().Count() >= jobs, timeout);
+            await WaitUntilAsync(
+                () => mode == "fanout" ? Read(ledger).Any(e => e.Kind == 'M') : Read(ledger).Where(e => e.Kind == 'E').Select(e => e.JobId).Distinct().Count() >= jobs,
+                timeout);
         }
         finally
         {
@@ -94,6 +99,18 @@ internal static class LoadHarness
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
                 await process.WaitForExitAsync(cts.Token);
             }
+        }
+
+        if (mode == "fanout")
+        {
+            // Measured from the fan-out's enqueue to the merge job's start; the fan-in rows are those the fan-in check's executions read.
+            var merged = Read(ledger).Single(e => e.Kind == 'M');
+            var checks = processes.Sum(p => FanIn(Text(p.Output), "checks"));
+            var rows = processes.Sum(p => FanIn(Text(p.Output), "rows"));
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"FANOUT {label} {provider} nodes={nodes} workers={workers} branches={jobs} ms={ms} enqueue_ms={enqueueLine.Split(' ')[2]} settled_s={(merged.Ms - enqueuedAt) / 1000.0:F1} fanin_checks={checks} fanin_rows={rows}"));
+            Directory.Delete(directory, recursive: true);
+            return 0;
         }
 
         var events = Read(ledger);
@@ -150,13 +167,19 @@ internal static class LoadHarness
         return 0;
 
         async Task<string> EnqueueAsync()
-            => (await RunToEndAsync(worker, "enqueue", provider, connection, [$"count={jobs}", "parallel=16", .. jobOptions]))
+            => (await RunToEndAsync(worker, "enqueue", provider, connection, [$"count={jobs}", "parallel=16", .. jobOptions, .. mode == "fanout" ? ["fanout=1"] : Array.Empty<string>()]))
                 .Split('\n').Single(l => l.StartsWith("ENQUEUED ", StringComparison.Ordinal)).Trim();
     }
 
     /// <summary>A new database on the chaos suite's server (or the next Redis logical database), so every run starts empty.</summary>
-    private static async Task<string> FreshStorageAsync(string provider)
+    private static async Task<string> FreshStorageAsync(string provider, string directory)
     {
+        if (provider == "SQLite")
+        {
+            // A new file in the run's directory, deleted with it; the busy timeout lets the node processes wait for each other's writes.
+            return $"Data Source={Path.Combine(directory, "cronlyn-load.db")};Default Timeout=60";
+        }
+
         var server = await Infrastructure.ServerAsync(provider);
         if (provider == "Redis")
         {
@@ -167,6 +190,13 @@ internal static class LoadHarness
         builder["Database"] = "load_" + Guid.NewGuid().ToString("N")[..12];
         return builder.ConnectionString;
     }
+
+    /// <summary>A node's fan-in count from its STATS line (<c>fanin checks=N rows=M</c>).</summary>
+    private static long FanIn(string output, string name)
+        => output.Split('\n').LastOrDefault(l => l.StartsWith("STATS", StringComparison.Ordinal)) is { } stats
+           && stats.Split(' ').FirstOrDefault(p => p.StartsWith(name + "=", StringComparison.Ordinal)) is { } pair
+            ? long.Parse(pair[(name.Length + 1)..], CultureInfo.InvariantCulture)
+            : 0;
 
     /// <summary>The job id is a Guid v7: its first 48 bits are the creation time in Unix milliseconds.</summary>
     private static long CreatedMs(string jobId) => Convert.ToInt64(jobId[..12], 16);

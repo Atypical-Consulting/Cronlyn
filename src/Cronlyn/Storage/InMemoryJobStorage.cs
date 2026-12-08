@@ -200,10 +200,7 @@ internal sealed class InMemoryJobStorage : IJobStorage
                 .Where(j => j.State == JobState.Enqueued || (j.State == JobState.Scheduled && j.DueAt <= now))
                 .Where(j => !(j.ExpiresAt <= now))
                 .Where(j => request.JobNames.Contains(j.JobName, StringComparer.Ordinal) && j.RequiredRoles.All(request.Roles.Contains))
-                .Select(j => (Job: j, Priority: IndexOf(request.Queues, j.Queue)))
-                .Where(c => c.Priority >= 0)
-                .OrderBy(c => c.Priority).ThenBy(c => c.Job.DueAt).ThenBy(c => _jobs[c.Job.Id].Sequence)
-                .Select(c => c.Job)
+                .Where(j => IndexOf(request.Queues, j.Queue) >= 0)
                 .Where(j => WithinLimits(j, running, request.Limits))
                 // No lambda here may capture j: the closure would be allocated for every candidate, not only for overlap-policy ones.
                 .Where(j => _jobs[j.Id].Overlap is not (OverlapPolicy.BufferOne or OverlapPolicy.CancelPrevious)
@@ -214,12 +211,14 @@ internal sealed class InMemoryJobStorage : IJobStorage
                 return Task.FromResult<JobLease?>(null);
             }
 
-            // Tenants: in the queue of the first candidate, the first candidate of the tenant claimed least recently.
-            var candidate = candidates[0];
+            // The first candidate by queue priority, due time and insertion order: one pass, so that claiming 10,000 jobs is not 10,000 sorts.
+            var candidate = candidates.MinBy(j => (IndexOf(request.Queues, j.Queue), j.DueAt, _jobs[j.Id].Sequence))!;
             var queue = candidate.Queue;
+
+            // Tenants: in the queue of the first candidate, the first candidate of the tenant claimed least recently.
             if (_turns.ContainsKey((queue, "")))
             {
-                candidate = candidates.Where(j => j.Queue == queue)
+                candidate = candidates.Where(j => j.Queue == queue).OrderBy(j => j.DueAt).ThenBy(j => _jobs[j.Id].Sequence)
                     .GroupBy(j => j.Tenant ?? "", StringComparer.Ordinal).Select(g => g.First())
                     .OrderBy(j => _turns[(queue, j.Tenant ?? "")]).ThenBy(j => j.Tenant ?? "", StringComparer.Ordinal).First();
                 _turns[(queue, candidate.Tenant ?? "")] = ++_turn;

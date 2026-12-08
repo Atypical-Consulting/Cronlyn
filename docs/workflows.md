@@ -35,7 +35,7 @@ A fan-out splits work into parallel jobs, for example a catalog into 10 batches.
 cronlyn.AddFanOut();
 ```
 
-It is opt-in because it adds a middleware that reads each finished job from storage to see whether it belongs to a fan-out. After each branch execution, an internal job, `cronlyn-fan-in`, checks the branches and enqueues the merge job when the fan-in condition is met. It also checks once a minute while the fan-out runs, because a branch can end without an execution of its own: cancelled, expired or deleted while it waits, or dead-lettered before it starts because its payload has no migration path. Such a branch settles the fan-out within a minute.
+It is opt-in because it adds a middleware that reads each finished job from storage to see whether it belongs to a fan-out. After a branch execution, an internal job, `cronlyn-fan-in`, checks the fan-out at the start of the second after next (one to two seconds later, so that the engine has stored the outcome of the executions that end last) and enqueues the merge job when the fan-in condition is met. Branches that finish in the same second share one check (key `cronlyn-fan-out:<id>:check:<second>`). It also checks once a minute while the fan-out runs, because a branch can end without an execution of its own: cancelled, expired or deleted while it waits, or dead-lettered before it starts because its payload has no migration path. Such a branch settles the fan-out within a minute.
 
 Each branch is an `IJob<TPayload, TResult>`; the merge job takes an array of `TResult`:
 
@@ -73,7 +73,7 @@ The fan-in policy decides when the merge job runs:
 | `AllMustSucceed` (default) | Runs once every branch has succeeded. If one branch does not succeed (dead-lettered, cancelled, expired or deleted), it never runs and the fan-out is `Failed`, with that branch in `FailedBranches`. |
 | `AllComplete` | Runs once every branch has finished; a branch that did not succeed gives `null` in its place. |
 
-`FanOutStatus` has the fan-out's `State` (`Running`, `Succeeded` once the merge job is enqueued, `Failed`, `Cancelled`), its `Branches` (job ids, in the order of the payloads), its `FailedBranches` and its `MergeJobId`. Each branch is an ordinary job: it follows its own retry policy, and a dead-lettered branch can be replayed from the dashboard. The merge job is enqueued at most once, even when several branches finish at the same time.
+`FanOutStatus` has the fan-out's `State` (`Running`, `Succeeded` once the merge job is enqueued, `Failed`, `Cancelled`), its `Branches` (job ids, in the order of the payloads), its `FailedBranches`, its `MergeJobId`, and `BranchCount`, `SucceededCount` and `FailedCount`. While the fan-out runs, the counts are read when you ask: a waiting or running branch is in neither, a deleted one counts as failed. Each branch is an ordinary job: it follows its own retry policy, and a dead-lettered branch can be replayed from the dashboard. The merge job is enqueued at most once, even when several branches finish at the same time.
 
 `EnqueueAsync` stores the branches in one atomic batch: either all 10 are stored or none is, so a storage failure half-way never leaves 6 branches running for a fan-out that will never merge. When the storage refuses the batch, for example because a job with the same id already exists, `EnqueueAsync` throws `InvalidOperationException`, no branch is stored and there is no fan-out to cancel. Every provider stores a batch atomically: in-memory under its lock, EF Core in one transaction (inside yours behind a savepoint, so a refused batch leaves the rest of your transaction usable), Redis in one Lua script.
 
@@ -95,6 +95,44 @@ await fanOut.FanOut<ProcessBatch>(Enumerable.Range(1, 10).Select(n => new Catalo
 - Membership no longer depends on the key. A new branch carries the reserved tag `cronlyn.fan-out` (the fan-out id), and a reused job's membership is recorded with the fan-out's state, so a custom key never breaks the fan-in.
 - The selector may return null for a branch: it keeps the default key and no tags.
 - The whole fan-out is refused with `CRN-INVALID-REQUEST`, and nothing is stored, when two branches have the same key (`branches[2]: the idempotency key same is already used by branches[1]`), a key is empty or starts with `cronlyn-` (reserved), or a tag breaks the tag rules or looks like a secret.
+
+### Large fan-outs
+
+A fan-out of tens of thousands of short branches, for example 300 repositories times 200 rules, costs a bounded amount of work per branch:
+
+- Branches that finish in the same second share one fan-in check: 10,000 branches that succeed within a second enqueue one check, not 10,000.
+- A check never reads the branches. It counts them by the reserved tag `cronlyn.fan-out` and their state, two indexed counts on every provider (EF Core's `job_tags` index, Redis's tag and state sets), and reads the fan-out's own state. The branch rows are read once, when the fan-out settles, and only if the merge job takes the outputs or a branch failed.
+- The merge job can take counts instead of outputs, so its payload stays under 200 bytes whatever the number of branches.
+
+Pass `FanInOutputs.Counts` to give the merge job a `FanOutCounts` (`FanOutId`, `Succeeded`, `Failed`) instead of the array of outputs. `FanInOutputs.Results`, the default, keeps the array. The merge job then reads the outputs it needs page by page:
+
+```csharp
+Guid fanOutId = await fanOut.FanOut<ProcessBatch>(Enumerable.Range(1, 10_000).Select(n => new CatalogBatch(n)))
+    .FanIn<CountResults>(FanInPolicy.AllComplete, FanInOutputs.Counts)
+    .EnqueueAsync();
+
+[CronlynJob("count-results")]
+public sealed class CountResults(FanOutScheduler fanOut) : IJob<FanOutCounts>
+{
+    public async Task ExecuteAsync(FanOutCounts counts, JobContext context, CancellationToken cancellationToken)
+    {
+        string? cursor = null;
+        do
+        {
+            Page<FanOutBranch> page = await fanOut.GetBranchesAsync(counts.FanOutId, cursor, 1000, cancellationToken);
+            foreach (FanOutBranch branch in page.Items)
+            {
+                // branch.JobId, branch.State (null once deleted), branch.Result (the output as JSON)
+            }
+
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+    }
+}
+```
+
+`GetBranchesAsync` returns the branches in the order of the payloads, at most 1,000 per page (`limit` from 1 to 1,000, 1,000 by default; another limit throws `ArgumentOutOfRangeException`), each with its job id, its state and its result. It reads only the branches of the page. A fan-out of 10 branches into a merge job that takes the outputs still gets its 10 outputs.
 
 Cancel a whole fan-out with its id:
 

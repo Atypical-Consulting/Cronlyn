@@ -1,7 +1,8 @@
 // The chaos worker, started by Cronlyn.Chaos as separate OS processes on one shared storage, on the real clock.
 //   init     creates the Cronlyn tables (EF Core providers) or empties the Redis database (rcsi=1: SQL Server read committed snapshot)
-//   enqueue  enqueues jobs in client mode (count, job, ms, keys, idem, idemkeys, parallel, startat)
-//   run      runs a node until SIGTERM or SIGKILL (node, workers, nodetimeout, shutdown, recurring, ledger)
+//   enqueue  enqueues jobs in client mode (count, job, ms, keys, idem, idemkeys, parallel, startat); fanout=1: one fan-out of count
+//            chaos-short branches into chaos-merge, AllComplete, on counts
+//   run      runs a node until SIGTERM or SIGKILL (node, workers, nodetimeout, shutdown, recurring, ledger); fanout=1: with the fan-out support
 //   report   prints every job, the attempts of jobs attempted more than once, and the nodes
 // Every option is key=value; provider and conn are always required.
 using System.Diagnostics;
@@ -28,6 +29,7 @@ void ConfigureDb(DbContextOptionsBuilder b)
         "PostgreSQL" => b.UseNpgsql(conn),
         "SQL Server" => b.UseSqlServer(conn),
         "MySQL" => b.UseMySQL(conn),
+        "SQLite" => b.UseSqlite(conn),
         _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, null),
     };
 }
@@ -45,6 +47,13 @@ void Configure(CronlynBuilder c, bool recurring)
     }
 
     c.AddChaosShortJob();
+    if (Opt("fanout", "0") == "1")
+    {
+        // Only for a fan-out: the fan-out middleware reads every finished job, which the other load runs must not pay.
+        c.AddChaosMergeJob();
+        c.AddFanOut().UseMiddleware<FanInCounter>();
+    }
+
     c.AddChaosLimitedJob(j => j.MaxConcurrency = Int("limit", 3));
     c.AddChaosKeyedJob(j => j.LimitConcurrency(1, perKey: p => p.Key ?? ""));
     if (recurring)
@@ -73,6 +82,12 @@ switch (command)
             ConfigureDb(options);
             await using var db = new ChaosDbContext(options.Options);
             await db.Database.EnsureCreatedAsync();
+            if (provider == "SQLite")
+            {
+                // Several node processes on one file: readers do not block the writer.
+                await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL");
+            }
+
             if (provider == "SQL Server" && Opt("rcsi", "0") == "1")
             {
                 // Read committed snapshot isolation, as storage-and-clustering.md recommends for several nodes.
@@ -103,6 +118,19 @@ switch (command)
             {
                 await Task.Delay(wait);
             }
+        }
+
+        if (Opt("fanout", "0") == "1")
+        {
+            await using var scope = sp.CreateAsyncScope();
+            var fanOuts = scope.ServiceProvider.GetRequiredService<FanOutScheduler>();
+            var started = Stopwatch.StartNew();
+            var fanOut = await fanOuts.FanOut<ChaosShort>(Enumerable.Range(0, count).Select(_ => (object)new ChaosPayload(ms)))
+                .FanIn<ChaosMerge>(FanInPolicy.AllComplete, FanInOutputs.Counts)
+                .EnqueueAsync();
+            Console.WriteLine($"ENQUEUED {count} {started.ElapsedMilliseconds} 0");
+            Console.WriteLine($"FANOUT {fanOut:N}");
+            break;
         }
 
         var errors = 0;

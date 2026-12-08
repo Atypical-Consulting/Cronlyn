@@ -71,10 +71,13 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
 
             try
             {
-                var keys = jobs.Select(j => Key(j.Id)).ToList();
-                if (await Jobs.Where(j => keys.Contains(j.Id)).Select(j => j.Id).FirstOrDefaultAsync(cancellationToken) is { } existing)
+                // 1,000 ids per query: a fan-out of 60,000 branches stays under every database's limit on parameters (SQL Server 2,100, SQLite 32,766).
+                foreach (var keys in jobs.Select(j => Key(j.Id)).Chunk(1000))
                 {
-                    throw new InvalidOperationException($"Job {existing} already exists; nothing was stored.");
+                    if (await Jobs.Where(j => keys.Contains(j.Id)).Select(j => j.Id).FirstOrDefaultAsync(cancellationToken) is { } existing)
+                    {
+                        throw new InvalidOperationException($"Job {existing} already exists; nothing was stored.");
+                    }
                 }
 
                 var results = new List<EnqueueResult>(jobs.Count);
