@@ -105,6 +105,25 @@ public class PayloadJsonTests
             }
             """);
         diagnostics.ShouldContain(d => d.Id == "CRN030");
-        generated.ShouldNotContain("AddBadJobJob");
+        generated.ShouldNotContain("AddBadJob");
+    }
+
+    [Fact]
+    public void A_class_ending_in_Job_registers_once_with_an_obsolete_doubled_forwarder()
+    {
+        var (_, generated) = InProcessGenerator.Run("""
+            using System.Threading;
+            using System.Threading.Tasks;
+            namespace Good;
+            public sealed record Payload(int Id);
+            [Cronlyn.CronlynJob("pipeline")]
+            public sealed class PipelineJob : Cronlyn.IJob<Payload>
+            {
+                public Task ExecuteAsync(Payload payload, Cronlyn.JobContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+            }
+            """);
+        generated.ShouldContain("AddPipelineJob(this");
+        generated.ShouldContain("""[global::System.Obsolete("Use AddPipelineJob; AddPipelineJobJob will be removed in a later version.")]""");
+        generated.ShouldContain("AddPipelineJobJob(this");
     }
 }

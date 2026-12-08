@@ -87,14 +87,14 @@ public sealed class JobRegistrationGenerator : IIncrementalGenerator
 
         var registered = jobs.Where(j => j.Registrable && j.Serializable).ToList();
 
-        // Add{ClassName}Job comes from the simple name: two classes of one name (in different namespaces) would declare the method twice.
-        foreach (var clash in registered.GroupBy(j => j.ClassName, System.StringComparer.Ordinal).Where(g => g.Count() > 1).ToList())
+        // The method name comes from the simple name: two classes with one method name (in different namespaces, or Pipeline and PipelineJob) would declare it twice.
+        foreach (var clash in registered.GroupBy(j => MethodName(j.ClassName), System.StringComparer.Ordinal).Where(g => g.Count() > 1).ToList())
         {
             var names = clash.Select(j => j.TypeName.Replace("global::", "")).OrderBy(n => n, System.StringComparer.Ordinal).ToList();
             var classes = string.Join(", ", names.Take(names.Count - 1)) + " and " + names[names.Count - 1];
             foreach (var job in clash)
             {
-                output.ReportDiagnostic(Diagnostic.Create(CronlynDiagnostics.DuplicateRegistrationMethod, job.Location.ToLocation(), classes, $"Add{job.ClassName}Job"));
+                output.ReportDiagnostic(Diagnostic.Create(CronlynDiagnostics.DuplicateRegistrationMethod, job.Location.ToLocation(), classes, MethodName(job.ClassName)));
                 registered.Remove(job);
             }
         }
@@ -107,12 +107,14 @@ public sealed class JobRegistrationGenerator : IIncrementalGenerator
         var methods = new StringBuilder();
         foreach (var job in registered)
         {
+            var method = MethodName(job.ClassName);
             var name = SymbolDisplay.FormatLiteral(job.Name, quote: true);
             methods.Append($"        /// <summary>Registers the <c>{job.Name}</c> job ({job.ClassName}).</summary>\n");
             if (job.PayloadType is null)
             {
-                methods.Append($"        public static global::Cronlyn.CronlynBuilder Add{job.ClassName}Job(this global::Cronlyn.CronlynBuilder builder, global::System.Action<global::Cronlyn.JobBuilder>? configure = null)\n");
+                methods.Append($"        public static global::Cronlyn.CronlynBuilder {method}(this global::Cronlyn.CronlynBuilder builder, global::System.Action<global::Cronlyn.JobBuilder>? configure = null)\n");
                 methods.Append($"            => builder.AddJob<{job.TypeName}>({name}, configure);\n");
+                AppendForwarder(methods, job.ClassName, "global::Cronlyn.JobBuilder");
                 continue;
             }
 
@@ -120,8 +122,9 @@ public sealed class JobRegistrationGenerator : IIncrementalGenerator
             var metadata = job.ResultType is null
                 ? $"global::Cronlyn.Generated.CronlynJsonMetadata.Get<{job.PayloadType}>()"
                 : $"global::Cronlyn.Generated.CronlynJsonMetadata.Get<{job.PayloadType}>(), global::Cronlyn.Generated.CronlynJsonMetadata.Get<{job.ResultType}>()";
-            methods.Append($"        public static global::Cronlyn.CronlynBuilder Add{job.ClassName}Job(this global::Cronlyn.CronlynBuilder builder, global::System.Action<global::Cronlyn.JobBuilder<{job.PayloadType}>>? configure = null)\n");
+            methods.Append($"        public static global::Cronlyn.CronlynBuilder {method}(this global::Cronlyn.CronlynBuilder builder, global::System.Action<global::Cronlyn.JobBuilder<{job.PayloadType}>>? configure = null)\n");
             methods.Append($"            => builder.AddJob<{arguments}>({name}, {metadata}, configure);\n");
+            AppendForwarder(methods, job.ClassName, $"global::Cronlyn.JobBuilder<{job.PayloadType}>");
         }
 
         var types = registered.SelectMany(j => j.JsonTypes).GroupBy(t => t.TypeName, System.StringComparer.Ordinal).Select(g => g.First()).ToList();
@@ -161,5 +164,26 @@ public sealed class JobRegistrationGenerator : IIncrementalGenerator
             }
 
             """);
+    }
+
+    /// <summary>The registration method of a class: <c>Add{ClassName}Job</c>, counting a trailing <c>Job</c> once (a class named exactly <c>Job</c> keeps <c>AddJobJob</c>, never <c>AddJob</c>).</summary>
+    internal static string MethodName(string className)
+        => className.Length > 3 && className.EndsWith("Job", System.StringComparison.Ordinal) ? $"Add{className}" : $"Add{className}Job";
+
+    // Before 0.4 every class got Add{ClassName}Job; keep that name callable for one release, pointing at the new one.
+    private static void AppendForwarder(StringBuilder methods, string className, string builderType)
+    {
+        var method = MethodName(className);
+        var old = $"Add{className}Job";
+        if (method == old)
+        {
+            return;
+        }
+
+        methods.Append($"        /// <summary>Use <c>{method}</c>.</summary>\n");
+        methods.Append($"        [global::System.Obsolete(\"Use {method}; {old} will be removed in a later version.\")]\n");
+        methods.Append("        [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]\n");
+        methods.Append($"        public static global::Cronlyn.CronlynBuilder {old}(this global::Cronlyn.CronlynBuilder builder, global::System.Action<{builderType}>? configure = null)\n");
+        methods.Append($"            => {method}(builder, configure);\n");
     }
 }
