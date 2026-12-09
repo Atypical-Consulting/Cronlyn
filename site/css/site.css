@@ -47,6 +47,12 @@ code, pre, kbd { font-family: var(--cr-font-mono); }
   transition: color var(--cr-duration-fast) var(--cr-ease), background-color var(--cr-duration-fast) var(--cr-ease);
 }
 .top__nav a:hover { color: var(--cr-color-text); background: var(--cr-color-surface-sunken); }
+@media (max-width: 640px) {
+  .top { flex-wrap: wrap; gap: 0 var(--cr-space-2); padding-bottom: 0; }
+  .top__nav { flex: 1 0 100%; overflow-x: auto; scrollbar-width: none; padding-bottom: var(--cr-space-2); }
+  .top__nav a { padding-inline: var(--cr-space-2); }
+  .top__nav a:first-child { margin-left: calc(-1 * var(--cr-space-2)); }
+}
 @media (prefers-reduced-motion: no-preference) {
   .lockup__cell { animation: dispatch var(--cr-duration-slow) var(--cr-ease) both; animation-delay: 120ms; }
 }
