@@ -111,10 +111,11 @@ function describe(src) {
 
 // ---------------------------------------------------------------- layout for content pages
 const LOCKUP = read(path.join(SITE, 'partials', 'lockup.svg')).trim();
-// Two sections and GitHub. The tutorial and the architecture live in the docs menu, the benchmarks under Compare.
+// Three sections and GitHub. The tutorial and the architecture live in the docs menu.
 const TOP = [
   ['docs/index.html', 'Docs', 'docs'],
   ['compare/index.html', 'Compare', 'compare'],
+  ['benchmarks/index.html', 'Benchmarks', 'benchmarks'],
 ];
 // Heading permalinks. Inline code of up to 30 characters never splits (job.RateLimit, CRN-INVALID-REQUEST); a longer
 // token may break after its dots and slashes (Cronlyn.<wbr>EntityFrameworkCore), never in the middle of a name.
@@ -423,7 +424,7 @@ for (const name of ['tutorial', 'compare']) {
   const toc = rendered.toc;
   const body = rendered.body.replace('<!-- RESULTS -->', renderBenchmarks(data, esc));
   const file = 'benchmarks/index.html';
-  write(file, page({ file, title: meta.title, description: meta.description, body, active: 'compare', toc }));
+  write(file, page({ file, title: meta.title, description: meta.description, body, active: 'benchmarks', toc }));
   pages.push(file);
 }
 
