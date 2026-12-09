@@ -47,8 +47,14 @@ public abstract partial class EntityFrameworkCoreStorageTests
             var leases = await storage.AcquireBatchAsync(Acquire(now: T0.AddMinutes(1)), 20, Ct);
 
             leases.Select(l => l.Job.Id).ShouldBe([enqueued.Id, scheduled.Id]);
-            // No read of the tenants: the candidates' read finds nothing once the queue has tenant rows, and here it found jobs.
-            statements.ShouldBe(["BEGIN", "SELECT", .. ClaimStatements(2), "COMMIT"]);
+            // No read of the tenants: the candidates' read finds nothing once the queue has tenant rows, and here it found jobs. SQL Server
+            // claims in one batch, MySQL in two commands (the transaction opened and committed in SQL).
+            statements.ShouldBe(Provider switch
+            {
+                "SQL Server" => ["SET"],
+                "MySQL" => ["SET", "UPDATE"],
+                _ => ["BEGIN", "SELECT", .. ClaimStatements(2), "COMMIT"],
+            });
         }
     }
 
@@ -74,8 +80,14 @@ public abstract partial class EntityFrameworkCoreStorageTests
             leases.Select(l => l.Job.DueAt).ShouldBe([.. Enumerable.Range(0, 20).Select(i => T0.AddSeconds(i))]);
 
             // The read for a queue without tenants (it finds nothing), the tenants' turns, the candidates of all ten, the claim, the turns of
-            // the ten served (one statement).
-            statements.ShouldBe(["BEGIN", "SELECT", "SELECT", "SELECT", .. ClaimStatements(20), "UPDATE", "COMMIT"]);
+            // the ten served (one statement). On SQL Server the one-batch claim finds the tenant rows and stands for that first read; on
+            // MySQL its read finds nothing, and its commit reads whether the queue has tenants.
+            statements.ShouldBe(Provider switch
+            {
+                "SQL Server" => ["SET", "BEGIN", "SELECT", "SELECT", .. ClaimStatements(20), "UPDATE", "COMMIT"],
+                "MySQL" => ["SET", "COMMIT;", "BEGIN", "SELECT", "SELECT", .. ClaimStatements(20), "UPDATE", "COMMIT"],
+                _ => ["BEGIN", "SELECT", "SELECT", "SELECT", .. ClaimStatements(20), "UPDATE", "COMMIT"],
+            });
         }
     }
 
