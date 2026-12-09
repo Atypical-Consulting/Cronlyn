@@ -872,11 +872,10 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         var idType = Db.Model.FindEntityType(typeof(JobRow))!.FindProperty(nameof(JobRow.Id))!.GetColumnType();
         var (insertAttempts, _) = InsertAttemptsSql($"{table} WITH (ROWLOCK, READPAST) WHERE {id} IN (SELECT Id FROM @c)", P);
 
-        // XACT_ABORT rolls back on any error, a cancelled command included. The claimed rows are read after the commit, as the batch's only
+        // XACT_ABORT rolls back on any error, a cancelled command included; it is set back after the commit, for a connection the caller keeps open. The claimed rows are read after the commit, as the batch's only
         // result set: an error before it fails the command, where one after it could go unseen. The rows are the node's now (Running).
         var batch = $"""
             SET XACT_ABORT ON;
-            SET NOCOUNT ON;
             SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
             DECLARE @c TABLE (Id {idType} NOT NULL PRIMARY KEY, Plain bit NOT NULL);
             DECLARE @n int;
@@ -899,6 +898,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
                 END
             END
             IF {s} = 0 COMMIT TRANSACTION; ELSE ROLLBACK TRANSACTION;
+            SET XACT_ABORT OFF;
             SELECT j.* FROM @c AS c INNER JOIN {table} AS j WITH (FORCESEEK) ON j.{id} = c.Id WHERE {s} = 0 ORDER BY j.{dueAt}, j.{id};
             """;
         var claimed = await Db.Set<JobRow>().FromSqlRaw(batch, [.. args]).AsNoTracking().ToListAsync(cancellationToken);
