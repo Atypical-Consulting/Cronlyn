@@ -3,3 +3,4 @@ Cronlyn.CronlynEntityFrameworkCoreExtensions
 static Cronlyn.CronlynEntityFrameworkCoreExtensions.UseEntityFrameworkCore<TContext>(this Cronlyn.CronlynBuilder! cronlyn) -> Cronlyn.CronlynBuilder!
 Microsoft.EntityFrameworkCore.CronlynModelBuilderExtensions
 static Microsoft.EntityFrameworkCore.CronlynModelBuilderExtensions.ApplyCronlynConfiguration(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> Microsoft.EntityFrameworkCore.ModelBuilder!
+static Microsoft.EntityFrameworkCore.CronlynModelBuilderExtensions.ApplyCronlynConfiguration(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! schema) -> Microsoft.EntityFrameworkCore.ModelBuilder!

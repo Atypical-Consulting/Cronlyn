@@ -1,2 +1,1 @@
 #nullable enable
-static Microsoft.EntityFrameworkCore.CronlynModelBuilderExtensions.ApplyCronlynConfiguration(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! schema) -> Microsoft.EntityFrameworkCore.ModelBuilder!
