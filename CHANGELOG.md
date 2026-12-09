@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0](https://github.com/Atypical-Consulting/Cronlyn/compare/v0.4.0...v0.5.0) (2026-12-09)
+
+
+### Features
+
+* **site:** claim the benchmark lead under the landing hero ([#195](https://github.com/Atypical-Consulting/Cronlyn/issues/195)) ([edf252b](https://github.com/Atypical-Consulting/Cronlyn/commit/edf252b4a8f396c2629f59d9c554b28cc09482c8))
+* **site:** put Benchmarks back in the top bar, after Compare ([#198](https://github.com/Atypical-Consulting/Cronlyn/issues/198)) ([89e0f10](https://github.com/Atypical-Consulting/Cronlyn/commit/89e0f103089bf3bc35fd69502156613ac9d7e6a9))
+
+
+### Bug Fixes
+
+* **site:** stop saying the benchmarks measure memory ([#197](https://github.com/Atypical-Consulting/Cronlyn/issues/197)) ([8642182](https://github.com/Atypical-Consulting/Cronlyn/commit/86421822f1adb068fbb1fbc3ec90c2c1a70085bf))
+
 ## [0.4.0](https://github.com/Atypical-Consulting/Cronlyn/compare/v0.3.0...v0.4.0) (2026-12-09)
 
 
