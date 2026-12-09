@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.4.0](https://github.com/Atypical-Consulting/Cronlyn/compare/v0.3.0...v0.4.0) (2026-12-09)
+
+
+### Features
+
+* **core:** add CronlynCron to validate and preview cron expressions ([#167](https://github.com/Atypical-Consulting/Cronlyn/issues/167)) ([#178](https://github.com/Atypical-Consulting/Cronlyn/issues/178)) ([9a6f737](https://github.com/Atypical-Consulting/Cronlyn/commit/9a6f73715f41aa8584e1defc3302acf86dc5d516))
+* **core:** expose the current node with ICronlynNode ([#168](https://github.com/Atypical-Consulting/Cronlyn/issues/168)) ([#191](https://github.com/Atypical-Consulting/Cronlyn/issues/191)) ([335320f](https://github.com/Atypical-Consulting/Cronlyn/commit/335320fe67386b51bd915463582f826bb5ea26c2))
+* **core:** keep finished executions per job type ([#176](https://github.com/Atypical-Consulting/Cronlyn/issues/176)) ([#189](https://github.com/Atypical-Consulting/Cronlyn/issues/189)) ([089a155](https://github.com/Atypical-Consulting/Cronlyn/commit/089a1550767e1aa3d2d5dcb3bda0dd0d0b63d2dc))
+* **core:** let each fan-out branch carry its own idempotency key and tags ([#174](https://github.com/Atypical-Consulting/Cronlyn/issues/174)) ([#187](https://github.com/Atypical-Consulting/Cronlyn/issues/187)) ([af8443a](https://github.com/Atypical-Consulting/Cronlyn/commit/af8443ac5edf94ff99ec20f91677febcbc26246a))
+* **core:** make JobBuilder constructible so a job's options can be unit-tested ([#170](https://github.com/Atypical-Consulting/Cronlyn/issues/170)) ([#184](https://github.com/Atypical-Consulting/Cronlyn/issues/184)) ([a8cbaec](https://github.com/Atypical-Consulting/Cronlyn/commit/a8cbaecb55e0fe5ec512a7ec135be992159b0bb9))
+* **core:** retry after a list of delays and resolve the retry policy at each failure ([#166](https://github.com/Atypical-Consulting/Cronlyn/issues/166)) ([#190](https://github.com/Atypical-Consulting/Cronlyn/issues/190)) ([bee3977](https://github.com/Atypical-Consulting/Cronlyn/commit/bee39778f141ad2b0803678645564da7d67ac171))
+* **core:** run RunOnce once after a restart within the misfire threshold ([#172](https://github.com/Atypical-Consulting/Cronlyn/issues/172)) ([#188](https://github.com/Atypical-Consulting/Cronlyn/issues/188)) ([2880fd6](https://github.com/Atypical-Consulting/Cronlyn/commit/2880fd605404a68ae21a974b2adc92368d4eac52))
+* **core:** settle large fan-outs with counters instead of scans ([#175](https://github.com/Atypical-Consulting/Cronlyn/issues/175)) ([#192](https://github.com/Atypical-Consulting/Cronlyn/issues/192)) ([7f8c7a3](https://github.com/Atypical-Consulting/Cronlyn/commit/7f8c7a381f313772b0032e40f68c3d3faa5a89b8))
+* **dashboard:** keep the local dashboard next to api keys ([#177](https://github.com/Atypical-Consulting/Cronlyn/issues/177)) ([#183](https://github.com/Atypical-Consulting/Cronlyn/issues/183)) ([94932a7](https://github.com/Atypical-Consulting/Cronlyn/commit/94932a7c22a9519ae8770d62fd62051ae129baea))
+* **efcore:** choose the schema of the Cronlyn tables ([#165](https://github.com/Atypical-Consulting/Cronlyn/issues/165)) ([#182](https://github.com/Atypical-Consulting/Cronlyn/issues/182)) ([7e74454](https://github.com/Atypical-Consulting/Cronlyn/commit/7e74454c1e11d6707139b1bd271a6b523e1c23cd))
+* **generators:** count a trailing Job once in registration method names ([#171](https://github.com/Atypical-Consulting/Cronlyn/issues/171)) ([#179](https://github.com/Atypical-Consulting/Cronlyn/issues/179)) ([d24c724](https://github.com/Atypical-Consulting/Cronlyn/commit/d24c724086a7fa6f15e41b8aa260c3afd38eebcc))
+* **site:** one three-link top bar on every page, the landing included ([#164](https://github.com/Atypical-Consulting/Cronlyn/issues/164)) ([51dc7fd](https://github.com/Atypical-Consulting/Cronlyn/commit/51dc7fddafa9a144e7f616f3e0fdb2b72b81db69))
+
+
+### Bug Fixes
+
+* **core:** name the generated method without a doubled Job in the not-registered hints ([#181](https://github.com/Atypical-Consulting/Cronlyn/issues/181)) ([#186](https://github.com/Atypical-Consulting/Cronlyn/issues/186)) ([b56a163](https://github.com/Atypical-Consulting/Cronlyn/commit/b56a1632c403d07887c3291eb3d8348bfcbcb4fd))
+* **site:** align the docs index tables and compile the tutorial's code ([#162](https://github.com/Atypical-Consulting/Cronlyn/issues/162)) ([8bad333](https://github.com/Atypical-Consulting/Cronlyn/commit/8bad333a5dea568bc35335b01a9f22138b9c49e5))
+* **site:** show the nuget.org version in the compare page's Cronlyn column ([#157](https://github.com/Atypical-Consulting/Cronlyn/issues/157)) ([1275bf1](https://github.com/Atypical-Consulting/Cronlyn/commit/1275bf1551fd780a7e25e1bdc7a374ba03e3cbc9))
+
 ## [0.3.0](https://github.com/Atypical-Consulting/Cronlyn/compare/v0.2.0...v0.3.0) (2026-12-06)
 
 
