@@ -44,7 +44,7 @@ These run as separate services rather than inside your .NET app, so they are not
 
 ## Performance
 
-Throughput, latency and memory, measured against Hangfire, Quartz.NET and TickerQ on the same machine, are on the [benchmarks](../benchmarks/index.html) page.
+Enqueue throughput and start latency, measured against Hangfire, Quartz.NET and TickerQ on the same machine, are on the [benchmarks](../benchmarks/index.html) page.
 
 ## Sources
 
