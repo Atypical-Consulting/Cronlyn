@@ -237,8 +237,26 @@ for (const f of ['tokens.css', 'favicon.svg', 'favicon.ico', 'favicon-32.png', '
   copy(path.join(ROOT, 'brand', f), `brand/${f}`);
 copy(path.join(ROOT, 'brand', 'favicon.ico'), 'favicon.ico');
 
+// Landing: the benchmark claim under the hero, computed from data/benchmarks.json. The build fails when the
+// data stops backing it (placeholder data, or another library leads), so the claim can never outlive its numbers.
+const benchProof = (() => {
+  const data = JSON.parse(read(path.join(SITE, 'data', 'benchmarks.json')));
+  if (data.status !== 'measured') throw new Error('the landing claims measured benchmarks, but data/benchmarks.json is not measured');
+  const ranked = (scenario, higherWins) => {
+    const rows = data.results.filter((r) => r.scenario === scenario).sort((a, b) => (higherWins ? b.value - a.value : a.value - b.value));
+    if (rows[0]?.library !== 'Cronlyn') throw new Error(`the landing says Cronlyn leads "${scenario}", data/benchmarks.json says ${rows[0]?.library}: rewrite the hero claim`);
+    return rows;
+  };
+  const [enq, enqNext] = ranked('Enqueue 10,000 jobs', true);
+  const [lat, latNext] = ranked('Enqueue to start, no-op job', false);
+  const others = [...new Set(data.results.map((r) => r.library).filter((l) => l !== 'Cronlyn'))].sort();
+  const n = (v) => v.toLocaleString('en-US');
+  return `<a href="benchmarks/index.html"><strong>Fastest in our benchmark</strong> against ${others.slice(0, -1).join(', ')} and ${others.at(-1)}: ` +
+    `<strong>${n(enq.value)} jobs/s</strong> enqueued (next best ${n(enqNext.value)}) and <strong>${lat.value} ms</strong> median start latency (next best ${latNext.value} ms). <span class="hero__more">See the benchmarks →</span></a>`;
+})();
+
 // Landing: highlight its hand-written code blocks with the same themes.
-write('index.html', read(path.join(SITE, 'index.html')).replaceAll('{{version}}', VERSION).replaceAll('{{nuget}}', NUGET).replace(
+write('index.html', read(path.join(SITE, 'index.html')).replaceAll('{{version}}', VERSION).replaceAll('{{nuget}}', NUGET).replaceAll('{{benchProof}}', benchProof).replace(
   /<pre( class="[^"]*")?><code class="(cs|sh|json|xml)">([\s\S]*?)<\/code><\/pre>/g,
   (_, cls, lang, code) => highlight(unesc(code), lang).replace('class="shiki', `class="${cls ? cls.slice(8, -1) + ' ' : ''}shiki`)));
 
