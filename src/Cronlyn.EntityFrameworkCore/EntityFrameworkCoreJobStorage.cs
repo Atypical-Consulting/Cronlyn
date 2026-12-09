@@ -1071,7 +1071,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             SqlDialect.MySql => $"UPDATE {jobs.Table} AS j INNER JOIN {attempts.Table} AS a ON a.{attempts.Column(nameof(AttemptRow.JobId))} = j.{jobs.Column(nameof(JobRow.Id))} "
                                 + $"AND a.{attempts.Column(nameof(AttemptRow.Number))} = j.{jobs.Column(nameof(JobRow.Attempt))} SET {setJob}, {attemptSets} WHERE {fenced}",
             SqlDialect.PostgreSql => $"WITH j AS (UPDATE {jobs.Table} SET {setJob} WHERE {fenced} RETURNING 1) UPDATE {attempts.Table} SET {attemptSets} WHERE {AttemptKey()} AND EXISTS (SELECT 1 FROM j)",
-            _ => $"SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nUPDATE {jobs.Table} SET {setJob} WHERE {fenced};\nIF @@ROWCOUNT = 1 UPDATE {attempts.Table} SET {attemptSets} WHERE {AttemptKey()};\nCOMMIT TRANSACTION;",
+            _ => $"SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nUPDATE {jobs.Table} SET {setJob} WHERE {fenced};\nIF @@ROWCOUNT = 1 UPDATE {attempts.Table} SET {attemptSets} WHERE {AttemptKey()};\nCOMMIT TRANSACTION;\nSET XACT_ABORT OFF;",
         };
         return await Db.Database.ExecuteSqlRawAsync(text, parameters, cancellationToken) > 0;
 
