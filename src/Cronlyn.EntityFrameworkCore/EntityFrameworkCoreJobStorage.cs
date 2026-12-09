@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -37,6 +38,24 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
     internal TContext Db { get; } = db;
 
     private IQueryable<JobRow> Jobs => Db.Set<JobRow>().AsNoTracking();
+
+    /// <summary>
+    /// The jobs, skipping on SQL Server the rows other transactions hold (without read-committed snapshot, a read waits for them), for the
+    /// periodic reads that re-check what they find or run again next cycle: a job a claim holds is no longer a candidate anyway.
+    /// </summary>
+    private IQueryable<JobRow> JobsReadPast
+    {
+        get
+        {
+            if (Dialect != SqlDialect.SqlServer)
+            {
+                return Jobs;
+            }
+
+            var sql = "SELECT * FROM " + Mapping<JobRow>().Table + " WITH (READPAST)"; // identifier from the model
+            return Db.Set<JobRow>().FromSqlRaw(sql).AsNoTracking();
+        }
+    }
 
     public async Task PingAsync(CancellationToken cancellationToken)
         => await Db.Database.ExecuteSqlRawAsync("SELECT 1", cancellationToken);
@@ -503,7 +522,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
     public async Task<IReadOnlyList<JobId>> ExpireJobsAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         var t = Ticks(now);
-        var candidates = await Jobs.Where(j => (j.State == JobState.Scheduled || j.State == JobState.Enqueued) && j.ExpiresAt <= t)
+        var candidates = await JobsReadPast.Where(j => (j.State == JobState.Scheduled || j.State == JobState.Enqueued) && j.ExpiresAt <= t)
             .Select(j => j.Id).ToListAsync(cancellationToken);
         var expired = new List<JobId>();
         foreach (var id in candidates)
@@ -934,22 +953,41 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         else
         {
             // By primary key only: the rows are locked by this transaction and were claimable when locked. The UPDATE and the INSERT of the
-            // attempts go in one command (one round trip), 100 jobs at a time (SQL Server takes at most 2100 parameters); its count is the
-            // sum of both statements'.
+            // attempts go in one command (one round trip), 100 jobs at a time; its count is the sum of both statements'. The text depends only
+            // on the number of keys, padded to a power of two (the last key repeated, at most 100), and the attempts are inserted from the rows
+            // just updated rather than from a VALUES list: a handful of texts serve every batch size, so SQL Server compiles a plan for each
+            // once instead of once per batch size.
+            var (table, column) = Table<JobRow>();
+            var attempts = Mapping<AttemptRow>();
+            var helper = Db.GetService<ISqlGenerationHelper>();
+            var id = column(nameof(JobRow.Id));
+            var attempt = column(nameof(JobRow.Attempt));
+            var fromJob = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [nameof(AttemptRow.JobId)] = id,
+                [nameof(AttemptRow.Number)] = attempt,
+                [nameof(AttemptRow.NodeId)] = column(nameof(JobRow.NodeId)),
+                [nameof(AttemptRow.StartedAt)] = column(nameof(JobRow.StartedAt)),
+            };
+
+            // READPAST on SQL Server: if it scans instead of seeking the keys, it skips the rows other nodes hold instead of waiting for
+            // them while they wait for this transaction's rows (a deadlock). Its own locked rows are never skipped.
+            var hint = Dialect == SqlDialect.SqlServer ? " WITH (ROWLOCK, READPAST)" : "";
             foreach (var chunk in chosen.Chunk(100))
             {
-                var (table, column) = Table<JobRow>();
-                var attempt = column(nameof(JobRow.Attempt));
-                var keys = string.Join(", ", chunk.Select((_, i) => "{" + (i + 3).ToString(CultureInfo.InvariantCulture) + "}"));
-
-                // READPAST on SQL Server: if it scans instead of seeking the keys, it skips the rows other nodes hold instead of waiting for
-                // them while they wait for this transaction's rows (a deadlock). Its own locked rows are never skipped.
-                var update = $"UPDATE {table}{(Dialect == SqlDialect.SqlServer ? " WITH (ROWLOCK, READPAST)" : "")} SET {column(nameof(JobRow.State))} = {{0}}, "
+                var size = Math.Min(100, (int)BitOperations.RoundUpToPowerOf2((uint)chunk.Length));
+                var keys = string.Join(", ", Enumerable.Range(3, size).Select(i => "{" + i.ToString(CultureInfo.InvariantCulture) + "}"));
+                var update = $"UPDATE {table}{hint} SET {column(nameof(JobRow.State))} = {{0}}, "
                              + $"{column(nameof(JobRow.NodeId))} = {{1}}, {column(nameof(JobRow.StartedAt))} = {{2}}, {column(nameof(JobRow.FinishedAt))} = NULL, "
-                             + $"{attempt} = {attempt} + 1 WHERE {column(nameof(JobRow.Id))} IN ({keys})";
-                var (insert, values) = InsertCommand([.. chunk.Select(j => new AttemptRow { JobId = j.Id, Number = j.Attempt + 1, NodeId = nodeId, StartedAt = now })], "a");
+                             + $"{attempt} = {attempt} + 1 WHERE {id} IN ({keys})";
+
+                // The other columns of an attempt take a new attempt's values, as parameters (a parameter belongs to one command).
+                var (_, defaults) = InsertCommand([new AttemptRow()], "a");
+                var values = string.Join(", ", attempts.Inserted.Select((p, i) => fromJob.TryGetValue(p.Name, out var c) ? c : helper.GenerateParameterNamePlaceholder(defaults[i].ParameterName)));
+                var insert = $"{attempts.InsertInto[..^"VALUES ".Length]}SELECT {values} FROM {table}{hint} WHERE {id} IN ({keys})";
                 var sql = update + ";\n" + insert; // identifiers from the model, values as parameters
-                var count = await Db.Database.ExecuteSqlRawAsync(sql, [(int)JobState.Running, nodeId, now, .. chunk.Select(j => j.Id), .. values], cancellationToken);
+                object[] ids = [.. chunk.Select(j => j.Id), .. Enumerable.Repeat(chunk[^1].Id, size - chunk.Length)];
+                var count = await Db.Database.ExecuteSqlRawAsync(sql, [(int)JobState.Running, nodeId, now, .. ids, .. defaults], cancellationToken);
                 if (count != 2 * chunk.Length)
                 {
                     throw new InvalidOperationException($"Claimed {count - chunk.Length} of {chunk.Length} locked jobs: the rows were not locked.");
@@ -980,7 +1018,76 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         .SetProperty(j => j.FinishedAt, (long?)null)
         .SetProperty(j => j.Attempt, j => j.Attempt + 1);
 
-    public Task<bool> CompleteAttemptAsync(JobLease lease, AttemptCompletion completion, CancellationToken cancellationToken) => InTransactionAsync(async () =>
+    public Task<bool> CompleteAttemptAsync(JobLease lease, AttemptCompletion completion, CancellationToken cancellationToken)
+        => Dialect != SqlDialect.Other && completion.FollowUpJobs.Count == 0 && JobChanges.MetadataOf(completion) is not { Count: > 0 }
+           && Db.Database.CurrentTransaction is null && System.Transactions.Transaction.Current is null
+            ? CompleteInOneCommandAsync(lease, completion, cancellationToken)
+            : CompleteInTransactionAsync(lease, completion, cancellationToken);
+
+    /// <summary>
+    /// The plain completion (no follow-up job, no metadata merge, no caller transaction) as one command, so one round trip: the fenced UPDATE
+    /// of the job and the UPDATE of its attempt, the second only when the first matched. PostgreSQL: one statement (a data-modifying CTE);
+    /// MySQL: one multi-table UPDATE; SQL Server: both UPDATEs in a transaction of the batch's own (XACT_ABORT rolls it back on any error).
+    /// A lease always has its attempt row (the claim inserts it with the lease), so the count is non-zero exactly when the job was completed.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "Identifiers from the model, values as parameters.")]
+    private async Task<bool> CompleteInOneCommandAsync(JobLease lease, AttemptCompletion completion, CancellationToken cancellationToken)
+    {
+        var jobs = Mapping<JobRow>();
+        var attempts = Mapping<AttemptRow>();
+        var sql = Db.GetService<ISqlGenerationHelper>();
+        using var factory = Db.Database.GetDbConnection().CreateCommand();
+        var parameters = new List<DbParameter>();
+        var id = Key(lease.Job.Id);
+        var finished = Ticks(completion.FinishedAt);
+        var mysql = Dialect == SqlDialect.MySql;
+        var (j, a) = mysql ? ("j.", "a.") : ("", ""); // MySQL qualifies the columns of its two tables; the others cannot in SET
+
+        var jobSets = new List<string>
+        {
+            Eq<JobRow>(j, nameof(JobRow.State), completion.NewState),
+            Eq<JobRow>(j, nameof(JobRow.FinishedAt), IsFinal(completion.NewState) ? finished : null),
+            Eq<JobRow>(j, nameof(JobRow.Result), completion.Result),
+            Eq<JobRow>(j, nameof(JobRow.ErrorCode), completion.ErrorCode),
+        };
+        if (completion.NextDueAt is { } due)
+        {
+            jobSets.Add(Eq<JobRow>(j, nameof(JobRow.DueAt), Ticks(due)));
+        }
+
+        var fenced = string.Join(" AND ", Eq<JobRow>(j, nameof(JobRow.Id), id), Eq<JobRow>(j, nameof(JobRow.State), JobState.Running),
+            Eq<JobRow>(j, nameof(JobRow.NodeId), lease.NodeId), Eq<JobRow>(j, nameof(JobRow.Attempt), lease.Attempt));
+        var attemptSets = string.Join(", ",
+            Eq<AttemptRow>(a, nameof(AttemptRow.FinishedAt), finished),
+            Eq<AttemptRow>(a, nameof(AttemptRow.Outcome), completion.Outcome),
+            Eq<AttemptRow>(a, nameof(AttemptRow.CountsTowardRetries), completion.CountsTowardRetries),
+            Eq<AttemptRow>(a, nameof(AttemptRow.ExceptionType), completion.ExceptionType),
+            Eq<AttemptRow>(a, nameof(AttemptRow.ExceptionMessage), completion.ExceptionMessage),
+            Eq<AttemptRow>(a, nameof(AttemptRow.ExceptionDetails), completion.ExceptionDetails),
+            Eq<AttemptRow>(a, nameof(AttemptRow.ErrorCode), completion.ErrorCode));
+        var setJob = string.Join(", ", jobSets);
+        var text = Dialect switch
+        {
+            SqlDialect.MySql => $"UPDATE {jobs.Table} AS j INNER JOIN {attempts.Table} AS a ON a.{attempts.Column(nameof(AttemptRow.JobId))} = j.{jobs.Column(nameof(JobRow.Id))} "
+                                + $"AND a.{attempts.Column(nameof(AttemptRow.Number))} = j.{jobs.Column(nameof(JobRow.Attempt))} SET {setJob}, {attemptSets} WHERE {fenced}",
+            SqlDialect.PostgreSql => $"WITH j AS (UPDATE {jobs.Table} SET {setJob} WHERE {fenced} RETURNING 1) UPDATE {attempts.Table} SET {attemptSets} WHERE {AttemptKey()} AND EXISTS (SELECT 1 FROM j)",
+            _ => $"SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nUPDATE {jobs.Table} SET {setJob} WHERE {fenced};\nIF @@ROWCOUNT = 1 UPDATE {attempts.Table} SET {attemptSets} WHERE {AttemptKey()};\nCOMMIT TRANSACTION;",
+        };
+        return await Db.Database.ExecuteSqlRawAsync(text, parameters, cancellationToken) > 0;
+
+        string AttemptKey() => string.Join(" AND ", Eq<AttemptRow>("", nameof(AttemptRow.JobId), id), Eq<AttemptRow>("", nameof(AttemptRow.Number), lease.Attempt));
+
+        // "column = parameter", the parameter typed from the model (value converters included).
+        string Eq<T>(string alias, string property, object? value) where T : class
+        {
+            var p = Db.Model.FindEntityType(typeof(T))!.FindProperty(property)!;
+            var parameter = p.GetRelationalTypeMapping().CreateParameter(factory, "c" + parameters.Count.ToString(CultureInfo.InvariantCulture), value, p.IsNullable);
+            parameters.Add(parameter);
+            return $"{alias}{Mapping<T>().Column(property)} = {sql.GenerateParameterNamePlaceholder(parameter.ParameterName)}";
+        }
+    }
+
+    private Task<bool> CompleteInTransactionAsync(JobLease lease, AttemptCompletion completion, CancellationToken cancellationToken) => InTransactionAsync(async () =>
     {
         var id = Key(lease.Job.Id);
         var finished = Ticks(completion.FinishedAt);
@@ -1119,7 +1226,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
             }, cancellationToken);
         }
 
-        var ids = await Jobs.Where(j => j.State == JobState.Running && j.NodeId == nodeId && j.CancelRequested).Select(j => j.Id).ToListAsync(cancellationToken);
+        var ids = await JobsReadPast.Where(j => j.State == JobState.Running && j.NodeId == nodeId && j.CancelRequested).Select(j => j.Id).ToListAsync(cancellationToken);
         return [.. ids.Select(Parse)];
     }
 
