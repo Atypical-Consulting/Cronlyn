@@ -1,0 +1,1539 @@
+  gate: load 264.13, foreign: 156.7 other-test-host;203.7 node;184.3 node; waiting
+  gate: load 306.04, foreign: 97.2 other-test-host;87.1 node;84.2 node; waiting
+  gate: load 318.04, foreign: 121.2 other-test-host;80.6 node; waiting
+  gate: load 313.50, foreign: 101.8 other-test-host;104.0 node;94.9 node;80.1 node;92.1 node;112.1 node;86.3 node; waiting
+  gate: load 300.19, foreign: 118.9 other-test-host; waiting
+  gate: load 307.02, foreign: 114.4 other-test-host; waiting
+  gate: load 261.40, foreign: 153.2 other-test-host; waiting
+  gate: load 202.91, foreign: 114.6 other-test-host; waiting
+  gate: load 243.22, foreign: 80.7 other-test-host; waiting
+  gate: load 268.57, foreign: 92.0 other-test-host; waiting
+  gate: load 270.91, foreign: 151.6 other-test-host; waiting
+  gate: load 279.77, foreign: 183.8 node;172.8 other-test-host; waiting
+  gate: load 176.61, foreign: 161.8 other-test-host;227.2 VBCSCompiler; waiting
+  gate: load 125.49, foreign: 105.6 other-test-host; waiting
+  gate: load 160.29, foreign: 217.3 other-test-host;149.0 other-test-host; waiting
+  gate: load 105.45, foreign: 129.2 other-test-host; waiting
+  gate: load 153.46, foreign: 92.2 other-test-host; waiting
+  gate: load 216.02, foreign: 132.0 node;188.1 other-test-host; waiting
+  gate: load 138.10, foreign: 90.9 other-test-host; waiting
+  gate: load 113.70, foreign: 111.5 other-test-host;121.5 other-test-host; waiting
+  gate: load 87.37, foreign: 96.6 other-test-host; waiting
+  gate: load 145.12, foreign: 175.0 other-test-host;210.4 node; waiting
+  gate: load 96.11, foreign: 98.9 other-test-host; waiting
+  gate: load 155.96, foreign:  waiting
+  gate: load 245.83, foreign: 91.8 other-test-host;162.8 VBCSCompiler; waiting
+  gate: load 293.71, foreign:  waiting
+  gate: load 229.94, foreign:  waiting
+  gate: load 167.72, foreign: 115.9 node; waiting
+  gate: load 204.00, foreign: 99.4 other-test-host; waiting
+  gate: load 269.51, foreign:  waiting
+  gate: load 238.40, foreign:  waiting
+  gate: load 180.12, foreign: 130.3  dotnet;80.8 node;92.7 node; waiting
+  gate: load 200.14, foreign: 88.8  gh;92.2  dotnet; waiting
+  gate: load 139.86, foreign:  waiting
+  gate: load 94.74, foreign: 664.0 VBCSCompiler; waiting
+  gate: load 78.90, foreign: 100.0 VBCSCompiler; waiting
+  gate: load 59.60, foreign:  waiting
+  gate: load 81.02, foreign: 117.4 node;99.2 node;95.1 node;111.0 node;125.7 node;94.5 node; waiting
+  gate: load 66.42, foreign:  waiting
+  gate: load 45.25, foreign: 195.4 node; waiting
+  gate: load 30.85, foreign: 134.4 node; waiting
+  gate: load 22.78, foreign: 206.8 node; waiting
+  gate: load 17.04, foreign:  waiting
+  gate: load 13.92, foreign: 197.9 node; waiting
+  gate: load 11.99, foreign:  waiting
+  gate: load 10.11, foreign:  waiting
+  gate: load 8.12, foreign:  waiting
+  gate: load 8.23, foreign:  waiting
+  gate: load 8.41, foreign: 95.1 other-test-host; waiting
+  gate: load 7.00, foreign:  waiting
+2026-12-08 19:09:42 START compare r1 Cronlyn enqueue load1=7.32
+2026-12-08 19:09:47 END   compare r1 Cronlyn enqueue rc=0 load1=6.89 during=7.32-7.32
+  gate: load 6.89, foreign:  waiting
+  gate: load 6.14, foreign:  waiting
+  gate: load 5.05, foreign:  waiting
+  gate: load 4.51, foreign: 87.5 node; waiting
+  gate: load 5.37, foreign: 120.6 other-test-host; waiting
+  gate: load 5.48, foreign:  waiting
+  gate: load 5.59, foreign:  waiting
+  gate: load 5.09, foreign:  waiting
+  gate: load 4.31, foreign:  waiting
+  gate: load 7.81, foreign: 591.0 VBCSCompiler; waiting
+  gate: load 10.13, foreign:  waiting
+  gate: load 7.93, foreign:  waiting
+2026-12-08 19:15:56 START compare r1 Cronlyn latency load1=6.50
+2026-12-08 19:16:14 END   compare r1 Cronlyn latency rc=0 load1=7.18 during=6.14-7.18
+  gate: load 7.18, foreign:  waiting
+2026-12-08 19:16:42 START compare r1 Hangfire enqueue load1=5.38
+2026-12-08 19:16:51 END   compare r1 Hangfire enqueue rc=0 load1=5.67 during=5.38-5.67
+  gate: load 5.67, foreign: 91.3 node; waiting
+  gate: load 4.64, foreign:  waiting
+  gate: load 3.83, foreign:  waiting
+2026-12-08 19:17:56 START compare r1 Hangfire latency load1=3.83
+2026-12-08 19:18:16 END   compare r1 Hangfire latency rc=0 load1=3.81 during=3.62-4.00
+EXCLUDED compare r1 Hangfire latency: foreign process during the run: 582.0 VBCSCompiler 99.2 other-test-host 
+  gate: load 3.81, foreign:  waiting
+  gate: load 10.72, foreign:  waiting
+  gate: load 15.00, foreign:  waiting
+  gate: load 12.92, foreign: 95.0  dotnet; waiting
+  gate: load 11.89, foreign: 116.7 VBCSCompiler; waiting
+  gate: load 8.74, foreign:  waiting
+  gate: load 6.49, foreign:  waiting
+2026-12-08 19:21:31 START compare r1 Hangfire latency load1=5.71
+2026-12-08 19:21:50 END   compare r1 Hangfire latency rc=0 load1=4.77 during=4.75-5.71
+  gate: load 4.77, foreign: 103.0 node; waiting
+  gate: load 5.00, foreign: 185.5 other-test-host;277.6 other-test-host; waiting
+  gate: load 5.25, foreign:  waiting
+  gate: load 20.28, foreign:  waiting
+  gate: load 71.18, foreign: 88.5 node;88.1 node;85.4 node;86.0 node; waiting
+  gate: load 112.54, foreign: 95.7 node;83.8 node;108.8 node;111.1 node;100.5 node;94.3 node;93.2 node; waiting
+  gate: load 148.47, foreign: 92.4 node;85.5 node;106.6 node;93.7 node;91.8 node;83.9 node;109.4 node;81.3 node;83.6 node; waiting
+  gate: load 159.60, foreign:  waiting
+  gate: load 131.14, foreign: 81.8 node;84.3 node;89.6 node;82.3 node;85.4 node;102.5 node; waiting
+  gate: load 87.55, foreign: 190.3 node; waiting
+  gate: load 71.08, foreign: 80.9 node;82.6 node;80.8 node;88.5 node; waiting
+  gate: load 120.34, foreign: 141.7 node;151.1 node;141.5 node;126.6 node;121.2 node; waiting
+  gate: load 97.04, foreign:  waiting
+  gate: load 104.11, foreign: 87.8 node;83.5 node;80.3 node;87.4 node;86.7 node; waiting
+  gate: load 132.83, foreign: 94.1 node;83.8 node;88.8 node;88.7 node; waiting
+  gate: load 171.27, foreign: 82.0 node;121.6 node;98.1 node; waiting
+  gate: load 229.31, foreign: 234.6 VBCSCompiler; waiting
+  gate: load 198.76, foreign:  waiting
+  gate: load 182.02, foreign: 169.6 other-test-host; waiting
+  gate: load 202.87, foreign: 150.1 node;137.0 node;233.1 VBCSCompiler; waiting
+  gate: load 127.75, foreign:  waiting
+  gate: load 80.92, foreign:  waiting
+  gate: load 53.94, foreign: 82.4 other-test-host;137.4 other-test-host; waiting
+  gate: load 42.51, foreign: 100.3  dotnet; waiting
+  gate: load 38.46, foreign:  waiting
+  gate: load 28.60, foreign:  waiting
+  gate: load 19.05, foreign:  waiting
+  gate: load 14.90, foreign: 319.1 other-test-host; waiting
+  gate: load 14.14, foreign:  waiting
+  gate: load 12.97, foreign:  waiting
+  gate: load 10.04, foreign:  waiting
+  gate: load 8.64, foreign:  waiting
+  gate: load 7.04, foreign:  waiting
+  gate: load 6.02, foreign:  waiting
+2026-12-08 19:39:56 START compare r1 Quartz.NET enqueue load1=5.06
+2026-12-08 19:40:29 END   compare r1 Quartz.NET enqueue rc=0 load1=6.98 during=4.74-8.17
+  gate: load 6.98, foreign:  waiting
+  gate: load 6.81, foreign:  waiting
+  gate: load 6.03, foreign:  waiting
+2026-12-08 19:41:34 START compare r1 Quartz.NET latency load1=5.87
+2026-12-08 19:41:53 END   compare r1 Quartz.NET latency rc=0 load1=5.65 during=5.65-6.06
+EXCLUDED compare r1 Quartz.NET latency: foreign process during the run: 91.9 node 
+  gate: load 5.65, foreign:  waiting
+2026-12-08 19:42:21 START compare r1 Quartz.NET latency load1=6.19
+2026-12-08 19:42:40 END   compare r1 Quartz.NET latency rc=0 load1=5.27 during=5.27-6.19
+EXCLUDED compare r1 Quartz.NET latency: foreign process during the run: 85.9 PerfPowerServicesSignpostReader 
+  gate: load 5.27, foreign:  waiting
+  gate: load 5.87, foreign:  waiting
+  gate: load 4.18, foreign:  waiting
+2026-12-08 19:44:06 START compare r1 Quartz.NET latency load1=4.18
+2026-12-08 19:44:25 END   compare r1 Quartz.NET latency rc=0 load1=4.14 during=3.98-4.24
+EXCLUDED compare r1 Quartz.NET latency: foreign process during the run: 88.8 biomesyncd 
+  gate: load 4.14, foreign:  waiting
+  gate: load 4.00, foreign: 85.2 PerfPowerServicesSignpostReader; waiting
+  gate: load 3.91, foreign:  waiting
+  gate: load 3.84, foreign:  waiting
+  gate: load 3.47, foreign:  waiting
+2026-12-08 19:46:42 START compare r1 Quartz.NET latency load1=3.77
+2026-12-08 19:47:01 END   compare r1 Quartz.NET latency rc=0 load1=3.83 during=3.71-3.97
+  gate: load 3.83, foreign:  waiting
+  gate: load 3.45, foreign:  waiting
+2026-12-08 19:47:47 START compare r1 TickerQ enqueue load1=3.75
+2026-12-08 19:47:54 END   compare r1 TickerQ enqueue rc=0 load1=3.77 during=3.75-3.77
+EXCLUDED compare r1 TickerQ enqueue: foreign process during the run: 446.6 dotnet 
+  gate: load 3.77, foreign:  waiting
+2026-12-08 19:48:22 START compare r1 TickerQ enqueue load1=3.67
+2026-12-08 19:48:28 END   compare r1 TickerQ enqueue rc=0 load1=4.97 during=3.67-4.97
+EXCLUDED compare r1 TickerQ enqueue: foreign process during the run: 483.8 dotnet 
+  gate: load 4.97, foreign:  waiting
+  gate: load 4.12, foreign:  waiting
+2026-12-08 19:49:18 START compare r1 TickerQ enqueue load1=3.76
+2026-12-08 19:49:24 END   compare r1 TickerQ enqueue rc=0 load1=3.70 during=3.70-3.76
+EXCLUDED compare r1 TickerQ enqueue: foreign process during the run: 485.4 dotnet 
+  gate: load 3.70, foreign:  waiting
+2026-12-08 19:49:52 START compare r1 TickerQ enqueue load1=3.42
+2026-12-08 19:49:59 END   compare r1 TickerQ enqueue rc=0 load1=3.70 during=3.42-3.70
+EXCLUDED compare r1 TickerQ enqueue: foreign process during the run: 519.7 dotnet 
+  gate: load 3.70, foreign:  waiting
+2026-12-08 19:50:27 START compare r1 TickerQ enqueue load1=3.94
+2026-12-08 19:50:33 END   compare r1 TickerQ enqueue rc=0 load1=3.86 during=3.86-3.94
+EXCLUDED compare r1 TickerQ enqueue: foreign process during the run: 513.5 dotnet 
+  gate: load 3.86, foreign:  waiting
+2026-12-08 19:51:01 START compare r1 TickerQ enqueue load1=3.91
+2026-12-08 19:51:07 END   compare r1 TickerQ enqueue rc=0 load1=3.68 during=3.68-3.91
+EXCLUDED compare r1 TickerQ enqueue: foreign process during the run: 433.1 dotnet 
+  gate: load 3.68, foreign:  waiting
+2026-12-08 19:51:35 START compare r1 TickerQ enqueue load1=2.93
+2026-12-08 19:51:42 END   compare r1 TickerQ enqueue rc=0 load1=3.01 during=2.93-3.01
+EXCLUDED compare r1 TickerQ enqueue: foreign process during the run: 492.5 dotnet 
+  gate: load 3.01, foreign:  waiting
+2026-12-08 19:52:10 START compare r1 TickerQ enqueue load1=2.25
+2026-12-08 19:52:16 END   compare r1 TickerQ enqueue rc=0 load1=3.16 during=2.25-3.16
+EXCLUDED compare r1 TickerQ enqueue: foreign process during the run: 501.9 dotnet 
+  gate: load 3.16, foreign:  waiting
+2026-12-08 19:52:44 START compare r1 TickerQ enqueue load1=3.11
+2026-12-08 19:52:50 END   compare r1 TickerQ enqueue rc=0 load1=3.89 during=3.10-3.89
+EXCLUDED compare r1 TickerQ enqueue: foreign process during the run: 518.6 dotnet 
+  gate: load 3.89, foreign:  waiting
+2026-12-08 19:53:18 START compare r1 TickerQ enqueue load1=4.01
+2026-12-08 19:53:25 END   compare r1 TickerQ enqueue rc=0 load1=3.93 during=3.93-4.01
+EXCLUDED compare r1 TickerQ enqueue: foreign process during the run: 486.8 dotnet 
+  gate: load 3.93, foreign:  waiting
+  gate: load 3.17, foreign:  waiting
+2026-12-08 19:54:17 START compare r1 TickerQ enqueue load1=3.14
+2026-12-08 19:54:24 END   compare r1 TickerQ enqueue rc=0 load1=3.37 during=3.14-3.37
+EXCLUDED compare r1 TickerQ enqueue: foreign process during the run: 521.6 dotnet 
+  gate: load 3.37, foreign:  waiting
+2026-12-08 19:54:52 START compare r1 TickerQ enqueue load1=3.88
+2026-12-08 19:54:58 END   compare r1 TickerQ enqueue rc=0 load1=3.89 during=3.88-3.89
+EXCLUDED compare r1 TickerQ enqueue: foreign process during the run: 487.5 dotnet 
+  gate: load 3.89, foreign:  waiting
+  gate: load 3.47, foreign:  waiting
+2026-12-08 19:55:47 START compare r1 TickerQ enqueue load1=3.22
+2026-12-08 19:55:55 END   compare r1 TickerQ enqueue rc=0 load1=2.96 during=2.96-3.22
+EXCLUDED compare r1 TickerQ enqueue: foreign process during the run: 88.1 dotnet 
+  gate: load 2.96, foreign:  waiting
+2026-12-08 19:56:23 START compare r1 TickerQ enqueue load1=2.84
+2026-12-08 19:56:29 END   compare r1 TickerQ enqueue rc=0 load1=3.18 during=2.84-3.18
+EXCLUDED compare r1 TickerQ enqueue: foreign process during the run: 506.9 dotnet 
+  gate: load 3.18, foreign:  waiting
+2026-12-08 19:56:57 START compare r1 TickerQ enqueue load1=2.54
+2026-12-08 19:57:04 END   compare r1 TickerQ enqueue rc=0 load1=2.50 during=2.50-2.54
+EXCLUDED compare r1 TickerQ enqueue: foreign process during the run: 505.9 dotnet 
+  gate: load 2.50, foreign:  waiting
+2026-12-08 19:57:32 START compare r1 TickerQ enqueue load1=3.41
+2026-12-08 19:57:53 END   compare r1 TickerQ enqueue rc=0 load1=3.76 during=3.25-3.76
+EXCLUDED compare r1 TickerQ enqueue: foreign process during the run: 427.3 dotnet 
+  gate: load 3.76, foreign:  waiting
+2026-12-08 19:58:21 START compare r1 TickerQ enqueue load1=3.66
+2026-12-08 19:58:33 END   compare r1 TickerQ enqueue rc=0 load1=3.78 during=3.66-3.85
+EXCLUDED compare r1 TickerQ enqueue: foreign process during the run: 82.9 dotnet 83.4 backupd 
+  gate: load 3.78, foreign:  waiting
+2026-12-08 19:59:01 START compare r1 TickerQ enqueue load1=3.22
+2026-12-08 19:59:10 END   compare r1 TickerQ enqueue rc=0 load1=3.20 during=3.20-3.22
+EXCLUDED compare r1 TickerQ enqueue: foreign process during the run: 386.0 dotnet 
+  gate: load 3.20, foreign:  waiting
+2026-12-08 19:59:38 START compare r1 TickerQ enqueue load1=3.46
+2026-12-08 19:59:46 END   compare r1 TickerQ enqueue rc=0 load1=5.46 during=3.46-3.50
+  gate: load 5.46, foreign:  waiting
+2026-12-08 20:00:13 START compare r1 TickerQ latency load1=5.30
+2026-12-08 20:00:35 END   compare r1 TickerQ latency rc=0 load1=5.96 during=5.30-6.02
+EXCLUDED compare r1 TickerQ latency: foreign process during the run: 83.2 dotnet 
+  gate: load 5.96, foreign:  waiting
+2026-12-08 20:01:02 START compare r1 TickerQ latency load1=5.41
+2026-12-08 20:01:24 END   compare r1 TickerQ latency rc=0 load1=5.98 during=5.11-5.98
+EXCLUDED compare r1 TickerQ latency: foreign process during the run: 103.1 dotnet 202.3 VBCSCompiler 80.5 Google Chrome 81.4 MSBuild 83.0 node 92.8 dotnet 
+  gate: load 5.98, foreign: 183.2 VBCSCompiler; waiting
+  gate: load 26.84, foreign: 212.5 VBCSCompiler; waiting
+  gate: load 20.50, foreign:  waiting
+  gate: load 17.25, foreign:  waiting
+  gate: load 14.59, foreign:  waiting
+  gate: load 11.00, foreign:  waiting
+  gate: load 12.38, foreign: 100.0 other-test-host; waiting
+  gate: load 8.24, foreign:  waiting
+  gate: load 6.61, foreign:  waiting
+2026-12-08 20:05:35 START compare r1 TickerQ latency load1=6.61
+2026-12-08 20:06:04 END   compare r1 TickerQ latency rc=0 load1=5.73 during=5.70-6.61
+EXCLUDED compare r1 TickerQ latency: foreign process during the run: 84.6 backupd 85.9 backupd 
+  gate: load 5.73, foreign:  waiting
+2026-12-08 20:06:32 START compare r1 TickerQ latency load1=5.10
+2026-12-08 20:07:12 END   compare r1 TickerQ latency rc=0 load1=5.29 during=4.69-5.32
+EXCLUDED compare r1 TickerQ latency: foreign process during the run: 115.4 Browser Helper (Aperitif Renderer) 81.2 dotnet 
+  gate: load 5.29, foreign:  waiting
+  gate: load 6.79, foreign: 104.1 VBCSCompiler;89.3 other-test-host2E; waiting
+  gate: load 7.93, foreign:  waiting
+  gate: load 7.81, foreign:  waiting
+  gate: load 13.80, foreign: 775.5 VBCSCompiler; waiting
+  gate: load 15.70, foreign: 92.0 VBCSCompiler; waiting
+  gate: load 12.53, foreign:  waiting
+  gate: load 11.19, foreign:  waiting
+  gate: load 11.54, foreign: 114.0  dotnet; waiting
+  gate: load 9.16, foreign:  waiting
+  gate: load 9.00, foreign:  waiting
+  gate: load 7.72, foreign:  waiting
+  gate: load 9.06, foreign: 735.9 VBCSCompiler; waiting
+  gate: load 16.84, foreign:  waiting
+  gate: load 13.65, foreign: 105.8 other-test-host; waiting
+  gate: load 11.21, foreign: 105.4 other-test-host;90.3 MSBuild; waiting
+  gate: load 8.76, foreign:  waiting
+  gate: load 6.22, foreign:  waiting
+2026-12-08 20:16:07 START compare r1 TickerQ latency load1=5.50
+2026-12-08 20:16:54 END   compare r1 TickerQ latency rc=0 load1=6.01 during=5.26-6.69
+EXCLUDED compare r1 TickerQ latency: foreign process during the run: 86.1 dotnet 86.8 dotnet 
+  gate: load 6.01, foreign:  waiting
+  gate: load 5.96, foreign:  waiting
+  gate: load 6.05, foreign:  waiting
+2026-12-08 20:18:17 START compare r1 TickerQ latency load1=5.77
+2026-12-08 20:18:43 END   compare r1 TickerQ latency rc=0 load1=6.13 during=5.56-6.23
+  gate: load 6.13, foreign:  waiting
+2026-12-08 20:19:11 START compare r2 Hangfire enqueue load1=6.80
+2026-12-08 20:19:20 END   compare r2 Hangfire enqueue rc=0 load1=7.01 during=6.49-7.01
+  gate: load 7.01, foreign:  waiting
+2026-12-08 20:19:48 START compare r2 Hangfire latency load1=7.44
+2026-12-08 20:20:07 END   compare r2 Hangfire latency rc=0 load1=6.69 during=6.69-7.44
+  gate: load 6.69, foreign:  waiting
+2026-12-08 20:20:34 START compare r2 Quartz.NET enqueue load1=5.19
+2026-12-08 20:21:08 END   compare r2 Quartz.NET enqueue rc=0 load1=5.86 during=5.18-6.72
+  gate: load 5.86, foreign:  waiting
+2026-12-08 20:21:36 START compare r2 Quartz.NET latency load1=5.60
+2026-12-08 20:21:54 END   compare r2 Quartz.NET latency rc=0 load1=5.80 during=5.31-5.87
+  gate: load 5.80, foreign:  waiting
+2026-12-08 20:22:22 START compare r2 TickerQ enqueue load1=4.59
+2026-12-08 20:23:20 END   compare r2 TickerQ enqueue rc=0 load1=3.20 during=3.07-4.59
+EXCLUDED compare r2 TickerQ enqueue: foreign process during the run: 83.3 dotnet 
+  gate: load 3.20, foreign:  waiting
+2026-12-08 20:23:48 START compare r2 TickerQ enqueue load1=2.84
+2026-12-08 20:23:58 END   compare r2 TickerQ enqueue rc=0 load1=2.79 during=2.69-2.84
+  gate: load 2.79, foreign:  waiting
+  gate: load 3.98, foreign:  waiting
+  gate: load 3.46, foreign:  waiting
+2026-12-08 20:25:03 START compare r2 TickerQ latency load1=3.59
+2026-12-08 20:25:28 END   compare r2 TickerQ latency rc=0 load1=16.02 during=3.59-16.98
+EXCLUDED compare r2 TickerQ latency: foreign process during the run: 111.4 other-test-host2E 142.1 dotnet 156.8 VBCSCompiler 80.8 dotnet 85.8 node 99.0 node 
+  gate: load 16.02, foreign:  waiting
+  gate: load 14.60, foreign:  waiting
+  gate: load 10.75, foreign:  waiting
+  gate: load 8.49, foreign:  waiting
+  gate: load 7.86, foreign:  waiting
+  gate: load 9.12, foreign:  waiting
+  gate: load 10.00, foreign: 109.3 other-test-host; waiting
+  gate: load 11.64, foreign:  waiting
+  gate: load 9.63, foreign:  waiting
+  gate: load 10.54, foreign:  waiting
+  gate: load 9.18, foreign:  waiting
+  gate: load 11.38, foreign:  waiting
+  gate: load 15.52, foreign: 97.5  dotnet;96.6  dotnet; waiting
+  gate: load 13.37, foreign:  waiting
+  gate: load 9.55, foreign:  waiting
+  gate: load 7.07, foreign: 102.5 other-test-host; waiting
+  gate: load 6.20, foreign:  waiting
+2026-12-08 20:34:12 START compare r2 TickerQ latency load1=6.06
+2026-12-08 20:34:36 END   compare r2 TickerQ latency rc=0 load1=6.18 during=6.06-6.77
+EXCLUDED compare r2 TickerQ latency: foreign process during the run: 80.6 dotnet 89.4 dotnet 
+  gate: load 6.18, foreign: 91.5  npm ci; waiting
+  gate: load 4.80, foreign:  waiting
+  gate: load 7.22, foreign:  waiting
+2026-12-08 20:36:06 START compare r2 TickerQ latency load1=5.44
+2026-12-08 20:36:35 END   compare r2 TickerQ latency rc=0 load1=5.50 during=4.72-5.89
+EXCLUDED compare r2 TickerQ latency: foreign process during the run: 108.6 dotnet 86.9 dotnet 90.6 node 
+  gate: load 5.50, foreign:  waiting
+2026-12-08 20:37:03 START compare r2 TickerQ latency load1=5.60
+2026-12-08 20:37:27 END   compare r2 TickerQ latency rc=0 load1=6.19 during=5.56-6.19
+  gate: load 6.19, foreign:  waiting
+2026-12-08 20:37:55 START compare r2 Cronlyn enqueue load1=6.13
+2026-12-08 20:38:00 END   compare r2 Cronlyn enqueue rc=0 load1=6.04 during=6.04-6.13
+  gate: load 6.04, foreign:  waiting
+  gate: load 7.07, foreign:  waiting
+2026-12-08 20:38:50 START compare r2 Cronlyn latency load1=6.25
+2026-12-08 20:39:09 END   compare r2 Cronlyn latency rc=0 load1=6.75 during=5.59-6.75
+  gate: load 6.75, foreign:  waiting
+  gate: load 5.75, foreign:  waiting
+  gate: load 6.61, foreign:  waiting
+  gate: load 7.00, foreign:  waiting
+2026-12-08 20:41:01 START compare r3 Quartz.NET enqueue load1=6.64
+2026-12-08 20:41:38 END   compare r3 Quartz.NET enqueue rc=0 load1=7.22 during=6.64-8.19
+EXCLUDED compare r3 Quartz.NET enqueue: foreign process during the run: 117.7 (dotnet) 122.1 dotnet 85.5 backupd 86.3 dotnet 96.9 dotnet 99.9 dotnet 
+  gate: load 7.22, foreign:  waiting
+  gate: load 7.05, foreign:  waiting
+2026-12-08 20:42:22 START compare r3 Quartz.NET enqueue load1=7.39
+2026-12-08 20:42:58 END   compare r3 Quartz.NET enqueue rc=0 load1=6.54 during=6.68-8.16
+EXCLUDED compare r3 Quartz.NET enqueue: foreign process during the run: 81.7 other-test-host 83.0 other-test-host 
+  gate: load 6.54, foreign:  waiting
+  gate: load 6.83, foreign:  waiting
+  gate: load 6.21, foreign: 90.0 other-test-host; waiting
+2026-12-08 20:44:31 START compare r3 Quartz.NET enqueue load1=6.82
+2026-12-08 20:45:09 END   compare r3 Quartz.NET enqueue rc=0 load1=11.62 during=6.77-11.62
+EXCLUDED compare r3 Quartz.NET enqueue: foreign process during the run: 82.5 VBCSCompiler 
+  gate: load 11.62, foreign:  waiting
+  gate: load 11.58, foreign:  waiting
+  gate: load 10.70, foreign:  waiting
+  gate: load 7.88, foreign:  waiting
+  gate: load 8.23, foreign: 295.2 other-test-host; waiting
+  gate: load 7.48, foreign:  waiting
+  gate: load 8.06, foreign:  waiting
+  gate: load 6.78, foreign:  waiting
+2026-12-08 20:49:05 START compare r3 Quartz.NET enqueue load1=6.12
+2026-12-08 20:49:40 END   compare r3 Quartz.NET enqueue rc=0 load1=6.94 during=6.12-6.94
+EXCLUDED compare r3 Quartz.NET enqueue: foreign process during the run: 104.0 other-test-host 83.8 backupd 
+  gate: load 6.94, foreign:  waiting
+2026-12-08 20:50:08 START compare r3 Quartz.NET enqueue load1=7.25
+2026-12-08 20:50:52 END   compare r3 Quartz.NET enqueue rc=0 load1=9.33 during=6.34-9.33
+EXCLUDED compare r3 Quartz.NET enqueue: foreign process during the run: 122.1 dotnet 641.0 VBCSCompiler 
+  gate: load 9.33, foreign:  waiting
+  gate: load 7.62, foreign:  waiting
+  gate: load 6.81, foreign:  waiting
+  gate: load 14.22, foreign: 97.0  dotnet; waiting
+  gate: load 11.50, foreign:  waiting
+  gate: load 8.22, foreign:  waiting
+2026-12-08 20:53:58 START compare r3 Quartz.NET enqueue load1=6.42
+2026-12-08 20:54:34 END   compare r3 Quartz.NET enqueue rc=0 load1=7.52 during=6.30-7.52
+EXCLUDED compare r3 Quartz.NET enqueue: foreign process during the run: 360.5 VBCSCompiler 82.1 backupd 84.4 backupd 
+  gate: load 7.52, foreign:  waiting
+  gate: load 6.50, foreign: 100.9 MSBuild; waiting
+  gate: load 9.05, foreign:  waiting
+  gate: load 8.56, foreign: 102.6 other-test-host; waiting
+  gate: load 6.68, foreign: 364.5 other-test-host; waiting
+  gate: load 5.97, foreign:  waiting
+  gate: load 6.68, foreign:  waiting
+  gate: load 12.72, foreign:  waiting
+  gate: load 9.56, foreign:  waiting
+  gate: load 8.25, foreign:  waiting
+  gate: load 8.64, foreign:  waiting
+  gate: load 9.86, foreign:  waiting
+  gate: load 8.48, foreign:  waiting
+  gate: load 9.80, foreign:  waiting
+  gate: load 7.85, foreign:  waiting
+  gate: load 6.43, foreign:  waiting
+  gate: load 8.17, foreign:  waiting
+  gate: load 7.82, foreign:  waiting
+  gate: load 10.89, foreign: 101.6 MSBuild; waiting
+  gate: load 9.75, foreign:  waiting
+  gate: load 7.33, foreign:  waiting
+  gate: load 6.33, foreign:  waiting
+2026-12-08 21:05:28 START compare r3 Quartz.NET enqueue load1=6.33
+2026-12-08 21:06:15 END   compare r3 Quartz.NET enqueue rc=0 load1=15.06 during=6.11-16.47
+EXCLUDED compare r3 Quartz.NET enqueue: foreign process during the run: 101.5 other-test-host 115.1 dotnet 394.8 VBCSCompiler 80.5 MSBuild 91.8 dotnet 92.1 MSBuild 
+  gate: load 15.06, foreign:  waiting
+  gate: load 12.01, foreign:  waiting
+  gate: load 8.80, foreign: 99.6 node;89.7 Google Chrome Helper (Aperitif Renderer); waiting
+  gate: load 7.77, foreign: 128.5 Google Chrome Helper (Aperitif Renderer); waiting
+2026-12-08 21:08:19 START compare r3 Quartz.NET enqueue load1=6.30
+2026-12-08 21:08:56 END   compare r3 Quartz.NET enqueue rc=0 load1=5.49 during=5.49-6.30
+EXCLUDED compare r3 Quartz.NET enqueue: foreign process during the run: 165.9 VBCSCompiler 306.7 other-test-host 350.9 VBCSCompiler 
+  gate: load 5.49, foreign: 122.7 other-test-host; waiting
+  gate: load 15.27, foreign:  waiting
+  gate: load 10.66, foreign:  waiting
+  gate: load 7.78, foreign:  waiting
+  gate: load 9.74, foreign:  waiting
+  gate: load 7.04, foreign:  waiting
+2026-12-08 21:11:46 START compare r3 Quartz.NET enqueue load1=6.01
+2026-12-08 21:12:24 END   compare r3 Quartz.NET enqueue rc=0 load1=7.06 during=5.77-7.79
+EXCLUDED compare r3 Quartz.NET enqueue: foreign process during the run: 216.8 other-test-host 441.7 VBCSCompiler 84.0 dotnet 85.5 dotnet 
+  gate: load 7.06, foreign:  waiting
+  gate: load 7.47, foreign:  waiting
+  gate: load 13.09, foreign:  waiting
+  gate: load 10.47, foreign:  waiting
+  gate: load 15.12, foreign:  waiting
+  gate: load 14.94, foreign:  waiting
+  gate: load 10.15, foreign:  waiting
+  gate: load 9.38, foreign:  waiting
+  gate: load 8.08, foreign:  waiting
+2026-12-08 21:17:02 START compare r3 Quartz.NET enqueue load1=5.95
+2026-12-08 21:17:37 END   compare r3 Quartz.NET enqueue rc=0 load1=7.95 during=5.88-7.95
+  gate: load 7.95, foreign:  waiting
+  gate: load 8.11, foreign:  waiting
+  gate: load 9.59, foreign:  waiting
+  gate: load 7.50, foreign:  waiting
+  gate: load 6.97, foreign:  waiting
+  gate: load 5.24, foreign:  waiting
+2026-12-08 21:20:18 START compare r3 Quartz.NET latency load1=5.30
+2026-12-08 21:20:38 END   compare r3 Quartz.NET latency rc=0 load1=5.55 during=4.71-5.55
+  gate: load 5.55, foreign:  waiting
+  gate: load 5.58, foreign:  waiting
+  gate: load 4.45, foreign:  waiting
+2026-12-08 21:21:43 START compare r3 TickerQ enqueue load1=4.45
+2026-12-08 21:21:50 END   compare r3 TickerQ enqueue rc=0 load1=4.75 during=4.45-4.81
+EXCLUDED compare r3 TickerQ enqueue: foreign process during the run: 109.3 node 110.7 node 82.5 dotnet 
+  gate: load 4.75, foreign:  waiting
+  gate: load 5.37, foreign:  waiting
+2026-12-08 21:22:25 START compare r3 TickerQ enqueue load1=5.42
+2026-12-08 21:22:31 END   compare r3 TickerQ enqueue rc=0 load1=5.23 during=5.23-5.42
+EXCLUDED compare r3 TickerQ enqueue: foreign process during the run: 446.7 dotnet 
+  gate: load 5.23, foreign:  waiting
+2026-12-08 21:22:59 START compare r3 TickerQ enqueue load1=3.95
+2026-12-08 21:23:06 END   compare r3 TickerQ enqueue rc=0 load1=4.03 during=3.95-4.03
+EXCLUDED compare r3 TickerQ enqueue: foreign process during the run: 366.1 dotnet 
+  gate: load 4.03, foreign:  waiting
+  gate: load 3.00, foreign:  waiting
+2026-12-08 21:23:59 START compare r3 TickerQ enqueue load1=3.12
+2026-12-08 21:24:11 END   compare r3 TickerQ enqueue rc=0 load1=3.36 during=3.12-3.47
+  gate: load 3.36, foreign:  waiting
+  gate: load 4.78, foreign:  waiting
+2026-12-08 21:25:04 START compare r3 TickerQ latency load1=4.19
+2026-12-08 21:25:24 END   compare r3 TickerQ latency rc=0 load1=5.31 during=4.00-5.31
+EXCLUDED compare r3 TickerQ latency: foreign process during the run: 105.5 dotnet 115.4 dotnet 85.9 node 
+  gate: load 5.31, foreign:  waiting
+  gate: load 5.38, foreign:  waiting
+2026-12-08 21:25:58 START compare r3 TickerQ latency load1=5.38
+2026-12-08 21:26:18 END   compare r3 TickerQ latency rc=0 load1=5.42 during=4.85-5.42
+EXCLUDED compare r3 TickerQ latency: foreign process during the run: 104.5 dotnet 
+  gate: load 5.42, foreign:  waiting
+  gate: load 6.52, foreign:  waiting
+2026-12-08 21:27:01 START compare r3 TickerQ latency load1=6.15
+2026-12-08 21:27:21 END   compare r3 TickerQ latency rc=0 load1=5.57 during=5.57-6.22
+EXCLUDED compare r3 TickerQ latency: foreign process during the run: 100.7 dotnet 
+  gate: load 5.57, foreign:  waiting
+2026-12-08 21:27:49 START compare r3 TickerQ latency load1=4.33
+2026-12-08 21:28:10 END   compare r3 TickerQ latency rc=0 load1=3.66 during=3.89-4.33
+EXCLUDED compare r3 TickerQ latency: foreign process during the run: 80.0 dotnet 
+  gate: load 3.66, foreign:  waiting
+2026-12-08 21:28:38 START compare r3 TickerQ latency load1=3.00
+2026-12-08 21:28:58 END   compare r3 TickerQ latency rc=0 load1=3.97 during=3.00-3.97
+  gate: load 3.97, foreign:  waiting
+  gate: load 5.52, foreign: 98.3  dotnet; waiting
+2026-12-08 21:30:00 START compare r3 Cronlyn enqueue load1=4.14
+2026-12-08 21:30:06 END   compare r3 Cronlyn enqueue rc=0 load1=4.05 during=4.14-4.14
+  gate: load 4.05, foreign:  waiting
+2026-12-08 21:30:33 START compare r3 Cronlyn latency load1=4.16
+2026-12-08 21:30:52 END   compare r3 Cronlyn latency rc=0 load1=7.28 during=4.16-7.83
+  gate: load 7.28, foreign:  waiting
+  gate: load 7.69, foreign: 177.3 other-test-host; waiting
+  gate: load 7.06, foreign:  waiting
+  gate: load 5.61, foreign:  waiting
+2026-12-08 21:32:34 START compare r3 Hangfire enqueue load1=6.45
+2026-12-08 21:32:43 END   compare r3 Hangfire enqueue rc=0 load1=6.24 during=6.09-6.45
+  gate: load 6.24, foreign:  waiting
+2026-12-08 21:33:11 START compare r3 Hangfire latency load1=4.76
+2026-12-08 21:33:31 END   compare r3 Hangfire latency rc=0 load1=6.66 during=4.54-6.66
+EXCLUDED compare r3 Hangfire latency: foreign process during the run: 81.0 node 
+  gate: load 6.66, foreign:  waiting
+  gate: load 5.98, foreign:  waiting
+2026-12-08 21:34:14 START compare r3 Hangfire latency load1=6.56
+2026-12-08 21:34:34 END   compare r3 Hangfire latency rc=0 load1=6.83 during=5.69-6.83
+EXCLUDED compare r3 Hangfire latency: foreign process during the run: 129.5 Google Chrome Helper (Aperitif Renderer) 
+  gate: load 6.83, foreign:  waiting
+  gate: load 10.11, foreign:  waiting
+  gate: load 9.60, foreign:  waiting
+  gate: load 9.49, foreign:  waiting
+  gate: load 7.43, foreign:  waiting
+2026-12-08 21:36:59 START compare r3 Hangfire latency load1=6.80
+2026-12-08 21:37:19 END   compare r3 Hangfire latency rc=0 load1=5.60 during=5.60-6.80
+  gate: load 5.60, foreign:  waiting
+  gate: load 5.07, foreign:  waiting
+2026-12-08 21:38:18 START compare r4 TickerQ enqueue load1=4.80
+2026-12-08 21:38:24 END   compare r4 TickerQ enqueue rc=0 load1=4.73 during=4.73-4.80
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 448.3 dotnet 
+  gate: load 4.91, foreign:  waiting
+2026-12-08 21:38:52 START compare r4 TickerQ enqueue load1=4.91
+2026-12-08 21:38:59 END   compare r4 TickerQ enqueue rc=0 load1=5.08 during=4.91-5.08
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 465.6 dotnet 
+  gate: load 5.08, foreign:  waiting
+2026-12-08 21:39:27 START compare r4 TickerQ enqueue load1=4.59
+2026-12-08 21:39:33 END   compare r4 TickerQ enqueue rc=0 load1=4.46 during=4.46-4.59
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 514.0 dotnet 
+  gate: load 4.46, foreign:  waiting
+2026-12-08 21:40:01 START compare r4 TickerQ enqueue load1=5.16
+2026-12-08 21:40:07 END   compare r4 TickerQ enqueue rc=0 load1=5.07 during=5.07-5.16
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 171.7 dotnet 
+  gate: load 5.07, foreign:  waiting
+2026-12-08 21:40:35 START compare r4 TickerQ enqueue load1=4.43
+2026-12-08 21:40:41 END   compare r4 TickerQ enqueue rc=0 load1=4.32 during=4.32-4.43
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 498.0 dotnet 
+  gate: load 4.32, foreign:  waiting
+2026-12-08 21:41:09 START compare r4 TickerQ enqueue load1=4.11
+2026-12-08 21:41:16 END   compare r4 TickerQ enqueue rc=0 load1=4.10 during=3.94-4.11
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 343.3 dotnet 
+  gate: load 4.10, foreign:  waiting
+2026-12-08 21:41:44 START compare r4 TickerQ enqueue load1=3.70
+2026-12-08 21:41:50 END   compare r4 TickerQ enqueue rc=0 load1=4.85 during=3.70-4.85
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 462.9 dotnet 
+  gate: load 4.85, foreign:  waiting
+2026-12-08 21:42:18 START compare r4 TickerQ enqueue load1=4.23
+2026-12-08 21:42:25 END   compare r4 TickerQ enqueue rc=0 load1=4.85 during=4.23-4.85
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 469.3 dotnet 
+  gate: load 4.79, foreign:  waiting
+2026-12-08 21:42:53 START compare r4 TickerQ enqueue load1=5.42
+2026-12-08 21:42:59 END   compare r4 TickerQ enqueue rc=0 load1=5.46 during=5.42-5.46
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 421.2 dotnet 
+  gate: load 5.46, foreign:  waiting
+  gate: load 4.46, foreign: 97.7  zsh; waiting
+  gate: load 4.15, foreign: 99.6  zsh; waiting
+  gate: load 5.51, foreign: 98.1  zsh; waiting
+  gate: load 8.74, foreign: 98.8  zsh; waiting
+  gate: load 7.04, foreign: 99.3  zsh; waiting
+  gate: load 7.44, foreign: 100.0  zsh; waiting
+  gate: load 5.70, foreign: 98.4  zsh; waiting
+  gate: load 4.34, foreign: 95.8  zsh; waiting
+  gate: load 6.89, foreign: 100.0  zsh; waiting
+  gate: load 8.11, foreign: 98.7  zsh; waiting
+  gate: load 6.44, foreign: 99.2  zsh; waiting
+  gate: load 4.98, foreign: 100.0 other-test-host;100.0  zsh; waiting
+  gate: load 4.06, foreign: 98.7  zsh; waiting
+  gate: load 4.51, foreign: 100.0  zsh; waiting
+  gate: load 6.43, foreign: 100.0  zsh; waiting
+  gate: load 6.60, foreign: 99.6  zsh; waiting
+  gate: load 26.05, foreign: 144.7 other-test-host;95.5  zsh; waiting
+  gate: load 32.25, foreign: 96.8  zsh; waiting
+  gate: load 66.20, foreign: 94.9  zsh; waiting
+  gate: load 122.02, foreign: 92.7  zsh; waiting
+  gate: load 149.40, foreign: 96.2  zsh; waiting
+  gate: load 169.13, foreign: 95.9  zsh; waiting
+  gate: load 196.52, foreign: 94.0  zsh; waiting
+  gate: load 219.47, foreign:  waiting
+  gate: load 255.98, foreign: 100.0  zsh; waiting
+  gate: load 261.65, foreign: 99.3  zsh; waiting
+  gate: load 251.58, foreign: 80.8 other-test-host;90.2  zsh; waiting
+  gate: load 248.73, foreign: 142.1 other-test-host;98.4  zsh; waiting
+  gate: load 283.40, foreign: 92.7  zsh; waiting
+  gate: load 287.71, foreign: 99.1  zsh; waiting
+  gate: load 274.51, foreign: 110.6 other-test-host;100.0  zsh; waiting
+  gate: load 284.21, foreign: 97.4  zsh; waiting
+  gate: load 289.41, foreign: 98.9  zsh; waiting
+  gate: load 243.96, foreign: 98.5  zsh; waiting
+  gate: load 237.32, foreign: 97.5  zsh; waiting
+  gate: load 253.70, foreign: 98.7  zsh; waiting
+  gate: load 279.47, foreign: 97.0  zsh; waiting
+  gate: load 296.90, foreign: 93.7  zsh; waiting
+  gate: load 310.53, foreign: 94.5  zsh; waiting
+  gate: load 319.95, foreign:  waiting
+  gate: load 312.01, foreign: 98.7  zsh; waiting
+  gate: load 318.88, foreign: 99.7  zsh; waiting
+  gate: load 325.32, foreign: 96.4  zsh; waiting
+  gate: load 322.12, foreign: 97.8  zsh; waiting
+  gate: load 338.99, foreign: 100.0  zsh; waiting
+  gate: load 345.23, foreign: 93.2  zsh; waiting
+  gate: load 351.51, foreign: 97.5  zsh; waiting
+  gate: load 303.35, foreign: 97.1  zsh; waiting
+  gate: load 195.66, foreign: 99.3  zsh; waiting
+  gate: load 121.03, foreign: 157.2 other-test-host;99.8  dotnet;98.1  zsh; waiting
+  gate: load 84.38, foreign: 96.0  zsh; waiting
+  gate: load 56.35, foreign: 99.7  zsh; waiting
+  gate: load 37.19, foreign: 96.9  zsh; waiting
+  gate: load 24.23, foreign: 99.3  zsh; waiting
+  gate: load 17.05, foreign: 99.6 ANECompilerService;98.4  zsh; waiting
+  gate: load 11.86, foreign: 100.0 ANECompilerService;98.7  zsh; waiting
+  gate: load 9.47, foreign: 99.4  zsh; waiting
+  gate: load 7.09, foreign: 98.9  zsh; waiting
+  gate: load 5.52, foreign: 100.0  zsh; waiting
+  gate: load 5.38, foreign: 99.4  zsh; waiting
+  gate: load 6.01, foreign: 221.9 other-test-host;100.0  zsh; waiting
+  gate: load 6.89, foreign: 86.3  zsh; waiting
+  gate: load 10.17, foreign: 99.6  zsh; waiting
+  gate: load 7.49, foreign: 96.7  zsh; waiting
+  gate: load 13.08, foreign: 100.0  zsh; waiting
+  gate: load 13.98, foreign: 100.0  zsh; waiting
+  gate: load 12.02, foreign: 100.0  zsh; waiting
+  gate: load 8.96, foreign: 99.3  zsh; waiting
+  gate: load 8.33, foreign: 99.7  zsh; waiting
+  gate: load 7.57, foreign: 100.0  zsh; waiting
+  gate: load 8.41, foreign: 100.0  zsh; waiting
+  gate: load 7.81, foreign: 98.2  zsh; waiting
+  gate: load 6.73, foreign: 100.0  zsh; waiting
+  gate: load 7.37, foreign: 99.4  zsh; waiting
+  gate: load 6.31, foreign: 99.0  zsh; waiting
+  gate: load 6.39, foreign: 99.1  zsh; waiting
+  gate: load 5.09, foreign: 99.9  zsh; waiting
+  gate: load 6.31, foreign: 100.0  zsh; waiting
+  gate: load 4.94, foreign: 100.0  zsh; waiting
+  gate: load 5.05, foreign: 100.0  zsh; waiting
+  gate: load 5.38, foreign: 100.0  zsh; waiting
+  gate: load 4.97, foreign: 99.0  zsh; waiting
+  gate: load 6.30, foreign: 100.0  zsh; waiting
+  gate: load 5.74, foreign: 100.0  zsh; waiting
+  gate: load 8.59, foreign: 99.4  zsh; waiting
+  gate: load 8.23, foreign: 99.6  zsh; waiting
+  gate: load 7.16, foreign: 99.7  zsh; waiting
+  gate: load 7.10, foreign: 100.0  zsh; waiting
+  gate: load 5.49, foreign: 99.6  zsh; waiting
+  gate: load 5.13, foreign: 99.7  zsh; waiting
+  gate: load 6.02, foreign: 98.6  zsh; waiting
+  gate: load 6.21, foreign: 98.8  zsh; waiting
+  gate: load 5.22, foreign: 100.0  zsh; waiting
+  gate: load 4.96, foreign: 99.6  zsh; waiting
+  gate: load 4.99, foreign: 143.4 VBCSCompiler;97.6  zsh; waiting
+  gate: load 16.67, foreign: 98.1  zsh; waiting
+  gate: load 14.61, foreign: 98.5 VBCSCompiler;99.0  zsh; waiting
+  gate: load 11.41, foreign: 97.6  zsh; waiting
+  gate: load 8.02, foreign: 98.6  zsh; waiting
+  gate: load 5.95, foreign: 98.8  zsh; waiting
+  gate: load 4.59, foreign: 99.9  zsh; waiting
+  gate: load 3.72, foreign: 100.0  zsh; waiting
+  gate: load 3.60, foreign: 98.4  zsh; waiting
+  gate: load 3.33, foreign: 97.5  zsh; waiting
+  gate: load 4.27, foreign: 99.3  zsh; waiting
+  gate: load 4.23, foreign: 99.1  zsh; waiting
+supervisor: restart with driver3 (ignores orphaned zsh pid 95187, 1 of 10 cores), resume at compare r4 TickerQ latency
+  gate: load 9.00, foreign:  waiting
+supervisor: correction, resume at compare r4 TickerQ enqueue (it was excluded)
+  gate: load 8.75, foreign:  waiting
+  gate: load 6.76, foreign:  waiting
+  gate: load 4.85, foreign:  waiting
+2026-12-08 22:42:58 START compare r4 TickerQ enqueue load1=4.71
+2026-12-08 22:43:21 END   compare r4 TickerQ enqueue rc=0 load1=4.13 during=4.13-4.71
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 200.2 VBCSCompiler 340.7 dotnet 
+  gate: load 4.13, foreign:  waiting
+2026-12-08 22:43:49 START compare r4 TickerQ enqueue load1=4.57
+2026-12-08 22:43:59 END   compare r4 TickerQ enqueue rc=0 load1=8.17 during=4.52-8.17
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 476.4 VBCSCompiler 490.7 VBCSCompiler 
+  gate: load 8.17, foreign: 98.2 node; waiting
+  gate: load 6.47, foreign:  waiting
+  gate: load 7.99, foreign: 121.4 VBCSCompiler; waiting
+  gate: load 6.00, foreign:  waiting
+2026-12-08 22:45:56 START compare r4 TickerQ enqueue load1=5.54
+2026-12-08 22:46:04 END   compare r4 TickerQ enqueue rc=0 load1=5.30 during=5.30-5.54
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 115.5 dotnet 
+  gate: load 5.30, foreign:  waiting
+2026-12-08 22:46:32 START compare r4 TickerQ enqueue load1=5.06
+2026-12-08 22:46:38 END   compare r4 TickerQ enqueue rc=0 load1=4.89 during=4.89-5.06
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 426.4 dotnet 
+  gate: load 4.89, foreign:  waiting
+  gate: load 4.75, foreign:  waiting
+2026-12-08 22:47:28 START compare r4 TickerQ enqueue load1=4.62
+2026-12-08 22:47:35 END   compare r4 TickerQ enqueue rc=0 load1=4.81 during=4.62-4.81
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 337.0 dotnet 
+  gate: load 4.81, foreign:  waiting
+  gate: load 6.42, foreign:  waiting
+2026-12-08 22:48:33 START compare r4 TickerQ enqueue load1=5.23
+2026-12-08 22:48:40 END   compare r4 TickerQ enqueue rc=0 load1=4.98 during=4.98-5.23
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 432.6 dotnet 
+  gate: load 4.98, foreign:  waiting
+  gate: load 5.41, foreign:  waiting
+2026-12-08 22:49:26 START compare r4 TickerQ enqueue load1=4.65
+2026-12-08 22:49:33 END   compare r4 TickerQ enqueue rc=0 load1=5.17 during=4.65-5.17
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 457.5 dotnet 
+  gate: load 5.17, foreign:  waiting
+2026-12-08 22:50:00 START compare r4 TickerQ enqueue load1=4.31
+2026-12-08 22:50:07 END   compare r4 TickerQ enqueue rc=0 load1=5.30 during=4.29-4.31
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 456.0 dotnet 
+  gate: load 5.30, foreign:  waiting
+2026-12-08 22:50:35 START compare r4 TickerQ enqueue load1=4.58
+2026-12-08 22:50:41 END   compare r4 TickerQ enqueue rc=0 load1=4.61 during=4.58-4.61
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 393.8 dotnet 
+  gate: load 4.61, foreign:  waiting
+  gate: load 4.95, foreign:  waiting
+2026-12-08 22:51:28 START compare r4 TickerQ enqueue load1=4.96
+2026-12-08 22:51:34 END   compare r4 TickerQ enqueue rc=0 load1=4.81 during=4.81-4.96
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 381.6 dotnet 
+  gate: load 4.81, foreign:  waiting
+  gate: load 5.08, foreign:  waiting
+2026-12-08 22:52:24 START compare r4 TickerQ enqueue load1=5.68
+2026-12-08 22:52:30 END   compare r4 TickerQ enqueue rc=0 load1=6.19 during=5.68-6.19
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 419.4 dotnet 
+  gate: load 6.19, foreign:  waiting
+2026-12-08 22:52:58 START compare r4 TickerQ enqueue load1=6.16
+2026-12-08 22:53:05 END   compare r4 TickerQ enqueue rc=0 load1=6.23 during=6.16-6.23
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 373.1 dotnet 
+  gate: load 6.23, foreign:  waiting
+  gate: load 5.71, foreign: 101.5  dotnet; waiting
+  gate: load 5.27, foreign:  waiting
+  gate: load 5.48, foreign:  waiting
+  gate: load 4.21, foreign:  waiting
+  gate: load 4.30, foreign:  waiting
+2026-12-08 22:55:58 START compare r4 TickerQ enqueue load1=4.22
+2026-12-08 22:56:05 END   compare r4 TickerQ enqueue rc=0 load1=4.92 during=4.22-4.92
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 340.7 dotnet 
+  gate: load 4.92, foreign:  waiting
+2026-12-08 22:56:32 START compare r4 TickerQ enqueue load1=4.28
+2026-12-08 22:56:39 END   compare r4 TickerQ enqueue rc=0 load1=4.50 during=4.28-4.50
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 450.2 dotnet 
+  gate: load 4.50, foreign:  waiting
+2026-12-08 22:57:07 START compare r4 TickerQ enqueue load1=4.67
+2026-12-08 22:57:13 END   compare r4 TickerQ enqueue rc=0 load1=4.73 during=4.54-4.73
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 424.8 dotnet 
+  gate: load 4.73, foreign:  waiting
+  gate: load 4.51, foreign: 103.0 other-test-host; waiting
+  gate: load 5.92, foreign: 88.0 other-test-host; waiting
+  gate: load 4.65, foreign:  waiting
+2026-12-08 22:58:49 START compare r4 TickerQ enqueue load1=4.84
+2026-12-08 22:58:59 END   compare r4 TickerQ enqueue rc=0 load1=4.87 during=4.77-4.87
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 90.6 dotnet 
+  gate: load 4.87, foreign:  waiting
+2026-12-08 22:59:27 START compare r4 TickerQ enqueue load1=5.46
+2026-12-08 22:59:34 END   compare r4 TickerQ enqueue rc=0 load1=5.38 during=5.38-5.50
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 106.0 node 116.0 dotnet 
+  gate: load 5.38, foreign:  waiting
+2026-12-08 23:00:02 START compare r4 TickerQ enqueue load1=6.33
+2026-12-08 23:00:10 END   compare r4 TickerQ enqueue rc=0 load1=7.11 during=6.33-7.11
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 130.0 VBCSCompiler 130.3 VBCSCompiler 349.8 dotnet 84.2 MSBuild 86.8 dotnet 
+  gate: load 7.11, foreign: 119.2 VBCSCompiler; waiting
+  gate: load 16.37, foreign:  waiting
+  gate: load 14.24, foreign: 725.0 VBCSCompiler; waiting
+  gate: load 17.22, foreign: 98.7 VBCSCompiler; waiting
+  gate: load 11.90, foreign:  waiting
+  gate: load 9.43, foreign:  waiting
+  gate: load 9.37, foreign:  waiting
+  gate: load 7.17, foreign:  waiting
+2026-12-08 23:04:14 START compare r4 TickerQ enqueue load1=5.23
+2026-12-08 23:04:21 END   compare r4 TickerQ enqueue rc=0 load1=5.14 during=5.14-5.23
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 417.0 dotnet 
+  gate: load 5.14, foreign:  waiting
+2026-12-08 23:04:49 START compare r4 TickerQ enqueue load1=5.06
+2026-12-08 23:04:55 END   compare r4 TickerQ enqueue rc=0 load1=4.90 during=4.90-5.06
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 428.7 dotnet 
+  gate: load 4.90, foreign:  waiting
+  gate: load 6.38, foreign:  waiting
+  gate: load 16.66, foreign:  waiting
+  gate: load 25.11, foreign: 525.4 VBCSCompiler; waiting
+  gate: load 20.31, foreign:  waiting
+  gate: load 14.00, foreign:  waiting
+  gate: load 10.72, foreign:  waiting
+  gate: load 7.27, foreign:  waiting
+2026-12-08 23:08:57 START compare r4 TickerQ enqueue load1=5.60
+2026-12-08 23:09:10 END   compare r4 TickerQ enqueue rc=0 load1=5.21 during=5.21-5.71
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 245.5 dotnet 
+  gate: load 5.21, foreign:  waiting
+2026-12-08 23:09:38 START compare r4 TickerQ enqueue load1=5.67
+2026-12-08 23:09:49 END   compare r4 TickerQ enqueue rc=0 load1=5.27 during=5.27-5.67
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 347.0 dotnet 
+  gate: load 5.27, foreign:  waiting
+  gate: load 5.34, foreign: 108.2 backupd; waiting
+  gate: load 15.73, foreign: 677.4 VBCSCompiler; waiting
+  gate: load 14.60, foreign: 93.6 other-test-host; waiting
+  gate: load 11.81, foreign: 599.0 VBCSCompiler; waiting
+  gate: load 8.85, foreign: 289.4 other-test-host; waiting
+  gate: load 7.36, foreign:  waiting
+  gate: load 7.08, foreign:  waiting
+  gate: load 6.05, foreign: 116.0 backupd;99.8  dotnet; waiting
+  gate: load 8.33, foreign: 80.2 other-test-host;598.7 VBCSCompiler; waiting
+  gate: load 17.41, foreign:  waiting
+  gate: load 21.85, foreign: 117.8 other-test-host; waiting
+  gate: load 19.05, foreign: 297.1 other-test-host;96.3 other-test-host; waiting
+  gate: load 14.45, foreign:  waiting
+  gate: load 12.26, foreign:  waiting
+  gate: load 11.83, foreign:  waiting
+  gate: load 9.10, foreign:  waiting
+  gate: load 7.14, foreign:  waiting
+2026-12-08 23:18:53 START compare r4 TickerQ enqueue load1=6.02
+2026-12-08 23:19:10 END   compare r4 TickerQ enqueue rc=0 load1=6.71 during=5.64-6.71
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 141.2 VBCSCompiler 194.6 VBCSCompiler 247.8 VBCSCompiler 260.3 dotnet 602.3 VBCSCompiler 766.7 VBCSCompiler 87.9 node 
+  gate: load 6.71, foreign: 91.6 VBCSCompiler; waiting
+  gate: load 10.19, foreign: 112.2 other-test-host; waiting
+  gate: load 16.72, foreign: 810.4 VBCSCompiler; waiting
+  gate: load 18.33, foreign:  waiting
+  gate: load 14.03, foreign:  waiting
+  gate: load 15.23, foreign: 222.5 other-test-host; waiting
+  gate: load 11.32, foreign:  waiting
+  gate: load 10.12, foreign:  waiting
+  gate: load 9.00, foreign:  waiting
+  gate: load 6.58, foreign:  waiting
+  gate: load 6.20, foreign: 95.7 Google Chrome; waiting
+2026-12-08 23:24:49 START compare r4 TickerQ enqueue load1=5.42
+2026-12-08 23:24:59 END   compare r4 TickerQ enqueue rc=0 load1=5.53 during=5.15-5.42
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 106.2 dotnet 80.5 dotnet 
+  gate: load 5.53, foreign:  waiting
+  gate: load 7.53, foreign:  waiting
+  gate: load 7.10, foreign:  waiting
+2026-12-08 23:26:23 START compare r4 TickerQ enqueue load1=6.62
+2026-12-08 23:26:31 END   compare r4 TickerQ enqueue rc=0 load1=6.29 during=6.29-6.62
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 95.5 node 
+  gate: load 6.29, foreign:  waiting
+2026-12-08 23:26:58 START compare r4 TickerQ enqueue load1=7.36
+2026-12-08 23:27:06 END   compare r4 TickerQ enqueue rc=0 load1=7.57 during=7.36-7.57
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 237.1 dotnet 
+  gate: load 7.57, foreign:  waiting
+  gate: load 9.26, foreign: 103.4  dotnet; waiting
+  gate: load 7.31, foreign:  waiting
+2026-12-08 23:28:26 START compare r4 TickerQ enqueue load1=6.11
+2026-12-08 23:28:48 END   compare r4 TickerQ enqueue rc=0 load1=5.17 during=5.17-6.26
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 249.6 dotnet 
+  gate: load 5.17, foreign:  waiting
+  gate: load 4.23, foreign:  waiting
+  gate: load 4.55, foreign:  waiting
+  gate: load 8.08, foreign:  waiting
+  gate: load 11.22, foreign:  waiting
+  gate: load 8.26, foreign: 110.7 backupd; waiting
+  gate: load 6.59, foreign: 97.4 backupd; waiting
+  gate: load 6.06, foreign:  waiting
+  gate: load 6.33, foreign: 81.3 backupd; waiting
+  gate: load 7.24, foreign: 91.5 backupd; waiting
+  gate: load 6.45, foreign: 120.6 backupd; waiting
+  gate: load 6.39, foreign:  waiting
+  gate: load 5.38, foreign:  waiting
+  gate: load 6.80, foreign:  waiting
+  gate: load 6.52, foreign:  waiting
+  gate: load 7.09, foreign:  waiting
+  gate: load 8.28, foreign:  waiting
+  gate: load 12.25, foreign:  waiting
+  gate: load 11.72, foreign:  waiting
+  gate: load 8.41, foreign:  waiting
+  gate: load 7.92, foreign: 99.1 zsh; waiting
+  gate: load 7.56, foreign: 99.9 zsh; waiting
+  gate: load 6.78, foreign: 100.0 zsh; waiting
+  gate: load 8.89, foreign:  waiting
+  gate: load 15.10, foreign: 98.8 zsh;159.9 other-test-host; waiting
+  gate: load 12.18, foreign: 99.7 zsh; waiting
+  gate: load 10.03, foreign: 98.2 zsh; waiting
+  gate: load 7.74, foreign:  waiting
+  gate: load 6.36, foreign:  waiting
+  gate: load 5.47, foreign:  waiting
+2026-12-08 23:43:58 START compare r4 TickerQ enqueue load1=5.58
+2026-12-08 23:44:05 END   compare r4 TickerQ enqueue rc=0 load1=6.03 during=5.58-6.03
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 363.3 dotnet 
+  gate: load 6.03, foreign:  waiting
+2026-12-08 23:44:33 START compare r4 TickerQ enqueue load1=6.43
+2026-12-08 23:44:39 END   compare r4 TickerQ enqueue rc=0 load1=7.23 during=6.43-7.23
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 455.1 dotnet 
+  gate: load 7.23, foreign:  waiting
+2026-12-08 23:45:07 START compare r4 TickerQ enqueue load1=6.52
+2026-12-08 23:45:13 END   compare r4 TickerQ enqueue rc=0 load1=6.32 during=6.32-6.52
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 417.0 dotnet 
+  gate: load 6.32, foreign:  waiting
+  gate: load 6.92, foreign:  waiting
+2026-12-08 23:45:54 START compare r4 TickerQ enqueue load1=6.69
+2026-12-08 23:46:00 END   compare r4 TickerQ enqueue rc=0 load1=6.58 during=6.58-6.69
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 327.8 dotnet 
+  gate: load 6.58, foreign:  waiting
+2026-12-08 23:46:28 START compare r4 TickerQ enqueue load1=5.54
+2026-12-08 23:46:35 END   compare r4 TickerQ enqueue rc=0 load1=6.79 during=5.54-6.79
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 407.9 dotnet 
+  gate: load 6.79, foreign:  waiting
+2026-12-08 23:47:03 START compare r4 TickerQ enqueue load1=6.07
+2026-12-08 23:47:12 END   compare r4 TickerQ enqueue rc=0 load1=5.76 during=5.76-6.07
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 112.7 dotnet 267.5 dotnet 
+  gate: load 5.76, foreign: 113.6  dotnet; waiting
+  gate: load 8.21, foreign:  waiting
+2026-12-08 23:48:14 START compare r4 TickerQ enqueue load1=6.62
+2026-12-08 23:48:20 END   compare r4 TickerQ enqueue rc=0 load1=6.76 during=6.57-6.76
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 381.9 dotnet 
+  gate: load 6.76, foreign:  waiting
+  gate: load 7.06, foreign:  waiting
+  gate: load 7.27, foreign:  waiting
+2026-12-08 23:49:28 START compare r4 TickerQ enqueue load1=7.17
+2026-12-08 23:49:35 END   compare r4 TickerQ enqueue rc=0 load1=7.96 during=6.92-7.96
+EXCLUDED compare r4 TickerQ enqueue: foreign process during the run: 106.6 dotnet 330.5 dotnet 
+  gate: load 7.96, foreign: 100.6  dotnet; waiting
+  gate: load 6.63, foreign: 96.4  dotnet; waiting
+  gate: load 5.72, foreign:  waiting
+  gate: load 8.95, foreign:  waiting
+  gate: load 16.53, foreign: 492.6 other-test-host; waiting
+  gate: load 14.61, foreign: 365.2 other-test-host; waiting
+  gate: load 18.75, foreign: 318.4 other-test-host; waiting
+  gate: load 21.24, foreign: 311.1 other-test-host; waiting
+  gate: load 17.42, foreign: 229.4 other-test-host; waiting
+  gate: load 24.62, foreign: 81.6 MSBuild;227.9 other-test-host; waiting
+  gate: load 76.00, foreign: 224.8 other-test-host; waiting
+  gate: load 48.06, foreign: 256.2 other-test-host; waiting
+  gate: load 33.38, foreign: 221.6 other-test-host; waiting
+  gate: load 40.02, foreign: 243.8 other-test-host;97.6  dotnet; waiting
+  gate: load 39.85, foreign: 240.8 other-test-host; waiting
+  gate: load 28.10, foreign: 216.0 other-test-host; waiting
+  gate: load 20.21, foreign: 204.1 other-test-host; waiting
+  gate: load 16.07, foreign: 234.3 other-test-host; waiting
+  gate: load 13.84, foreign: 194.7 other-test-host; waiting
+  gate: load 23.16, foreign: 183.0 other-test-host; waiting
+  gate: load 23.54, foreign: 203.7 other-test-host;150.4 other-test-host;98.4  dotnet; waiting
+  gate: load 20.70, foreign: 225.9 other-test-host; waiting
+  gate: load 14.29, foreign: 186.5 other-test-host; waiting
+  gate: load 11.79, foreign: 185.6 other-test-host; waiting
+  gate: load 9.74, foreign: 201.6 other-test-host; waiting
+  gate: load 10.09, foreign: 196.9 other-test-host;106.2 node; waiting
+  gate: load 13.44, foreign: 214.5 other-test-host; waiting
+  gate: load 10.31, foreign: 186.4 other-test-host; waiting
+  gate: load 8.39, foreign: 191.7 other-test-host; waiting
+  gate: load 7.14, foreign: 200.8 other-test-host; waiting
+  gate: load 6.61, foreign: 185.0 other-test-host; waiting
+  gate: load 6.73, foreign: 176.6 other-test-host; waiting
+  gate: load 6.77, foreign: 185.7 other-test-host; waiting
+  gate: load 5.63, foreign: 180.5 other-test-host; waiting
+  gate: load 5.68, foreign: 176.5 other-test-host; waiting
+  gate: load 5.73, foreign: 186.5 other-test-host; waiting
+  gate: load 5.08, foreign: 216.9 other-test-host; waiting
+  gate: load 5.03, foreign: 178.4 other-test-host; waiting
+  gate: load 4.63, foreign: 197.4 other-test-host; waiting
+  gate: load 4.47, foreign: 177.8 other-test-host; waiting
+  gate: load 4.91, foreign: 179.2 other-test-host; waiting
+  gate: load 5.35, foreign: 171.7 other-test-host; waiting
+  gate: load 5.42, foreign: 159.3 other-test-host; waiting
+  gate: load 6.94, foreign: 156.4 other-test-host; waiting
+  gate: load 7.68, foreign: 119.0 other-test-host; waiting
+  gate: load 6.34, foreign:  waiting
+  gate: load 5.03, foreign:  waiting
+  gate: load 5.00, foreign:  waiting
+2026-12-09 00:13:58 START compare r4 TickerQ enqueue load1=4.94
+2026-12-09 00:14:06 END   compare r4 TickerQ enqueue rc=0 load1=5.03 during=4.94-5.03
+  gate: load 5.03, foreign:  waiting
+2026-12-09 00:14:34 START compare r4 TickerQ latency load1=4.44
+2026-12-09 00:14:57 END   compare r4 TickerQ latency rc=0 load1=4.27 during=4.21-4.68
+  gate: load 4.27, foreign:  waiting
+  gate: load 4.32, foreign: 84.0 backupd; waiting
+  gate: load 6.28, foreign: 91.5 backupd; waiting
+2026-12-09 00:16:30 START compare r4 Cronlyn enqueue load1=6.04
+2026-12-09 00:16:36 END   compare r4 Cronlyn enqueue rc=0 load1=5.79 during=6.04-6.04
+  gate: load 5.79, foreign:  waiting
+2026-12-09 00:17:04 START compare r4 Cronlyn latency load1=6.34
+2026-12-09 00:17:22 END   compare r4 Cronlyn latency rc=0 load1=6.25 during=6.01-6.40
+EXCLUDED compare r4 Cronlyn latency: foreign process during the run: 95.6 backupd 
+  gate: load 6.25, foreign:  waiting
+  gate: load 5.61, foreign: 100.5 backupd; waiting
+  gate: load 4.29, foreign:  waiting
+  gate: load 3.87, foreign:  waiting
+2026-12-09 00:18:57 START compare r4 Cronlyn latency load1=3.64
+2026-12-09 00:19:16 END   compare r4 Cronlyn latency rc=0 load1=3.63 during=3.64-3.92
+  gate: load 3.63, foreign:  waiting
+2026-12-09 00:19:44 START compare r4 Hangfire enqueue load1=3.02
+2026-12-09 00:19:52 END   compare r4 Hangfire enqueue rc=0 load1=3.73 during=3.02-3.73
+  gate: load 3.73, foreign:  waiting
+  gate: load 3.94, foreign:  waiting
+2026-12-09 00:20:39 START compare r4 Hangfire latency load1=3.73
+2026-12-09 00:20:57 END   compare r4 Hangfire latency rc=0 load1=3.71 during=3.67-4.02
+  gate: load 3.71, foreign: 103.3 node; waiting
+2026-12-09 00:21:28 START compare r4 Quartz.NET enqueue load1=3.58
+2026-12-09 00:22:02 END   compare r4 Quartz.NET enqueue rc=0 load1=4.36 during=3.58-4.36
+  gate: load 4.36, foreign:  waiting
+2026-12-09 00:22:30 START compare r4 Quartz.NET latency load1=4.26
+2026-12-09 00:22:49 END   compare r4 Quartz.NET latency rc=0 load1=3.74 during=3.74-4.26
+  gate: load 3.74, foreign:  waiting
+2026-12-09 00:23:16 START compare r5 Cronlyn enqueue load1=2.85
+2026-12-09 00:23:22 END   compare r5 Cronlyn enqueue rc=0 load1=2.70 during=2.70-2.85
+  gate: load 2.70, foreign:  waiting
+2026-12-09 00:23:50 START compare r5 Cronlyn latency load1=2.71
+2026-12-09 00:24:08 END   compare r5 Cronlyn latency rc=0 load1=2.66 during=2.55-2.71
+  gate: load 2.66, foreign:  waiting
+2026-12-09 00:24:36 START compare r5 Hangfire enqueue load1=2.76
+2026-12-09 00:24:45 END   compare r5 Hangfire enqueue rc=0 load1=3.42 during=2.76-3.42
+  gate: load 3.42, foreign:  waiting
+2026-12-09 00:25:13 START compare r5 Hangfire latency load1=2.86
+2026-12-09 00:25:31 END   compare r5 Hangfire latency rc=0 load1=3.01 during=2.86-3.11
+EXCLUDED compare r5 Hangfire latency: foreign process during the run: 98.8 node 
+  gate: load 3.01, foreign:  waiting
+2026-12-09 00:25:59 START compare r5 Hangfire latency load1=2.85
+2026-12-09 00:26:17 END   compare r5 Hangfire latency rc=0 load1=3.88 during=2.65-3.88
+  gate: load 3.88, foreign:  waiting
+2026-12-09 00:26:45 START compare r5 Quartz.NET enqueue load1=3.70
+2026-12-09 00:27:20 END   compare r5 Quartz.NET enqueue rc=0 load1=4.62 during=3.70-4.67
+  gate: load 4.62, foreign:  waiting
+2026-12-09 00:27:47 START compare r5 Quartz.NET latency load1=3.91
+2026-12-09 00:28:06 END   compare r5 Quartz.NET latency rc=0 load1=3.66 during=3.68-3.91
+  gate: load 3.66, foreign:  waiting
+  gate: load 3.00, foreign:  waiting
+2026-12-09 00:28:58 START compare r5 TickerQ enqueue load1=2.64
+2026-12-09 00:29:05 END   compare r5 TickerQ enqueue rc=0 load1=2.83 during=2.64-2.83
+EXCLUDED compare r5 TickerQ enqueue: foreign process during the run: 461.6 dotnet 
+  gate: load 2.83, foreign:  waiting
+2026-12-09 00:29:33 START compare r5 TickerQ enqueue load1=2.48
+2026-12-09 00:29:39 END   compare r5 TickerQ enqueue rc=0 load1=2.36 during=2.36-2.48
+EXCLUDED compare r5 TickerQ enqueue: foreign process during the run: 394.2 dotnet 
+  gate: load 2.36, foreign:  waiting
+2026-12-09 00:30:07 START compare r5 TickerQ enqueue load1=2.72
+2026-12-09 00:30:13 END   compare r5 TickerQ enqueue rc=0 load1=2.82 during=2.72-2.82
+EXCLUDED compare r5 TickerQ enqueue: foreign process during the run: 112.7 jetbrains-toolbox 489.6 dotnet 
+  gate: load 2.82, foreign:  waiting
+2026-12-09 00:30:41 START compare r5 TickerQ enqueue load1=2.40
+2026-12-09 00:30:48 END   compare r5 TickerQ enqueue rc=0 load1=2.72 during=2.40-2.72
+EXCLUDED compare r5 TickerQ enqueue: foreign process during the run: 461.1 dotnet 
+  gate: load 2.72, foreign:  waiting
+2026-12-09 00:31:15 START compare r5 TickerQ enqueue load1=2.63
+2026-12-09 00:31:22 END   compare r5 TickerQ enqueue rc=0 load1=4.21 during=2.63-4.21
+EXCLUDED compare r5 TickerQ enqueue: foreign process during the run: 468.4 dotnet 
+  gate: load 4.21, foreign:  waiting
+2026-12-09 00:31:50 START compare r5 TickerQ enqueue load1=4.03
+2026-12-09 00:31:56 END   compare r5 TickerQ enqueue rc=0 load1=4.02 during=4.02-4.03
+EXCLUDED compare r5 TickerQ enqueue: foreign process during the run: 406.2 dotnet 
+  gate: load 4.02, foreign:  waiting
+2026-12-09 00:32:24 START compare r5 TickerQ enqueue load1=4.86
+2026-12-09 00:32:30 END   compare r5 TickerQ enqueue rc=0 load1=4.87 during=4.86-4.87
+EXCLUDED compare r5 TickerQ enqueue: foreign process during the run: 447.5 dotnet 
+  gate: load 4.87, foreign:  waiting
+2026-12-09 00:32:58 START compare r5 TickerQ enqueue load1=4.56
+2026-12-09 00:33:05 END   compare r5 TickerQ enqueue rc=0 load1=4.43 during=4.43-4.56
+EXCLUDED compare r5 TickerQ enqueue: foreign process during the run: 472.4 dotnet 
+  gate: load 4.43, foreign:  waiting
+2026-12-09 00:33:33 START compare r5 TickerQ enqueue load1=3.74
+2026-12-09 00:33:39 END   compare r5 TickerQ enqueue rc=0 load1=3.84 during=3.74-3.84
+EXCLUDED compare r5 TickerQ enqueue: foreign process during the run: 466.6 dotnet 
+  gate: load 3.84, foreign:  waiting
+  gate: load 4.11, foreign:  waiting
+2026-12-09 00:34:22 START compare r5 TickerQ enqueue load1=3.94
+2026-12-09 00:34:29 END   compare r5 TickerQ enqueue rc=0 load1=3.87 during=3.87-3.94
+EXCLUDED compare r5 TickerQ enqueue: foreign process during the run: 434.0 dotnet 
+  gate: load 3.87, foreign:  waiting
+2026-12-09 00:34:57 START compare r5 TickerQ enqueue load1=5.44
+2026-12-09 00:35:03 END   compare r5 TickerQ enqueue rc=0 load1=5.45 during=5.41-5.45
+EXCLUDED compare r5 TickerQ enqueue: foreign process during the run: 457.4 dotnet 
+  gate: load 5.45, foreign:  waiting
+  gate: load 4.35, foreign:  waiting
+2026-12-09 00:35:59 START compare r5 TickerQ enqueue load1=5.04
+2026-12-09 00:36:05 END   compare r5 TickerQ enqueue rc=0 load1=5.12 during=5.04-5.12
+EXCLUDED compare r5 TickerQ enqueue: foreign process during the run: 489.8 dotnet 
+  gate: load 5.12, foreign:  waiting
+2026-12-09 00:36:33 START compare r5 TickerQ enqueue load1=4.00
+2026-12-09 00:36:39 END   compare r5 TickerQ enqueue rc=0 load1=4.24 during=4.00-4.24
+EXCLUDED compare r5 TickerQ enqueue: foreign process during the run: 470.9 dotnet 
+  gate: load 4.24, foreign:  waiting
+2026-12-09 00:37:07 START compare r5 TickerQ enqueue load1=4.54
+2026-12-09 00:37:14 END   compare r5 TickerQ enqueue rc=0 load1=4.42 during=4.42-4.54
+EXCLUDED compare r5 TickerQ enqueue: foreign process during the run: 404.4 dotnet 
+  gate: load 4.42, foreign:  waiting
+2026-12-09 00:37:41 START compare r5 TickerQ enqueue load1=5.08
+2026-12-09 00:37:49 END   compare r5 TickerQ enqueue rc=0 load1=5.89 during=4.83-5.89
+EXCLUDED compare r5 TickerQ enqueue: foreign process during the run: 169.4 dotnet 
+  gate: load 5.89, foreign:  waiting
+  gate: load 15.23, foreign:  waiting
+  gate: load 19.78, foreign: 96.6 VBCSCompiler;281.1 other-test-host; waiting
+  gate: load 20.07, foreign: 149.2 other-test-host;162.6 other-test-host; waiting
+  gate: load 40.84, foreign: 142.3 other-test-host; waiting
+  gate: load 60.76, foreign: 111.9 other-test-host; waiting
+  gate: load 41.45, foreign:  waiting
+  gate: load 27.46, foreign:  waiting
+supervisor: restart with driver4 (also ignores the benchmark's own child processes: TickerQ child and load workers run as 'dotnet'), resume at compare r5 TickerQ enqueue
+  gate: load 24.57, foreign:  waiting
+  gate: load 17.85, foreign:  waiting
+  gate: load 12.56, foreign:  waiting
+  gate: load 13.89, foreign:  waiting
+  gate: load 88.63, foreign: 98.9 other-test-host; waiting
+  gate: load 107.69, foreign: 176.4 other-test-host;186.0 other-test-host; waiting
+  gate: load 74.92, foreign: 84.8  dotnet;84.7  dotnet;85.6  dotnet; waiting
+  gate: load 66.95, foreign: 254.7 other-test-host; waiting
+  gate: load 47.23, foreign:  waiting
+  gate: load 36.28, foreign:  waiting
+  gate: load 25.93, foreign:  waiting
+  gate: load 18.85, foreign:  waiting
+  gate: load 13.16, foreign:  waiting
+  gate: load 10.06, foreign: 173.0 VBCSCompiler; waiting
+  gate: load 13.73, foreign:  waiting
+  gate: load 12.15, foreign:  waiting
+  gate: load 9.95, foreign:  waiting
+  gate: load 8.29, foreign:  waiting
+2026-12-09 00:51:06 START compare r5 TickerQ enqueue load1=7.09
+2026-12-09 00:51:12 END   compare r5 TickerQ enqueue rc=0 load1=6.92 during=6.92-7.09
+  gate: load 6.92, foreign:  waiting
+2026-12-09 00:51:40 START compare r5 TickerQ latency load1=5.63
+2026-12-09 00:52:00 END   compare r5 TickerQ latency rc=0 load1=5.89 during=5.42-5.96
+EXCLUDED compare r5 TickerQ latency: foreign process during the run: 106.4 dotnet 
+  gate: load 5.89, foreign:  waiting
+2026-12-09 00:52:28 START compare r5 TickerQ latency load1=4.82
+2026-12-09 00:52:48 END   compare r5 TickerQ latency rc=0 load1=5.15 during=4.55-4.86
+DONE compare
+  gate: load 5.15, foreign:  waiting
+2026-12-09 00:53:16 START load r1 PostgreSQL load1=4.68
+2026-12-09 00:53:23 END   load r1 PostgreSQL rc=0 load1=8.43 during=4.68-5.51
+  gate: load 8.43, foreign:  waiting
+  gate: load 8.64, foreign:  waiting
+  gate: load 6.54, foreign:  waiting
+2026-12-09 00:54:37 START load r1 SQL Server load1=6.49
+2026-12-09 00:54:57 END   load r1 SQL Server rc=0 load1=5.73 during=5.73-6.49
+  gate: load 5.73, foreign:  waiting
+2026-12-09 00:55:25 START load r1 MySQL load1=6.18
+2026-12-09 00:55:43 END   load r1 MySQL rc=0 load1=7.70 during=6.18-6.96
+  gate: load 7.70, foreign:  waiting
+2026-12-09 00:56:11 START load r1 Redis load1=6.13
+2026-12-09 00:56:17 END   load r1 Redis rc=0 load1=5.80 during=5.80-6.13
+  gate: load 5.80, foreign:  waiting
+2026-12-09 00:56:45 START load r2 SQL Server load1=5.13
+2026-12-09 00:57:01 END   load r2 SQL Server rc=0 load1=5.44 during=4.96-5.44
+EXCLUDED load r2 SQL Server: foreign process during the run: 85.5 node 
+  gate: load 5.44, foreign:  waiting
+  gate: load 4.71, foreign: 553.9 VBCSCompiler; waiting
+2026-12-09 00:58:03 START load r2 SQL Server load1=5.45
+2026-12-09 00:58:20 END   load r2 SQL Server rc=0 load1=5.20 during=5.20-5.45
+  gate: load 5.20, foreign:  waiting
+2026-12-09 00:58:48 START load r2 MySQL load1=4.44
+2026-12-09 00:59:01 END   load r2 MySQL rc=0 load1=4.75 during=4.44-4.75
+  gate: load 4.75, foreign:  waiting
+  gate: load 5.04, foreign:  waiting
+2026-12-09 00:59:35 START load r2 Redis load1=4.80
+2026-12-09 00:59:41 END   load r2 Redis rc=0 load1=4.81 during=4.80-4.81
+  gate: load 4.81, foreign:  waiting
+  gate: load 6.21, foreign:  waiting
+2026-12-09 01:00:24 START load r2 PostgreSQL load1=6.23
+2026-12-09 01:00:32 END   load r2 PostgreSQL rc=0 load1=5.97 during=5.97-6.23
+  gate: load 5.97, foreign:  waiting
+  gate: load 8.14, foreign:  waiting
+  gate: load 8.48, foreign:  waiting
+  gate: load 7.37, foreign:  waiting
+  gate: load 10.82, foreign: 93.1  yes;92.9  yes;91.5  yes;94.9  yes;94.7  yes;93.4  yes; waiting
+  gate: load 12.17, foreign: 91.2  yes;93.1  yes;93.8  yes;92.2  yes;95.2  yes;91.2  yes; waiting
+  gate: load 11.75, foreign: 99.1  yes;99.0  yes;98.8  yes;98.9  yes;97.8  yes;97.7  yes; waiting
+  gate: load 12.33, foreign: 99.0  yes;100.0  yes;99.4  yes;100.0  yes;98.0  yes;97.8  yes; waiting
+  gate: load 15.08, foreign: 93.0  yes;94.2  yes;99.1  yes;98.1  yes;97.8  yes;97.5  yes;91.4 other-test-host; waiting
+  gate: load 13.51, foreign: 89.8  yes;89.0  yes;83.7  yes;90.6  yes;89.1  yes;83.8  yes; waiting
+  gate: load 19.16, foreign: 91.6  yes;82.4  yes;81.6  yes;89.5  yes;91.1  yes; waiting
+  gate: load 18.26, foreign: 96.9  yes;96.3  yes;96.6  yes;96.3  yes;95.2  yes;95.1  yes; waiting
+  gate: load 15.02, foreign: 95.7  yes;92.7  yes;94.2  yes;95.8  yes;94.5  yes;94.4  yes;80.5 other-test-host; waiting
+  gate: load 15.74, foreign: 87.0 Google Chrome; waiting
+  gate: load 24.46, foreign: 87.7  yes;88.6  yes;87.7  yes;86.3  yes;88.1  yes;88.6  yes;93.9 other-test-host; waiting
+  gate: load 24.58, foreign: 88.2  yes;86.4  yes;87.9  yes;89.4  yes;87.3  yes;87.4  yes; waiting
+  gate: load 24.84, foreign: 96.4  yes;94.6  yes;95.7  yes;94.2  yes;96.7  yes;96.1  yes; waiting
+  gate: load 40.94, foreign: 128.6 other-test-host;96.0 other-test-host; waiting
+  gate: load 75.12, foreign: 81.7  yes;81.3  yes;82.6  yes;84.0  yes;82.9  yes;84.4  yes; waiting
+  gate: load 63.75, foreign:  waiting
+  gate: load 103.16, foreign: 191.5 other-test-host; waiting
+  gate: load 123.40, foreign: 96.4  yes;90.4  yes;96.0  yes;91.6  yes;90.9  yes;94.8  yes; waiting
+  gate: load 79.65, foreign: 97.5  yes;97.7  yes;98.2  yes;99.3  yes;98.1  yes;98.1  yes; waiting
+  gate: load 65.33, foreign: 80.5  yes;81.4  yes;82.6  yes;81.7  yes; waiting
+  gate: load 78.69, foreign: 88.3  yes;86.4  yes;90.3  yes;89.1  yes;88.3  yes;88.9  yes; waiting
+  gate: load 91.21, foreign:  waiting
+  gate: load 86.06, foreign: 97.5  yes;98.4  yes;97.3  yes;96.4  yes;97.2  yes;97.5  yes; waiting
+  gate: load 61.02, foreign: 99.0  yes;96.1  yes;96.7  yes;96.7  yes;98.1  yes;95.6  yes; waiting
+  gate: load 65.72, foreign: 96.7  yes;97.9  yes;95.4  yes;96.9  yes;95.4  yes;97.1  yes; waiting
+  gate: load 49.56, foreign: 95.7  yes;95.5  yes;95.4  yes;96.0  yes;95.1  yes;97.0  yes; waiting
+  gate: load 38.01, foreign: 98.1  yes;98.2  yes;98.4  yes;97.6  yes;98.8  yes;96.1  yes; waiting
+  gate: load 28.89, foreign: 87.5  yes;90.7  yes;85.3  yes;85.4  yes;90.7  yes;86.6  yes; waiting
+  gate: load 25.11, foreign: 97.4  yes;97.5  yes;98.1  yes;97.6  yes;97.6  yes;97.3  yes; waiting
+  gate: load 29.12, foreign: 97.6  yes;97.3  yes;97.4  yes;97.3  yes;97.8  yes;97.6  yes; waiting
+  gate: load 22.52, foreign: 279.3 VBCSCompiler; waiting
+  gate: load 25.05, foreign: 99.3  yes;99.2  yes;99.7  yes;99.6  yes;98.8  yes;99.6  yes; waiting
+  gate: load 23.45, foreign: 86.8  yes;82.7  yes;92.7  yes;84.9  yes;86.2  yes;88.7  yes;102.1  dotnet; waiting
+  gate: load 37.66, foreign: 146.1 VBCSCompiler; waiting
+  gate: load 50.25, foreign: 84.1  yes;82.2  yes;83.5  yes;81.4  yes;84.3  yes;82.8  yes; waiting
+  gate: load 40.18, foreign: 96.9  yes;96.7  yes;97.6  yes;98.0  yes;97.5  yes;97.1  yes; waiting
+  gate: load 27.95, foreign: 90.6  yes;89.8  yes;91.5  yes;90.0  yes;88.4  yes;88.5  yes; waiting
+  gate: load 20.71, foreign: 95.7  yes;92.1  yes;93.0  yes;96.5  yes;95.8  yes;94.5  yes; waiting
+  gate: load 17.51, foreign: 96.6  yes;96.7  yes;96.4  yes;96.4  yes;96.7  yes;96.4  yes;98.5 backupd; waiting
+  gate: load 16.06, foreign: 99.1  yes;98.4  yes;99.5  yes;98.8  yes;99.0  yes;99.7  yes; waiting
+  gate: load 13.38, foreign: 94.4  yes;94.0  yes;93.7  yes;92.8  yes;93.5  yes;93.9  yes; waiting
+  gate: load 11.59, foreign: 97.8  yes;96.7  yes;97.6  yes;97.8  yes;97.5  yes;96.9  yes; waiting
+  gate: load 11.93, foreign: 88.3  yes;88.2  yes;88.9  yes;85.3  yes;89.7  yes;90.7  yes; waiting
+  gate: load 13.08, foreign: 95.2  yes;95.4  yes;96.2  yes;96.6  yes;95.3  yes;96.3  yes; waiting
+  gate: load 15.56, foreign: 102.8 node;93.0  yes;92.8  yes;93.6  yes;93.9  yes;95.1  yes;94.6  yes; waiting
+  gate: load 13.94, foreign: 100.0  yes;100.0  yes;100.0  yes;100.0  yes;100.0  yes;100.0  yes; waiting
+  gate: load 11.96, foreign: 99.1  yes;98.2  yes;98.3  yes;97.5  yes;96.9  yes;97.8  yes; waiting
+  gate: load 11.15, foreign: 99.6  yes;99.9  yes;98.0  yes;99.4  yes;99.3  yes;99.9  yes; waiting
+  gate: load 10.16, foreign: 98.7  yes;96.3  yes;97.4  yes;98.6  yes;97.0  yes;98.0  yes; waiting
+  gate: load 11.84, foreign: 98.4  yes;98.1  yes;98.1  yes;97.3  yes;96.5  yes;97.5  yes; waiting
+  gate: load 10.83, foreign: 97.8  yes;98.4  yes;99.3  yes;99.8  yes;99.3  yes;98.8  yes; waiting
+  gate: load 9.88, foreign: 98.1  yes;98.0  yes;98.2  yes;98.9  yes;98.2  yes;98.1  yes; waiting
+  gate: load 10.44, foreign: 98.9  yes;99.1  yes;100.0  yes;99.0  yes;100.0  yes;100.0  yes; waiting
+  gate: load 10.04, foreign: 100.0  yes;100.0  yes;100.0  yes;100.0  yes;98.5  yes;100.0  yes; waiting
+  gate: load 9.86, foreign: 96.9  yes;92.8  yes;94.0  yes;97.0  yes;95.5  yes;94.6  yes; waiting
+  gate: load 9.96, foreign: 100.0  yes;100.0  yes;100.0  yes;100.0  yes;100.0  yes;99.0  yes; waiting
+  gate: load 9.79, foreign: 95.2  yes;95.4  yes;95.1  yes;96.0  yes;96.0  yes;95.4  yes; waiting
+  gate: load 11.05, foreign: 94.7  yes;92.1  yes;94.8  yes;91.9  yes;94.1  yes;90.0  yes; waiting
+  gate: load 12.11, foreign: 99.6  yes;99.7  yes;100.0  yes;100.0  yes;99.6  yes;98.6  yes; waiting
+  gate: load 17.80, foreign: 97.3  yes;97.8  yes;96.4  yes;98.2  yes;98.1  yes;98.4  yes;124.2  dotnet; waiting
+  gate: load 15.98, foreign: 100.0  yes;99.6  yes;100.0  yes;100.0  yes;97.9  yes;100.0  yes; waiting
+  gate: load 15.75, foreign: 95.4  yes;96.5  yes;94.8  yes;97.5  yes;96.1  yes;95.4  yes;98.2  dotnet; waiting
+  gate: load 17.21, foreign:  waiting
+  gate: load 20.06, foreign: 96.0  yes;96.9  yes;95.7  yes;95.6  yes;95.4  yes;95.7  yes;127.3  dotnet; waiting
+  gate: load 16.57, foreign: 83.8  yes;84.6  yes;84.0  yes;81.8  yes; waiting
+  gate: load 17.82, foreign: 93.2  yes;89.8  yes;93.9  yes;94.5  yes;90.4  yes;94.6  yes;137.0  dotnet; waiting
+  gate: load 17.52, foreign: 84.5  yes;89.1  yes;87.1  yes;86.4  yes;87.9  yes;86.9  yes; waiting
+  gate: load 15.49, foreign: 98.7  yes;97.9  yes;98.2  yes;98.4  yes;96.9  yes;97.9  yes; waiting
+  gate: load 33.51, foreign: 345.4 VBCSCompiler; waiting
+  gate: load 47.02, foreign: 639.9 VBCSCompiler; waiting
+  gate: load 44.14, foreign: 90.7  yes;93.3  yes;90.2  yes;95.4  yes;88.6  yes;93.3  yes;85.8  dotnet; waiting
+  gate: load 31.75, foreign: 94.2  yes;96.8  yes;95.0  yes;97.0  yes;96.9  yes;94.6  yes; waiting
+  gate: load 25.52, foreign: 85.5  yes;82.1  yes;83.7  yes;85.2  yes;81.2  yes;86.1  yes; waiting
+  gate: load 23.30, foreign: 432.4 VBCSCompiler; waiting
+  gate: load 23.49, foreign: 99.1  yes;99.3  yes;99.5  yes;99.8  yes;98.0  yes;99.6  yes; waiting
+  gate: load 17.93, foreign: 97.8  yes;97.8  yes;98.1  yes;98.1  yes;98.7  yes;98.4  yes; waiting
+  gate: load 23.99, foreign:  waiting
+  gate: load 32.32, foreign: 80.9  yes;80.4  yes; waiting
+  gate: load 26.37, foreign: 98.2  yes;98.1  yes;98.5  yes;97.9  yes;97.2  yes;99.6  yes; waiting
+  gate: load 19.28, foreign: 100.0  yes;99.2  yes;100.0  yes;100.0  yes;100.0  yes;100.0  yes; waiting
+  gate: load 19.35, foreign: 99.0  yes;99.5  yes;99.7  yes;99.1  yes;99.9  yes;100.0  yes; waiting
+  gate: load 15.76, foreign: 91.5  yes;89.6  yes;90.8  yes;89.2  yes;92.7  yes;89.9  yes; waiting
+  gate: load 14.73, foreign: 92.2  yes;92.5  yes;95.5  yes;93.1  yes;93.9  yes;96.2  yes; waiting
+  gate: load 17.24, foreign: 100.0  yes;100.0  yes;100.0  yes;100.0  yes;100.0  yes;100.0  yes; waiting
+  gate: load 25.25, foreign: 99.6  yes;98.5  yes;99.9  yes;99.3  yes;99.1  yes;99.7  yes; waiting
+  gate: load 20.53, foreign: 97.1  yes;99.0  yes;97.3  yes;97.8  yes;98.6  yes;96.7  yes; waiting
+  gate: load 34.79, foreign: 96.7  yes;96.3  yes;97.2  yes;97.5  yes;95.6  yes;97.3  yes;113.5  dotnet; waiting
+  gate: load 27.62, foreign: 98.4  yes;98.7  yes;96.3  yes;98.0  yes;98.4  yes;98.2  yes;98.1 ANECompilerService; waiting
+  gate: load 23.60, foreign: 92.1 ANECompilerService; waiting
+  gate: load 121.58, foreign:  waiting
+  gate: load 125.54, foreign: 97.5  yes;98.1  yes;100.0  yes;98.4  yes;99.5  yes;99.7  yes; waiting
+  gate: load 80.39, foreign: 98.1  yes;97.9  yes;96.9  yes;96.4  yes;96.4  yes;97.2  yes; waiting
+  gate: load 55.02, foreign: 99.1  yes;99.0  yes;100.0  yes;99.7  yes;98.9  yes;98.7  yes; waiting
+  gate: load 37.44, foreign: 99.0  yes;98.8  yes;99.5  yes;97.9  yes;98.8  yes;99.0  yes; waiting
+  gate: load 30.36, foreign: 100.0  yes;100.0  yes;100.0  yes;99.5  yes;99.4  yes;100.0  yes; waiting
+  gate: load 24.56, foreign: 96.8  yes;96.3  yes;100.0  yes;100.0  yes;98.9  yes;98.8  yes; waiting
+  gate: load 19.54, foreign: 99.7  yes;97.2  yes;99.9  yes;98.4  yes;99.9  yes;97.9  yes;93.7  dotnet; waiting
+  gate: load 18.69, foreign:  waiting
+  gate: load 24.04, foreign: 81.1  yes;88.0  yes;87.7  yes;84.2  yes; waiting
+  gate: load 20.33, foreign: 90.9  yes;94.0  yes;97.5  yes;95.5  yes;95.4  yes;97.7  yes;82.3  dotnet; waiting
+  gate: load 44.98, foreign: 87.8  yes;89.7  yes;90.3  yes;88.6  yes;91.1  yes;90.8  yes; waiting
+  gate: load 34.42, foreign: 97.3  yes;95.4  yes;98.8  yes;97.5  yes;98.3  yes;99.6  yes; waiting
+  gate: load 25.52, foreign: 96.1  yes;97.9  yes;94.3  yes;98.7  yes;98.1  yes;95.1  yes; waiting
+  gate: load 21.88, foreign: 100.0  yes;99.4  yes;99.9  yes;100.0  yes;99.9  yes;100.0  yes; waiting
+  gate: load 20.26, foreign: 80.7  yes;83.8  yes;82.3  yes;81.2  yes;81.8  yes;88.2  yes; waiting
+  gate: load 24.37, foreign: 86.4  yes;82.2  yes;80.8  yes;82.6  yes;84.0  yes;83.9  yes; waiting
+  gate: load 18.18, foreign: 99.3  yes;100.0  yes;99.3  yes;100.0  yes;99.0  yes;100.0  yes; waiting
+  gate: load 14.75, foreign: 98.1  yes;99.0  yes;99.0  yes;99.3  yes;98.7  yes;98.3  yes; waiting
+  gate: load 18.44, foreign: 80.0 VBCSCompiler;86.3  yes;90.9  yes;92.8  yes;85.8  yes;87.4  yes;80.1  yes; waiting
+  gate: load 17.79, foreign: 355.7 VBCSCompiler; waiting
+  gate: load 38.84, foreign: 493.5 VBCSCompiler; waiting
+  gate: load 102.84, foreign: 488.1 VBCSCompiler; waiting
+  gate: load 90.65, foreign: 98.2 VBCSCompiler;91.8  yes;94.2  yes;91.3  yes;91.9  yes;94.0  yes;92.7  yes; waiting
+  gate: load 72.56, foreign: 344.3 VBCSCompiler; waiting
+  gate: load 58.57, foreign: 95.3 VBCSCompiler;95.2  yes;93.6  yes;90.9  yes;90.6  yes;95.3  yes;92.3  yes;95.7  dotnet; waiting
+  gate: load 40.74, foreign: 82.7  yes;86.5  yes;88.3  yes;81.8  yes;81.6  yes;81.6  yes; waiting
+  gate: load 40.44, foreign: 82.0  yes; waiting
+  gate: load 37.03, foreign: 122.0 VBCSCompiler; waiting
+  gate: load 30.37, foreign: 98.7  yes;97.8  yes;98.2  yes;100.0  yes;100.0  yes;100.0  yes; waiting
+  gate: load 38.58, foreign: 247.1 VBCSCompiler; waiting
+  gate: load 37.81, foreign: 97.7 VBCSCompiler;97.9  yes;97.6  yes;98.1  yes;98.3  yes;96.4  yes;99.7  yes; waiting
+  gate: load 26.56, foreign: 91.6 MSBuild;92.1  yes;86.8  yes;88.5  yes;92.1  yes;89.5  yes;90.5  yes; waiting
+  gate: load 81.17, foreign: 117.5 VBCSCompiler;84.0  yes;85.9  yes;83.1  yes;84.2  yes;84.3  yes;92.3  yes; waiting
+  gate: load 82.60, foreign: 332.2 VBCSCompiler; waiting
+  gate: load 97.78, foreign: 485.4 VBCSCompiler; waiting
+  gate: load 81.58, foreign: 96.0  yes;93.6  yes;95.0  yes;94.8  yes;94.0  yes;94.4  yes; waiting
+  gate: load 61.29, foreign:  waiting
+  gate: load 123.57, foreign: 98.6  yes;96.3  yes;97.4  yes;100.0  yes;98.1  yes;97.0  yes; waiting
+  gate: load 81.96, foreign: 110.3 VBCSCompiler;94.4  yes;93.8  yes;93.2  yes;90.5  yes;93.3  yes;95.1  yes; waiting
+  gate: load 90.28, foreign: 261.3 VBCSCompiler; waiting
+  gate: load 124.76, foreign: 82.6  yes;83.7  yes;81.1  yes;83.3  yes;84.7  yes; waiting
+  gate: load 148.21, foreign: 360.7 VBCSCompiler; waiting
+  gate: load 170.71, foreign: 384.5 VBCSCompiler; waiting
+  gate: load 201.15, foreign: 150.6 VBCSCompiler;80.3  yes;83.0  yes;80.7  yes;80.4  yes; waiting
+  gate: load 213.43, foreign: 231.6 VBCSCompiler;88.2  yes; waiting
+  gate: load 226.51, foreign: 100.0 VBCSCompiler;94.0  yes;92.7  yes;92.4  yes;94.9  yes;93.5  yes;91.5  yes;88.8  dotnet; waiting
+  gate: load 238.79, foreign: 364.7 VBCSCompiler; waiting
+  gate: load 197.24, foreign: 94.1  yes;92.8  yes;95.6  yes;95.4  yes;89.1  yes;93.8  yes; waiting
+  gate: load 138.82, foreign: 97.8  yes;98.7  yes;96.6  yes;99.1  yes;98.3  yes;96.4  yes; waiting
+  gate: load 95.65, foreign: 104.2 VBCSCompiler;95.4  yes;94.8  yes;98.2  yes;97.3  yes;94.5  yes;97.6  yes; waiting
+  gate: load 106.55, foreign: 337.2 VBCSCompiler; waiting
+  gate: load 135.94, foreign:  waiting
+  gate: load 115.60, foreign: 98.7  yes;100.0  yes;98.5  yes;100.0  yes;100.0  yes;98.8  yes; waiting
+  gate: load 93.21, foreign: 94.0  yes;89.8  yes;92.7  yes;96.3  yes;92.4  yes;94.6  yes; waiting
+  gate: load 68.38, foreign: 98.8  yes;98.8  yes;100.0  yes;99.1  yes;99.6  yes;99.5  yes; waiting
+  gate: load 47.51, foreign: 100.0  yes;99.1  yes;100.0  yes;99.1  yes;99.6  yes;99.9  yes; waiting
+  gate: load 41.78, foreign: 363.3 VBCSCompiler; waiting
+  gate: load 60.40, foreign: 100.0 VBCSCompiler;96.9  yes;96.3  yes;96.1  yes;92.6  yes;97.9  yes;97.3  yes; waiting
+  gate: load 49.62, foreign: 95.2  yes;93.6  yes;95.2  yes;95.5  yes;94.9  yes;94.5  yes; waiting
+  gate: load 43.11, foreign: 100.0  yes;100.0  yes;100.0  yes;100.0  yes;100.0  yes;100.0  yes; waiting
+  gate: load 32.25, foreign: 100.0  yes;100.0  yes;100.0  yes;98.7  yes;100.0  yes;100.0  yes; waiting
+  gate: load 32.44, foreign: 364.8 VBCSCompiler; waiting
+  gate: load 37.39, foreign: 99.3 VBCSCompiler;100.0  yes;99.2  yes;99.3  yes;100.0  yes;100.0  yes;97.8  yes; waiting
+  gate: load 29.67, foreign: 96.0  yes;96.1  yes;96.5  yes;94.9  yes;98.2  yes;97.5  yes; waiting
+  gate: load 48.97, foreign: 370.5 VBCSCompiler; waiting
+  gate: load 58.39, foreign:  waiting
+  gate: load 76.63, foreign: 340.7 VBCSCompiler; waiting
+  gate: load 117.00, foreign: 484.7 VBCSCompiler; waiting
+  gate: load 101.15, foreign: 382.6 VBCSCompiler; waiting
+  gate: load 108.69, foreign:  waiting
+  gate: load 85.88, foreign: 95.3  yes;91.6  yes;94.8  yes;92.5  yes;91.8  yes;92.2  yes;182.2 other-test-host; waiting
+  gate: load 60.53, foreign: 87.4 MSBuild;87.1  yes;90.0  yes;88.8  yes;90.2  yes;86.5  yes;86.0  yes; waiting
+  gate: load 51.44, foreign: 93.1  yes;95.5  yes;93.7  yes;97.6  yes;97.3  yes;97.2  yes; waiting
+  gate: load 35.86, foreign: 96.3  yes;93.7  yes;93.9  yes;96.4  yes;94.1  yes;91.9  yes; waiting
+  gate: load 26.29, foreign: 88.6 MSBuild;87.2  yes;90.3  yes;90.4  yes;88.3  yes;87.8  yes;88.4  yes; waiting
+  gate: load 47.90, foreign: 350.2 VBCSCompiler; waiting
+  gate: load 60.08, foreign: 100.0 VBCSCompiler;92.7  yes;89.2  yes;90.3  yes;93.7  yes;90.6  yes;93.0  yes; waiting
+  gate: load 45.84, foreign: 97.1  yes;97.3  yes;96.9  yes;98.2  yes;98.1  yes;97.8  yes; waiting
+  gate: load 31.92, foreign: 100.0  yes;100.0  yes;100.0  yes;98.2  yes;98.4  yes;100.0  yes; waiting
+  gate: load 30.10, foreign: 375.5 VBCSCompiler; waiting
+  gate: load 53.34, foreign: 100.0 VBCSCompiler;98.7  yes;99.0  yes;99.7  yes;99.1  yes;99.7  yes;100.0  yes; waiting
+  gate: load 41.99, foreign: 100.0  yes;99.6  yes;99.7  yes;99.7  yes;100.0  yes;99.7  yes; waiting
+  gate: load 43.08, foreign: 92.8  yes;93.0  yes;92.8  yes;91.4  yes;93.3  yes;92.8  yes; waiting
+  gate: load 49.92, foreign: 82.0  yes;81.4 Google Chrome; waiting
+  gate: load 49.51, foreign: 100.0  yes;99.0  yes;100.0  yes;100.0  yes;100.0  yes;99.1  yes; waiting
+  gate: load 42.39, foreign: 88.0  yes;89.6  yes;88.2  yes;88.0  yes;88.5  yes;89.5  yes; waiting
+  gate: load 33.75, foreign: 97.1  yes;98.9  yes;96.0  yes;96.4  yes;97.4  yes;98.6  yes; waiting
+  gate: load 30.39, foreign: 100.0  yes;100.0  yes;100.0  yes;100.0  yes;98.2  yes;99.1  yes;86.7 other-test-host; waiting
+  gate: load 23.22, foreign: 92.7  yes;91.9  yes;90.9  yes;89.3  yes;95.1  yes;93.0  yes; waiting
+  gate: load 17.86, foreign: 97.5  yes;96.7  yes;97.0  yes;97.2  yes;96.0  yes;97.2  yes; waiting
+  gate: load 18.64, foreign: 87.7  yes;93.7  yes;83.6  yes;81.7  yes;95.2  yes;94.4  yes; waiting
+  gate: load 60.88, foreign: 354.4 VBCSCompiler; waiting
+  gate: load 66.49, foreign: 93.0  yes;94.3  yes;94.9  yes;94.2  yes;93.3  yes;92.5  yes; waiting
+  gate: load 54.68, foreign: 87.1  yes;89.4  yes;92.7  yes;94.2  yes;93.1  yes;90.5  yes;212.0 other-test-host; waiting
+  gate: load 51.16, foreign: 95.7  yes;95.2  yes;95.1  yes;94.5  yes;95.1  yes;94.3  yes;197.8 other-test-host; waiting
+  gate: load 37.45, foreign: 91.8  yes;97.1  yes;95.6  yes;94.4  yes;93.4  yes;86.3  yes;166.2 other-test-host; waiting
+  gate: load 28.69, foreign: 100.0  yes;100.0  yes;100.0  yes;100.0  yes;99.0  yes;100.0  yes; waiting
+  gate: load 27.82, foreign: 88.9  yes;85.6  yes;89.2  yes;89.4  yes;90.2  yes;87.2  yes;193.4 other-test-host; waiting
+  gate: load 26.70, foreign: 94.6  yes;92.2  yes;97.3  yes;91.8  yes;93.4  yes;93.4  yes;207.5 other-test-host; waiting
+  gate: load 21.77, foreign: 100.0  yes;100.0  yes;100.0  yes;100.0  yes;100.0  yes;100.0  yes; waiting
+supervisor: killed 6 orphaned 'yes' processes (ppid 1, no tty, started 01:02 UTC) holding 6 cores
+  gate: load 18.91, foreign: 721.8 VBCSCompiler; waiting
+  gate: load 17.26, foreign: 100.0 VBCSCompiler; waiting
+  gate: load 13.16, foreign: 301.1 other-test-host; waiting
+  gate: load 10.47, foreign:  waiting
+  gate: load 7.77, foreign:  waiting
+2026-12-09 02:43:48 START load r3 MySQL load1=6.61
+2026-12-09 02:44:07 END   load r3 MySQL rc=0 load1=6.31 during=6.31-6.61
+  gate: load 6.31, foreign:  waiting
+  gate: load 5.19, foreign:  waiting
+2026-12-09 02:45:06 START load r3 Redis load1=6.51
+2026-12-09 02:45:11 END   load r3 Redis rc=0 load1=7.03 during=6.51-7.03
+  gate: load 7.03, foreign:  waiting
+  gate: load 7.36, foreign:  waiting
+2026-12-09 02:46:04 START load r3 PostgreSQL load1=6.79
+2026-12-09 02:46:11 END   load r3 PostgreSQL rc=0 load1=6.81 during=6.79-6.81
+  gate: load 6.81, foreign:  waiting
+  gate: load 5.68, foreign: 137.5  dotnet; waiting
+  gate: load 5.65, foreign:  waiting
+2026-12-09 02:47:16 START load r3 SQL Server load1=5.43
+2026-12-09 02:47:34 END   load r3 SQL Server rc=0 load1=6.32 during=5.43-5.88
+DONE load
+  gate: load 6.32, foreign:  waiting
+2026-12-09 02:48:02 START micro r1 StorageBenchmarks InMemory load1=5.66
+2026-12-09 02:48:05 END   micro r1 StorageBenchmarks InMemory rc=0 load1=6.16 during=5.66-6.16
+  gate: load 6.16, foreign:  waiting
+2026-12-09 02:48:32 START micro r1 StorageBenchmarks SQLite load1=5.50
+2026-12-09 02:48:44 END   micro r1 StorageBenchmarks SQLite rc=0 load1=5.33 during=5.30-5.50
+  gate: load 5.33, foreign:  waiting
+2026-12-09 02:49:12 START micro r1 StorageBenchmarks PostgreSQL load1=4.66
+2026-12-09 02:49:37 END   micro r1 StorageBenchmarks PostgreSQL rc=0 load1=4.77 during=4.41-4.77
+EXCLUDED micro r1 StorageBenchmarks PostgreSQL: foreign process during the run: 346.3 ugrep 
+  gate: load 4.77, foreign: 82.5 node; waiting
+2026-12-09 02:50:08 START micro r1 StorageBenchmarks PostgreSQL load1=5.18
+2026-12-09 02:50:36 END   micro r1 StorageBenchmarks PostgreSQL rc=0 load1=6.08 during=5.16-6.08
+EXCLUDED micro r1 StorageBenchmarks PostgreSQL: foreign process during the run: 106.1 dotnet 110.1 dotnet 115.0 dotnet 115.8 dotnet 116.7 dotnet 120.1 dotnet 128.7 dotnet 131.9 dotnet 139.9 dotnet 141.4 dotnet 
+  gate: load 6.08, foreign:  waiting
+  gate: load 6.68, foreign: 102.9 node;109.4  dotnet; waiting
+  gate: load 7.42, foreign:  waiting
+2026-12-09 02:51:53 START micro r1 StorageBenchmarks PostgreSQL load1=6.90
+2026-12-09 02:52:21 END   micro r1 StorageBenchmarks PostgreSQL rc=0 load1=6.42 during=6.42-6.90
+EXCLUDED micro r1 StorageBenchmarks PostgreSQL: foreign process during the run: 103.4 VBCSCompiler 109.6 VBCSCompiler 114.2 VBCSCompiler 123.9 VBCSCompiler 143.9 VBCSCompiler 169.7 VBCSCompiler 445.3 VBCSCompiler 
+  gate: load 6.42, foreign: 146.0 VBCSCompiler; waiting
+  gate: load 14.17, foreign: 750.3 VBCSCompiler; waiting
+  gate: load 26.86, foreign: 812.1 VBCSCompiler; waiting
+  gate: load 25.38, foreign: 641.1 VBCSCompiler; waiting
+  gate: load 17.74, foreign:  waiting
+  gate: load 13.59, foreign:  waiting
+  gate: load 9.69, foreign:  waiting
+  gate: load 7.44, foreign:  waiting
+2026-12-09 02:56:19 START micro r1 StorageBenchmarks PostgreSQL load1=5.45
+2026-12-09 02:56:44 END   micro r1 StorageBenchmarks PostgreSQL rc=0 load1=4.80 during=4.96-5.45
+  gate: load 4.80, foreign:  waiting
+2026-12-09 02:57:12 START micro r1 StorageBenchmarks SQL Server load1=4.01
+2026-12-09 02:59:30 END   micro r1 StorageBenchmarks SQL Server rc=0 load1=3.77 during=3.47-4.29
+  gate: load 3.77, foreign:  waiting
+2026-12-09 02:59:58 START micro r1 StorageBenchmarks MySQL load1=3.98
+2026-12-09 03:01:55 END   micro r1 StorageBenchmarks MySQL rc=0 load1=4.00 during=3.76-4.28
+EXCLUDED micro r1 StorageBenchmarks MySQL: foreign process during the run: 179.5 hybridsearchd 81.3 backupd 82.0 node 97.7 node 98.7 backupd 
+  gate: load 4.00, foreign:  waiting
+  gate: load 3.47, foreign:  waiting
+  gate: load 3.52, foreign:  waiting
+2026-12-09 03:03:18 START micro r1 StorageBenchmarks MySQL load1=3.83
+2026-12-09 03:05:12 END   micro r1 StorageBenchmarks MySQL rc=0 load1=5.50 during=3.83-5.85
+EXCLUDED micro r1 StorageBenchmarks MySQL: foreign process during the run: 80.8 backupd 
+  gate: load 5.50, foreign:  waiting
+2026-12-09 03:05:40 START micro r1 StorageBenchmarks MySQL load1=4.76
+2026-12-09 03:07:38 END   micro r1 StorageBenchmarks MySQL rc=0 load1=5.28 during=4.46-6.24
+EXCLUDED micro r1 StorageBenchmarks MySQL: foreign process during the run: 125.1 backupd 132.1 backupd 132.2 backupd 188.3 backupd 251.6 backupd 84.6 backupd 88.8 backupd 91.4 backupd 
+  gate: load 5.28, foreign:  waiting
+2026-12-09 03:08:06 START micro r1 StorageBenchmarks MySQL load1=5.49
+2026-12-09 03:10:40 END   micro r1 StorageBenchmarks MySQL rc=0 load1=4.38 during=4.50-5.90
+EXCLUDED micro r1 StorageBenchmarks MySQL: foreign process during the run: 110.1 node 
+  gate: load 4.38, foreign:  waiting
+2026-12-09 03:11:08 START micro r1 StorageBenchmarks MySQL load1=3.87
+2026-12-09 03:13:34 END   micro r1 StorageBenchmarks MySQL rc=0 load1=4.11 during=3.86-4.68
+EXCLUDED micro r1 StorageBenchmarks MySQL: foreign process during the run: 83.2 node 
+  gate: load 4.11, foreign:  waiting
+  gate: load 4.16, foreign:  waiting
+2026-12-09 03:14:08 START micro r1 StorageBenchmarks MySQL load1=4.16
+2026-12-09 03:16:33 END   micro r1 StorageBenchmarks MySQL rc=0 load1=4.98 during=4.16-7.31
+EXCLUDED micro r1 StorageBenchmarks MySQL: foreign process during the run: 97.6 node 
+  gate: load 4.98, foreign:  waiting
+2026-12-09 03:17:00 START micro r1 StorageBenchmarks MySQL load1=4.54
+2026-12-09 03:19:28 END   micro r1 StorageBenchmarks MySQL rc=0 load1=4.47 during=3.72-5.71
+  gate: load 4.47, foreign:  waiting
+2026-12-09 03:19:55 START micro r1 StorageBenchmarks Redis load1=3.74
+2026-12-09 03:20:05 END   micro r1 StorageBenchmarks Redis rc=0 load1=3.84 during=3.74-3.84
+  gate: load 3.84, foreign:  waiting
+2026-12-09 03:20:33 START micro r2 StorageBenchmarks SQLite load1=5.05
+2026-12-09 03:20:44 END   micro r2 StorageBenchmarks SQLite rc=0 load1=4.74 during=4.74-5.05
+  gate: load 4.74, foreign:  waiting
+2026-12-09 03:21:11 START micro r2 StorageBenchmarks PostgreSQL load1=6.74
+2026-12-09 03:21:36 END   micro r2 StorageBenchmarks PostgreSQL rc=0 load1=5.94 during=6.03-6.74
+  gate: load 5.94, foreign:  waiting
+2026-12-09 03:22:04 START micro r2 StorageBenchmarks SQL Server load1=4.59
+2026-12-09 03:24:21 END   micro r2 StorageBenchmarks SQL Server rc=0 load1=4.85 during=4.09-5.82
+  gate: load 4.85, foreign:  waiting
+2026-12-09 03:24:49 START micro r2 StorageBenchmarks MySQL load1=6.12
+2026-12-09 03:27:19 END   micro r2 StorageBenchmarks MySQL rc=0 load1=4.06 during=3.98-6.12
+EXCLUDED micro r2 StorageBenchmarks MySQL: foreign process during the run: 148.1 node 82.2 node 84.9 node 
+  gate: load 4.06, foreign:  waiting
+2026-12-09 03:27:46 START micro r2 StorageBenchmarks MySQL load1=3.41
+2026-12-09 03:30:09 END   micro r2 StorageBenchmarks MySQL rc=0 load1=3.87 during=3.28-4.23
+EXCLUDED micro r2 StorageBenchmarks MySQL: foreign process during the run: 114.2 node 
+  gate: load 3.87, foreign:  waiting
+2026-12-09 03:30:36 START micro r2 StorageBenchmarks MySQL load1=3.11
+2026-12-09 03:33:04 END   micro r2 StorageBenchmarks MySQL rc=0 load1=3.94 during=3.10-4.74
+EXCLUDED micro r2 StorageBenchmarks MySQL: foreign process during the run: 89.4 node 92.5 node 
+  gate: load 3.94, foreign:  waiting
+2026-12-09 03:33:32 START micro r2 StorageBenchmarks MySQL load1=3.20
+2026-12-09 03:36:09 END   micro r2 StorageBenchmarks MySQL rc=0 load1=4.94 during=3.15-6.31
+EXCLUDED micro r2 StorageBenchmarks MySQL: foreign process during the run: 118.3 node 139.7 jetbrains-toolbox 
+  gate: load 4.94, foreign:  waiting
+2026-12-09 03:36:37 START micro r2 StorageBenchmarks MySQL load1=4.19
+2026-12-09 03:39:03 END   micro r2 StorageBenchmarks MySQL rc=0 load1=5.87 during=3.55-5.87
+EXCLUDED micro r2 StorageBenchmarks MySQL: foreign process during the run: 81.5 node 
+  gate: load 5.87, foreign:  waiting
+2026-12-09 03:39:31 START micro r2 StorageBenchmarks MySQL load1=4.85
+2026-12-09 03:42:05 END   micro r2 StorageBenchmarks MySQL rc=0 load1=6.24 during=4.71-6.24
+EXCLUDED micro r2 StorageBenchmarks MySQL: foreign process during the run: 112.1 node 
+  gate: load 6.24, foreign:  waiting
+2026-12-09 03:42:33 START micro r2 StorageBenchmarks MySQL load1=6.21
+2026-12-09 03:45:01 END   micro r2 StorageBenchmarks MySQL rc=0 load1=5.85 during=5.53-7.46
+EXCLUDED micro r2 StorageBenchmarks MySQL: foreign process during the run: 84.1 node 96.5 node 
+  gate: load 5.85, foreign:  waiting
+2026-12-09 03:45:28 START micro r2 StorageBenchmarks MySQL load1=4.58
+2026-12-09 03:48:07 END   micro r2 StorageBenchmarks MySQL rc=0 load1=4.81 during=4.05-5.14
+EXCLUDED micro r2 StorageBenchmarks MySQL: foreign process during the run: 84.1 biomesyncd 89.0 biomesyncd 
+  gate: load 4.81, foreign:  waiting
+2026-12-09 03:48:35 START micro r2 StorageBenchmarks MySQL load1=4.61
+2026-12-09 03:50:57 END   micro r2 StorageBenchmarks MySQL rc=0 load1=3.75 during=3.90-5.29
+  gate: load 3.75, foreign:  waiting
+2026-12-09 03:51:25 START micro r2 StorageBenchmarks Redis load1=3.06
+2026-12-09 03:51:34 END   micro r2 StorageBenchmarks Redis rc=0 load1=3.44 during=3.06-3.44
+  gate: load 3.44, foreign:  waiting
+  gate: load 3.41, foreign:  waiting
+2026-12-09 03:52:08 START micro r2 StorageBenchmarks InMemory load1=3.53
+2026-12-09 03:52:10 END   micro r2 StorageBenchmarks InMemory rc=0 load1=3.53 during=3.53-3.53
+  gate: load 3.53, foreign:  waiting
+2026-12-09 03:52:38 START micro r3 StorageBenchmarks PostgreSQL load1=3.49
+2026-12-09 03:53:03 END   micro r3 StorageBenchmarks PostgreSQL rc=0 load1=3.62 during=3.29-3.67
+  gate: load 3.62, foreign:  waiting
+2026-12-09 03:53:31 START micro r3 StorageBenchmarks SQL Server load1=6.91
+2026-12-09 03:55:48 END   micro r3 StorageBenchmarks SQL Server rc=0 load1=5.13 during=5.13-8.05
+  gate: load 5.13, foreign:  waiting
+2026-12-09 03:56:16 START micro r3 StorageBenchmarks MySQL load1=4.00
+2026-12-09 03:58:40 END   micro r3 StorageBenchmarks MySQL rc=0 load1=5.62 during=3.84-5.62
+  gate: load 5.62, foreign:  waiting
+2026-12-09 03:59:08 START micro r3 StorageBenchmarks Redis load1=5.42
+2026-12-09 03:59:18 END   micro r3 StorageBenchmarks Redis rc=0 load1=5.26 during=5.42-5.55
+  gate: load 5.26, foreign:  waiting
+2026-12-09 03:59:45 START micro r3 StorageBenchmarks InMemory load1=4.42
+2026-12-09 03:59:47 END   micro r3 StorageBenchmarks InMemory rc=0 load1=4.42 during=4.42-4.42
+  gate: load 4.42, foreign:  waiting
+2026-12-09 04:00:15 START micro r3 StorageBenchmarks SQLite load1=4.28
+2026-12-09 04:00:26 END   micro r3 StorageBenchmarks SQLite rc=0 load1=4.16 during=4.16-4.28
+DONE micro
+  gate: load 4.16, foreign:  waiting
+2026-12-09 04:00:54 START micro r1 ThroughputBenchmarks SQLite load1=4.62
+2026-12-09 04:00:57 END   micro r1 ThroughputBenchmarks SQLite rc=0 load1=4.62 during=4.62-4.62
+  gate: load 4.62, foreign:  waiting
+  gate: load 4.56, foreign:  waiting
+2026-12-09 04:01:56 START micro r1 ThroughputBenchmarks PostgreSQL load1=5.05
+2026-12-09 04:02:07 END   micro r1 ThroughputBenchmarks PostgreSQL rc=0 load1=5.18 during=5.05-5.28
+EXCLUDED micro r1 ThroughputBenchmarks PostgreSQL: foreign process during the run: 86.9 backupd 
+  gate: load 5.18, foreign:  waiting
+2026-12-09 04:02:34 START micro r1 ThroughputBenchmarks PostgreSQL load1=4.14
+2026-12-09 04:02:45 END   micro r1 ThroughputBenchmarks PostgreSQL rc=0 load1=4.28 during=4.13-4.28
+EXCLUDED micro r1 ThroughputBenchmarks PostgreSQL: foreign process during the run: 172.8 backupd 84.8 backupd 
+  gate: load 4.28, foreign:  waiting
+2026-12-09 04:03:13 START micro r1 ThroughputBenchmarks PostgreSQL load1=3.80
+2026-12-09 04:03:24 END   micro r1 ThroughputBenchmarks PostgreSQL rc=0 load1=4.68 during=3.80-4.68
+  gate: load 4.68, foreign:  waiting
+2026-12-09 04:03:52 START micro r1 ThroughputBenchmarks SQL Server load1=4.34
+2026-12-09 04:04:14 END   micro r1 ThroughputBenchmarks SQL Server rc=0 load1=4.65 during=4.32-4.54
+EXCLUDED micro r1 ThroughputBenchmarks SQL Server: foreign process during the run: 119.2 backupd 80.3 backupd 
+  gate: load 4.65, foreign: 109.2 backupd; waiting
+2026-12-09 04:04:45 START micro r1 ThroughputBenchmarks SQL Server load1=4.65
+2026-12-09 04:05:09 END   micro r1 ThroughputBenchmarks SQL Server rc=0 load1=5.85 during=4.65-5.93
+  gate: load 5.85, foreign:  waiting
+2026-12-09 04:05:37 START micro r1 ThroughputBenchmarks MySQL load1=5.89
+2026-12-09 04:05:56 END   micro r1 ThroughputBenchmarks MySQL rc=0 load1=7.66 during=5.89-7.66
+  gate: load 7.66, foreign:  waiting
+2026-12-09 04:06:24 START micro r1 ThroughputBenchmarks Redis load1=6.39
+2026-12-09 04:06:29 END   micro r1 ThroughputBenchmarks Redis rc=0 load1=6.36 during=6.39-6.39
+  gate: load 6.36, foreign:  waiting
+  gate: load 6.70, foreign:  waiting
+  gate: load 9.20, foreign:  waiting
+  gate: load 6.42, foreign:  waiting
+2026-12-09 04:08:14 START micro r2 ThroughputBenchmarks PostgreSQL load1=5.37
+2026-12-09 04:08:25 END   micro r2 ThroughputBenchmarks PostgreSQL rc=0 load1=5.24 during=5.24-5.37
+  gate: load 5.24, foreign:  waiting
+  gate: load 4.35, foreign:  waiting
+2026-12-09 04:09:08 START micro r2 ThroughputBenchmarks SQL Server load1=4.13
+2026-12-09 04:09:32 END   micro r2 ThroughputBenchmarks SQL Server rc=0 load1=3.98 during=3.88-4.13
+  gate: load 3.98, foreign:  waiting
+2026-12-09 04:10:00 START micro r2 ThroughputBenchmarks MySQL load1=3.54
+2026-12-09 04:10:24 END   micro r2 ThroughputBenchmarks MySQL rc=0 load1=3.74 during=3.37-3.63
+  gate: load 3.74, foreign:  waiting
+2026-12-09 04:10:52 START micro r2 ThroughputBenchmarks Redis load1=3.93
+2026-12-09 04:10:57 END   micro r2 ThroughputBenchmarks Redis rc=0 load1=4.02 during=3.93-4.02
+  gate: load 4.02, foreign:  waiting
+2026-12-09 04:11:25 START micro r2 ThroughputBenchmarks SQLite load1=3.30
+2026-12-09 04:11:28 END   micro r2 ThroughputBenchmarks SQLite rc=0 load1=3.30 during=3.30-3.30
+  gate: load 3.30, foreign:  waiting
+2026-12-09 04:11:55 START micro r3 ThroughputBenchmarks SQL Server load1=2.86
+2026-12-09 04:12:19 END   micro r3 ThroughputBenchmarks SQL Server rc=0 load1=2.96 during=2.86-3.04
+  gate: load 2.96, foreign:  waiting
+2026-12-09 04:12:47 START micro r3 ThroughputBenchmarks MySQL load1=2.99
+2026-12-09 04:13:06 END   micro r3 ThroughputBenchmarks MySQL rc=0 load1=3.86 during=2.99-3.86
+  gate: load 3.86, foreign:  waiting
+2026-12-09 04:13:34 START micro r3 ThroughputBenchmarks Redis load1=3.15
+2026-12-09 04:13:39 END   micro r3 ThroughputBenchmarks Redis rc=0 load1=3.14 during=3.14-3.15
+  gate: load 3.14, foreign:  waiting
+2026-12-09 04:14:07 START micro r3 ThroughputBenchmarks SQLite load1=2.64
+2026-12-09 04:14:10 END   micro r3 ThroughputBenchmarks SQLite rc=0 load1=2.66 during=2.64-2.64
+  gate: load 2.66, foreign:  waiting
+2026-12-09 04:14:38 START micro r3 ThroughputBenchmarks PostgreSQL load1=2.37
+2026-12-09 04:14:49 END   micro r3 ThroughputBenchmarks PostgreSQL rc=0 load1=2.47 during=2.34-2.47
+DONE throughput

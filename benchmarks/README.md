@@ -16,20 +16,15 @@ Both write under `benchmarks/results/`. Always run them in Release.
 - Results depend on the machine and on what else runs on it, other containers included. Record the machine with the results (the load harness writes it into `load.jsonl`; BenchmarkDotNet writes it at the top of each report) and compare runs made on the same machine.
 - Measure on an idle machine: check that `uptime` shows a load average well under the core count before a run, and run the runs you compare one after another under the same conditions. Figures taken while builds, test runs or other containers compete for the CPU or the disk are not comparable and are not published.
 
-## 0.3.0
+## 0.4.0
 
-On 2026-12-06 (UTC 00:48 to 02:23), the three tools measured the 0.3.0 candidate, commit `1ad7d98d6626c348000c3fe96a9c3f53e37b0d21`, on a Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 11.0.0, OrbStack (Docker Engine 29.8.2, 10 CPUs and 16 GB for its VM), with an idle Kubernetes cluster running in OrbStack (about 45 containers: the same constant load for every library and every run). It was built in Release with a candidate version, so that its results do not read `0.2.0`, the version in `src/Directory.Build.props` until release-please bumps it:
+From 2026-12-08 19:09 to 2026-12-09 04:15 UTC, the three tools measured the 0.4.0 candidate, commit `7f8c7a381f313772b0032e40f68c3d3faa5a89b8`, on the machine of the 0.3.0 measurements: a Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 11.0.0, OrbStack (Docker Engine 29.8.2, 10 CPUs and 16 GB for its VM), with an idle Kubernetes cluster running in OrbStack (about 45 containers: the same constant load for every library and every run). It was built in Release with a candidate version, so that its results do not read `0.3.0`, the version in `src/Directory.Build.props` until release-please bumps it:
 
 ```sh
-dotnet build -c Release benchmarks/Cronlyn.Benchmarks -p:Version=0.3.0-candidate.$(git rev-parse --short HEAD)
+dotnet build -c Release benchmarks/Cronlyn.Benchmarks -p:Version=0.4.0-candidate.$(git rev-parse --short HEAD)
 ```
 
-A driver script ran every run one after another. Before each run it waited until the 1-minute load average was under 8, as the compare harness does, then logged the load at the start and sampled it during the run. From the micro runs on, it also waited for 30 seconds without any other process (anything but the benchmark, `dotnet` and OrbStack) at 80% CPU or more, and excluded and repeated a run during which one reached it. `benchmarks/results/rounds-2026-12-06.log` lists every run with the load at its start and the range sampled during it (`during=`), and every exclusion with its reason:
-
-- A Blender process, not part of the benchmark, started at 01:00:37 and ran in bursts of 150% to 300% CPU for about half an hour. The load runs it overlapped (round 3 on PostgreSQL and SQL Server, then the first repeat on SQL Server) were removed from `load.jsonl` and `load.md` and repeated after it stopped. It also excluded the first micro runs, which is why the micro runs measure one provider per run (about a minute each, instead of 5 for all six).
-- Short bursts of other processes (a Node.js process, Time Machine) excluded 8 more micro runs, each repeated.
-
-The compare runs and the kept load runs of the three rounds (UTC 00:48 to 01:00) came before Blender started and before the per-process check was added. Their load stayed between 2.7 and 6.9 and moved smoothly from run to run. Every figure below is the median of the runs with the lowest and the highest run, never a single run.
+A driver script ran every run one after another, the compare, load and micro runs alike. A run started only after 30 seconds with the 1-minute load average under 8 and no other process at 80% CPU or more; the driver ignored the benchmark's own child processes (the TickerQ process of `compare lib=TickerQ`, the load harness's nodes). It logged the load at the start of each run, sampled it during the run, and excluded and repeated a run during which another process reached 80% CPU. The machine was busy for much of the session, so the gate held runs back for long stretches (the third load round waited from 01:00 to 02:43) and 132 runs were excluded and repeated: 111 compare runs, 1 load run and 20 micro runs. `benchmarks/results/rounds-2026-12-08.log` lists every run with the load at its start and the range sampled during it (`during=`), every exclusion with its reason, and the gate's waits. Only the kept runs are in `compare.jsonl`, `load.jsonl` and the micro reports. Every figure below is the median of the runs with the lowest and the highest run, never a single run.
 
 ## Micro-benchmarks
 
@@ -50,32 +45,32 @@ Reports: `benchmarks/results/micro/results/*-report-github.md` (Markdown) and `*
 
 ### Storage results
 
-`StorageBenchmarks` ran three times per provider, one provider per run, from UTC 01:32 to 02:09 (see [0.3.0](#030) for the method). The 18 reports are in `benchmarks/results/micro/2026-12-06/` (`StorageBenchmarks-PostgreSQL-r1.md` and so on). Before each run the 1-minute load average was between 1.8 and 3.6; during the runs it went from 1.8 to 4.2. Per job, the median of the three runs' means, with the lowest and highest in brackets:
+`StorageBenchmarks` ran three times per provider, one provider per run, on 2026-12-09 from UTC 02:48 to 04:00 (see [0.4.0](#040) for the method). The 18 reports are in `benchmarks/results/micro/2026-12-08/` (`StorageBenchmarks-PostgreSQL-r1.md` and so on). Before each run the 1-minute load average was between 3.06 and 6.91; during the runs it went from 3.06 to 8.05. Per job, the median of the three runs' means, with the lowest and highest in brackets:
 
 | Provider | `Enqueue` | `Claim` | `ClaimBatch` | `ClaimBatchTenants` | `Complete` | `ClaimAndComplete` |
 | --- | --- | --- | --- | --- | --- | --- |
-| InMemory | 1.4 µs (1.3-1.5) | 170 µs (166-254) | 156 µs (155-162) | 237 µs (234-237) | 0.7 µs (0.7-0.8) | 157 µs (156-158) |
-| SQLite | 245 µs (212-251) | 799 µs (727-818) | 163 µs (153-177) | 269 µs (260-272) | 249 µs (240-270) | 669 µs (666-694) |
-| PostgreSQL | 358 µs (341-396) | 1,040 µs (1,025-1,044) | 116 µs (112-118) | 311 µs (308-313) | 720 µs (718-722) | 1,854 µs (1,740-1,938) |
-| SQL Server | 3,120 µs (3,051-3,130) | 5,234 µs (5,188-5,419) | 692 µs (639-749) | 1,293 µs (1,220-1,961) | 4,602 µs (4,466-4,645) | 10,308 µs (9,801-10,534) |
-| MySQL | 2,330 µs (2,191-2,369) | 3,588 µs (3,503-3,603) | 417 µs (367-431) | 536 µs (511-538) | 3,594 µs (3,504-3,941) | 6,924 µs (6,431-7,414) |
-| Redis | 210 µs (204-213) | 298 µs (290-313) | 78 µs (72-79) | 97 µs (88-100) | 184 µs (179-185) | 413 µs (412-414) |
+| InMemory | 1.5 µs (1.4-1.5) | 130 µs (126-395) | 116 µs (115-116) | 271 µs (267-274) | 0.6 µs (0.6-0.9) | 118 µs (115-120) |
+| SQLite | 224 µs (214-288) | 852 µs (840-921) | 175 µs (172-182) | 256 µs (252-269) | 244 µs (242-249) | 740 µs (727-775) |
+| PostgreSQL | 447 µs (403-457) | 1,137 µs (1,103-1,194) | 117 µs (116-118) | 320 µs (317-321) | 755 µs (739-813) | 1,791 µs (1,773-1,807) |
+| SQL Server | 3,256 µs (3,148-3,376) | 6,315 µs (6,172-6,508) | 916 µs (725-926) | 1,513 µs (1,436-1,550) | 5,730 µs (5,582-5,823) | 12,420 µs (12,355-12,529) |
+| MySQL | 5,764 µs (3,128-5,998) | 8,743 µs (8,171-8,768) | 566 µs (464-687) | 665 µs (599-739) | 6,228 µs (4,721-6,651) | 13,886 µs (13,348-14,717) |
+| Redis | 218 µs (217-259) | 322 µs (304-435) | 81 µs (77-87) | 91 µs (79-102) | 198 µs (187-234) | 427 µs (423-438) |
 
-Claiming in batches of 20 costs less per job than claiming one at a time on every provider: 9.0 times less on PostgreSQL, 8.6 on MySQL, 7.6 on SQL Server, 4.9 on SQLite, 3.8 on Redis, and 1.1 in memory. Round-robin between 10 tenants costs 1.3 to 2.7 times a plain batch (Redis 1.3, MySQL 1.3, InMemory 1.5, SQLite 1.6, SQL Server 1.9, PostgreSQL 2.7).
+Claiming in batches of 20 costs less per job than claiming one at a time on every provider: 15.4 times less on MySQL, 9.7 on PostgreSQL, 6.9 on SQL Server, 4.9 on SQLite, 4.0 on Redis, and 1.1 in memory. Round-robin between 10 tenants costs 1.1 to 2.7 times a plain batch (Redis 1.1, MySQL 1.2, SQLite 1.5, SQL Server 1.7, InMemory 2.3, PostgreSQL 2.7).
 
 ### Reading the throughput series
 
-`ThroughputBenchmarks` times `IJobScheduler.GetThroughputAsync(ThroughputRange.LastHour)`, the read behind the dashboard's throughput chart, on the real clock. `FirstRead` is the first read of a process: one counter read per series and minute, 360 in all. `NextRead` follows it, when the minutes that closed are kept in memory and only the last two are read again (12 counters). Each iteration starts a new service provider, so a new scheduler, after one warm-up round trip to the storage; the counters are empty, as on a new installation. Three runs per provider, one provider per run, from UTC 02:09 to 02:22, the 1-minute load average between 1.9 and 3.6. The 15 reports are in `benchmarks/results/micro/2026-12-06/` (`ThroughputBenchmarks-PostgreSQL-r1.md` and so on). Median of the three runs' means (lowest-highest):
+`ThroughputBenchmarks` times `IJobScheduler.GetThroughputAsync(ThroughputRange.LastHour)`, the read behind the dashboard's throughput chart, on the real clock. `FirstRead` is the first read of a process: one counter read per series and minute, 360 in all. `NextRead` follows it, when the minutes that closed are kept in memory and only the last two are read again (12 counters). Each iteration starts a new service provider, so a new scheduler, after one warm-up round trip to the storage; the counters are empty, as on a new installation. Three runs per provider, one provider per run, on 2026-12-09 from UTC 04:00 to 04:15, the 1-minute load average between 2.37 and 6.39 at the start of the runs. The 15 reports are in `benchmarks/results/micro/2026-12-08/` (`ThroughputBenchmarks-PostgreSQL-r1.md` and so on). Median of the three runs' means (lowest-highest):
 
 | Provider | `FirstRead` | `NextRead` |
 | --- | --- | --- |
-| SQLite | 29.9 ms (29.3-31.9) | 1.36 ms (1.30-1.38) |
-| PostgreSQL | 108.1 ms (103.5-108.9) | 3.83 ms (3.16-3.83) |
-| SQL Server | 222.6 ms (221.2-230.3) | 6.64 ms (6.47-6.99) |
-| MySQL | 203.3 ms (201.0-223.1) | 6.19 ms (5.86-6.89) |
-| Redis | 52.7 ms (52.2-53.1) | 1.89 ms (1.85-2.00) |
+| SQLite | 29.6 ms (28.4-29.9) | 1.17 ms (1.13-1.19) |
+| PostgreSQL | 120.1 ms (117.0-125.0) | 3.93 ms (3.80-4.38) |
+| SQL Server | 253.7 ms (249.4-299.3) | 7.54 ms (7.34-8.62) |
+| MySQL | 221.8 ms (216.6-227.6) | 6.26 ms (6.23-6.67) |
+| Redis | 59.7 ms (58.0-61.2) | 2.06 ms (1.96-2.30) |
 
-The first read costs 22 to 34 times the next one: it is one storage round trip per counter, against a server on the same machine here, so it grows with the network latency to a distant database.
+The first read costs 25 to 35 times the next one: it is one storage round trip per counter, against a server on the same machine here, so it grows with the network latency to a distant database.
 
 ## Load harness
 
@@ -115,16 +110,16 @@ dotnet run -c Release --project benchmarks/Cronlyn.Benchmarks -- load provider=S
 
 ### Load results
 
-`load.md` holds one run per row: three rounds of the four providers on 2026-12-06 (UTC 00:58 to 01:01, the repeated runs at 01:05 and 02:22), with `nodes=4 workers=20 jobs=1500 ms=10`, backlog mode, the chaos worker of the 0.3.0 candidate (label `0.3.0`), the order of the providers rotated every round. See [0.3.0](#030) for the runs that were repeated. Before each run the 1-minute load average was between 2.7 and 6.9, and it stayed in that range during the runs. Medians of the three rounds, jobs/s (lowest-highest):
+`load.md` holds one run per row: three rounds of the four providers on 2026-12-09 (UTC 00:53 to 01:01, the third round from 02:43 to 02:48), with `nodes=4 workers=20 jobs=1500 ms=10`, backlog mode, the chaos worker of the 0.4.0 candidate (label `0.4.0`), the order of the providers rotated every round. See [0.4.0](#040) for the run that was repeated. Before each run the 1-minute load average was between 4.44 and 6.79; during the runs it went from 4.44 to 7.03. Medians of the three rounds, jobs/s (lowest-highest):
 
 | Provider | jobs/s | claim calls per run |
 | --- | --- | --- |
-| PostgreSQL | 1,480.8 (1,168.2-1,630.4) | 293 to 393 |
-| SQL Server | 721.2 (655.3-783.7) | 193 to 226 |
-| MySQL | 883.4 (763-1,113.6) | 201 to 209 |
-| Redis | 5,791.5 (5,263.2-5,814) | 403 to 476 |
+| PostgreSQL | 2,255.6 (2,152.1-2,318.4) | 264 to 286 |
+| SQL Server | 779.2 (742.9-806.9) | 205 to 211 |
+| MySQL | 1,009.4 (1,002-1,019) | 204 to 212 |
+| Redis | 5,660.4 (5,395.7-5,791.5) | 461 to 521 |
 
-Each run is short (0.3 s on Redis, 0.9 to 2.3 s on the others), so the spreads are wide: on MySQL the fastest run is 1.5 times the slowest. No run started a job twice.
+Each run is short (0.3 s on Redis, 0.7 to 2.0 s on the others); within a provider, the fastest run is at most 1.09 times the slowest. No run started a job twice. PostgreSQL's median is 52% above the 0.3.0 session's (1,480.8 jobs/s); SQL Server, MySQL and Redis are within 15% of theirs.
 
 ### Measuring another scheduler
 
@@ -169,14 +164,14 @@ Versions (in `Directory.Packages.props`, referenced by the benchmark projects on
 
 ### Results
 
-`compare.md` holds every run. They were taken on 2026-12-06 (UTC 00:48 to 00:58): Cronlyn 0.3.0 (commit `1ad7d98`), Hangfire, Quartz.NET and TickerQ 10.4.0, five rounds of the four libraries, enqueue then latency, the order rotated every round, one run after another, on the machine described in [0.3.0](#030). Before each run the 1-minute load average was under 8 (between 3.7 and 6.7); the harness's own sampling recorded 3.6 to 6.8 during the runs. In the raw files, the candidate's version reads `0.3.0-candidate.1ad7d98`.
+`compare.md` holds every run. They were taken from 2026-12-08 19:09 to 2026-12-09 00:52 UTC: Cronlyn 0.4.0 (commit `7f8c7a3`), Hangfire, Quartz.NET and TickerQ 10.4.0, five rounds of the four libraries, enqueue then latency, the order rotated every round, one run after another, on the machine described in [0.4.0](#040). Before each run the 1-minute load average was under 8 (between 2.71 and 7.44); the harness's own sampling recorded 2.55 to 8.17 during the runs. In the raw files, the candidate's version reads `0.4.0-candidate.7f8c7a3`.
 
-| Scenario | Cronlyn 0.3.0 | Hangfire | Quartz.NET | TickerQ 10.4.0 |
+| Scenario | Cronlyn 0.4.0 | Hangfire | Quartz.NET | TickerQ 10.4.0 |
 | --- | --- | --- | --- | --- |
-| Enqueue 10,000 jobs, jobs/s, median (lowest-highest) | 11,426 (9,091-12,252) | 2,479 (2,403-2,567) | 396 (379-402) | 9,555 (8,934-10,012) |
-| Enqueue to start, median latency in ms, median of runs (lowest-highest) | 2.88 (2.79-3.01) | 7.15 (7.14-7.42) | 6.10 (5.96-6.23) | 6.44 (6.24-6.72) |
-| Enqueue to start, p95 latency in ms, median of runs (lowest-highest) | 7.5 (5.9-9.5) | 9.7 (9.3-10.0) | 8.7 (7.9-9.0) | 11.7 (11.3-12.0) |
+| Enqueue 10,000 jobs, jobs/s, median (lowest-highest) | 11,106 (10,721-12,189) | 2,348 (2,263-2,422) | 354 (342-366) | 9,233 (7,632-9,678) |
+| Enqueue to start, median latency in ms, median of runs (lowest-highest) | 6.75 (6.29-8.27) | 14.17 (12.51-15.27) | 14.01 (10.44-15.45) | 13.85 (11.98-14.00) |
+| Enqueue to start, p95 latency in ms, median of runs (lowest-highest) | 22.7 (15.7-28.4) | 26.2 (22.7-28.8) | 22.4 (21.7-28.0) | 36.8 (35.0-49.4) |
 
-Cronlyn has the highest enqueue median, 20% more than TickerQ (11,426 against 9,555 jobs/s), 4.6 times Hangfire and 29 times Quartz.NET. Its spread is the widest: its slowest run (9,091) is below TickerQ's fastest (10,012), and its other four runs are above it. Cronlyn has the lowest median latency, and its slowest run (3.01 ms) is faster than the fastest run of every other library (5.96 ms, Quartz.NET). Its 95th percentile has the lowest median too, but the widest spread (5.9 to 9.5 ms), which overlaps Quartz.NET's and Hangfire's. The harness does not profile the libraries, so it does not say why one is faster than another. Results move between sessions with what else runs on the machine: compare figures within one session.
+Cronlyn has the highest enqueue median, 20% more than TickerQ (11,106 against 9,233 jobs/s), 4.7 times Hangfire and 31 times Quartz.NET, and its slowest run (10,721) is faster than TickerQ's fastest (9,678). Cronlyn has the lowest median latency, less than half the others' (13.85 to 14.17 ms), and its slowest run (8.27 ms) is faster than the fastest run of every other library (10.44 ms, Quartz.NET). At the 95th percentile, Quartz.NET has the lowest median (22.4 ms) and Cronlyn the next (22.7 ms); Cronlyn's spread there (15.7 to 28.4 ms) overlaps Quartz.NET's and Hangfire's. Every library's median latency is 2.0 to 2.3 times its figure in the 0.3.0 session (2026-12-06), Cronlyn's included. The harness does not profile the libraries, so it does not say why one is faster than another. Results move between sessions with what else runs on the machine: compare figures within one session.
 
 `site/data/benchmarks.json` carries the medians and spreads of this session to the site.

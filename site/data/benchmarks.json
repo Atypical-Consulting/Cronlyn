@@ -5,17 +5,17 @@
     {
       "scenario": "Enqueue 10,000 jobs",
       "library": "Cronlyn",
-      "version": "0.3.0 candidate",
+      "version": "0.4.0 candidate",
       "storage": "PostgreSQL",
       "metric": "Throughput",
-      "value": 11426,
-      "min": 9091,
-      "max": 12252,
+      "value": 11106,
+      "min": 10721,
+      "max": 12189,
       "runs": 5,
       "unit": "jobs/s",
-      "environment": "Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 11.0.0, OrbStack (Docker Engine 29.8.2, 10 CPUs, 16 GB) with an idle Kubernetes cluster running in OrbStack, PostgreSQL 17.12 (postgres:17, max_connections=500), 1-minute load average under 8 at the start of every run, 3.63 to 6.8 during the runs",
-      "date": "2026-12-06",
-      "commit": "1ad7d98d6626c348000c3fe96a9c3f53e37b0d21"
+      "environment": "Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 11.0.0, OrbStack (Docker Engine 29.8.2, 10 CPUs, 16 GB) with an idle Kubernetes cluster running in OrbStack, PostgreSQL 17.12 (postgres:17, max_connections=500), 1-minute load average under 8 at the start of every run, 2.55 to 8.17 during the runs",
+      "date": "2026-12-08/09",
+      "commit": "7f8c7a381f313772b0032e40f68c3d3faa5a89b8"
     },
     {
       "scenario": "Enqueue 10,000 jobs",
@@ -23,14 +23,14 @@
       "version": "1.8.25 (Hangfire.PostgreSql 1.21.1)",
       "storage": "PostgreSQL",
       "metric": "Throughput",
-      "value": 2479,
-      "min": 2403,
-      "max": 2567,
+      "value": 2348,
+      "min": 2263,
+      "max": 2422,
       "runs": 5,
       "unit": "jobs/s",
-      "environment": "Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 11.0.0, OrbStack (Docker Engine 29.8.2, 10 CPUs, 16 GB) with an idle Kubernetes cluster running in OrbStack, PostgreSQL 17.12 (postgres:17, max_connections=500), 1-minute load average under 8 at the start of every run, 3.63 to 6.8 during the runs",
-      "date": "2026-12-06",
-      "commit": "1ad7d98d6626c348000c3fe96a9c3f53e37b0d21"
+      "environment": "Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 11.0.0, OrbStack (Docker Engine 29.8.2, 10 CPUs, 16 GB) with an idle Kubernetes cluster running in OrbStack, PostgreSQL 17.12 (postgres:17, max_connections=500), 1-minute load average under 8 at the start of every run, 2.55 to 8.17 during the runs",
+      "date": "2026-12-08/09",
+      "commit": "7f8c7a381f313772b0032e40f68c3d3faa5a89b8"
     },
     {
       "scenario": "Enqueue 10,000 jobs",
@@ -38,14 +38,14 @@
       "version": "4.9.2",
       "storage": "PostgreSQL",
       "metric": "Throughput",
-      "value": 396,
-      "min": 379,
-      "max": 402,
+      "value": 354,
+      "min": 342,
+      "max": 366,
       "runs": 5,
       "unit": "jobs/s",
-      "environment": "Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 11.0.0, OrbStack (Docker Engine 29.8.2, 10 CPUs, 16 GB) with an idle Kubernetes cluster running in OrbStack, PostgreSQL 17.12 (postgres:17, max_connections=500), 1-minute load average under 8 at the start of every run, 3.63 to 6.8 during the runs",
-      "date": "2026-12-06",
-      "commit": "1ad7d98d6626c348000c3fe96a9c3f53e37b0d21"
+      "environment": "Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 11.0.0, OrbStack (Docker Engine 29.8.2, 10 CPUs, 16 GB) with an idle Kubernetes cluster running in OrbStack, PostgreSQL 17.12 (postgres:17, max_connections=500), 1-minute load average under 8 at the start of every run, 2.55 to 8.17 during the runs",
+      "date": "2026-12-08/09",
+      "commit": "7f8c7a381f313772b0032e40f68c3d3faa5a89b8"
     },
     {
       "scenario": "Enqueue 10,000 jobs",
@@ -53,29 +53,29 @@
       "version": "10.4.0 (last MIT or Apache 2.0 release)",
       "storage": "PostgreSQL",
       "metric": "Throughput",
-      "value": 9555,
-      "min": 8934,
-      "max": 10012,
+      "value": 9233,
+      "min": 7632,
+      "max": 9678,
       "runs": 5,
       "unit": "jobs/s",
-      "environment": "Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 10.0.10 (TickerQ 10.4.0 requires EF Core 10), OrbStack (Docker Engine 29.8.2, 10 CPUs, 16 GB) with an idle Kubernetes cluster running in OrbStack, PostgreSQL 17.12 (postgres:17, max_connections=500), 1-minute load average under 8 at the start of every run, 3.63 to 6.8 during the runs",
-      "date": "2026-12-06",
-      "commit": "1ad7d98d6626c348000c3fe96a9c3f53e37b0d21"
+      "environment": "Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 10.0.10 (TickerQ 10.4.0 requires EF Core 10), OrbStack (Docker Engine 29.8.2, 10 CPUs, 16 GB) with an idle Kubernetes cluster running in OrbStack, PostgreSQL 17.12 (postgres:17, max_connections=500), 1-minute load average under 8 at the start of every run, 2.55 to 8.17 during the runs",
+      "date": "2026-12-08/09",
+      "commit": "7f8c7a381f313772b0032e40f68c3d3faa5a89b8"
     },
     {
       "scenario": "Enqueue to start, no-op job",
       "library": "Cronlyn",
-      "version": "0.3.0 candidate",
+      "version": "0.4.0 candidate",
       "storage": "PostgreSQL",
       "metric": "Median latency",
-      "value": 2.88,
-      "min": 2.79,
-      "max": 3.01,
+      "value": 6.75,
+      "min": 6.29,
+      "max": 8.27,
       "runs": 5,
       "unit": "ms",
-      "environment": "Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 11.0.0, OrbStack (Docker Engine 29.8.2, 10 CPUs, 16 GB) with an idle Kubernetes cluster running in OrbStack, PostgreSQL 17.12 (postgres:17, max_connections=500), 1-minute load average under 8 at the start of every run, 3.63 to 6.8 during the runs",
-      "date": "2026-12-06",
-      "commit": "1ad7d98d6626c348000c3fe96a9c3f53e37b0d21"
+      "environment": "Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 11.0.0, OrbStack (Docker Engine 29.8.2, 10 CPUs, 16 GB) with an idle Kubernetes cluster running in OrbStack, PostgreSQL 17.12 (postgres:17, max_connections=500), 1-minute load average under 8 at the start of every run, 2.55 to 8.17 during the runs",
+      "date": "2026-12-08/09",
+      "commit": "7f8c7a381f313772b0032e40f68c3d3faa5a89b8"
     },
     {
       "scenario": "Enqueue to start, no-op job",
@@ -83,14 +83,14 @@
       "version": "1.8.25 (Hangfire.PostgreSql 1.21.1)",
       "storage": "PostgreSQL",
       "metric": "Median latency",
-      "value": 7.15,
-      "min": 7.14,
-      "max": 7.42,
+      "value": 14.17,
+      "min": 12.51,
+      "max": 15.27,
       "runs": 5,
       "unit": "ms",
-      "environment": "Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 11.0.0, OrbStack (Docker Engine 29.8.2, 10 CPUs, 16 GB) with an idle Kubernetes cluster running in OrbStack, PostgreSQL 17.12 (postgres:17, max_connections=500), 1-minute load average under 8 at the start of every run, 3.63 to 6.8 during the runs",
-      "date": "2026-12-06",
-      "commit": "1ad7d98d6626c348000c3fe96a9c3f53e37b0d21"
+      "environment": "Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 11.0.0, OrbStack (Docker Engine 29.8.2, 10 CPUs, 16 GB) with an idle Kubernetes cluster running in OrbStack, PostgreSQL 17.12 (postgres:17, max_connections=500), 1-minute load average under 8 at the start of every run, 2.55 to 8.17 during the runs",
+      "date": "2026-12-08/09",
+      "commit": "7f8c7a381f313772b0032e40f68c3d3faa5a89b8"
     },
     {
       "scenario": "Enqueue to start, no-op job",
@@ -98,14 +98,14 @@
       "version": "4.9.2",
       "storage": "PostgreSQL",
       "metric": "Median latency",
-      "value": 6.1,
-      "min": 5.96,
-      "max": 6.23,
+      "value": 14.01,
+      "min": 10.44,
+      "max": 15.45,
       "runs": 5,
       "unit": "ms",
-      "environment": "Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 11.0.0, OrbStack (Docker Engine 29.8.2, 10 CPUs, 16 GB) with an idle Kubernetes cluster running in OrbStack, PostgreSQL 17.12 (postgres:17, max_connections=500), 1-minute load average under 8 at the start of every run, 3.63 to 6.8 during the runs",
-      "date": "2026-12-06",
-      "commit": "1ad7d98d6626c348000c3fe96a9c3f53e37b0d21"
+      "environment": "Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 11.0.0, OrbStack (Docker Engine 29.8.2, 10 CPUs, 16 GB) with an idle Kubernetes cluster running in OrbStack, PostgreSQL 17.12 (postgres:17, max_connections=500), 1-minute load average under 8 at the start of every run, 2.55 to 8.17 during the runs",
+      "date": "2026-12-08/09",
+      "commit": "7f8c7a381f313772b0032e40f68c3d3faa5a89b8"
     },
     {
       "scenario": "Enqueue to start, no-op job",
@@ -113,14 +113,14 @@
       "version": "10.4.0 (last MIT or Apache 2.0 release)",
       "storage": "PostgreSQL",
       "metric": "Median latency",
-      "value": 6.44,
-      "min": 6.24,
-      "max": 6.72,
+      "value": 13.85,
+      "min": 11.98,
+      "max": 14,
       "runs": 5,
       "unit": "ms",
-      "environment": "Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 10.0.10 (TickerQ 10.4.0 requires EF Core 10), OrbStack (Docker Engine 29.8.2, 10 CPUs, 16 GB) with an idle Kubernetes cluster running in OrbStack, PostgreSQL 17.12 (postgres:17, max_connections=500), 1-minute load average under 8 at the start of every run, 3.63 to 6.8 during the runs",
-      "date": "2026-12-06",
-      "commit": "1ad7d98d6626c348000c3fe96a9c3f53e37b0d21"
+      "environment": "Mac Studio (Apple M1 Max, 10 cores, 64 GB), macOS 27.0.1, .NET 10.0.10 (TickerQ 10.4.0 requires EF Core 10), OrbStack (Docker Engine 29.8.2, 10 CPUs, 16 GB) with an idle Kubernetes cluster running in OrbStack, PostgreSQL 17.12 (postgres:17, max_connections=500), 1-minute load average under 8 at the start of every run, 2.55 to 8.17 during the runs",
+      "date": "2026-12-08/09",
+      "commit": "7f8c7a381f313772b0032e40f68c3d3faa5a89b8"
     }
   ]
 }
