@@ -1018,7 +1018,76 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         .SetProperty(j => j.FinishedAt, (long?)null)
         .SetProperty(j => j.Attempt, j => j.Attempt + 1);
 
-    public Task<bool> CompleteAttemptAsync(JobLease lease, AttemptCompletion completion, CancellationToken cancellationToken) => InTransactionAsync(async () =>
+    public Task<bool> CompleteAttemptAsync(JobLease lease, AttemptCompletion completion, CancellationToken cancellationToken)
+        => Dialect != SqlDialect.Other && completion.FollowUpJobs.Count == 0 && JobChanges.MetadataOf(completion) is not { Count: > 0 }
+           && Db.Database.CurrentTransaction is null && System.Transactions.Transaction.Current is null
+            ? CompleteInOneCommandAsync(lease, completion, cancellationToken)
+            : CompleteInTransactionAsync(lease, completion, cancellationToken);
+
+    /// <summary>
+    /// The plain completion (no follow-up job, no metadata merge, no caller transaction) as one command, so one round trip: the fenced UPDATE
+    /// of the job and the UPDATE of its attempt, the second only when the first matched. PostgreSQL: one statement (a data-modifying CTE);
+    /// MySQL: one multi-table UPDATE; SQL Server: both UPDATEs in a transaction of the batch's own (XACT_ABORT rolls it back on any error).
+    /// A lease always has its attempt row (the claim inserts it with the lease), so the count is non-zero exactly when the job was completed.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "Identifiers from the model, values as parameters.")]
+    private async Task<bool> CompleteInOneCommandAsync(JobLease lease, AttemptCompletion completion, CancellationToken cancellationToken)
+    {
+        var jobs = Mapping<JobRow>();
+        var attempts = Mapping<AttemptRow>();
+        var sql = Db.GetService<ISqlGenerationHelper>();
+        using var factory = Db.Database.GetDbConnection().CreateCommand();
+        var parameters = new List<DbParameter>();
+        var id = Key(lease.Job.Id);
+        var finished = Ticks(completion.FinishedAt);
+        var mysql = Dialect == SqlDialect.MySql;
+        var (j, a) = mysql ? ("j.", "a.") : ("", ""); // MySQL qualifies the columns of its two tables; the others cannot in SET
+
+        var jobSets = new List<string>
+        {
+            Eq<JobRow>(j, nameof(JobRow.State), completion.NewState),
+            Eq<JobRow>(j, nameof(JobRow.FinishedAt), IsFinal(completion.NewState) ? finished : null),
+            Eq<JobRow>(j, nameof(JobRow.Result), completion.Result),
+            Eq<JobRow>(j, nameof(JobRow.ErrorCode), completion.ErrorCode),
+        };
+        if (completion.NextDueAt is { } due)
+        {
+            jobSets.Add(Eq<JobRow>(j, nameof(JobRow.DueAt), Ticks(due)));
+        }
+
+        var fenced = string.Join(" AND ", Eq<JobRow>(j, nameof(JobRow.Id), id), Eq<JobRow>(j, nameof(JobRow.State), JobState.Running),
+            Eq<JobRow>(j, nameof(JobRow.NodeId), lease.NodeId), Eq<JobRow>(j, nameof(JobRow.Attempt), lease.Attempt));
+        var attemptSets = string.Join(", ",
+            Eq<AttemptRow>(a, nameof(AttemptRow.FinishedAt), finished),
+            Eq<AttemptRow>(a, nameof(AttemptRow.Outcome), completion.Outcome),
+            Eq<AttemptRow>(a, nameof(AttemptRow.CountsTowardRetries), completion.CountsTowardRetries),
+            Eq<AttemptRow>(a, nameof(AttemptRow.ExceptionType), completion.ExceptionType),
+            Eq<AttemptRow>(a, nameof(AttemptRow.ExceptionMessage), completion.ExceptionMessage),
+            Eq<AttemptRow>(a, nameof(AttemptRow.ExceptionDetails), completion.ExceptionDetails),
+            Eq<AttemptRow>(a, nameof(AttemptRow.ErrorCode), completion.ErrorCode));
+        var setJob = string.Join(", ", jobSets);
+        var text = Dialect switch
+        {
+            SqlDialect.MySql => $"UPDATE {jobs.Table} AS j INNER JOIN {attempts.Table} AS a ON a.{attempts.Column(nameof(AttemptRow.JobId))} = j.{jobs.Column(nameof(JobRow.Id))} "
+                                + $"AND a.{attempts.Column(nameof(AttemptRow.Number))} = j.{jobs.Column(nameof(JobRow.Attempt))} SET {setJob}, {attemptSets} WHERE {fenced}",
+            SqlDialect.PostgreSql => $"WITH j AS (UPDATE {jobs.Table} SET {setJob} WHERE {fenced} RETURNING 1) UPDATE {attempts.Table} SET {attemptSets} WHERE {AttemptKey()} AND EXISTS (SELECT 1 FROM j)",
+            _ => $"SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nUPDATE {jobs.Table} SET {setJob} WHERE {fenced};\nIF @@ROWCOUNT = 1 UPDATE {attempts.Table} SET {attemptSets} WHERE {AttemptKey()};\nCOMMIT TRANSACTION;",
+        };
+        return await Db.Database.ExecuteSqlRawAsync(text, parameters, cancellationToken) > 0;
+
+        string AttemptKey() => string.Join(" AND ", Eq<AttemptRow>("", nameof(AttemptRow.JobId), id), Eq<AttemptRow>("", nameof(AttemptRow.Number), lease.Attempt));
+
+        // "column = parameter", the parameter typed from the model (value converters included).
+        string Eq<T>(string alias, string property, object? value) where T : class
+        {
+            var p = Db.Model.FindEntityType(typeof(T))!.FindProperty(property)!;
+            var parameter = p.GetRelationalTypeMapping().CreateParameter(factory, "c" + parameters.Count.ToString(CultureInfo.InvariantCulture), value, p.IsNullable);
+            parameters.Add(parameter);
+            return $"{alias}{Mapping<T>().Column(property)} = {sql.GenerateParameterNamePlaceholder(parameter.ParameterName)}";
+        }
+    }
+
+    private Task<bool> CompleteInTransactionAsync(JobLease lease, AttemptCompletion completion, CancellationToken cancellationToken) => InTransactionAsync(async () =>
     {
         var id = Key(lease.Job.Id);
         var finished = Ticks(completion.FinishedAt);
