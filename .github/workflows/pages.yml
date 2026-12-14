@@ -4,7 +4,7 @@ name: Pages
 # benchmarks, architecture) and deploys it to GitHub Pages at /Cronlyn/.
 on:
   push:
-    branches: [main]
+    branches: [dev]
     paths:
       - "site/**"
       - "brand/**"
