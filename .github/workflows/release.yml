@@ -1,12 +1,12 @@
 name: Release
 
-# release-please keeps a release pull request up to date from the Conventional Commits on main. Merging it tags
+# release-please keeps a release pull request up to date from the Conventional Commits on dev. Merging it tags
 # vX.Y.Z, creates the GitHub release, and the publish job pushes every package to nuget.org with trusted publishing
 # (OIDC, no API key secret); the demo-image job pushes the demo app (samples/Cronlyn.Demo/Dockerfile) to GitHub Container
 # Registry; the site job redeploys the site once nuget.org lists the release. Setup for maintainers: CONTRIBUTING.md, "Releasing".
 on:
   push:
-    branches: [main]
+    branches: [dev]
 
 permissions: {}
 
@@ -137,6 +137,6 @@ jobs:
         env:
           VERSION: ${{ needs.release-please.outputs.version }}
       - name: Redeploy the site
-        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref dev
         env:
           GH_TOKEN: ${{ github.token }}

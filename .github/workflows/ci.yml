@@ -1,13 +1,13 @@
 name: CI
 
-# Every pull request and push to main: lint (workflows, dotnet format, Markdown, Gherkin, JS, CSS), build (warnings as errors), test without Docker
+# Every pull request and push to dev: lint (workflows, dotnet format, Markdown, Gherkin, JS, CSS), build (warnings as errors), test without Docker
 # on .NET 11 and on .NET 10, test with Docker (Category=infra), build the demo's container image, pack and validate the packages, audit the dependencies.
 # Nightly and on demand: also the slow suites (E2E in Chrome, chaos, demo smoke test).
 # Mutation testing (Stryker.NET) never runs here, not even on demand: run it locally (see CLAUDE.md).
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [dev]
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:

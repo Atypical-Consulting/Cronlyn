@@ -1,0 +1,8 @@
+// Replaces the root config for this folder (markdownlint-cli2 does not merge the two), so it repeats MD013.
+// Portfolio ADRs are copied byte for byte from Virgil: their front matter carries a title and the body repeats it as
+// the H1, which MD025 counts as two top-level headings. The copy must not be edited, so MD025 ignores the front matter.
+{
+  "default": true,
+  "MD013": false,
+  "MD025": { "front_matter_title": "" }
+}
