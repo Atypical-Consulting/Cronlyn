@@ -164,6 +164,57 @@ public class NodeLifecycleTests
     }
 
     [Fact]
+    public async Task A_heartbeat_the_timer_wrote_at_the_same_instant_does_not_skip_the_cycles_dead_node_check()
+    {
+        // Regression for #205: the cycle skipped MarkDeadNodesAsync whenever the timer had just written the heartbeat, so a frozen clock
+        // never took over a crashed node's jobs.
+        var purge = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var purging = 0;
+        var heartbeats = new ConcurrentQueue<DateTimeOffset>();
+        var deadNodeChecks = new ConcurrentQueue<DateTimeOffset>();
+        var (host, _) = await StartAsync(cronlyn => cronlyn.AddHourlyJob(), (name, args, next) =>
+        {
+            switch (name)
+            {
+                case nameof(IJobStorage.PurgeFinishedJobsAsync):
+                    Interlocked.Exchange(ref purging, 1);
+                    return AfterAsync((Task<int>)next()!, purge.Task);
+                case nameof(IJobStorage.HeartbeatAsync):
+                    heartbeats.Enqueue((DateTimeOffset)args[1]!);
+                    break;
+                case nameof(IJobStorage.MarkDeadNodesAsync):
+                    deadNodeChecks.Enqueue((DateTimeOffset)args[1]!);
+                    break;
+            }
+
+            return next();
+        });
+        await using var disposeHost = host;
+        var at = TestHost.Start.AddSeconds(60);
+        try
+        {
+            await host.Clock.UntilAsync(() => Task.FromResult(Volatile.Read(ref purging) == 1), "the first cycle purges");
+
+            // While the purge holds the cycle, only the timer heartbeats: every 15 seconds, the last one at 60 s.
+            for (var quarter = 1; quarter <= 4; quarter++)
+            {
+                var due = TestHost.Start.AddSeconds(15 * quarter);
+                host.Clock.Advance(TimeSpan.FromSeconds(15));
+                await host.Clock.UntilAsync(() => Task.FromResult(heartbeats.Contains(due)), $"the timer heartbeats at {due:T}");
+            }
+        }
+        finally
+        {
+            purge.TrySetResult(true);
+        }
+
+        // The cycle resumes at 60 s, the instant the timer just wrote: its own heartbeat is a no-op, its dead-node check is not.
+        await host.Host.Services.GetRequiredService<CronlynHostedService>().WaitUntilIdleAsync(_ => true, TestContext.Current.CancellationToken);
+
+        deadNodeChecks.ShouldContain(at);
+    }
+
+    [Fact]
     public async Task A_completion_the_storage_keeps_refusing_is_recorded_without_its_follow_up_jobs()
     {
         var refusals = new ConcurrentQueue<int>(); // the number of timers on the clock at each refusal
