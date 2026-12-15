@@ -5,7 +5,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>true</IsPackable>
     <!-- Every src package ships with the same version, written by release-please (never by hand). The cronlyn-worker template references the Cronlyn packages at this version. -->
-    <Version>0.4.0</Version> <!-- x-release-please-version -->
+    <Version>0.5.0</Version> <!-- x-release-please-version -->
   </PropertyGroup>
 
   <!--
