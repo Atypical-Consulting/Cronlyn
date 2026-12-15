@@ -164,6 +164,77 @@ public class NodeLifecycleTests
     }
 
     [Fact]
+    public async Task A_heartbeat_the_timer_wrote_at_the_same_instant_does_not_stop_the_cycle_releasing_a_dead_nodes_jobs()
+    {
+        // Regression for #205: the cycle skipped the dead-node check whenever the timer had just written the heartbeat, so with the clock
+        // frozen a crashed node's jobs were never released.
+        var purge = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var purging = 0;
+        var heartbeats = new ConcurrentQueue<DateTimeOffset>();
+        var (host, _) = await StartAsync(cronlyn => cronlyn.AddHourlyJob(), (name, args, next) =>
+        {
+            switch (name)
+            {
+                case nameof(IJobStorage.PurgeFinishedJobsAsync):
+                    Interlocked.Exchange(ref purging, 1);
+                    return AfterAsync((Task<int>)next()!, purge.Task);
+                case nameof(IJobStorage.HeartbeatAsync):
+                    heartbeats.Enqueue((DateTimeOffset)args[1]!);
+                    break;
+            }
+
+            return next();
+        });
+        await using var disposeHost = host;
+        var ct = TestContext.Current.CancellationToken;
+        var ghostJob = await SeedGhostAsync(host.Storage, TestHost.Start.AddSeconds(-1), ct); // silent for more than NodeTimeout at 60 s
+        try
+        {
+            await host.Clock.UntilAsync(() => Task.FromResult(Volatile.Read(ref purging) == 1), "the first cycle purges");
+
+            // While the purge holds the cycle, only the timer heartbeats: every 15 seconds, the last one at 60 s.
+            for (var quarter = 1; quarter <= 4; quarter++)
+            {
+                var due = TestHost.Start.AddSeconds(15 * quarter);
+                host.Clock.Advance(TimeSpan.FromSeconds(15));
+                await host.Clock.UntilAsync(() => Task.FromResult(heartbeats.Contains(due)), $"the timer heartbeats at {due:T}");
+            }
+        }
+        finally
+        {
+            purge.TrySetResult(true);
+        }
+
+        // The cycle resumes at 60 s, the instant the timer just wrote: its own heartbeat is a no-op, its dead-node check is not.
+        await host.Host.Services.GetRequiredService<CronlynHostedService>().WaitUntilIdleAsync(_ => true, ct);
+
+        (await host.Storage.GetJobAsync(ghostJob, ct))!.State.ShouldBe(JobState.Enqueued);
+        (await host.Storage.GetNodesAsync(ct)).Single(n => n.NodeId == "ghost").Status.ShouldBe(NodeStatus.Dead);
+    }
+
+    [Fact]
+    public async Task A_node_whose_clock_jumped_past_the_node_timeout_does_not_mark_the_others_dead()
+    {
+        // A node that was itself silent (a long pause, a clock jump) cannot tell whether the others were: whichever of the cycle and the
+        // timer writes its first heartbeat after the jump, neither judges until the node has been alive for a heartbeat.
+        var (host, _) = await StartAsync(cronlyn => cronlyn.AddHourlyJob(), (_, _, next) => next());
+        await using var disposeHost = host;
+        var ct = TestContext.Current.CancellationToken;
+        var engine = host.Host.Services.GetRequiredService<CronlynHostedService>();
+        await engine.WaitUntilIdleAsync(_ => true, ct);
+        var peerJob = await SeedGhostAsync(host.Storage, TestHost.Start, ct); // alive at the start, silent only because the clock jumps
+
+        host.Clock.Advance(TimeSpan.FromSeconds(61));
+        await host.Clock.UntilAsync(
+            async () => (await host.Storage.GetNodesAsync(ct)).Any(n => n.NodeId != "ghost" && n.LastHeartbeatAt == TestHost.Start.AddSeconds(61)),
+            "the node heartbeats after the jump");
+        await engine.WaitUntilIdleAsync(_ => true, ct);
+
+        (await host.Storage.GetJobAsync(peerJob, ct))!.State.ShouldBe(JobState.Running);
+        (await host.Storage.GetNodesAsync(ct)).Single(n => n.NodeId == "ghost").Status.ShouldBe(NodeStatus.Active);
+    }
+
+    [Fact]
     public async Task A_completion_the_storage_keeps_refusing_is_recorded_without_its_follow_up_jobs()
     {
         var refusals = new ConcurrentQueue<int>(); // the number of timers on the clock at each refusal
@@ -303,6 +374,16 @@ public class NodeLifecycleTests
     }
 
     private static Task<T> Fail<T>(Exception exception) => Task.FromException<T>(exception);
+
+    /// <summary>Another node, "ghost", last heard from at <paramref name="heartbeatAt"/>, running a job no node here can claim.</summary>
+    private static async Task<JobId> SeedGhostAsync(IJobStorage storage, DateTimeOffset heartbeatAt, CancellationToken ct)
+    {
+        var job = new NewJob { Id = JobId.New(TimeProvider.System), JobName = "ghost-only", State = JobState.Enqueued, CreatedAt = heartbeatAt, DueAt = heartbeatAt };
+        await storage.EnqueueAsync(job, ct);
+        await storage.HeartbeatAsync(new NodeInfo { NodeId = "ghost" }, heartbeatAt, ct);
+        (await storage.TryAcquireAsync(new AcquireRequest { NodeId = "ghost", Queues = ["default"], JobNames = ["ghost-only"], Now = heartbeatAt }, ct)).ShouldNotBeNull();
+        return job.Id;
+    }
 
     private static async Task<T> AfterAsync<T>(Task<T> call, Task gate)
     {
