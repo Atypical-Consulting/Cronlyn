@@ -17,3 +17,6 @@ docs/architecture/*.finalize-summary.json
 StrykerOutput/
 src/Cronlyn.Dashboard/wwwroot/css/daisy.css
 artifacts/
+# Agent worktrees: other checkouts of this repository, never part of it.
+.claude/worktrees/
+.worktrees/
