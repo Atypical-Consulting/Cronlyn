@@ -1,11 +1,24 @@
 // Cronlyn dashboard: the theme toggle. The page follows the system's light or dark setting until the operator picks one with the
 // toggle in the top bar; the choice is kept in localStorage. Loaded in <head>, before the first paint. The toggle's label and icon come
 // from CSS (they follow data-theme), so Blazor can re-render the button without this script.
+// With CronlynDashboardOptions.ThemeStorageKey, the page follows the theme the host application stored instead, and has no toggle.
 (() => {
   const root = document.documentElement;
+  const read = name => { try { return localStorage.getItem(name); } catch { return null; } };
+
+  const { hostThemeKey, hostThemes } = document.currentScript.dataset;
+  if (hostThemeKey) {
+    const themes = new Map(Object.entries(JSON.parse(hostThemes)));
+    const dark = matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => { root.dataset.theme = themes.get(read(hostThemeKey)) ?? (dark.matches ? 'dark' : 'light'); };
+    apply();
+    addEventListener('storage', apply); // the host's page, in another tab
+    dark.addEventListener('change', apply);
+    return;
+  }
+
   const key = 'cronlyn-theme';
-  const read = () => { try { return localStorage.getItem(key); } catch { return null; } };
-  const theme = read();
+  const theme = read(key);
   if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
 
   const isDark = () => (root.dataset.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';

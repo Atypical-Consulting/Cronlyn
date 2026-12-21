@@ -41,6 +41,9 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
 
     public string? Html { get; set; }
 
+    /// <summary>The options the app maps the dashboard with; null calls <c>MapCronlynDashboard()</c>. Set it before the first request.</summary>
+    public Action<Cronlyn.Dashboard.CronlynDashboardOptions>? Configure { get; set; }
+
     /// <summary>
     /// The dashboard's components, as an operator, on the first node's services (its storage, its scheduler, its security and the
     /// scope's <see cref="CronlynActor"/>, which the scheduler writes to the audit log). Without security configured, the operator can
@@ -218,7 +221,7 @@ public sealed class DashboardDriver(CronlynTestContext context) : IDisposable
         builder.Services.AddAuthorization();
 
         var app = builder.Build();
-        app.MapCronlynDashboard();
+        _ = Configure is null ? app.MapCronlynDashboard() : app.MapCronlynDashboard(Configure);
         await app.StartAsync();
         return _app = app;
     }

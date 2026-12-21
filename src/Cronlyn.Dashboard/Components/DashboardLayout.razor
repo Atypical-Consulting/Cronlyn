@@ -1,3 +1,5 @@
+@inject CronlynDashboardOptions Options
+
 <a class="skip" href="#main">Skip to content</a>
 <div class="shell">
     <Sidebar Section="@Section" AtSectionRoot="@AtSectionRoot" />
@@ -19,10 +21,14 @@
                     <span class="live-reconnecting" title="The live connection dropped: the page tries to reconnect">Reconnecting</span>
                     <span class="live-lost" title="The page is not connected to the server and no longer updates">Offline</span>
                 </span>
-                <button type="button" class="btn btn-ghost btn-square theme" data-theme-toggle>
-                    <span class="to-dark">@Ui.Icon("moon")<span class="sr-only">Switch to the dark theme</span></span>
-                    <span class="to-light">@Ui.Icon("sun")<span class="sr-only">Switch to the light theme</span></span>
-                </button>
+                @* With a host theme key, the theme is picked in the host only. *@
+                @if (!Options.FollowsHostTheme)
+                {
+                    <button type="button" class="btn btn-ghost btn-square theme" data-theme-toggle>
+                        <span class="to-dark">@Ui.Icon("moon")<span class="sr-only">Switch to the dark theme</span></span>
+                        <span class="to-light">@Ui.Icon("sun")<span class="sr-only">Switch to the light theme</span></span>
+                    </button>
+                }
             </div>
         </header>
         <main id="main" class="page" tabindex="-1">
