@@ -181,7 +181,9 @@ The analyzers ship inside the `Cronlyn` package.
 | Factory floor crates | One per execution dead-lettered since the last read, to its pallet, at most 2 per belt per second; successes flow at the last minute's rate, 0.4 to 3 crates a second while anything shipped, none when nothing did; none on the first read, under `prefers-reduced-motion`, while the tab is hidden or while the connection is down |
 | Factory floor drawing | three.js 0.160.0 and OrbitControls (MIT), vendored in `Cronlyn.Dashboard` (`wwwroot/vendor/three/`, about 702 KB) and loaded only when a scene is on screen; a 2D SVG plan without WebGL |
 | Dashboard command palette | ⌘K or Ctrl+K; 8 results at most, pages first |
-| Dashboard theme | Follows the system's light or dark setting; the toggle in the top bar overrides it, stored in the browser (`localStorage`) |
+| Dashboard theme | Follows the system's light or dark setting; the toggle in the top bar overrides it, stored in the browser (`localStorage`, key `cronlyn-theme`) |
+| Dashboard in the host's theme (`MapCronlynDashboard(o => ...)`) | Off. `o.ThemeStorageKey` names the host's `localStorage` key: no toggle, `cronlyn-theme` ignored, a name not in `o.ThemeMap` (`light` and `dark` by default) follows the system setting |
+| Dashboard's extra stylesheets (`o.Stylesheets`) | None; linked after the dashboard's own, in order |
 | Approver role without `cronlyn.AddSecurity` | `CronlynApprover` |
 | API key scheme | `CronlynApiKey`; keys in `Authorization: Bearer` or `X-Api-Key`, accepted by the MCP endpoint and the HTTP API; audit actor `api-key:<name>` |
 | Audit sources | `code`, `dashboard`, `mcp`, `api`, `webhook` |

@@ -13,10 +13,11 @@ namespace Cronlyn.E2E;
 /// The app under test, made the way a user makes it: the src projects are packed into a local feed, Cronlyn.Templates is installed in an
 /// isolated template hive, <c>dotnet new cronlyn-worker</c> creates the project and <c>dotnet run</c> starts it. Then, as a user would, the
 /// project gets test users (a sign-in endpoint for the template's bearer-token scheme, driven by configuration), <c>cronlyn.Security</c>
-/// mapping their roles to permissions plus an API key from configuration, and two test jobs. Two instances run from the same build:
+/// mapping their roles to permissions plus an API key from configuration, and two test jobs. Three instances run from the same build:
 /// <list type="bullet">
 /// <item><see cref="Url"/>: test users, security and the API key <see cref="ApiKeyName"/>, on the loopback interface.</item>
 /// <item><see cref="DefaultsUrl"/>: no configuration at all, so the template defaults apply (dashboard for local requests only), on every interface.</item>
+/// <item><see cref="HostThemeUrl"/>: the template defaults, with the dashboard in a host's palette and theme (App/HostTheme.cs), on the loopback interface.</item>
 /// </list>
 /// </summary>
 public sealed class WorkerApp : IAsyncLifetime
@@ -45,6 +46,9 @@ public sealed class WorkerApp : IAsyncLifetime
     private readonly List<(Process Process, StringBuilder Output)> _apps = [];
 
     public string Url { get; private set; } = "";
+
+    /// <summary>The app whose dashboard takes its host's palette and theme (App/HostTheme.cs).</summary>
+    public string HostThemeUrl { get; private set; } = "";
 
     public int DefaultsPort { get; private set; }
 
@@ -91,10 +95,13 @@ public sealed class WorkerApp : IAsyncLifetime
 
         DefaultsPort = Dotnet.FreePort();
         var defaults = new Dictionary<string, string> { ["ConnectionStrings__cronlyn"] = "Data Source=defaults.db" };
+        HostThemeUrl = $"http://127.0.0.1:{Dotnet.FreePort()}";
+        var hostTheme = new Dictionary<string, string> { ["ConnectionStrings__cronlyn"] = "Data Source=host-theme.db", ["HostTheme"] = "true" };
 
         await Task.WhenAll(
             StartAsync(Url, configured, HttpStatusCode.Unauthorized),
-            StartAsync($"http://0.0.0.0:{DefaultsPort}", defaults, HttpStatusCode.OK, DefaultsUrl));
+            StartAsync($"http://0.0.0.0:{DefaultsPort}", defaults, HttpStatusCode.OK, DefaultsUrl),
+            StartAsync(HostThemeUrl, hostTheme, HttpStatusCode.OK));
     }
 
     /// <summary>What a user adds to the generated project: two files, and a few lines in Program.cs.</summary>
@@ -122,7 +129,7 @@ public sealed class WorkerApp : IAsyncLifetime
              """s.ExposeJobs("heartbeat", "always-fails", "slow-progress").RequireApproval(CronlynAction.Delete)"""),
             ("app.MapCronlynDashboard();",
              """
-             app.MapCronlynDashboard();
+             E2ESetup.HostTheme.MapDashboard(app);
              E2ESetup.TestUsers.MapTestLogin(app);
              """),
         })
