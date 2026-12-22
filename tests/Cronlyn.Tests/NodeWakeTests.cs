@@ -112,23 +112,23 @@ public class NodeWakeTests
     [Fact]
     public async Task A_job_that_blocks_its_thread_does_not_keep_the_node_from_starting_others()
     {
-        const int AtOnce = 3;
+        const int atOnce = 3;
         CountdownEvent? together = null;
         await using var host = await TestHost.StartAsync(
             cronlyn =>
             {
                 cronlyn.AddJob<Blocks>("blocks", job => job.Retry = RetryPolicy.Exponential(1, TimeSpan.Zero));
-                cronlyn.Node.Workers = AtOnce;
+                cronlyn.Node.Workers = atOnce;
             },
             services => services.AddSingleton<Func<CountdownEvent>>(() => together!));
         var ct = TestContext.Current.CancellationToken;
 
         for (var round = 0; round < 20; round++)
         {
-            using var all = new CountdownEvent(AtOnce);
+            using var all = new CountdownEvent(atOnce);
             together = all;
             var ids = new List<JobId>();
-            for (var i = 0; i < AtOnce; i++)
+            for (var i = 0; i < atOnce; i++)
             {
                 ids.Add(await host.Jobs.EnqueueAsync<Blocks>(cancellationToken: ct));
             }
