@@ -5,7 +5,7 @@ Thanks for helping. Bug reports, corrections to the docs or the [comparison page
 ## Before you start
 
 - **Bugs:** open an issue with the bug form: Cronlyn version, storage provider, a minimal reproduction, what you expected.
-- **Features:** open an issue with the feature form first, so we can agree on the behaviour before you write code. Check the [roadmap](https://atypical-consulting.github.io/Cronlyn/docs/#roadmap) and [out of scope](https://atypical-consulting.github.io/Cronlyn/docs/#out-of-scope) lists.
+- **Features:** open an issue with the feature form first, so we can agree on the behaviour before you write code. Check the [roadmap](README.md#roadmap) and [out of scope](https://atypical-consulting.github.io/Cronlyn/docs/#out-of-scope) lists.
 - **Small fixes** (typos, broken links, an obviously wrong sample) can go straight to a pull request.
 
 ## Setup
@@ -17,6 +17,8 @@ Thanks for helping. Bug reports, corrections to the docs or the [comparison page
 ```bash
 dotnet build Cronlyn.slnx
 ```
+
+The build is [`build.cs`](build.cs), run with [Isotope](https://github.com/Atypical-Consulting/Isotope): `dotnet run build.cs` lists its targets (`test`, `test-infra`, `test-net10`, `format`, `lint`, `pack`, `audit`...) and `dotnet run build.cs -- test` runs one. CI and the release run the same targets. Run one at a time: targets named together run in parallel over the same `obj/` folders.
 
 `src/` builds with warnings as errors, and every public API change must be recorded in the project's `PublicAPI.Unshipped.txt` (the build tells you what to add).
 
@@ -70,15 +72,17 @@ A pull request is ready when `dotnet test` is green (at least the v1 scope witho
 
 ## Continuous integration
 
-[`ci.yml`](.github/workflows/ci.yml) runs on every pull request and push to `dev`: actionlint on the workflows, the build with warnings as errors, the tests without Docker, the `infra` tests on Docker, a build of the demo's container image (not pushed), `dotnet pack` with package validation, and a dependency audit that fails on a high or critical vulnerability. The `slow` suites (E2E in Chrome, chaos, the demo smoke test) run nightly and on manual dispatch only. Mutation testing never runs in CI: run Stryker.NET locally.
+[`ci.yml`](.github/workflows/ci.yml) runs on every pull request and push to `dev`: actionlint on the workflows, the build with warnings as errors, the tests without Docker, the `infra` tests on Docker, a build of the demo's container image (not pushed), `dotnet pack` with package validation, and a dependency audit that fails on a high or critical vulnerability. Every one of these steps but the container image is a target of `build.cs`. The `slow` suites (E2E in Chrome, chaos, the demo smoke test) run nightly and on manual dispatch only. Mutation testing never runs in CI: run Stryker.NET locally.
 
-Dependencies are updated by [Renovate](renovate.json) (weekly, with a dependency dashboard issue); there is no Dependabot. Actions are pinned to a full commit SHA with the version in a comment.
+To run a job on your machine before you push, install [act](https://github.com/nektos/act) and run `act pull_request -e .github/act/pull_request.json -j build` (Docker required; [`.actrc`](.actrc) picks the image). Local runs are culture-invariant and cannot publish.
+
+Dependencies are updated by [Renovate](renovate.json) (the shared `renovate-ci` preset of Atypical Consulting: weekly, with a dependency dashboard issue); there is no Dependabot. Actions are pinned to a full commit SHA with the version in a comment.
 
 ## Releasing
 
-Releases are automated by [release-please](https://github.com/googleapis/release-please) ([`release.yml`](.github/workflows/release.yml)). All packages share one version, in `src/Directory.Build.props`.
+Releases are automated by [release-please](https://github.com/googleapis/release-please) ([`release.yml`](.github/workflows/release.yml)). All packages share one version, in `Directory.Build.props`.
 
-1. Every push to `dev` updates a release pull request, "chore(dev): release X", built from the Conventional Commits since the last release: before 1.0, `feat` bumps the minor version and `fix` the patch version, `build`, `ci`, `docs`, `test` and `chore` do not open one. The release pull request writes `CHANGELOG.md`, the version in `src/Directory.Build.props` and the install commands in the READMEs. Never edit those by hand.
+1. Every push to `dev` updates a release pull request, "chore(dev): release X", built from the Conventional Commits since the last release: before 1.0, `feat` bumps the minor version and `fix` the patch version, `build`, `ci`, `docs`, `test` and `chore` do not open one. The release pull request writes `CHANGELOG.md`, the version in `Directory.Build.props` and the install commands in the READMEs. Never edit those by hand.
 2. Merging it tags `vX.Y.Z`, creates the GitHub release, and the `publish` job builds, tests, packs, pushes every `.nupkg` and `.snupkg` to nuget.org, and attaches them to the GitHub release. The `demo-image` job pushes the demo's container image to `ghcr.io/atypical-consulting/cronlyn-demo`, tagged with the version and `latest`, for `linux/amd64` and `linux/arm64`.
 
 The first release, `0.1.0`, was set with `release-as` in `release-please-config.json`, since removed. To force a version again, add `release-as` back for one release and remove it once that release is out, or every later release pull request stays at that version.
@@ -91,7 +95,7 @@ On GitHub (Settings of `Atypical-Consulting/Cronlyn`):
 2. **Secrets and variables → Actions → Variables:** `NUGET_USER` = the nuget.org profile name (not the email) of the account that owns the trusted publishing policy below.
 3. **Actions → General:** allow GitHub Actions to create and approve pull requests (release-please opens the release pull request).
 4. Optional: a secret `RELEASE_PLEASE_TOKEN` (a fine-grained PAT or GitHub App token with contents and pull requests write). A pull request opened with the default `GITHUB_TOKEN` does not trigger CI, so without it the release pull request has no checks; required status checks would block it.
-5. Install the [Renovate GitHub App](https://github.com/apps/renovate) on the repository. Renovate automerges only patch updates of dev dependencies (tests, analyzers, actions, site dev dependencies), so require the CI checks on `dev` in branch protection.
+5. Install the [Renovate GitHub App](https://github.com/apps/renovate) on the repository. Renovate automerges the non-major updates of GitHub Actions and npm packages, never a NuGet package, so require the CI checks on `dev` in branch protection.
 6. After the first release: **Packages → `cronlyn-demo` → Package settings → Change visibility → Public**, so `docker run ghcr.io/atypical-consulting/cronlyn-demo` works without signing in. A new container package starts private.
 
 On nuget.org (signed in as the owner of the packages, or an organization member):
@@ -108,7 +112,7 @@ On nuget.org (signed in as the owner of the packages, or an organization member)
 
    No API key is stored anywhere: [`NuGet/login`](https://github.com/NuGet/login) exchanges the job's OIDC token for an API key valid one hour.
 2. **After the first publish, reserve the `Cronlyn.` ID prefix.** Prefix reservation cannot be requested for packages that do not exist yet, and nobody else should be able to publish `Cronlyn.*` packages. Email `account@nuget.org` from the owner account (see [ID prefix reservation](https://learn.microsoft.com/nuget/nuget-org/id-prefix-reservation)), asking to reserve the prefix `Cronlyn.` (and the exact ID `Cronlyn`) for that owner, and list the packages already published: `Cronlyn`, `Cronlyn.AI`, `Cronlyn.Dashboard`, `Cronlyn.EntityFrameworkCore`, `Cronlyn.Mcp`, `Cronlyn.Redis`, `Cronlyn.Templates`, `Cronlyn.Workflows`. Once granted, the packages show the verified check mark.
-3. **After the first publish, turn on the package validation baseline:** set `PackageValidationBaselineVersion` in `src/Directory.Build.props` to the published version, so `dotnet pack` fails on an unintended breaking change against it.
+3. **After the first publish, turn on the package validation baseline:** set `PackageValidationBaselineVersion` in `Directory.Build.props` to the published version, so `dotnet pack` fails on an unintended breaking change against it.
 
 ## License
 

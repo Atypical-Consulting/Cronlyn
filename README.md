@@ -33,6 +33,10 @@ Cronlyn is an open-source job scheduler for .NET 10 and .NET 11.
   <a href="https://atypical-consulting.github.io/Cronlyn/"><img alt="The Cronlyn dashboard Overview: running, succeeded and dead-lettered jobs, LLM spend today, the queues and the jobs that need attention" src="docs/images/dashboard-overview.webp" width="800"></a>
 </p>
 
+## Contents
+
+[Quick start](#quick-start) · [Packages](#packages) · [Features](#features) · [How it compares](#how-it-compares) · [Try the demo](#try-the-demo) · [Architecture](#architecture) · [Tech stack](#tech-stack) · [Contributing](#contributing) · [Status](#status) · [Roadmap](#roadmap) · [License](#license)
+
 ## Quick start
 
 From [Getting started](https://atypical-consulting.github.io/Cronlyn/docs/getting-started.html): an ASP.NET Core app on .NET 10 or .NET 11 with PostgreSQL storage.
@@ -187,12 +191,24 @@ The container and the codespace sign every visitor in as the demo operator, who 
 
 Packages, components, storage and trust boundaries: [architecture diagram](https://atypical-consulting.github.io/Cronlyn/architecture/) (source: [`docs/architecture/cronlyn.architecture.json`](docs/architecture/cronlyn.architecture.json)).
 
+## Tech stack
+
+| Part | Built with |
+| --- | --- |
+| Packages | C# on .NET 10 and .NET 11; a Roslyn source generator and analyzers; [Cronos](https://github.com/HangfireIO/Cronos) for cron expressions |
+| Storage | EF Core (PostgreSQL, SQL Server, SQLite, MySQL), StackExchange.Redis |
+| Dashboard | Blazor Server, Tailwind CSS and daisyUI through DaisyBlazor |
+| AI and MCP | `Microsoft.Extensions.AI`, the official MCP C# SDK |
+| Tests | Reqnroll, xUnit v3, Shouldly, bUnit, Testcontainers, Playwright, CsCheck, Stryker.NET |
+| Build | [Isotope](https://github.com/Atypical-Consulting/Isotope) ([`build.cs`](build.cs)), GitHub Actions, release-please |
+
 ## Contributing
 
 Cronlyn is built BDD first: a behaviour is specified in Gherkin, in [`tests/Cronlyn.Specs/Features`](tests/Cronlyn.Specs/Features), before any code is written for it, and run with [Reqnroll](https://reqnroll.net). The `.feature` files are the specification, then [`docs/`](docs), then the architecture; a change updates all three.
 
 ```bash
-dotnet test
+dotnet run build.cs            # lists the build's targets
+dotnet run build.cs -- test    # builds, then runs the tests that need no Docker, as CI does
 ```
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org) (`feat(mcp): add dry runs to schedule_job`). Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request, and [SECURITY.md](SECURITY.md) to report a vulnerability.
@@ -204,6 +220,12 @@ Cronlyn is before 1.0:
 - The API can change between 0.x releases without a deprecation period. A breaking change is called out in the changelog (`!` in the commit type).
 - Known limits: delivery is at least once, so make jobs idempotent; the dashboard (Blazor Server) is not NativeAOT-compatible, the `Cronlyn` core package is.
 - Out of scope: jobs written outside .NET, Python and JavaScript, running scripts sent by an agent, managed hosting, migration tools from other schedulers.
+
+## Roadmap
+
+- **Next:** the [open enhancements](https://github.com/Atypical-Consulting/Cronlyn/issues?q=is%3Aissue%20state%3Aopen%20label%3Aenhancement). To propose one, open an issue with the feature form.
+- **Shipped:** the [changelog](CHANGELOG.md), version by version.
+- **Not planned:** what [Status](#status) lists as out of scope.
 
 ## License
 
