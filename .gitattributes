@@ -1,0 +1,2 @@
+# LF in the repository and in every checkout, as .editorconfig asks.
+* text=auto eol=lf
