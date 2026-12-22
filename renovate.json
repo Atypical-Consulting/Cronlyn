@@ -1,29 +1,17 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended",
+    "local>Atypical-Consulting/.github:renovate-ci",
     "helpers:pinGitHubActionDigests",
     ":semanticCommitTypeAll(build)"
   ],
-  "dependencyDashboard": { "enabled": true },
-  "timezone": "Europe/Brussels",
-  "schedule": ["before 6am on monday"],
-  "lockFileMaintenance": {
-    "enabled": true,
-    "schedule": ["before 6am on monday"]
-  },
   "packageRules": [
     {
-      "description": ".NET 11 platform: Microsoft.Extensions, ASP.NET Core and EF Core move together.",
+      "description": "NuGet packages reach the users of the Cronlyn packages: Renovate never merges their updates itself, unlike GitHub Actions and npm.",
       "matchManagers": ["nuget"],
-      "matchPackageNames": [
-        "Microsoft.Extensions.**",
-        "Microsoft.AspNetCore.**",
-        "Microsoft.EntityFrameworkCore**",
-        "Npgsql.EntityFrameworkCore.PostgreSQL",
-        "MySql.EntityFrameworkCore"
-      ],
-      "groupName": ".NET 11 platform"
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "NuGet packages",
+      "automerge": false
     },
     {
       "description": "The net10.0 versions of the platform packages (Directory.Packages.props, '.NET 10 platform') stay on .NET 10.",
@@ -36,8 +24,7 @@
         "MySql.EntityFrameworkCore"
       ],
       "matchCurrentVersion": "/^10\\./",
-      "allowedVersions": "/^10\\./",
-      "groupName": ".NET 10 platform"
+      "allowedVersions": "/^10\\./"
     },
     {
       "description": "ci.yml installs the .NET 10 runtime for the net10 job: it stays on 10.",
@@ -50,66 +37,6 @@
       "matchManagers": ["nuget"],
       "matchPackageNames": ["TickerQ", "TickerQ.EntityFrameworkCore"],
       "enabled": false
-    },
-    {
-      "description": "Roslyn packages move together.",
-      "matchManagers": ["nuget"],
-      "matchPackageNames": ["Microsoft.CodeAnalysis.**"],
-      "groupName": "Roslyn"
-    },
-    {
-      "description": "Test packages.",
-      "matchManagers": ["nuget"],
-      "matchPackageNames": [
-        "xunit.**",
-        "Reqnroll.**",
-        "Shouldly",
-        "bunit",
-        "Testcontainers**",
-        "Microsoft.Playwright",
-        "Microsoft.Testing.**",
-        "Microsoft.Extensions.TimeProvider.Testing",
-        "Microsoft.AspNetCore.TestHost",
-        "Microsoft.Extensions.AI.OpenAI"
-      ],
-      "groupName": "test packages",
-      "semanticCommitScope": "specs"
-    },
-    {
-      "description": "Patch updates of dev-only dependencies (tests, analyzers, actions, site) merge on green CI. Runtime dependencies of the packages never automerge.",
-      "matchUpdateTypes": ["patch", "digest", "pin"],
-      "matchPackageNames": [
-        "xunit.**",
-        "Reqnroll.**",
-        "Shouldly",
-        "bunit",
-        "Testcontainers**",
-        "Microsoft.Playwright",
-        "Microsoft.Testing.**",
-        "Microsoft.Extensions.TimeProvider.Testing",
-        "Microsoft.AspNetCore.TestHost",
-        "Microsoft.CodeAnalysis.PublicApiAnalyzers"
-      ],
-      "automerge": true
-    },
-    {
-      "matchManagers": ["github-actions"],
-      "matchUpdateTypes": ["patch", "digest", "pin"],
-      "automerge": true,
-      "semanticCommitType": "ci"
-    },
-    {
-      "matchManagers": ["npm"],
-      "matchFileNames": ["site/**"],
-      "groupName": "site",
-      "semanticCommitScope": "site"
-    },
-    {
-      "matchManagers": ["npm"],
-      "matchFileNames": ["site/**"],
-      "matchDepTypes": ["devDependencies"],
-      "matchUpdateTypes": ["patch"],
-      "automerge": true
     }
   ]
 }

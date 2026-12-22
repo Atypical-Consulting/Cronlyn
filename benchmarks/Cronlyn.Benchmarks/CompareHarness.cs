@@ -108,15 +108,14 @@ internal static class CompareHarness
         return 0;
     }
 
-    /// <summary>Cronlyn.Benchmarks.TickerQ, built next to this project in the same configuration (net10.0).</summary>
+    /// <summary>Cronlyn.Benchmarks.TickerQ, built next to this project in the same configuration.</summary>
     private static string TickerQChild
     {
         get
         {
             var separator = Path.DirectorySeparatorChar;
             var directory = AppContext.BaseDirectory
-                .Replace($"{separator}Cronlyn.Benchmarks{separator}bin", $"{separator}Cronlyn.Benchmarks.TickerQ{separator}bin", StringComparison.Ordinal)
-                .Replace($"{separator}net11.0", $"{separator}net10.0", StringComparison.Ordinal);
+                .Replace($"{separator}Cronlyn.Benchmarks{separator}bin", $"{separator}Cronlyn.Benchmarks.TickerQ{separator}bin", StringComparison.Ordinal);
             return Path.Combine(directory, "Cronlyn.Benchmarks.TickerQ.dll");
         }
     }

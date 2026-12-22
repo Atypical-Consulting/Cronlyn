@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <PackageId>Cronlyn</PackageId>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <IsAotCompatible>true</IsAotCompatible>
     <RootNamespace>Cronlyn</RootNamespace>
     <Description>Cronlyn: an AI-first job scheduler for .NET. Core scheduler, source generator, analyzers, in-memory storage, observability and health checks.</Description>

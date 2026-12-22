@@ -8,7 +8,7 @@
       "package-name": "Cronlyn",
       "bump-minor-pre-major": true,
       "extra-files": [
-        "src/Directory.Build.props",
+        "Directory.Build.props",
         "README.md",
         "src/Cronlyn.Templates/README.md"
       ]

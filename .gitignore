@@ -8,8 +8,6 @@ TestResults/
 *.feature.cs
 _site/
 node_modules/
-# The checked-in package NodeJobs.feature resolves without npm.
-!tests/Cronlyn.Specs/Fixtures/node/node_modules/
 *.browser-check.json
 docs/architecture/*.delivery.json
 docs/architecture/*.finalize.json
@@ -17,6 +15,8 @@ docs/architecture/*.finalize-summary.json
 StrykerOutput/
 src/Cronlyn.Dashboard/wwwroot/css/daisy.css
 artifacts/
+# Secrets of local CI runs (act, .actrc): never committed.
+.secrets
 # Agent worktrees: other checkouts of this repository, never part of it.
 .claude/worktrees/
 .worktrees/

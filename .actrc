@@ -1,0 +1,4 @@
+# Local CI: runs a job of ci.yml in Docker (nektos/act), on an image built once from .github/act/Dockerfile.
+#   docker build -t cronlyn-act .github/act
+#   act pull_request -W .github/workflows/ci.yml -e .github/act/pull_request.json --pull=false -j build
+-P ubuntu-latest=cronlyn-act

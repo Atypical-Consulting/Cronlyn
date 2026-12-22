@@ -142,6 +142,10 @@ public sealed class DemoApp : IAsyncLifetime
         {
             return null; // Not listening yet.
         }
+        catch (TaskCanceledException e) when (e.InnerException is TimeoutException)
+        {
+            return null; // Listening, but its first response takes longer than the client's timeout on a loaded machine.
+        }
     }
 
     public async ValueTask DisposeAsync()

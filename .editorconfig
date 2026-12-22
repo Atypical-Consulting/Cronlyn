@@ -326,3 +326,9 @@ dotnet_diagnostic.CA1309.severity = none
 [tests/Cronlyn.Tests/Payloads.cs]
 # IDE0005: PayloadJsonTests also compiles this file on its own (embedded resource), without the project's implicit usings.
 dotnet_diagnostic.IDE0005.severity = none
+
+[build.cs]
+# A file-based program: its one class sits next to the top-level statements, which have no namespace.
+dotnet_diagnostic.MA0047.severity = none
+# Isotope names a target after its method: AuditAsync would be `audit-async` on the command line.
+dotnet_diagnostic.VSTHRD200.severity = none

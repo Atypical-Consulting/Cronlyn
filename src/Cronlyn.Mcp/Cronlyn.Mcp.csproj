@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <PackageId>Cronlyn.Mcp</PackageId>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <Description>Cronlyn MCP server: AI agents list, schedule, retry and diagnose jobs, with permissions, dry runs and an audit log.</Description>
     <PackageTags>$(PackageTags);mcp;model-context-protocol;ai-agents</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>

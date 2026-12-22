@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <PackageId>Cronlyn.Scripts</PackageId>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <IsAotCompatible>true</IsAotCompatible>
     <RootNamespace>Cronlyn</RootNamespace>
     <Description>Cronlyn script jobs: run a Python script as a job, one supervised process per execution, with the payload on standard input, output in the execution logs, the exit code as the outcome and a run report.</Description>

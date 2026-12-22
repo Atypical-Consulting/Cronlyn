@@ -1,5 +1,6 @@
 name: CI
 
+# The build is build.cs (Isotope): every step below that builds, tests or packs runs one of its targets, which run the same way on a machine.
 # Every pull request and push to dev: lint (workflows, dotnet format, Markdown, Gherkin, JS, CSS), build (warnings as errors), test without Docker
 # on .NET 11 and on .NET 10, test with Docker (Category=infra), build the demo's container image, pack and validate the packages, audit the dependencies.
 # Nightly and on demand: also the slow suites (E2E in Chrome, chaos, demo smoke test).
@@ -40,20 +41,13 @@ jobs:
           global-json-file: global.json
           cache: true
           cache-dependency-path: Directory.Packages.props
-      # .editorconfig: whitespace, code style and analyzer rules. The build enforces them too; this reports every file at once.
-      # The source generator is built first: without its output, the usings its generated extension methods need look unnecessary (IDE0005).
-      - run: dotnet build src/Cronlyn.Generators/Cronlyn.Generators.csproj
-      - run: dotnet format Cronlyn.slnx --verify-no-changes
+      - run: dotnet run build.cs -- format
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
           cache-dependency-path: package-lock.json
-      - run: npm ci
-      # markdownlint-cli2, gherklin, ESLint and Stylelint (package.json).
-      - run: npm run lint
-      # The factory floor's pure layout (the dashboard's scene-layout.js), checked with Node's assert.
-      - run: node tests/js/scene-layout.check.mjs
+      - run: dotnet run build.cs -- lint
 
   build:
     name: Build and test
@@ -71,11 +65,8 @@ jobs:
           cache: true
           # Central package management: every version is in this one file.
           cache-dependency-path: Directory.Packages.props
-      - run: dotnet restore Cronlyn.slnx
-      - run: dotnet build Cronlyn.slnx --no-restore -warnaserror
-      # --timeout: a test application still running after 10 minutes (a hung scenario) is stopped, and the step fails at once.
-      - name: Test (v1 and v2, without Docker and slow suites)
-        run: dotnet test --no-build -- --filter-not-trait "Category=infra" --filter-not-trait "Category=slow" --timeout 10m
+      - name: Build and test (v1 and v2, without Docker and slow suites)
+        run: dotnet run build.cs -- test
 
   # The packages ship for net10.0 and net11.0; the build job tests on .NET 11. This job runs the unit tests and the specs (NativeAOT
   # scenario included) on .NET 10 against the net10.0 build, in parallel with it: no Docker, no slow suites, no storage contract suite
@@ -97,10 +88,8 @@ jobs:
           global-json-file: global.json
           cache: true
           cache-dependency-path: Directory.Packages.props
-      - name: Unit tests on .NET 10
-        run: dotnet test --project tests/Cronlyn.Tests -p:CronlynTargetFramework=net10.0 -- --timeout 10m
-      - name: Specs on .NET 10 (v1 and v2, without Docker and slow suites)
-        run: dotnet test --project tests/Cronlyn.Specs -p:CronlynTargetFramework=net10.0 -- --filter-not-trait "Category=infra" --filter-not-trait "Category=slow" --timeout 10m
+      - name: Unit tests and specs on .NET 10 (v1 and v2, without Docker and slow suites)
+        run: dotnet run build.cs -- test-net10
 
   infra:
     name: Test with Docker (infra)
@@ -117,10 +106,9 @@ jobs:
           global-json-file: global.json
           cache: true
           cache-dependency-path: Directory.Packages.props
-      - run: dotnet build Cronlyn.slnx
       # Testcontainers starts PostgreSQL, SQL Server, MySQL and Redis on the runner's Docker.
       - name: Test (Category=infra, without slow suites)
-        run: dotnet test --no-build -- --filter-trait "Category=infra" --filter-not-trait "Category=slow" --timeout 15m
+        run: dotnet run build.cs -- test-infra
 
   slow:
     name: Slow suites (E2E, chaos, demo)
@@ -141,11 +129,10 @@ jobs:
           cache-dependency-path: Directory.Packages.props
       # uv for PythonTests (a PEP 723 script that imports pandas through uv run --script).
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: dotnet build Cronlyn.slnx
       # The runner image has Google Chrome (Playwright uses Channel = "chrome"), Node.js (npx for the MCP Inspector) and Docker.
       # The live LLM tests skip: no CRONLYN_LIVE_LLM_* variables here.
       - name: Test (Category=slow)
-        run: dotnet test --no-build -- --filter-trait "Category=slow"
+        run: dotnet run build.cs -- test-slow
 
   demo-image:
     name: Demo image (build only)
@@ -183,8 +170,8 @@ jobs:
           global-json-file: global.json
           cache: true
           cache-dependency-path: Directory.Packages.props
-      # EnablePackageValidation (src/Directory.Build.props) fails the pack on an invalid package.
-      - run: dotnet pack Cronlyn.slnx -c Release -o artifacts/packages
+      # Into artifacts/packages; EnablePackageValidation (Directory.Build.props) fails the pack on an invalid package.
+      - run: dotnet run build.cs -- pack
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
@@ -206,22 +193,13 @@ jobs:
           global-json-file: global.json
           cache: true
           cache-dependency-path: Directory.Packages.props
-      - run: dotnet restore Cronlyn.slnx
       - name: Vulnerable packages (fails on high or critical)
-        run: |
-          dotnet list Cronlyn.slnx package --vulnerable --include-transitive --format json > vulnerable.json
-          jq -r '.projects[].frameworks[]? | (.topLevelPackages // []) + (.transitivePackages // []) | .[]
-                 | select(.vulnerabilities) | .id as $id | .resolvedVersion as $v
-                 | .vulnerabilities[] | "\(.severity)\t\($id) \($v)\t\(.advisoryurl)"' vulnerable.json | sort -u | tee vulnerable.txt
-          if grep -qE '^(High|Critical)' vulnerable.txt; then
-            echo "::error::High or critical vulnerability in a dependency (see above)."
-            exit 1
-          fi
+        run: dotnet run build.cs -- audit
       - name: Outdated packages (informational)
         run: |
           {
             echo '### Outdated packages'
             echo '```'
-            dotnet list Cronlyn.slnx package --outdated
+            dotnet run build.cs -- outdated
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

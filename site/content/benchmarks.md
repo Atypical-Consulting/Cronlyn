@@ -13,7 +13,7 @@ Cronlyn against Hangfire, Quartz.NET and TickerQ, on the same PostgreSQL server 
 ## How to read them
 
 - Every library runs with its documented defaults, on the same storage engine and the same machine, one library at a time. The only settings changed are the ones needed for parity (20 workers each) or setup (Quartz.NET and TickerQ creating their own tables). Cronlyn registers its DbContext with `AddDbContextPool`, as its documentation shows. The [benchmark README](https://github.com/Atypical-Consulting/Cronlyn/blob/main/benchmarks/README.md#comparing-with-other-schedulers) lists every setting with its reason.
-- TickerQ is measured at 10.4.0, its last release under MIT or Apache 2.0. Its later releases are under a commercial license that requires a license certificate to build with or use them, which the benchmark does not accept on the project's behalf. 10.4.0 needs EF Core 10, so it runs in its own process on .NET 10; the others run on .NET 11.
+- TickerQ is measured at 10.4.0, its last release under MIT or Apache 2.0. Its later releases are under a commercial license that requires a license certificate to build with or use them, which the benchmark does not accept on the project's behalf. 10.4.0 needs EF Core 10, so it runs in its own process. In these runs that process was on .NET 10 and the others on .NET 11; it has since moved to .NET 11.
 - Throughput counts jobs stored per second by 8 concurrent callers, with no worker running. Latency is the time from the enqueue call to the start of a no-op job, one job at a time, with the client and a node of 20 workers in the same process. Every measured library wakes its workers in-process when a job is enqueued, so none of them waits for its polling interval here; a client in another process would.
 - Cronlyn 0.4.0 has the highest enqueue median: 11,106 jobs/s, 20% more than TickerQ (9,233), 4.7 times Hangfire (2,348) and 31 times Quartz.NET (354). Its slowest run (10,721) is faster than TickerQ's fastest (9,678).
 - Cronlyn 0.4.0 has the lowest median latency, 6.75 ms, less than half that of TickerQ (13.85 ms), Quartz.NET (14.01 ms) and Hangfire (14.17 ms). Its slowest run (8.27 ms) is faster than the fastest run of every other library. At the 95th percentile (median of the runs) Quartz.NET measured 22.4 ms, Cronlyn 22.7 ms, Hangfire 26.2 ms and TickerQ 36.8 ms; Cronlyn's spread there (15.7 to 28.4 ms) overlaps Quartz.NET's and Hangfire's.
@@ -22,7 +22,7 @@ Cronlyn against Hangfire, Quartz.NET and TickerQ, on the same PostgreSQL server 
 
 ## How to reproduce
 
-You need the .NET SDK from `global.json`, the .NET 10 runtime (for TickerQ's process) and Docker; Testcontainers starts `postgres:17` on its own. Check that `uptime` shows a load average well under the core count first.
+You need the .NET SDK from `global.json` and Docker; Testcontainers starts `postgres:17` on its own. Check that `uptime` shows a load average well under the core count first.
 
 ```bash
 git clone https://github.com/Atypical-Consulting/Cronlyn.git

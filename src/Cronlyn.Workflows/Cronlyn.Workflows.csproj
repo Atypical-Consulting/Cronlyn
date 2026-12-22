@@ -2,6 +2,8 @@
 
   <!-- Durable workflows, human approval, external events. Designed in docs/workflows.md; frozen in PublicAPI.Shipped.txt. -->
   <PropertyGroup>
+    <PackageId>Cronlyn.Workflows</PackageId>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <Description>Cronlyn durable workflows: persisted steps that resume after a crash without redoing finished steps, and can wait days for a human.</Description>
     <PackageTags>$(PackageTags);workflows;durable-workflows</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
