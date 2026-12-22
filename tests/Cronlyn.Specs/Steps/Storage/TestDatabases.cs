@@ -147,7 +147,9 @@ public static class TestDatabases
             .WithCommand("redis-server", "--port", "0", "--tls-port", "6379", "--tls-cert-file", "/tls/server.crt", "--tls-key-file", "/tls/server.key",
                 "--tls-ca-cert-file", "/tls/ca.crt", "--tls-auth-clients", "no", "--requirepass", RedisTlsPassword, "--save", "", "--appendonly", "no")
             .WithPortBinding(6379, true)
-            .WithWaitStrategy(DotNet.Testcontainers.Builders.Wait.ForUnixContainer().UntilMessageIsLogged("Ready to accept connections"))
+            // Redis is ready a few milliseconds before Docker forwards the published port on macOS: the first connection was refused (#218).
+            .WithWaitStrategy(DotNet.Testcontainers.Builders.Wait.ForUnixContainer()
+                .UntilMessageIsLogged("Ready to accept connections").UntilExternalTcpPortIsAvailable(6379))
             .Build();
         await StartAsync(container);
         return (container.GetMappedPublicPort(6379), System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(ca.RawData));
