@@ -74,6 +74,10 @@
     <!-- Cronlyn.Aspire.Hosting, referenced by an AppHost only (never by the apps that run Cronlyn). -->
     <PackageVersion Include="Aspire.Hosting" Version="17.0.1" />
   </ItemGroup>
+  <ItemGroup Label="Build (build.cs)">
+    <PackageVersion Include="Isotope" Version="0.5.0" />
+    <PackageVersion Include="Isotope.DotNet" Version="0.5.0" />
+  </ItemGroup>
   <ItemGroup Label="Analyzers (every project, see Directory.Build.props)">
     <PackageVersion Include="Meziantou.Analyzer" Version="3.0.344" />
     <PackageVersion Include="Microsoft.VisualStudio.Threading.Analyzers" Version="18.12.1" />

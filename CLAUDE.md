@@ -52,7 +52,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - Warnings are errors in `src/`.
 - Every new public member goes into its project's `PublicAPI.Unshipped.txt` (PublicApiAnalyzers).
 - Regular expressions use the source generator (`[GeneratedRegex]` on a `static partial` method or property) whenever the pattern is a constant; `SYSLIB1045` is an error. A runtime `Regex` is only for patterns that come from the user (e.g. `CronlynBuilder.Redaction`).
-- Package versions live only in `Directory.Packages.props`. Do not add a package for what a few lines do.
+- `Directory.Build.props` and `Directory.Packages.props` exist only at the root (ADR 0042): settings for `src/` alone are conditioned on `CronlynIsSourceProject`. Package versions live only in `Directory.Packages.props`. Do not add a package for what a few lines do.
 - Linting:
   - C#: `.editorconfig` holds the style and analyzer rules (every .NET analyzer, Meziantou, VS Threading), enforced by the build in every project; `dotnet format` fixes, `dotnet format --verify-no-changes` checks.
   - Markdown, Gherkin, JS and CSS: `npm ci && npm run lint` at the root (`lint:md`, `lint:gherkin`, `lint:js`, `lint:css`).
@@ -69,6 +69,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ## Running the specs
 
+- `dotnet run build.cs` lists the build's targets (Isotope, `build.cs`), `dotnet run build.cs -- test` runs one; CI and the release run the same targets. Run one at a time: targets named together run in parallel over the same `obj/`. A build step changes in `build.cs`, never in a workflow.
 - `dotnet test -- --filter-not-trait "Category=v2"`: the v1 scope (the MVP).
 - `dotnet test -- --filter-not-trait "Category=v2" --filter-not-trait "Category=infra"`: v1 without the scenarios that need Docker (real PostgreSQL, SQL Server, MySQL, Redis).
 - `dotnet test`: everything, v2 included, plus `tests/Cronlyn.Storage.Tests` (the `IJobStorage` contract suite run against every provider; its Docker tests carry the `infra` trait too).
@@ -102,7 +103,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 ## Continuous integration
 
 - Workflows live in `.github/workflows/` (`ci.yml`, `release.yml`, `pages.yml`). Pin every action to a full commit SHA with its version in a comment, give each job only the `permissions` it needs, and keep actionlint green.
-- Renovate (`renovate.json`) updates dependencies; do not add Dependabot.
+- Renovate (`renovate.json`, on the shared `renovate-ci` preset) updates dependencies; do not add Dependabot.
 - Every public member has a real XML doc comment (CS1591 is an error): one accurate sentence, checked against `docs/`, not a restated name.
 - Releases go through release-please and nuget.org trusted publishing (OIDC, environment `nuget`); never push a package or a tag by hand.
 - Mutation testing (Stryker.NET) never runs in CI, not even on a schedule or by hand: it is extremely expensive. Run it locally only.
