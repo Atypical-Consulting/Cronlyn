@@ -265,6 +265,9 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
         context.EnsureJobRegistered(jobName);
         context.Runs.SetBehaviour(jobName, _ => Task.CompletedTask);
         await context.EnsureStartedAsync();
+        // The node checks for lost claims in its first cycle, which runs in the background after the start: claimed before that check, the job
+        // would be released at once. Once it is behind, the next check is half a NodeTimeout (30 seconds) away on the test clock.
+        await context.WaitUntilIdleAsync();
         var due = context.Clock.GetUtcNow().AddHours(1);
         var id = await context.Scheduler.ScheduleAsync(jobName, null, due);
         context.LastJobId = id;
@@ -281,10 +284,14 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
     [When(@"^(\d+) seconds pass while ""([^""]+)"" keeps sending heartbeats$")]
     public async Task WhenSecondsPassWithHeartbeats(int seconds, string node)
     {
-        for (var i = 0; i < seconds; i++)
+        for (var i = 0; i < seconds - 1; i++)
         {
             await context.AdvanceAsync(TimeSpan.FromSeconds(1));
         }
+
+        // Still held one second before: the periodic check releases it, not an earlier one.
+        (await context.JobStorage.GetJobAsync(context.LastJobId!.Value)).ShouldNotBeNull().State.ShouldBe(JobState.Running);
+        await context.AdvanceAsync(TimeSpan.FromSeconds(1));
 
         (await StatusOfAsync(node)).ShouldBe(NodeStatus.Active);
     }
