@@ -314,9 +314,32 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
             .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))
             ?? throw SkipException.ForSkip("This machine has no non-loopback IPv4 address to connect from.");
 
-        using var http = new HttpClient();
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         (await http.GetAsync(app.DefaultsUrl + "/cronlyn", Cancellation)).StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await http.GetAsync($"http://{remote}:{app.DefaultsPort}/cronlyn", Cancellation)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        try
+        {
+            (await http.GetAsync($"http://{remote}:{app.DefaultsPort}/cronlyn", Cancellation)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        }
+        catch (TaskCanceledException timeout) when (!Cancellation.IsCancellationRequested)
+        {
+            // Seen on macOS, cause unknown (#216): tell a machine that drops the connection from a dashboard that does not answer.
+            var connected = false;
+            using var socket = new TcpClient();
+            try
+            {
+                await socket.ConnectAsync(remote, app.DefaultsPort, Cancellation).AsTask().WaitAsync(TimeSpan.FromSeconds(5), Cancellation);
+                connected = true;
+            }
+            catch (Exception exception) when (exception is SocketException or TimeoutException)
+            {
+                // Reported below.
+            }
+
+            throw new ShouldAssertException(
+                $"The dashboard answers on loopback, but not on {remote}:{app.DefaultsPort} within 10 s. "
+                + (connected ? "That address accepts connections: the app does not answer." : "That address accepts no connection: a firewall or a virtual network of this machine drops it."),
+                timeout);
+        }
 
         // Locally the page works in the browser too, with no credentials at all.
         var context = await chrome.Browser!.NewContextAsync(new() { BaseURL = app.DefaultsUrl });
