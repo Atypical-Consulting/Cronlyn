@@ -4,7 +4,7 @@
 
 <!-- x-release-please-start-version -->
 ```bash
-dotnet new install Cronlyn.Templates::0.4.0
+dotnet new install Cronlyn.Templates::0.5.0
 dotnet new cronlyn-worker -n Acme.Jobs
 cd Acme.Jobs
 dotnet run
