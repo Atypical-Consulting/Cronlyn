@@ -281,6 +281,7 @@ public class NodeLifecycleTests
         (await host.Storage.GetJobAsync(id, ct))!.State.ShouldBe(JobState.Running);
 
         host.Clock.Advance(Poll);
+        await engine.WaitUntilIdleAsync(_ => true, ct); // runs a cycle itself: the loop may not wait on the clock yet when it moves
         await host.Clock.UntilAsync(async () => (await host.Storage.GetJobAsync(id, ct))?.State == JobState.Succeeded, "the released job runs again");
         (await host.Storage.GetAttemptsAsync(id, ct)).Select(a => (a.Outcome, a.FinishedAt))
             .ShouldBe([(AttemptOutcome.Released, TestHost.Start.AddSeconds(10)), (AttemptOutcome.Succeeded, TestHost.Start.AddSeconds(10))]);

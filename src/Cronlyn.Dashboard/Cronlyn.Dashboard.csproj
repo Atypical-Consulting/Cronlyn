@@ -96,7 +96,13 @@
   <!-- The brand's design tokens and favicon, served at _content/Cronlyn.Dashboard/: wwwroot holds a copy of brand/ (a linked file is not
        served while developing), refreshed by every build, so brand/ stays the one source. wwwroot/cronlyn.css composes the tokens; the
        fonts in wwwroot/fonts are the brand's (SIL OFL), self-hosted so the dashboard works offline. -->
-  <Target Name="CopyBrandAssets" BeforeTargets="BeforeBuild">
+  <!-- Once per build: the net10.0 and net11.0 builds run at the same time, and copying the same file from both failed now and then. MSBuild
+       runs a target once per set of global properties, so without TargetFramework both share one run. -->
+  <Target Name="CopyBrandAssetsOnce" BeforeTargets="BeforeBuild">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="CopyBrandAssets" RemoveProperties="TargetFramework" />
+  </Target>
+
+  <Target Name="CopyBrandAssets">
     <Copy SourceFiles="..\..\brand\tokens.css;..\..\brand\daisyui-theme.css;..\..\brand\favicon.svg" DestinationFolder="wwwroot" SkipUnchangedFiles="true" />
   </Target>
 

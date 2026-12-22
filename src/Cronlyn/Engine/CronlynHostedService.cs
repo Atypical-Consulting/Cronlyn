@@ -609,7 +609,8 @@ internal sealed partial class CronlynHostedService(
     private void Start(JobLease lease)
     {
         var running = new RunningJob(lease, new ExecutionLogSink(lease.Job.Id, lease.Attempt, timeProvider));
-        var gate = new TaskCompletionSource();
+        // Never run the job inline in SetResult, on the node's loop: a job that blocks its thread would keep the node from starting any other.
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using (ExecutionContext.SuppressFlow())
         {
             running.Task = Task.Run(async () =>

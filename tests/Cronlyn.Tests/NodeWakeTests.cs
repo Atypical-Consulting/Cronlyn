@@ -37,9 +37,15 @@ public class NodeWakeTests
         recorder.Calls.ShouldContain(nameof(IJobStorage.AcquireBatchAsync));
         recorder.Calls.Where(OncePerPoll.Contains).ShouldBeEmpty();
 
-        // The poll interval passes: the next cycle runs the time-driven work again.
-        host.Clock.Advance(TimeSpan.FromSeconds(1));
-        await host.Clock.UntilAsync(() => Task.FromResult(recorder.Calls.Contains(nameof(IJobStorage.PromoteDueJobsAsync))), "the poll runs a full cycle");
+        // Poll intervals pass: the next cycle runs the time-driven work again. More than one, because the end of the run woke the loop too: it may
+        // start waiting for its poll only after the clock moved.
+        await host.Clock.UntilAsync(
+            () =>
+            {
+                host.Clock.Advance(TimeSpan.FromSeconds(1));
+                return Task.FromResult(recorder.Calls.Contains(nameof(IJobStorage.PromoteDueJobsAsync)));
+            },
+            "the poll runs a full cycle");
         recorder.Calls.ShouldContain(nameof(IJobStorage.GetDueRecurringJobsAsync));
         recorder.Calls.ShouldContain(nameof(IJobStorage.ExpireJobsAsync));
         recorder.Calls.ShouldContain(nameof(IJobStorage.GetValueAsync));
@@ -97,6 +103,53 @@ public class NodeWakeTests
             "the three catch-up runs succeed one after another");
         var jobs = (await host.Storage.QueryJobsAsync(new JobQuery { JobName = "hourly", Limit = 100 }, ct)).Items;
         jobs.Select(j => j.OccurrenceKey).Order().ShouldBe(["hourly@2026-12-04T11:00:00.0000000Z", "hourly@2026-12-04T12:00:00.0000000Z", "hourly@2026-12-04T13:00:00.0000000Z"]);
+    }
+
+    /// <summary>
+    /// A job that blocks its thread before its first await must not run on the node's loop: the loop would start no other job meanwhile. Each round
+    /// needs all its jobs to run at once; there are several because where a job starts depends on how the threads interleave.
+    /// </summary>
+    [Fact]
+    public async Task A_job_that_blocks_its_thread_does_not_keep_the_node_from_starting_others()
+    {
+        const int atOnce = 3;
+        CountdownEvent? together = null;
+        await using var host = await TestHost.StartAsync(
+            cronlyn =>
+            {
+                cronlyn.AddJob<Blocks>("blocks", job => job.Retry = RetryPolicy.Exponential(1, TimeSpan.Zero));
+                cronlyn.Node.Workers = atOnce;
+            },
+            services => services.AddSingleton<Func<CountdownEvent>>(() => together!));
+        var ct = TestContext.Current.CancellationToken;
+
+        for (var round = 0; round < 20; round++)
+        {
+            using var all = new CountdownEvent(atOnce);
+            together = all;
+            var ids = new List<JobId>();
+            for (var i = 0; i < atOnce; i++)
+            {
+                ids.Add(await host.Jobs.EnqueueAsync<Blocks>(cancellationToken: ct));
+            }
+
+            await host.Jobs.WaitUntilIdleAsync(ct);
+            foreach (var id in ids)
+            {
+                (await host.Storage.GetJobAsync(id, ct))!.State.ShouldBe(JobState.Succeeded, $"round {round}");
+            }
+        }
+    }
+
+    [CronlynJob("blocks")]
+    public sealed class Blocks(Func<CountdownEvent> together) : IJob
+    {
+        public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken)
+        {
+            var all = together();
+            all.Signal();
+            return all.Wait(TimeSpan.FromSeconds(5), cancellationToken) ? Task.CompletedTask : throw new TimeoutException("The other jobs did not start.");
+        }
     }
 
     /// <summary>Forwards every call to a storage and records the name of each method called.</summary>

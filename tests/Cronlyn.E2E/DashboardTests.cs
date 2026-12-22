@@ -440,7 +440,10 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
         };
     }
 
-    /// <summary>Opens <paramref name="path"/> and waits for the Blazor circuit's WebSocket to carry the first render.</summary>
+    /// <summary>
+    /// Opens <paramref name="path"/> and waits until the Blazor circuit has rendered it. Blazor then replaces the prerendered page, where a key
+    /// or a click does nothing (#213), with elements of its own: the page is ready once its first <c>main</c> has left the document.
+    /// </summary>
     private async Task GotoAsync(IPage page, string path)
     {
         var rendered = new TaskCompletionSource();
@@ -468,6 +471,7 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
             };
         }
 
+        await page.AddInitScriptAsync("new MutationObserver(() => { window.prerendered ??= document.querySelector('main') ?? undefined; }).observe(document, { childList: true, subtree: true })");
         page.WebSocket += OnSocket;
         try
         {
@@ -475,6 +479,7 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
             try
             {
                 await rendered.Task.WaitAsync(TimeSpan.FromSeconds(30), Cancellation);
+                await page.WaitForFunctionAsync("window.prerendered?.isConnected === false && document.querySelector('main') !== null", null, new() { Timeout = 30_000 });
             }
             catch (TimeoutException timeout)
             {
