@@ -6,10 +6,11 @@
     <IsRoslynComponent>true</IsRoslynComponent>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <IsPackable>false</IsPackable>
+    <!-- An analyzer, not a library: no lib/ folder ever holds it. netstandard2.0 is what the compiler loads (ADR 0001 judges what ships as lib). -->
+    <IncludeBuildOutput>false</IncludeBuildOutput>
     <!-- Loaded by the compiler, never referenced by user code: no IntelliSense to document (CS1591 off). The XML file is still
          generated because IDE0005 (unused usings) only runs in the build when doc comments are parsed. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <ImplicitUsings>disable</ImplicitUsings>
     <!-- ponytail: code fixes live in the same assembly as the analyzers (RS1038). Split into Cronlyn.Generators.CodeFixes if IDE loading ever breaks. -->
     <NoWarn>$(NoWarn);RS1038</NoWarn>
   </PropertyGroup>

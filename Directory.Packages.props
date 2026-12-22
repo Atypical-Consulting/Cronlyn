@@ -5,12 +5,13 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <!--
-    The platform packages follow the target framework: the src packages build for net10.0 and net11.0 (src/Directory.Build.props),
+    The platform packages follow the target framework: the src packages build for net10.0 and net11.0 (TargetFrameworks in each csproj),
     and a .NET 10 app gets EF Core 10, ASP.NET Core 10 and Microsoft.Extensions 10 from them, never a mix. Each package below has a
     net10.0 version here and a net11.0 version in the group after it; Renovate keeps the net10.0 ones on 10.x (renovate.json).
+    Cronlyn.Benchmarks.TickerQ is the exception: a net11.0 app on the .NET 10 family, which TickerQ asks for (last group of this file).
     The cronlyn-worker template repeats the EF Core provider versions of both groups (its template.json, EfCoreVersion and the next two).
   -->
-  <ItemGroup Label=".NET 10 platform" Condition="'$(TargetFramework)' == 'net10.0'">
+  <ItemGroup Label=".NET 10 platform" Condition="'$(TargetFramework)' == 'net10.0' or '$(MSBuildProjectName)' == 'Cronlyn.Benchmarks.TickerQ'">
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.15" />
@@ -22,7 +23,7 @@
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageVersion Include="MySql.EntityFrameworkCore" Version="10.0.12" />
   </ItemGroup>
-  <ItemGroup Label=".NET 11 platform" Condition="'$(TargetFramework)' != 'net10.0'">
+  <ItemGroup Label=".NET 11 platform" Condition="'$(TargetFramework)' != 'net10.0' and '$(MSBuildProjectName)' != 'Cronlyn.Benchmarks.TickerQ'">
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.0" />
@@ -114,7 +115,7 @@
   <!--
     TickerQ, for the scheduler comparison: benchmarks/Cronlyn.Benchmarks.TickerQ only, run as a child process by Cronlyn.Benchmarks.
     10.4.0 is the last MIT release (10.5.0 and later are under a commercial license). It needs EF Core 10 and Microsoft.Extensions 10
-    ([10.0.0, 11.0.0)): the project targets net10.0, so the ".NET 10 platform" group above gives it that family.
+    ([10.0.0, 11.0.0)): the ".NET 10 platform" group above gives the project that family, on net11.0 like every other app (ADR 0001).
   -->
   <ItemGroup Label="Benchmarks: TickerQ" Condition="'$(MSBuildProjectName)' == 'Cronlyn.Benchmarks.TickerQ'">
     <PackageVersion Include="TickerQ" Version="10.4.0" />

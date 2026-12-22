@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <PackageId>Cronlyn.Redis</PackageId>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <Description>Cronlyn job storage in Redis, through StackExchange.Redis.</Description>
     <PackageTags>$(PackageTags);redis</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
