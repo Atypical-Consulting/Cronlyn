@@ -166,6 +166,10 @@ public sealed class WorkerApp : IAsyncLifetime
             {
                 // Not listening yet.
             }
+            catch (TaskCanceledException e) when (e.InnerException is TimeoutException)
+            {
+                // Listening, but its first response takes longer than the client's timeout on a loaded machine.
+            }
 
             await Task.Delay(250);
         }
