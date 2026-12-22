@@ -32,4 +32,14 @@ await jobs.EnqueueAsync<SendOrderConfirmation>(new OrderConfirmationPayload(orde
 await transaction.CommitAsync(cancellationToken);
 ```
 
+Or, with no transaction, store the job with your data in one `SaveChanges`:
+
+```csharp
+db.Orders.Add(order);
+await jobs.AddToDbContextAsync<SendOrderConfirmation>(new OrderConfirmationPayload(order.Id), cancellationToken: cancellationToken);
+await db.SaveChangesAsync(cancellationToken);
+```
+
+`order.Id` must be a key your application creates: one the database generates is not known yet.
+
 Docs: [Storage and clustering](https://atypical-consulting.github.io/Cronlyn/docs/storage-and-clustering.html). Source and issues: [github.com/Atypical-Consulting/Cronlyn](https://github.com/Atypical-Consulting/Cronlyn). MIT.

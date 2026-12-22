@@ -678,13 +678,30 @@ internal sealed class JobScheduler(
 
     private async Task<JobId> StoreAsync(JobDefinition definition, string? payload, EnqueueOptions? enqueue, DateTimeOffset? runAt, CancellationToken cancellationToken)
     {
-        var job = await WithCalendarsAsync(
-            CreateJob(definition, payload, enqueue, options, timeProvider, runAt), definition, enqueue, recurringEngine.NewHolidayCache(), cancellationToken);
-        job = await EnqueueFilters.ApplyAsync(services, job, cancellationToken);
+        var job = await BuildAsync(definition, payload, enqueue, runAt, cancellationToken);
         var result = await storage.EnqueueAsync(job, cancellationToken);
         engine.Throughput.CountCreated(job, result);
         engine.Wake();
         return result.Id;
+    }
+
+    /// <summary>
+    /// Adds a job to the DbContext the storage shares with the application, for its SaveChanges to store. Nothing wakes the engine: when that
+    /// happens is not known here, so a node finds the job at its next poll, within a second.
+    /// </summary>
+    internal async Task<JobId> AddAsync(JobDefinition definition, string? payload, EnqueueOptions? enqueue, CancellationToken cancellationToken)
+    {
+        var job = await BuildAsync(definition, payload, enqueue, null, cancellationToken);
+        storage.Add(job);
+        return job.Id;
+    }
+
+    /// <summary>The job to store: its options checked, its calendars and the enqueue filters applied.</summary>
+    private async Task<NewJob> BuildAsync(JobDefinition definition, string? payload, EnqueueOptions? enqueue, DateTimeOffset? runAt, CancellationToken cancellationToken)
+    {
+        var job = await WithCalendarsAsync(
+            CreateJob(definition, payload, enqueue, options, timeProvider, runAt), definition, enqueue, recurringEngine.NewHolidayCache(), cancellationToken);
+        return await EnqueueFilters.ApplyAsync(services, job, cancellationToken);
     }
 
     // A job cancelled before it started: the caller raises the event (a running job's is raised by the node that ran it).

@@ -94,7 +94,7 @@ Pooling is allowed when:
 - the DbContext's constructor takes only its `DbContextOptions`;
 - nothing scoped (the current user, a tenant) is injected into the DbContext or kept in its fields, since a pooled instance serves many requests.
 
-If your DbContext needs scoped services, keep `AddDbContext`. Cronlyn keeps nothing on the DbContext between calls: it never tracks entities, never calls `SaveChanges` and keeps no field on the instance. When a scope ends, EF Core resets the instance before reuse: a transaction you left open is rolled back, so the jobs enqueued in it never exist.
+If your DbContext needs scoped services, keep `AddDbContext`. Cronlyn keeps nothing on the DbContext between calls: it tracks no entity except the jobs you add with `AddToDbContextAsync`, never calls `SaveChanges` and keeps no field on the instance. When a scope ends, EF Core resets the instance before reuse: a transaction you left open is rolled back, so the jobs enqueued in it never exist.
 
 A DbContext runs one command at a time, so the Cronlyn calls made at once in one scope, such as the dashboard's sidebar and page, which load together, take turns on it.
 
@@ -111,6 +111,23 @@ await transaction.CommitAsync(cancellationToken);
 ```
 
 If the transaction rolls back, no job exists. This works the same with `AddDbContextPool` and `AddDbContext`. Redis has no shared transaction with your database, so this only works with the EF Core provider.
+
+**Without a transaction, `EnqueueAsync` stores the job at once.** The job can then run before your `SaveChanges`, and it still runs if `SaveChanges` fails. If you open no transaction, add the job to the DbContext instead.
+
+### Enqueue with SaveChanges
+
+`AddToDbContextAsync` adds the job to the DbContext of the scope, as `db.Orders.Add` adds an order, and stores nothing. Your next `SaveChanges` stores both, or neither:
+
+```csharp
+db.Orders.Add(order);
+await jobs.AddToDbContextAsync<SendOrderConfirmation>(new OrderConfirmationPayload(order.Id), cancellationToken: cancellationToken);
+await db.SaveChangesAsync(cancellationToken);
+```
+
+- **The payload is serialized at the call.** A key the database generates does not exist before `SaveChanges`: `order.Id` would be 0 in the job. Give the order a key your application creates, such as `Guid.CreateVersion7()`, or use a transaction as above.
+- **A node starts the job within a second** of `SaveChanges`, at its next poll. `EnqueueAsync` starts it at once when a worker of the same process is free.
+- **Plain jobs only.** `IdempotencyKey` and `Tenant` are refused with `CRN-INVALID-REQUEST`: Cronlyn has to read the storage before it writes them. The other options (queue, time to live, tags, calendars) work.
+- The storage has to be the EF Core provider. The others refuse the call with `CRN-INVALID-REQUEST`, and the [HTTP client](api.md) with `NotSupportedException`.
 
 ## Retention
 

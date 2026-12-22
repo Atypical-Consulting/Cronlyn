@@ -60,6 +60,12 @@ Feature: Roslyn analyzers and code fixes
     When the project is compiled
     Then the build fails with diagnostic "CRN031: Payload type OrderPayload does not match job 'send-welcome-email', which expects WelcomeEmailPayload"
 
+  Scenario: Detect a payload that does not match the job added to a DbContext
+    Given "send-welcome-email" takes a WelcomeEmailPayload
+    And the code adds "send-welcome-email" to its DbContext with an OrderPayload
+    When the project is compiled
+    Then the build fails with diagnostic "CRN031: Payload type OrderPayload does not match job 'send-welcome-email', which expects WelcomeEmailPayload"
+
   Scenario: Detect a payload that does not match the job of a batch request
     Given "send-welcome-email" takes a WelcomeEmailPayload
     And the code builds a batch request for "send-welcome-email" with an OrderPayload

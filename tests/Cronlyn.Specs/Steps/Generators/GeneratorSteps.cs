@@ -220,6 +220,16 @@ public sealed class GeneratorSteps(CronlynTestContext context)
         }
         """);
 
+    [Given(@"^the code adds ""([^""]+)"" to its DbContext with an? (\w+)$")]
+    public void GivenTheCodeAddsToItsDbContextWith(string name, string payload) => context.Sources.Add($$"""
+        public sealed record {{payload}}(int OrderId);
+
+        public sealed class Checkout(IJobScheduler jobs)
+        {
+            public Task<JobId> SaveAsync() => jobs.AddToDbContextAsync<{{_classOfJob[name]}}>(new {{payload}}(7));
+        }
+        """);
+
     [Given(@"^the code adds the recurring job ""([^""]+)"" of ""([^""]+)"" with an? (\w+)$")]
     public void GivenTheCodeAddsTheRecurringJobWith(string recurringJobName, string name, string payload) => context.Sources.Add($$"""
         public sealed record {{payload}}(int OrderId);

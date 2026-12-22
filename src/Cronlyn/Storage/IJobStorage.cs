@@ -53,6 +53,15 @@ internal interface IJobStorage
     Task<IReadOnlyList<EnqueueResult>> EnqueueBatchAsync(IReadOnlyList<NewJob> jobs, CancellationToken cancellationToken = default)
         => throw new NotSupportedException($"{GetType().Name} cannot store a batch of jobs atomically: implement IJobStorage.EnqueueBatchAsync.");
 
+    /// <summary>
+    /// Adds the job to the caller's unit of work without storing it: the application's own save stores it with its data, or neither. Only a
+    /// storage inside the application's DbContext can; the default refuses.
+    /// </summary>
+    void Add(NewJob job) => throw new CronlynException(
+        CronlynErrorCodes.InvalidRequest,
+        "This storage has no DbContext to add a job to.",
+        "Store the jobs in your DbContext with UseEntityFrameworkCore<TContext>(), or enqueue the job with EnqueueAsync once your data is saved.");
+
     /// <summary>The job with this id, or null when it does not exist (never created, or deleted).</summary>
     Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken = default);
 

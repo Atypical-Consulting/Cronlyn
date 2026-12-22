@@ -99,6 +99,8 @@ internal sealed class InstrumentedJobStorage(IJobStorage inner, bool oneAtATime 
     public Task<IReadOnlyList<EnqueueResult>> EnqueueBatchAsync(IReadOnlyList<NewJob> jobs, CancellationToken cancellationToken = default)
         => RunAsync("enqueue_batch", () => Inner.EnqueueBatchAsync(jobs, cancellationToken));
 
+    public void Add(NewJob job) => Inner.Add(job); // reaches no database: nothing to time, no turn to take
+
     public Task<JobExecution?> GetJobAsync(JobId jobId, CancellationToken cancellationToken = default) => RunAsync("get_job", () => Inner.GetJobAsync(jobId, cancellationToken));
 
     public Task<IReadOnlyList<JobExecution>> GetJobsAsync(IReadOnlyCollection<JobId> jobIds, CancellationToken cancellationToken = default)

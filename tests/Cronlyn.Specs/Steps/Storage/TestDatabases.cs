@@ -203,6 +203,8 @@ public sealed class CronlynTestDbContext(DbContextOptions<CronlynTestDbContext> 
     {
         modelBuilder.ApplyCronlynConfiguration();
         modelBuilder.Entity<TestOrder>().Property(o => o.Customer).HasMaxLength(100);
+        modelBuilder.Entity<TestOrder>().Property(o => o.Number).HasMaxLength(20);
+        modelBuilder.Entity<TestOrder>().HasIndex(o => o.Number).IsUnique();
     }
 }
 
@@ -229,4 +231,5 @@ public sealed class TestOrder
 {
     public int Id { get; set; }
     public string Customer { get; set; } = "";
+    public string? Number { get; set; }
 }
