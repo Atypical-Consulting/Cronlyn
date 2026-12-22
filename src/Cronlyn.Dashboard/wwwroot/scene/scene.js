@@ -87,12 +87,14 @@ function hasWebgl() {
 const offline = () => (document.documentElement.dataset.cronlynConnection ?? 'live') !== 'live';
 const still = s => s.reduced || s.frame?.still || offline();
 
-// A colour token as three.js reads it. A host's stylesheet may write one in a notation three.js does not know, such as oklch() (daisyUI's):
+// A colour token as three.js reads it. A host's stylesheet may write one in a notation three.js does not know, such as oklch() (daisyUI's) or
+// a hex colour with an alpha:
 // the browser paints a pixel with it, and the pixel is read back.
 const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
 const css = (host, name) => {
   const value = getComputedStyle(host).getPropertyValue(name).trim() || '#888';
-  if (value.startsWith('#')) return value;
+  if (/^#([\da-f]{3}|[\da-f]{6})$/i.test(value)) return value;
+  pixel.clearRect(0, 0, 1, 1); // or a translucent colour would mix with the one read before
   pixel.fillStyle = '#888';
   pixel.fillStyle = value;
   pixel.fillRect(0, 0, 1, 1);

@@ -42,6 +42,12 @@ Feature: Dashboard in the host's theme
     When the browser loads "/ops/jobs"
     Then the page's base address is "/ops/jobs/"
 
+  Scenario: The path alone maps the dashboard as before
+    Given the dashboard is mapped at "/ops/jobs", without options
+    When the browser loads "/ops/jobs"
+    Then the page's base address is "/ops/jobs/"
+    And the page holds the theme toggle
+
   Scenario Outline: The dashboard opens in the host's theme, before the first paint
     Given the dashboard follows the host theme stored under "daisy-theme", where "acme" is light and "acme-dark" is dark
     And the browser stores "<stored>" under "daisy-theme" and its system setting is <system>
@@ -75,6 +81,13 @@ Feature: Dashboard in the host's theme
     And the browser stores "light" under "cronlyn-theme"
     When the browser loads "/cronlyn"
     Then the page holds no theme toggle
+    And the dashboard's theme is "dark"
+
+  Scenario: An empty key leaves the theme to the dashboard's own toggle and the choice it kept
+    Given the dashboard follows the host theme stored under ""
+    And the browser stores "dark" under "cronlyn-theme" and its system setting is light
+    When the browser loads "/cronlyn"
+    Then the page holds the theme toggle
     And the dashboard's theme is "dark"
 
   Scenario: An open dashboard follows a theme picked in the host's other tab

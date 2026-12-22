@@ -366,7 +366,7 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
             await Expect(page.Locator("[data-theme-toggle]")).ToHaveCountAsync(0);
             if (path == "/cronlyn")
             {
-                // The factory floor draws with the tokens too, one of them an oklch() colour, which three.js alone answers with a console warning.
+                // The factory floor draws with the tokens too, one of them in a notation (oklch(), hex with alpha) that three.js alone answers with a console warning.
                 await Expect(page.Locator(".scene canvas").First).ToBeVisibleAsync();
             }
         }

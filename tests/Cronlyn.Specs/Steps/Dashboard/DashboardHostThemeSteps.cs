@@ -29,7 +29,10 @@ public sealed partial class DashboardHostThemeSteps(DashboardDriver dashboard)
     [Given(@"^the dashboard is mapped with the path ""([^""]+)""$")]
     public void GivenThePath(string path) => dashboard.Configure = o => o.Path = path;
 
-    [Given(@"^the dashboard follows the host theme stored under ""([^""]+)""$")]
+    [Given(@"^the dashboard is mapped at ""([^""]+)"", without options$")]
+    public void GivenThePathAlone(string path) => dashboard.PathAlone = path;
+
+    [Given(@"^the dashboard follows the host theme stored under ""([^""]*)""$")]
     public void GivenTheHostThemeKey(string key) => dashboard.Configure = o => o.ThemeStorageKey = key;
 
     [Given(@"^the dashboard follows the host theme stored under ""([^""]+)"", where ""([^""]+)"" is light and ""([^""]+)"" is dark$")]
