@@ -66,7 +66,14 @@ public sealed class ChaosTests
         }
 
         await Cluster.WaitForAsync(() => cluster.Ended() >= jobs, TimeSpan.FromSeconds(120), () => $"{cluster.Ended()}/{jobs} jobs ended\n{cluster.Diagnose()}");
-        await Task.Delay(2000, TestContext.Current.CancellationToken);
+        // The ledger's E precedes the outcome's record: a node killed in between leaves its job Running, to be released NodeTimeout later.
+        var recorded = DateTime.UtcNow.AddSeconds(nodeTimeout + 15);
+        do
+        {
+            await Task.Delay(2000, TestContext.Current.CancellationToken);
+        }
+        while (DateTime.UtcNow < recorded && (await cluster.ReportAsync()).Jobs.Any(job => job.State != "Succeeded"));
+
         var stats = await cluster.StopAllAsync();
 
         var killed = cluster.Nodes.Where(n => n.KilledAt is not null).ToDictionary(n => n.Name, n => n.KilledAt!.Value.ToUnixTimeMilliseconds());
