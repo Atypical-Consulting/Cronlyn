@@ -14,8 +14,16 @@
     <link rel="stylesheet" href="_content/Cronlyn.Dashboard/daisyui-theme.css" />
     <link rel="stylesheet" href="_content/Cronlyn.Dashboard/tokens.css" />
     <link rel="stylesheet" href="_content/Cronlyn.Dashboard/cronlyn.css" />
-    @* Before the first paint: applies the theme the operator chose, so a dark page never flashes white. *@
-    <script src="_content/Cronlyn.Dashboard/cronlyn.js"></script>
+    @* The host's, last: they override the tokens. *@
+    @foreach (var stylesheet in Options.Stylesheets)
+    {
+        <link rel="stylesheet" href="@stylesheet" />
+    }
+    @* Before the first paint: applies the host's theme (the data-* attributes, left out when null), or the one the operator chose, so a
+       dark page never flashes white. *@
+    <script src="_content/Cronlyn.Dashboard/cronlyn.js"
+            data-host-theme-key="@(Options.FollowsHostTheme ? Options.ThemeStorageKey : null)"
+            data-host-themes="@(Options.FollowsHostTheme ? Options.ThemeMapJson : null)"></script>
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
 <body>

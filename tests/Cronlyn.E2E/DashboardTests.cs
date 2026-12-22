@@ -328,6 +328,73 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
         AssertNoConsoleErrors();
     }
 
+    [Theory]
+    [InlineData(null, ColorScheme.Light, "light", "rgb(109, 40, 217)", "rgb(255, 251, 235)")] // a first visit
+    [InlineData(null, ColorScheme.Dark, "dark", "rgb(196, 181, 253)", "rgb(46, 16, 101)")]
+    [InlineData("acme", ColorScheme.Dark, "light", "rgb(109, 40, 217)", "rgb(255, 251, 235)")]
+    [InlineData("acme-dark", ColorScheme.Light, "dark", "rgb(196, 181, 253)", "rgb(46, 16, 101)")]
+    public async Task The_dashboard_opens_in_the_hosts_theme_and_palette(string? stored, ColorScheme system, string theme, string primary, string raised)
+    {
+        var context = await chrome.Browser!.NewContextAsync(new() { BaseURL = app.HostThemeUrl, ColorScheme = system });
+        _contexts.Add(context);
+        var page = await context.NewPageAsync();
+        Watch(page, warnings: true);
+        // The theme at the moment the parser adds <body>, so before the first paint.
+        await page.AddInitScriptAsync(
+            """
+            new MutationObserver((_, observer) => {
+              if (!document.body) return;
+              window.themeAtBody = document.documentElement.dataset.theme;
+              observer.disconnect();
+            }).observe(document, { childList: true, subtree: true });
+            """);
+        if (stored is not null)
+        {
+            await page.GotoAsync("/css/host.css"); // a page of the host: the same origin, so the same localStorage
+            await page.EvaluateAsync("name => { localStorage.setItem('daisy-theme', name); localStorage.setItem('cronlyn-theme', name === 'acme' ? 'dark' : 'light'); }", stored);
+        }
+
+        foreach (var path in new[] { "/cronlyn", "/cronlyn/schedules", "/cronlyn/queues", "/cronlyn/runs" })
+        {
+            await GotoAsync(page, path);
+
+            (await page.EvaluateAsync<string>("window.themeAtBody")).ShouldBe(theme, path);
+            (await page.EvaluateAsync<string>("document.documentElement.dataset.theme")).ShouldBe(theme, path);
+            // A primary button, then a colour of the daisyUI theme, which DaisyBlazor's components use.
+            (await BackgroundAsync(page, "btn btn-primary", "")).ShouldBe(primary, path);
+            (await BackgroundAsync(page, "", "var(--color-base-100)")).ShouldBe(raised, path);
+            await Expect(page.Locator("[data-theme-toggle]")).ToHaveCountAsync(0);
+            if (path == "/cronlyn")
+            {
+                // The factory floor draws with the tokens too, one of them in a notation (oklch(), hex with alpha) that three.js alone answers with a console warning.
+                await Expect(page.Locator(".scene canvas").First).ToBeVisibleAsync();
+            }
+        }
+
+        // The host's theme picker, in another tab.
+        var host = await context.NewPageAsync();
+        await host.GotoAsync("/css/host.css");
+        var other = theme == "dark" ? "light" : "dark";
+        await host.EvaluateAsync("name => localStorage.setItem('daisy-theme', name)", other == "dark" ? "acme-dark" : "acme");
+        await Expect(page.Locator("html")).ToHaveAttributeAsync("data-theme", other);
+        AssertNoConsoleErrors();
+    }
+
+    /// <summary>The background colour an element with these classes and this inline background gets on the page.</summary>
+    private static Task<string> BackgroundAsync(IPage page, string classes, string background)
+        => page.EvaluateAsync<string>(
+            """
+            ([classes, background]) => {
+              const element = document.body.appendChild(document.createElement('div'));
+              element.className = classes;
+              element.style.transition = 'none';
+              element.style.backgroundColor = background;
+              const colour = getComputedStyle(element).backgroundColor;
+              element.remove();
+              return colour;
+            }
+            """, new[] { classes, background });
+
     /// <summary>A page signed in as <paramref name="user"/> (its bearer token on every request, the circuit's included).</summary>
     private async Task<IPage> PageAsync(string user)
     {
@@ -342,11 +409,11 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
         return page;
     }
 
-    private void Watch(IPage page)
+    private void Watch(IPage page, bool warnings = false)
     {
         page.Console += (_, message) =>
         {
-            if (message.Type == "error")
+            if (message.Type == "error" || (warnings && message.Type == "warning" && !message.Text.Contains("GL Driver Message", StringComparison.Ordinal)))
             {
                 lock (_consoleErrors)
                 {

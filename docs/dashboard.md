@@ -17,7 +17,7 @@ var app = builder.Build();
 app.MapCronlynDashboard();
 ```
 
-The dashboard is mapped at `/cronlyn` by default; pass a path to change it: `app.MapCronlynDashboard("/ops/jobs")`.
+The dashboard is mapped at `/cronlyn` by default; pass a path to change it: `app.MapCronlynDashboard("/ops/jobs")`. To show it in your application's colours and theme, pass its options: see [Your colours and theme](#your-colours-and-theme).
 
 `app.MapCronlynDashboard()` without `cronlyn.AddDashboard()` stops the app at startup with `The Cronlyn dashboard is not registered: call cronlyn.AddDashboard() in AddCronlyn.`, and without `AddCronlyn` at all with `Cronlyn is not registered: call builder.Services.AddCronlyn(...) before app.MapCronlynDashboard().`
 
@@ -140,7 +140,7 @@ When a job starts, succeeds or fails, the dashboard shows the new state without 
 - An execution's payload is folded under **Payload**, shown only to users with `jobs:write` (others see `[REDACTED]`); see [Payloads](security.md#payloads).
 - An execution's sheet shows its tags, and the latest [run report](jobs.md#run-report): the summary and the named metrics the job recorded, secrets in the summary redacted.
 - A stack trace is folded under **Stack trace**, with redacted secrets and file paths cut to their last folder (`…/Billing/Invoices.cs:line 42`). **Show full file paths** reveals the paths as the exception recorded them.
-- The dashboard follows the system's light or dark setting. The button at the right of the top bar switches theme; the choice is kept in the browser (`localStorage`).
+- The dashboard follows the system's light or dark setting. The button at the right of the top bar switches theme; the choice is kept in the browser (`localStorage`). A host application can [set the theme itself](#your-colours-and-theme), and the button is then gone.
 - The pages work on a phone: tables become one card per row, and buttons and fields are large enough to tap.
 - A queue or an execution opens in a side sheet at the right edge: a dialog that takes the focus, closed by its **Close** button, Escape or a click beside it, which gives the focus back to what opened it.
 - After an action, a toast at the bottom says what happened for 6 seconds and offers the real inverse action when there is one, never an undo: pausing `emails` says "Paused emails. Running jobs finish; nothing new is claimed." with **Resume**, and resuming it offers **Pause again**. The inverse is an action of its own, recorded in the audit log, with a toast of its own ("Resumed queue: emails.").
@@ -312,6 +312,40 @@ The page has no action, so `jobs:read` is enough. A job an [Authorize rule](secu
 An execution's sheet shows each attempt's model, input and output tokens and estimated cost, and their total. The Overview's "LLM spend today" tile links to this page.
 
 The amounts are estimates, from the token counts the provider returns and the prices you configured: check your provider's invoice for the real figure.
+
+## Your colours and theme
+
+An application that maps the dashboard next to its own pages can show it in its own palette, and in the light or dark theme its user picked:
+
+```csharp
+app.MapCronlynDashboard(o =>
+{
+    o.Stylesheets.Add("/css/dashboard.css");
+    o.ThemeStorageKey = "daisy-theme";
+    o.ThemeMap["acme"] = CronlynDashboardTheme.Light;
+    o.ThemeMap["acme-dark"] = CronlynDashboardTheme.Dark;
+});
+```
+
+| Option (`CronlynDashboardOptions`, in `Cronlyn.Dashboard`) | Default | What it does |
+| --- | --- | --- |
+| `Path` | `/cronlyn` | The dashboard's path, as in `MapCronlynDashboard("/ops/jobs")` |
+| `Stylesheets` | None | Stylesheets linked after the dashboard's own, in order |
+| `ThemeStorageKey` | None | The `localStorage` key your application keeps its theme's name under |
+| `ThemeMap` | `light` and `dark` | Which of your theme names are light, and which are dark |
+
+**Colours.** A stylesheet of yours overrides the `--cr-*` tokens of [`tokens.css`](https://github.com/Atypical-Consulting/Cronlyn/blob/dev/brand/tokens.css), and every component follows. Only the tokens are supported: the dashboard's class names change without notice. With `ThemeStorageKey`, `data-theme` is always set on `<html>`, so two blocks are enough:
+
+```css
+:root[data-theme="light"] { --cr-color-primary: #6D28D9; --cr-color-primary-hover: #5B21B6; }
+:root[data-theme="dark"] { --cr-color-primary: #C4B5FD; --cr-color-primary-hover: #DDD6FE; --cr-color-on-primary: #1E1B4B; }
+```
+
+Keep `:root` in the selector: `[data-theme="dark"]` alone loses to the dashboard's own rule when the system setting is dark. Without `ThemeStorageKey`, `data-theme` is missing until the operator uses the toggle, so write the selectors of `tokens.css`: `:root, [data-theme="light"]`, then `:root:not([data-theme="light"])` inside `@media (prefers-color-scheme: dark)`, then `:root[data-theme="dark"]`. An address that starts with `/` is resolved from the root of the site, and a relative one from the dashboard's path: behind a path base, `../css/dashboard.css` reaches your application's `css` folder. Your application serves the file.
+
+**Theme.** The dashboard reads the key before the first paint, on a first visit too. A name that is not in `ThemeMap`, such as `system` or a theme you removed, follows the system setting, and so does a browser with nothing stored. The key above is the one [DaisyBlazor](https://www.nuget.org/packages/DaisyBlazor.Components) uses by default; the value must be the plain name of the theme. `localStorage` belongs to an origin: the dashboard cannot read the key of an application on another host or port.
+
+With `ThemeStorageKey` set, your application owns the theme. The dashboard has no toggle, ignores a choice its toggle kept before, and never writes your key. An open page follows a theme picked in another tab.
 
 ## Hosting
 

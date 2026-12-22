@@ -59,12 +59,22 @@ namespace Microsoft.AspNetCore.Builder
         /// </summary>
         /// <exception cref="InvalidOperationException">Cronlyn, or its dashboard (<c>cronlyn.AddDashboard()</c>), is not registered.</exception>
         public static IEndpointConventionBuilder MapCronlynDashboard(this IEndpointRouteBuilder endpoints, string path = "/cronlyn")
+            => MapCronlynDashboard(endpoints, options => options.Path = path);
+
+        /// <summary>
+        /// Maps the dashboard with its options: its path, and the stylesheets and theme it takes from the host. Access is the same as with
+        /// <see cref="MapCronlynDashboard(IEndpointRouteBuilder, string)"/>.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">Cronlyn, or its dashboard (<c>cronlyn.AddDashboard()</c>), is not registered.</exception>
+        public static IEndpointConventionBuilder MapCronlynDashboard(this IEndpointRouteBuilder endpoints, Action<CronlynDashboardOptions> configure)
         {
             ArgumentNullException.ThrowIfNull(endpoints);
+            ArgumentNullException.ThrowIfNull(configure);
             CronlynRegistration.EnsureRegistered(endpoints.ServiceProvider, nameof(MapCronlynDashboard));
             var options = endpoints.ServiceProvider.GetService<CronlynDashboardOptions>()
                 ?? throw new InvalidOperationException("The Cronlyn dashboard is not registered: call cronlyn.AddDashboard() in AddCronlyn.");
-            options.Path = "/" + path.Trim('/');
+            configure(options);
+            options.Path = "/" + options.Path.Trim('/');
 
             var group = endpoints.MapGroup(options.Path);
 

@@ -1,1 +1,13 @@
 #nullable enable
+Cronlyn.Dashboard.CronlynDashboardOptions
+Cronlyn.Dashboard.CronlynDashboardOptions.CronlynDashboardOptions() -> void
+Cronlyn.Dashboard.CronlynDashboardOptions.Path.get -> string!
+Cronlyn.Dashboard.CronlynDashboardOptions.Path.set -> void
+Cronlyn.Dashboard.CronlynDashboardOptions.Stylesheets.get -> System.Collections.Generic.IList<string!>!
+Cronlyn.Dashboard.CronlynDashboardOptions.ThemeMap.get -> System.Collections.Generic.IDictionary<string!, Cronlyn.Dashboard.CronlynDashboardTheme>!
+Cronlyn.Dashboard.CronlynDashboardOptions.ThemeStorageKey.get -> string?
+Cronlyn.Dashboard.CronlynDashboardOptions.ThemeStorageKey.set -> void
+Cronlyn.Dashboard.CronlynDashboardTheme
+Cronlyn.Dashboard.CronlynDashboardTheme.Dark = 1 -> Cronlyn.Dashboard.CronlynDashboardTheme
+Cronlyn.Dashboard.CronlynDashboardTheme.Light = 0 -> Cronlyn.Dashboard.CronlynDashboardTheme
+static Microsoft.AspNetCore.Builder.CronlynDashboardEndpointExtensions.MapCronlynDashboard(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, System.Action<Cronlyn.Dashboard.CronlynDashboardOptions!>! configure) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
