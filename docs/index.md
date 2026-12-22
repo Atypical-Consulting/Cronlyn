@@ -100,7 +100,7 @@ In-memory storage ships in `Cronlyn` for tests and single-process apps.
 
 ## Technical decisions
 
-- **Target frameworks:** .NET 10 (the LTS release) and .NET 11. Every package ships for both, with the same API and behaviour; on .NET 10 it depends on EF Core 10, ASP.NET Core 10 and Microsoft.Extensions 10, on .NET 11 on their 11 versions. NativeAOT and trimming are verified on both.
+- **Target frameworks:** .NET 10 (the LTS release) and .NET 11. Every package ships for both, with the same API and behaviour; on .NET 10 it depends on EF Core 10, ASP.NET Core 10 and Microsoft.Extensions 10, on .NET 11 on their 11 versions. An app builds with the .NET 10 SDK or the .NET 11 SDK. NativeAOT and trimming are verified on both.
 - **Dashboard:** Blazor Server, styled with the brand's design tokens (`brand/tokens.css`) and its self-hosted fonts, without a component library.
 - **License:** MIT.
 

@@ -33,6 +33,12 @@
       "allowedVersions": "/^10\\./"
     },
     {
+      "description": "The source generator stays on the compiler of SDK 10.0.100: an older SDK does not load an analyzer built against a newer compiler (Directory.Packages.props).",
+      "matchManagers": ["nuget"],
+      "matchPackageNames": ["Microsoft.CodeAnalysis.CSharp", "Microsoft.CodeAnalysis.CSharp.Workspaces"],
+      "enabled": false
+    },
+    {
       "description": "TickerQ stays on 10.4.0, its last MIT release: 10.5.0 and later are under the TickerQ Software License Agreement (benchmarks/README.md).",
       "matchManagers": ["nuget"],
       "matchPackageNames": ["TickerQ", "TickerQ.EntityFrameworkCore"],
