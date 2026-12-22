@@ -49,7 +49,10 @@
 
   <!-- The dependency-free scripts of PythonJobs.feature and NodeJobs.feature, run by real python3 and node processes from the output folder. -->
   <ItemGroup>
-    <None Include="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Fixtures/**" Exclude="Fixtures/node/packages/**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- NodeJobs.feature resolves the package "greeter" from the node_modules next to the script: the build makes that folder in the output,
+         so no node_modules is committed (ADR 0010) and no npm is needed. -->
+    <None Include="Fixtures/node/packages/**" Link="Fixtures/node/node_modules/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- The fake clock that reports armed timers, shared with Cronlyn.Tests and Cronlyn.Properties. -->
