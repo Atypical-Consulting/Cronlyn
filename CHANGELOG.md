@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.0](https://github.com/Atypical-Consulting/Cronlyn/compare/v0.5.0...v0.6.0) (2026-12-22)
+
+
+### Features
+
+* **efcore:** add a job to the DbContext for SaveChanges to store ([#233](https://github.com/Atypical-Consulting/Cronlyn/issues/233)) ([96b070b](https://github.com/Atypical-Consulting/Cronlyn/commit/96b070b0d422b7adcc4c9299066b6d5ec0d3cd61))
+
+
+### Bug Fixes
+
+* **core:** judge a node by its heartbeat changes, not by its clock ([#219](https://github.com/Atypical-Consulting/Cronlyn/issues/219)) ([#231](https://github.com/Atypical-Consulting/Cronlyn/issues/231)) ([ade757a](https://github.com/Atypical-Consulting/Cronlyn/commit/ade757ad86b178b1955ada0988eea34a75212c04))
+* **core:** never run a job on the node's loop ([#234](https://github.com/Atypical-Consulting/Cronlyn/issues/234)) ([bcbf737](https://github.com/Atypical-Consulting/Cronlyn/commit/bcbf7372122b642362fe90c9357b60410162c916))
+* **generators:** load in the .NET 10 SDK ([#228](https://github.com/Atypical-Consulting/Cronlyn/issues/228)) ([5a2a6c4](https://github.com/Atypical-Consulting/Cronlyn/commit/5a2a6c4c5f4bfeeaa1d96a1dd9e570321751acd2))
+
 ## [0.5.0](https://github.com/Atypical-Consulting/Cronlyn/compare/v0.4.0...v0.5.0) (2026-12-22)
 
 
