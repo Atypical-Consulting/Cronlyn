@@ -74,7 +74,12 @@ A pull request is ready when `dotnet test` is green (at least the v1 scope witho
 
 [`ci.yml`](.github/workflows/ci.yml) runs on every pull request and push to `dev`: actionlint on the workflows, the build with warnings as errors, the tests without Docker, the `infra` tests on Docker, a build of the demo's container image (not pushed), `dotnet pack` with package validation, and a dependency audit that fails on a high or critical vulnerability. Every one of these steps but the container image is a target of `build.cs`. The `slow` suites (E2E in Chrome, chaos, the demo smoke test) run nightly and on manual dispatch only. Mutation testing never runs in CI: run Stryker.NET locally.
 
-To run a job on your machine before you push, install [act](https://github.com/nektos/act) and run `act pull_request -e .github/act/pull_request.json -j build` (Docker required; [`.actrc`](.actrc) picks the image). Local runs are culture-invariant and cannot publish.
+To run a job on your machine before you push, with [act](https://github.com/nektos/act) and Docker (local runs cannot publish):
+
+```bash
+docker build -t cronlyn-act .github/act    # once
+act pull_request -W .github/workflows/ci.yml -e .github/act/pull_request.json --pull=false -j build
+```
 
 Dependencies are updated by [Renovate](renovate.json) (the shared `renovate-ci` preset of Atypical Consulting: weekly, with a dependency dashboard issue); there is no Dependabot. Actions are pinned to a full commit SHA with the version in a comment.
 

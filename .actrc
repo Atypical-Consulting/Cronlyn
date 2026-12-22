@@ -1,4 +1,4 @@
-# Local CI: `act pull_request -e .github/act/pull_request.json -j build` runs that job of ci.yml in Docker (nektos/act).
-# The act images have no libicu, which .NET needs: local runs are culture-invariant, GitHub's are not.
---env DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
--P ubuntu-latest=catthehacker/ubuntu:act-latest
+# Local CI: runs a job of ci.yml in Docker (nektos/act), on an image built once from .github/act/Dockerfile.
+#   docker build -t cronlyn-act .github/act
+#   act pull_request -W .github/workflows/ci.yml -e .github/act/pull_request.json --pull=false -j build
+-P ubuntu-latest=cronlyn-act
