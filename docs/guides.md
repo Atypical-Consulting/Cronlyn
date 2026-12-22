@@ -30,7 +30,7 @@ The other pages are organised by feature. This one starts from what you want to 
 | Stop a job that hangs | [Timeouts](execution.md#timeouts) and [Cancellation](execution.md#cancellation) |
 | Run at most three exports at a time | [Concurrency limits](execution.md#concurrency-limits) |
 | Call a partner API at most 100 times a minute | [Rate limits](execution.md#rate-limits) |
-| Enqueue a job only if my order is saved | [Enqueue in the same transaction as your data](storage-and-clustering.md#enqueue-in-the-same-transaction-as-your-data) |
+| Enqueue a job only if my order is saved | [Enqueue with SaveChanges](storage-and-clustering.md#enqueue-with-savechanges), or [in the same transaction as your data](storage-and-clustering.md#enqueue-in-the-same-transaction-as-your-data) |
 | Drop a job that is useless when late, such as a one-time password | [Time-to-live](execution.md#time-to-live) |
 | Let running jobs finish when the app stops | [Graceful shutdown](execution.md#graceful-shutdown) |
 

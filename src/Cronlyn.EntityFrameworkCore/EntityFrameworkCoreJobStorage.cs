@@ -125,28 +125,7 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         var (skipped, cancelled) = job.State != JobState.Skipped ? await OverlapsAsync(job, cancellationToken) : (false, 0);
         var state = skipped ? JobState.Skipped : job.State;
 
-        var row = new JobRow
-        {
-            Id = id,
-            JobName = job.JobName,
-            State = state,
-            Queue = job.Queue,
-            Payload = job.Payload,
-            PayloadVersion = job.PayloadVersion,
-            CreatedAt = Ticks(job.CreatedAt),
-            DueAt = Ticks(job.DueAt),
-            ExpiresAt = Ticks(job.ExpiresAt),
-            FinishedAt = state == JobState.Skipped ? Ticks(job.CreatedAt) : null,
-            IdempotencyKey = job.IdempotencyKey,
-            OccurrenceKey = job.OccurrenceKey,
-            RecurringJobName = job.RecurringJobName,
-            ConcurrencyKey = job.ConcurrencyKey,
-            Tenant = job.Tenant,
-            Overlap = job.Overlap,
-            RequiredRoles = JsonSerializer.Serialize(job.RequiredRoles),
-            Metadata = JsonSerializer.Serialize(job.Metadata),
-            Tags = JsonSerializer.Serialize(job.Tags),
-        };
+        var row = NewRow(job, state);
 
         if (job.Tenant is { } tenant)
         {
@@ -178,6 +157,44 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         await InsertTagsAsync(id, job.Tags, cancellationToken);
         return new EnqueueResult(job.Id, true, cancelled);
     }
+
+    /// <remarks>Only what one INSERT stores: a key or a tenant is read before it is written, which the application's SaveChanges cannot do.</remarks>
+    public void Add(NewJob job)
+    {
+        if ((job.IdempotencyKey is not null ? nameof(EnqueueOptions.IdempotencyKey) : job.Tenant is not null ? nameof(EnqueueOptions.Tenant) : null) is { } option)
+        {
+            throw new CronlynException(
+                CronlynErrorCodes.InvalidRequest,
+                $"A job added to the DbContext cannot have the option {option}.",
+                "Enqueue it with EnqueueAsync, inside a transaction to store it with your data.");
+        }
+
+        Db.Add(NewRow(job, job.State));
+        Db.AddRange(job.Tags.Select(t => new TagRow { JobId = Key(job.Id), Key = t.Key, Value = t.Value }));
+    }
+
+    private static JobRow NewRow(NewJob job, JobState state) => new()
+    {
+        Id = Key(job.Id),
+        JobName = job.JobName,
+        State = state,
+        Queue = job.Queue,
+        Payload = job.Payload,
+        PayloadVersion = job.PayloadVersion,
+        CreatedAt = Ticks(job.CreatedAt),
+        DueAt = Ticks(job.DueAt),
+        ExpiresAt = Ticks(job.ExpiresAt),
+        FinishedAt = state == JobState.Skipped ? Ticks(job.CreatedAt) : null,
+        IdempotencyKey = job.IdempotencyKey,
+        OccurrenceKey = job.OccurrenceKey,
+        RecurringJobName = job.RecurringJobName,
+        ConcurrencyKey = job.ConcurrencyKey,
+        Tenant = job.Tenant,
+        Overlap = job.Overlap,
+        RequiredRoles = JsonSerializer.Serialize(job.RequiredRoles),
+        Metadata = JsonSerializer.Serialize(job.Metadata),
+        Tags = JsonSerializer.Serialize(job.Tags),
+    };
 
     /// <summary>
     /// Applies the job's overlap policy to the other jobs of its recurring job: whether the job is to be inserted Skipped, and how many waiting
