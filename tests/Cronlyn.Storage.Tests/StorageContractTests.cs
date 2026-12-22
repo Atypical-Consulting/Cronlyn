@@ -1270,7 +1270,7 @@ public abstract class StorageContractTests
         var lease = await AcquireAsync(h.Storage, job.Id, T0, "api-2");
 
         var callers = Enumerable.Range(0, SupportsConcurrentNodes ? 4 : 1).Select(_ => h.NewNode()).ToList();
-        var released = await Task.WhenAll(callers.Select(c => c.MarkDeadNodesAsync(T0.AddSeconds(30), T0.AddSeconds(60), Ct)));
+        var released = await Task.WhenAll(callers.Select(c => c.MarkDeadNodesAsync(new Dictionary<string, DateTimeOffset> { ["api-2"] = T0 }, T0.AddSeconds(60), Ct)));
 
         released.SelectMany(r => r).ShouldBe([job.Id]);
         var nodes = (await h.Storage.GetNodesAsync(Ct)).ToDictionary(n => n.NodeId);
@@ -1290,6 +1290,30 @@ public abstract class StorageContractTests
     }
 
     [Fact]
+    public async Task A_node_that_sent_another_heartbeat_since_it_was_judged_is_left_alone_whatever_its_clock_says()
+    {
+        await using var h = await CreateAsync();
+        var set = T0.AddTicks(1234567); // to the tick: the heartbeat read must equal the one written
+        await h.Storage.HeartbeatAsync(new NodeInfo { NodeId = "api-2" }, set, Ct);
+        await h.Storage.HeartbeatAsync(new NodeInfo { NodeId = "worker-1" }, T0, Ct);
+        await h.Storage.StopNodeAsync("worker-1", T0, Ct);
+        var job = Job();
+        await h.Storage.EnqueueAsync(job, Ct);
+        await AcquireAsync(h.Storage, job.Id, T0, "api-2");
+
+        var judged = await h.Storage.GetHeartbeatsAsync(Ct);
+        judged.ShouldBe(new Dictionary<string, DateTimeOffset> { ["api-2"] = set }); // active nodes only
+        await h.Storage.HeartbeatAsync(new NodeInfo { NodeId = "api-2" }, T0.AddMinutes(-5), Ct); // its clock was set back meanwhile
+
+        (await h.NewNode().MarkDeadNodesAsync(judged, T0.AddMinutes(5), Ct)).ShouldBeEmpty();
+        (await h.Storage.GetNodesAsync(Ct)).Single(n => n.NodeId == "api-2").Status.ShouldBe(NodeStatus.Active);
+        (await h.Storage.GetJobAsync(job.Id, Ct))!.State.ShouldBe(JobState.Running);
+
+        (await h.NewNode().MarkDeadNodesAsync(await h.Storage.GetHeartbeatsAsync(Ct), T0.AddMinutes(5), Ct)).ShouldBe([job.Id]);
+        (await h.Storage.GetHeartbeatsAsync(Ct)).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_job_keeps_the_node_of_its_last_attempt_after_a_retry_or_a_release()
     {
         await using var h = await CreateAsync();
@@ -1302,7 +1326,7 @@ public abstract class StorageContractTests
         await h.Storage.TryAcquireAsync(Acquire("api-2", T0.AddSeconds(1), names: ["other"]), Ct);
 
         (await h.Storage.CompleteAttemptAsync(lease!, Completion(JobState.Scheduled, T0.AddSeconds(2)) with { NextDueAt = T0.AddMinutes(1) }, Ct)).ShouldBeTrue();
-        await h.Storage.MarkDeadNodesAsync(T0.AddSeconds(30), T0.AddSeconds(61), Ct);
+        await h.Storage.MarkDeadNodesAsync(new Dictionary<string, DateTimeOffset> { ["api-2"] = T0 }, T0.AddSeconds(61), Ct);
 
         (await h.Storage.GetJobAsync(retried.Id, Ct))!.NodeId.ShouldBe("api-1");
         var stored = await h.Storage.GetJobAsync(released.Id, Ct);
@@ -1317,7 +1341,7 @@ public abstract class StorageContractTests
         var job = Job();
         await h.Storage.EnqueueAsync(job, Ct);
         await AcquireAsync(h.Storage, job.Id, T0, "api-2");
-        await h.Storage.MarkDeadNodesAsync(T0.AddSeconds(1), T0.AddSeconds(61), Ct);
+        await h.Storage.MarkDeadNodesAsync(new Dictionary<string, DateTimeOffset> { ["api-2"] = T0 }, T0.AddSeconds(61), Ct);
 
         var lease = await h.NewNode().TryAcquireAsync(Acquire("api-1", T0.AddSeconds(61)), Ct);
 
@@ -1333,7 +1357,7 @@ public abstract class StorageContractTests
 
         var node = (await h.Storage.GetNodesAsync(Ct)).ShouldHaveSingleItem();
         (node.NodeId, node.Status, node.StartedAt).ShouldBe(("worker-1", NodeStatus.Stopped, T0));
-        (await h.Storage.MarkDeadNodesAsync(T0.AddHours(1), T0.AddHours(1), Ct)).ShouldBeEmpty();
+        (await h.Storage.MarkDeadNodesAsync(new Dictionary<string, DateTimeOffset> { ["worker-1"] = T0 }, T0.AddHours(1), Ct)).ShouldBeEmpty();
     }
 
     [Fact]

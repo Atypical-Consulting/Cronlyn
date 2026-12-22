@@ -99,7 +99,7 @@ public class InMemoryStorageBoundaryTests
     }
 
     [Fact]
-    public async Task Only_a_node_silent_since_before_the_cutoff_is_dead_and_only_its_jobs_are_released()
+    public async Task Only_a_node_whose_heartbeat_has_not_changed_is_dead_and_only_its_jobs_are_released()
     {
         var storage = new InMemoryJobStorage();
         await storage.HeartbeatAsync(new NodeInfo { NodeId = "node-a", StartedAt = T0 }, T0);
@@ -107,7 +107,7 @@ public class InMemoryStorageBoundaryTests
         var silent = await RunningAsync(storage, "a", "node-a");
         var live = await RunningAsync(storage, "b", "node-b");
 
-        var released = await storage.MarkDeadNodesAsync(T0.AddSeconds(30), T0.AddMinutes(1));
+        var released = await storage.MarkDeadNodesAsync(new Dictionary<string, DateTimeOffset> { ["node-a"] = T0, ["node-b"] = T0 }, T0.AddMinutes(1));
 
         released.ShouldBe([silent]);
         (await storage.GetJobAsync(live))!.State.ShouldBe(JobState.Running);

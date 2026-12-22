@@ -143,8 +143,11 @@ internal sealed class InstrumentedJobStorage(IJobStorage inner, bool oneAtATime 
     public Task<IReadOnlyList<JobId>> HeartbeatAsync(NodeInfo node, DateTimeOffset now, CancellationToken cancellationToken = default)
         => RunAsync("heartbeat", () => Inner.HeartbeatAsync(node, now, cancellationToken));
 
-    public Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(DateTimeOffset silentSince, DateTimeOffset now, CancellationToken cancellationToken = default)
-        => RunAsync("mark_dead_nodes", () => Inner.MarkDeadNodesAsync(silentSince, now, cancellationToken));
+    public Task<IReadOnlyDictionary<string, DateTimeOffset>> GetHeartbeatsAsync(CancellationToken cancellationToken = default)
+        => RunAsync("get_heartbeats", () => Inner.GetHeartbeatsAsync(cancellationToken));
+
+    public Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(IReadOnlyDictionary<string, DateTimeOffset> silent, DateTimeOffset now, CancellationToken cancellationToken = default)
+        => RunAsync("mark_dead_nodes", () => Inner.MarkDeadNodesAsync(silent, now, cancellationToken));
 
     public Task StopNodeAsync(string nodeId, DateTimeOffset now, CancellationToken cancellationToken = default) => RunAsync("stop_node", () => Inner.StopNodeAsync(nodeId, now, cancellationToken));
 

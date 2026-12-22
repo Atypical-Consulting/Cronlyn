@@ -240,7 +240,7 @@ public sealed class DashboardOperationsSteps(CronlynTestContext context, Dashboa
         var storage = ReplaySteps.StorageOf(context);
         var last = CronlynTestContext.ParseTime(time);
         await storage.HeartbeatAsync(new NodeInfo { NodeId = nodeId, StartedAt = last.AddHours(-1) }, last);
-        await storage.MarkDeadNodesAsync(last.AddSeconds(1), context.Clock.GetUtcNow());
+        await storage.MarkDeadNodesAsync(new Dictionary<string, DateTimeOffset> { [nodeId] = last }, context.Clock.GetUtcNow());
     }
 
     [Given(@"^the node ""([^""]+)"" stopped gracefully at (\S+)$")]
