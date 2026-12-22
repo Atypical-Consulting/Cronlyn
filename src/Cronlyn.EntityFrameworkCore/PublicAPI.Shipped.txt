@@ -4,3 +4,5 @@ static Cronlyn.CronlynEntityFrameworkCoreExtensions.UseEntityFrameworkCore<TCont
 Microsoft.EntityFrameworkCore.CronlynModelBuilderExtensions
 static Microsoft.EntityFrameworkCore.CronlynModelBuilderExtensions.ApplyCronlynConfiguration(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> Microsoft.EntityFrameworkCore.ModelBuilder!
 static Microsoft.EntityFrameworkCore.CronlynModelBuilderExtensions.ApplyCronlynConfiguration(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! schema) -> Microsoft.EntityFrameworkCore.ModelBuilder!
+static Cronlyn.CronlynEntityFrameworkCoreExtensions.AddToDbContextAsync<TJob>(this Cronlyn.IJobScheduler! jobs, Cronlyn.EnqueueOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.JobId>!
+static Cronlyn.CronlynEntityFrameworkCoreExtensions.AddToDbContextAsync<TJob>(this Cronlyn.IJobScheduler! jobs, object! payload, Cronlyn.EnqueueOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Cronlyn.JobId>!
