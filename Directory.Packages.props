@@ -45,9 +45,11 @@
       Removing one does not remove the package, it falls back to the vulnerable version (NU1903, an error here).
       Microsoft.Bcl.Cryptography comes from Microsoft.IdentityModel.Tokens 8.19.2 (asks 10.0.2): GHSA-jhxf-6qff-p2jg.
       Microsoft.Extensions.Validation comes from Microsoft.AspNetCore.Components.Forms 10.0.14 (asks 10.0.14): GHSA-rqwp-67g9-2w53.
+      YamlDotNet comes from Aspire.Hosting (asks 18.1.0): GHSA-r5w3-c3gf-w53h.
     -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Validation" Version="10.0.16" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
   <ItemGroup Label="Dashboard">
     <!-- Cronlyn.Dashboard only, never src/Cronlyn: the components and their daisyUI theme, and the metric form of counts (490.2k). -->
