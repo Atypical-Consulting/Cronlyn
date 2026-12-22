@@ -92,7 +92,7 @@ public sealed partial class DashboardFactoryFloorSteps(CronlynTestContext contex
     {
         var last = CronlynTestContext.ParseTime(time);
         await HeartbeatAsync(node, last);
-        await ReplaySteps.StorageOf(context).MarkDeadNodesAsync(last.AddSeconds(1), context.Clock.GetUtcNow());
+        await ReplaySteps.StorageOf(context).MarkDeadNodesAsync(new Dictionary<string, DateTimeOffset> { [node] = last }, context.Clock.GetUtcNow());
     }
 
     [Given(@"^(\d+) executions succeeded$")]

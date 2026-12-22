@@ -537,20 +537,34 @@ internal static class RedisScripts
         return out
         """;
 
-    /// <summary>ARGV: silent since, now. Returns the released job ids.</summary>
+    /// <summary>Returns the id and the last heartbeat of every active node, one after the other.</summary>
+    public const string Heartbeats = """
+        local out = {}
+        for _, node in ipairs(redis.call('SMEMBERS', KEYS[1] .. 'nodes')) do
+          local h = redis.call('HMGET', KEYS[1] .. 'node:' .. node, 'status', 'last')
+          if h[1] == '0' then
+            out[#out + 1] = node
+            out[#out + 1] = h[2]
+          end
+        end
+        return out
+        """;
+
+    /// <summary>ARGV: now, then the id and the last heartbeat of each silent node. Returns the released job ids.</summary>
     public const string MarkDead = Prelude + """
         local released = {}
-        for _, node in ipairs(redis.call('SMEMBERS', P .. 'nodes')) do
+        for i = 2, #ARGV, 2 do
+          local node = ARGV[i]
           local key = P .. 'node:' .. node
           local h = redis.call('HMGET', key, 'status', 'last')
-          if h[1] == '0' and tonumber(h[2]) < tonumber(ARGV[1]) then
+          if h[1] == '0' and h[2] == ARGV[i + 1] then
             redis.call('HSET', key, 'status', '2')
             for _, id in ipairs(redis.call('SMEMBERS', P .. 'node:jobs:' .. node)) do
               local j = load(id)
               if j and j.state == '2' and j.node == node then
                 local attempt = j.attempt
-                update(id, j, { state = '1', due = ARGV[2] })
-                redis.call('HSET', P .. 'attempt:' .. id .. ':' .. attempt, 'finished', ARGV[2], 'outcome', '5', 'counts', '0')
+                update(id, j, { state = '1', due = ARGV[1] })
+                redis.call('HSET', P .. 'attempt:' .. id .. ':' .. attempt, 'finished', ARGV[1], 'outcome', '5', 'counts', '0')
                 released[#released + 1] = id
               end
             end

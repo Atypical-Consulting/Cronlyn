@@ -1140,17 +1140,20 @@ internal sealed class EntityFrameworkCoreJobStorage<TContext>(TContext db) : IJo
         return [.. ids.Select(Parse)];
     }
 
-    public Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(DateTimeOffset silentSince, DateTimeOffset now, CancellationToken cancellationToken) => InTransactionAsync<IReadOnlyList<JobId>>(async () =>
+    public async Task<IReadOnlyDictionary<string, DateTimeOffset>> GetHeartbeatsAsync(CancellationToken cancellationToken)
+        => await Db.Set<NodeRow>().AsNoTracking().Where(n => n.Status == NodeStatus.Active).Select(n => new { n.NodeId, n.LastHeartbeatAt })
+            .ToDictionaryAsync(n => n.NodeId, n => Time(n.LastHeartbeatAt), StringComparer.Ordinal, cancellationToken);
+
+    public Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(IReadOnlyDictionary<string, DateTimeOffset> silent, DateTimeOffset now, CancellationToken cancellationToken) => InTransactionAsync<IReadOnlyList<JobId>>(async () =>
     {
-        var silent = Ticks(silentSince);
         var t = Ticks(now);
         var released = new List<JobId>();
-        var candidates = await Db.Set<NodeRow>().AsNoTracking().Where(n => n.Status == NodeStatus.Active && n.LastHeartbeatAt < silent)
-            .Select(n => n.NodeId).ToListAsync(cancellationToken);
-        foreach (var nodeId in candidates)
+        foreach (var (nodeId, heartbeat) in silent.OrderBy(n => n.Key, StringComparer.Ordinal)) // the same order on every caller, so none deadlocks
         {
+            var last = Ticks(heartbeat);
+
             // The conditional UPDATE locks the node row: a concurrent caller waits, then finds it Dead and releases nothing.
-            if (await Db.Set<NodeRow>().Where(n => n.NodeId == nodeId && n.Status == NodeStatus.Active && n.LastHeartbeatAt < silent)
+            if (await Db.Set<NodeRow>().Where(n => n.NodeId == nodeId && n.Status == NodeStatus.Active && n.LastHeartbeatAt == last)
                     .ExecuteUpdateAsync(s => s.SetProperty(n => n.Status, NodeStatus.Dead), cancellationToken) == 0)
             {
                 continue;

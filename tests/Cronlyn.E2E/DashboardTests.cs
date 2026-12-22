@@ -74,8 +74,9 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
         await page.Keyboard.PressAsync("Enter");
         await Expect(page).ToHaveURLAsync(app.Url + "/cronlyn/jobs/slow-progress");
 
-        await page.Keyboard.PressAsync("Control+K");
-        await Expect(input).ToBeVisibleAsync();
+        await Expect(page.Locator(".palette")).ToHaveCountAsync(0); // the URL changes before the palette closes: the next one would not be told from it
+        await PressUntilAsync(page, "Control+K", async () => await input.CountAsync() == 1); // on the job's page, the circuit may not listen yet
+        await Expect(input).ToBeFocusedAsync(); // once its dialog is open: an Escape before that closes nothing
         await page.Keyboard.PressAsync("Escape");
         await Expect(page.Locator(".palette")).ToHaveCountAsync(0);
         await Expect(page.Locator("button[data-command-palette]")).ToBeFocusedAsync();
@@ -313,9 +314,32 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
             .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))
             ?? throw SkipException.ForSkip("This machine has no non-loopback IPv4 address to connect from.");
 
-        using var http = new HttpClient();
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         (await http.GetAsync(app.DefaultsUrl + "/cronlyn", Cancellation)).StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await http.GetAsync($"http://{remote}:{app.DefaultsPort}/cronlyn", Cancellation)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        try
+        {
+            (await http.GetAsync($"http://{remote}:{app.DefaultsPort}/cronlyn", Cancellation)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        }
+        catch (TaskCanceledException timeout) when (!Cancellation.IsCancellationRequested)
+        {
+            // Seen on macOS, cause unknown (#216): tell a machine that drops the connection from a dashboard that does not answer.
+            var connected = false;
+            using var socket = new TcpClient();
+            try
+            {
+                await socket.ConnectAsync(remote, app.DefaultsPort, Cancellation).AsTask().WaitAsync(TimeSpan.FromSeconds(5), Cancellation);
+                connected = true;
+            }
+            catch (Exception exception) when (exception is SocketException or TimeoutException)
+            {
+                // Reported below.
+            }
+
+            throw new ShouldAssertException(
+                $"The dashboard answers on loopback, but not on {remote}:{app.DefaultsPort} within 10 s. "
+                + (connected ? "That address accepts connections: the app does not answer." : "That address accepts no connection: a firewall or a virtual network of this machine drops it."),
+                timeout);
+        }
 
         // Locally the page works in the browser too, with no credentials at all.
         var context = await chrome.Browser!.NewContextAsync(new() { BaseURL = app.DefaultsUrl });
