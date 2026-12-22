@@ -213,6 +213,87 @@ public class NodeLifecycleTests
     }
 
     [Fact]
+    public async Task The_dead_node_check_runs_once_per_poll_interval_however_many_cycles_run()
+    {
+        var (checks, claims) = (0, 0);
+        var (host, _) = await StartAsync(cronlyn => cronlyn.AddHourlyJob(), (name, _, next) =>
+        {
+            switch (name)
+            {
+                case nameof(IJobStorage.MarkDeadNodesAsync):
+                    Interlocked.Increment(ref checks);
+                    break;
+                case nameof(IJobStorage.AcquireBatchAsync):
+                    Interlocked.Increment(ref claims); // one per cycle at least
+                    break;
+            }
+
+            return next();
+        });
+        await using var disposeHost = host;
+        var ct = TestContext.Current.CancellationToken;
+        var engine = host.Host.Services.GetRequiredService<CronlynHostedService>();
+        await engine.WaitUntilIdleAsync(_ => true, ct);
+        host.Clock.Advance(Poll); // the second heartbeat: from now on the node may judge the others
+        await host.Clock.UntilAsync(() => Task.FromResult(Volatile.Read(ref checks) >= 1), "the first dead-node check");
+        await engine.WaitUntilIdleAsync(_ => true, ct);
+
+        var before = Volatile.Read(ref claims);
+        for (var i = 0; i < 3; i++)
+        {
+            var id = await host.Jobs.EnqueueAsync<Hourly>(cancellationToken: ct);
+            await host.Clock.UntilAsync(async () => (await host.Storage.GetJobAsync(id, ct))?.State == JobState.Succeeded, "a cycle ran the job, the clock still");
+            await engine.WaitUntilIdleAsync(_ => true, ct);
+        }
+
+        (Volatile.Read(ref claims) - before).ShouldBeGreaterThanOrEqualTo(3);
+        Volatile.Read(ref checks).ShouldBe(1);
+
+        host.Clock.Advance(Poll);
+        await host.Clock.UntilAsync(() => Task.FromResult(Volatile.Read(ref checks) >= 2), "the next dead-node check");
+        await engine.WaitUntilIdleAsync(_ => true, ct);
+        Volatile.Read(ref checks).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_lost_claim_is_released_after_half_of_a_node_timeout_that_is_not_the_default()
+    {
+        var lost = 0;
+        var (host, _) = await StartAsync(
+            cronlyn =>
+            {
+                cronlyn.NodeTimeout = TimeSpan.FromSeconds(20);
+                cronlyn.AddHourlyJob();
+            },
+            (name, _, next) => name == nameof(IJobStorage.AcquireBatchAsync) ? LoseFirstClaimAsync((Task<IReadOnlyList<JobLease>>)next()!) : next());
+        await using var disposeHost = host;
+        var ct = TestContext.Current.CancellationToken;
+        var engine = host.Host.Services.GetRequiredService<CronlynHostedService>();
+        await engine.WaitUntilIdleAsync(_ => true, ct); // the node's first check, at the start, is over: the next one is due at 10 s
+
+        var id = await host.Jobs.EnqueueAsync<Hourly>(cancellationToken: ct);
+        await host.Clock.UntilAsync(() => Task.FromResult(Volatile.Read(ref lost) == 1), "the claim is lost");
+        for (var second = 1; second <= 9; second++)
+        {
+            host.Clock.Advance(Poll);
+            await engine.WaitUntilIdleAsync(_ => true, ct);
+        }
+
+        (await host.Storage.GetJobAsync(id, ct))!.State.ShouldBe(JobState.Running);
+
+        host.Clock.Advance(Poll);
+        await host.Clock.UntilAsync(async () => (await host.Storage.GetJobAsync(id, ct))?.State == JobState.Succeeded, "the released job runs again");
+        (await host.Storage.GetAttemptsAsync(id, ct)).Select(a => (a.Outcome, a.FinishedAt))
+            .ShouldBe([(AttemptOutcome.Released, TestHost.Start.AddSeconds(10)), (AttemptOutcome.Succeeded, TestHost.Start.AddSeconds(10))]);
+
+        async Task<IReadOnlyList<JobLease>> LoseFirstClaimAsync(Task<IReadOnlyList<JobLease>> claim)
+        {
+            var leases = await claim;
+            return leases.Count > 0 && Interlocked.CompareExchange(ref lost, 1, 0) == 0 ? [] : leases;
+        }
+    }
+
+    [Fact]
     public async Task A_node_whose_clock_jumped_past_the_node_timeout_does_not_mark_the_others_dead()
     {
         // A node that was itself silent (a long pause, a clock jump) cannot tell whether the others were: whichever of the cycle and the

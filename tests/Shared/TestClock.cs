@@ -72,6 +72,8 @@ public sealed class TestClock(DateTimeOffset start) : FakeTimeProvider(start)
 
             try
             {
+                // WaitAsync ignores the token once the task is done: a condition that pulses the clock itself would loop past the bound.
+                bound.Token.ThrowIfCancellationRequested();
                 await changed.WaitAsync(bound.Token);
             }
             catch (OperationCanceledException exception)
