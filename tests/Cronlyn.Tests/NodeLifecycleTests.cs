@@ -236,7 +236,6 @@ public class NodeLifecycleTests
         await using var disposeHost = host;
         var ct = TestContext.Current.CancellationToken;
         var engine = host.Host.Services.GetRequiredService<CronlynHostedService>();
-        await host.Clock.UntilAsync(() => Task.FromResult(Volatile.Read(ref checks) >= 1), "the first dead-node check");
         await engine.WaitUntilIdleAsync(_ => true, ct);
 
         var before = Volatile.Read(ref claims);
@@ -251,8 +250,7 @@ public class NodeLifecycleTests
         Volatile.Read(ref checks).ShouldBe(1);
 
         host.Clock.Advance(Poll);
-        await host.Clock.UntilAsync(() => Task.FromResult(Volatile.Read(ref checks) >= 2), "the next dead-node check");
-        await engine.WaitUntilIdleAsync(_ => true, ct);
+        await engine.WaitUntilIdleAsync(_ => true, ct); // runs a cycle itself: the loop may not wait on the clock yet when it moves
         Volatile.Read(ref checks).ShouldBe(2);
     }
 
@@ -305,10 +303,12 @@ public class NodeLifecycleTests
         var engine = host.Host.Services.GetRequiredService<CronlynHostedService>();
         await engine.WaitUntilIdleAsync(_ => true, ct);
         var peerJob = await SeedGhostAsync(host.Storage, TestHost.Start, ct); // alive at the start, silent only because the clock jumps
+        host.Clock.Advance(Poll);
+        await engine.WaitUntilIdleAsync(_ => true, ct); // the node reads the peer's heartbeat once before the jump
 
         host.Clock.Advance(TimeSpan.FromSeconds(61));
         await host.Clock.UntilAsync(
-            async () => (await host.Storage.GetNodesAsync(ct)).Any(n => n.NodeId != "ghost" && n.LastHeartbeatAt == TestHost.Start.AddSeconds(61)),
+            async () => (await host.Storage.GetNodesAsync(ct)).Any(n => n.NodeId != "ghost" && n.LastHeartbeatAt == TestHost.Start.AddSeconds(62)),
             "the node heartbeats after the jump");
         await engine.WaitUntilIdleAsync(_ => true, ct);
 
@@ -322,7 +322,8 @@ public class NodeLifecycleTests
         (await host.Storage.GetNodesAsync(ct)).Single(n => n.NodeId == "ghost").Status.ShouldBe(NodeStatus.Active);
 
         host.Clock.Advance(Poll); // more than a node timeout after the jump, and still nothing from it
-        await host.Clock.UntilAsync(async () => (await host.Storage.GetJobAsync(peerJob, ct))!.State == JobState.Enqueued, "the silent node's job is released");
+        await engine.WaitUntilIdleAsync(_ => true, ct);
+        (await host.Storage.GetJobAsync(peerJob, ct))!.State.ShouldBe(JobState.Enqueued);
         (await host.Storage.GetNodesAsync(ct)).Single(n => n.NodeId == "ghost").Status.ShouldBe(NodeStatus.Dead);
     }
 
@@ -337,11 +338,10 @@ public class NodeLifecycleTests
 
         host.Clock.AdjustTime(TestHost.Start.AddMinutes(-5));
         host.Clock.Advance(Poll);
+        await engine.WaitUntilIdleAsync(_ => true, ct);
 
         // Until its clock caught up it would otherwise stay silent, and the others would run its jobs a second time.
-        await host.Clock.UntilAsync(
-            async () => (await host.Storage.GetNodesAsync(ct)).ShouldHaveSingleItem().LastHeartbeatAt == TestHost.Start.AddMinutes(-5) + Poll,
-            "the node heartbeats at the corrected time");
+        (await host.Storage.GetNodesAsync(ct)).ShouldHaveSingleItem().LastHeartbeatAt.ShouldBe(TestHost.Start.AddMinutes(-5) + Poll);
     }
 
     [Fact]
