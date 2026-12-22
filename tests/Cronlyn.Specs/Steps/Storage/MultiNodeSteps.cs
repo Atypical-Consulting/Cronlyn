@@ -14,6 +14,7 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
     private readonly Dictionary<int, (string Name, string[] Roles)> _nodes = [];
     private List<JobId> _enqueued = [];
     private readonly Dictionary<int, string[]> _nodeQueues = [];
+    private readonly Dictionary<string, TimeSpan> _clockOffsets = [];
     private readonly List<(JobId Id, string Queue)> _queued = [];
 
     [BeforeScenario]
@@ -30,6 +31,10 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
                 cronlyn.Node.Roles = node.Roles;
                 cronlyn.Node.Queues = _nodeQueues.GetValueOrDefault(index);
                 cronlyn.Services.AddSingleton(new TestNodeInfo(node.Name));
+                if (_clockOffsets.TryGetValue(node.Name, out var offset))
+                {
+                    cronlyn.Services.AddSingleton<TimeProvider>(new OffsetClock(context.Clock, offset));
+                }
             }
         });
         context.ServiceConfiguration.Add(services =>
@@ -81,7 +86,7 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
         context.NodeCount = 1;
         context.ServiceConfiguration.Add(services => services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(1)));
         context.EnsureJobRegistered(jobName);
-        context.Runs.SetBehaviour(jobName, run => run.Node == node ? Task.Delay(Timeout.Infinite, run.CancellationToken) : Task.CompletedTask);
+        context.Runs.SetBehaviour(jobName, run => run.Node == node ? run.BlockUntilCancelled() : Task.CompletedTask);
 
         var first = await context.EnsureStartedAsync();
         var id = await context.EnqueueAsync(jobName);
@@ -95,6 +100,22 @@ public sealed class MultiNodeSteps(CronlynTestContext context)
         }
 
         context.Nodes.Add(await context.StartNodeAsync(1));
+    }
+
+    [Given(@"^node ""([^""]+)"", whose clock is (\d+) minutes (behind|ahead), is running job ""([^""]+)""$")]
+    public async Task GivenNodeWithAnotherClockIsRunningJob(string node, int minutes, string direction, string jobName)
+    {
+        _clockOffsets[node] = TimeSpan.FromMinutes(direction == "behind" ? -minutes : minutes);
+        await GivenNodeIsRunningJob(node, jobName);
+        (await context.JobStorage.GetNodesAsync()).Single(n => n.NodeId == node).LastHeartbeatAt.ShouldBe(context.Clock.GetUtcNow() + _clockOffsets[node]);
+    }
+
+    [Then(@"^""([^""]+)"" is still on its first attempt on ""([^""]+)""$")]
+    public async Task ThenTheJobIsStillOnItsFirstAttempt(string jobName, string node)
+    {
+        var job = (await context.JobStorage.GetJobAsync(context.LastJobId!.Value)).ShouldNotBeNull();
+        (job.JobName, job.State, job.Attempt, job.NodeId).ShouldBe((jobName, JobState.Running, 1, node));
+        context.Runs.Of(jobName).Select(r => r.Node).ShouldBe([node]);
     }
 
     /// <summary>The node is cut off from the storage and its process ends (its shutdown cannot release the job), then the clock runs until the cluster notices.</summary>
@@ -444,4 +465,16 @@ public class PartitionableStorage : DispatchProxy
             throw exception.InnerException;
         }
     }
+}
+
+/// <summary>The clock of a machine set <paramref name="offset"/> away from the others: another time of day, the same passing of time.</summary>
+public sealed class OffsetClock(TimeProvider inner, TimeSpan offset) : TimeProvider
+{
+    public override long TimestampFrequency => inner.TimestampFrequency;
+
+    public override DateTimeOffset GetUtcNow() => inner.GetUtcNow() + offset;
+
+    public override long GetTimestamp() => inner.GetTimestamp();
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) => inner.CreateTimer(callback, state, dueTime, period);
 }

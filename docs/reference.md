@@ -151,7 +151,7 @@ The analyzers ship inside the `Cronlyn` package.
 | Redis keys | Prefixed `{cronlyn}:`, one hash slot of a Redis Cluster; every Lua script declares the prefix as its key; `{cronlyn}:changes` is the event stream's index (members `<job id>:<attempt>:s`, `<job id>:<attempt>:e`, `<job id>:f`, scored by the change time in milliseconds since 0001-01-01 UTC) |
 | Finished execution retention | 30 days, every final state except `DeadLettered` |
 | Retention of a job type (`job.Retention`) | None: the finished execution retention; at least more than zero, or startup fails with `<job>: Retention must be more than zero`; reported as `retention` by `list_job_types` and `GET /v1/job-types` |
-| Dead node delay | 60 seconds without a heartbeat |
+| Dead node delay | More than 60 seconds without a change of its heartbeat, measured on the clock of the node that checks, every second |
 | Lost-claim check | Every half `NodeTimeout` (30 seconds), and on a graceful stop: a node releases the jobs `Running` under its name that it is not running |
 | Heartbeat during a long cycle | Every quarter `NodeTimeout` (15 seconds), from a timer outside the cycle |
 | Recording an outcome while the storage is down | Retried after 1, 2, 4, 8, 16 seconds, then every 30 seconds, until the storage answers; refused 3 times while the storage answers reads, it is recorded without the log lines not stored yet (`ExecutionLogsDropped`) or without its follow-up jobs (`FollowUpJobsDropped`) |

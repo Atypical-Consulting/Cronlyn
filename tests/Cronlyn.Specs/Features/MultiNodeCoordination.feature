@@ -17,6 +17,19 @@ Feature: Multi-node coordination
     Then "api-2" is marked "Dead"
     And "import-catalog" is released and picked up by another node
 
+  # A node judges the others by how long, on its own clock, their heartbeat has not changed: it never compares its clock with theirs (#219).
+  Scenario: A node whose clock is behind is not dead while it sends heartbeats
+    Given node "api-2", whose clock is 5 minutes behind, is running job "import-catalog"
+    When 90 seconds pass while "api-2" keeps sending heartbeats
+    Then "api-2" is marked "Active"
+    And "import-catalog" is still on its first attempt on "api-2"
+
+  Scenario: A dead node whose clock is ahead is recovered after the node timeout
+    Given node "api-2", whose clock is 5 minutes ahead, is running job "import-catalog"
+    When "api-2" stops sending heartbeats for 60 seconds
+    Then "api-2" is marked "Dead"
+    And "import-catalog" is released and picked up by another node
+
   Scenario: A cancel request survives a release by a dead node
     Given node "api-2" is running job "import-catalog"
     When "import-catalog" is cancelled through "api-1" while "api-2" is cut off from the storage

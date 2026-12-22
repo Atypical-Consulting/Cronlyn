@@ -62,9 +62,13 @@ internal sealed partial class CronlynHostedService(
     private DateTimeOffset _nextOrphanCheck = DateTimeOffset.MinValue;
     private DateTimeOffset _nextDeadNodeCheck = DateTimeOffset.MinValue;
 
-    // Whether the node was alive before its last heartbeat, whoever wrote it (the cycle or the timer). A node that was itself silent, through
-    // a long pause or a test clock jump, cannot tell whether the others were: it only judges once alive again.
-    private volatile bool _aliveBeforeLastHeartbeat;
+    // The last heartbeat of each other active node, and when this node first read it, on its own monotonic clock. Clocks of two machines can
+    // differ by more than the node timeout, so a heartbeat is only ever compared with the one read before, never with the time here (#219).
+    private Dictionary<string, (DateTimeOffset Heartbeat, long Since)> _heartbeats = [with(StringComparer.Ordinal)];
+
+    // 1: the node was itself silent before its last heartbeat, whoever wrote it (the cycle or the timer), through a long pause, a storage
+    // outage or a test clock jump. It cannot tell whether the others were, so it starts observing them again.
+    private int _wasSilent;
 
     // When the loop's next cycle runs the time-driven work (occurrences, promotion, expiry, purge); until then a woken cycle only claims.
     // The claim reads due Scheduled jobs and leaves expired ones out by itself, so that work changes what the dashboard shows, not what runs:
@@ -450,14 +454,10 @@ internal sealed partial class CronlynHostedService(
 
         // Paced on its own, not on this cycle's write: the timer heartbeats outside the cycle lock, and a heartbeat it wrote at this very
         // instant made the write above a no-op. Skipping the check then left a crashed node's jobs unreleased until a later cycle (#205).
-        if (_aliveBeforeLastHeartbeat && now >= _nextDeadNodeCheck)
+        if (now >= _nextDeadNodeCheck)
         {
             _nextDeadNodeCheck = now + PollInterval;
-            var released = await storage.MarkDeadNodesAsync(now - options.NodeTimeout, now, cancellationToken);
-            if (released.Count > 0)
-            {
-                Log.DeadNodeJobsReleased(logger, released.Count);
-            }
+            await ReleaseDeadNodesAsync(storage, now, cancellationToken);
         }
 
         if (now >= _nextOrphanCheck)
@@ -467,16 +467,43 @@ internal sealed partial class CronlynHostedService(
         }
     }
 
+    /// <summary>Marks dead the nodes whose heartbeat has not changed for <see cref="CronlynBuilder.NodeTimeout"/> of this node's own time, and releases their jobs.</summary>
+    private async Task ReleaseDeadNodesAsync(IJobStorage storage, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (Interlocked.Exchange(ref _wasSilent, 0) == 1)
+        {
+            _heartbeats.Clear(); // before the read below, which can fail
+        }
+
+        var heartbeats = await storage.GetHeartbeatsAsync(cancellationToken);
+        var read = timeProvider.GetTimestamp();
+        _heartbeats = heartbeats.Where(n => n.Key != NodeId).ToDictionary(
+            n => n.Key, n => _heartbeats.TryGetValue(n.Key, out var seen) && seen.Heartbeat == n.Value ? seen : (n.Value, read), StringComparer.Ordinal);
+
+        var silent = _heartbeats.Where(n => timeProvider.GetElapsedTime(n.Value.Since, read) > options.NodeTimeout)
+            .ToDictionary(n => n.Key, n => n.Value.Heartbeat, StringComparer.Ordinal);
+        if (silent.Count == 0)
+        {
+            return;
+        }
+
+        var released = await storage.MarkDeadNodesAsync(silent, now, cancellationToken);
+        if (released.Count > 0)
+        {
+            Log.DeadNodeJobsReleased(logger, released.Count);
+        }
+    }
+
     /// <summary>
     /// Writes the node's heartbeat unless one was written less than <paramref name="pace"/> ago, and signals the jobs cancelled elsewhere.
-    /// Records in <see cref="_aliveBeforeLastHeartbeat"/> whether the node was alive before it wrote.
+    /// Records in <see cref="_wasSilent"/> that the node was itself silent before it wrote.
     /// </summary>
     private async Task WriteHeartbeatAsync(IJobStorage storage, DateTimeOffset now, TimeSpan pace, CancellationToken cancellationToken)
     {
         await _heartbeatLock.WaitAsync(cancellationToken);
         try
         {
-            if (_lastHeartbeat is { } last && now - last < pace)
+            if (_lastHeartbeat is { } last && (now - last).Duration() < pace) // Duration: a clock set back must not silence the node until it catches up
             {
                 return;
             }
@@ -488,7 +515,11 @@ internal sealed partial class CronlynHostedService(
                 CancelLocal(jobId);
             }
 
-            _aliveBeforeLastHeartbeat = _lastHeartbeat is { } previous && now - previous <= options.NodeTimeout / 2;
+            if (_lastHeartbeat is { } previous && now - previous > options.NodeTimeout / 2)
+            {
+                Interlocked.Exchange(ref _wasSilent, 1);
+            }
+
             _lastHeartbeat = now;
         }
         finally

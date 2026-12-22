@@ -177,12 +177,18 @@ internal interface IJobStorage
     Task<IReadOnlyList<JobId>> HeartbeatAsync(NodeInfo node, DateTimeOffset now, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// <b>Atomic</b>: marks every active node whose last heartbeat is before <paramref name="silentSince"/> as <see cref="NodeStatus.Dead"/>,
-    /// and releases its running jobs: each attempt finishes as <see cref="AttemptOutcome.Released"/> (not counting toward retries) and the job
+    /// The last heartbeat of every active node by node id, each written with that node's own clock: only good to tell whether it changed since it
+    /// was last read, never to compare with the caller's clock.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, DateTimeOffset>> GetHeartbeatsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// <b>Atomic</b>: marks each active node of <paramref name="silent"/> whose last heartbeat is still the one given there as
+    /// <see cref="NodeStatus.Dead"/> (a node that has sent another since is left alone), and releases its running jobs: each attempt finishes as <see cref="AttemptOutcome.Released"/> (not counting toward retries) and the job
     /// becomes <see cref="JobState.Enqueued"/> with <c>DueAt = now</c>; its <see cref="JobExecution.NodeId"/> keeps the dead node, the last one that
     /// ran it, as after any completion. Safe to call from every node concurrently. Returns the released job ids.
     /// </summary>
-    Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(DateTimeOffset silentSince, DateTimeOffset now, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(IReadOnlyDictionary<string, DateTimeOffset> silent, DateTimeOffset now, CancellationToken cancellationToken = default);
 
     /// <summary>Marks a node <see cref="NodeStatus.Stopped"/> after a graceful shutdown (its jobs were released through <see cref="CompleteAttemptAsync"/>).</summary>
     Task StopNodeAsync(string nodeId, DateTimeOffset now, CancellationToken cancellationToken = default);

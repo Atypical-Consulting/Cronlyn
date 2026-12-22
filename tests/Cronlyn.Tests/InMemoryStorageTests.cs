@@ -125,7 +125,7 @@ public class InMemoryStorageTests
         switch (how)
         {
             case "released by a dead node":
-                (await storage.MarkDeadNodesAsync(T0.AddMinutes(1), later)).ShouldBe([job.Id]);
+                (await storage.MarkDeadNodesAsync(new Dictionary<string, DateTimeOffset> { ["n1"] = T0 }, later)).ShouldBe([job.Id]);
                 break;
             default:
                 var retried = how == "retried";

@@ -164,13 +164,14 @@ public class NodeLifecycleTests
     }
 
     [Fact]
-    public async Task A_heartbeat_the_timer_wrote_at_the_same_instant_does_not_stop_the_cycle_releasing_a_dead_nodes_jobs()
+    public async Task A_heartbeat_the_timer_wrote_at_the_same_instant_does_not_stop_the_cycle_checking_the_other_nodes()
     {
         // Regression for #205: the cycle skipped the dead-node check whenever the timer had just written the heartbeat, so with the clock
         // frozen a crashed node's jobs were never released.
         var purge = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var purging = 0;
         var heartbeats = new ConcurrentQueue<DateTimeOffset>();
+        var checks = 0;
         var (host, _) = await StartAsync(cronlyn => cronlyn.AddHourlyJob(), (name, args, next) =>
         {
             switch (name)
@@ -178,6 +179,9 @@ public class NodeLifecycleTests
                 case nameof(IJobStorage.PurgeFinishedJobsAsync):
                     Interlocked.Exchange(ref purging, 1);
                     return AfterAsync((Task<int>)next()!, purge.Task);
+                case nameof(IJobStorage.GetHeartbeatsAsync):
+                    Interlocked.Increment(ref checks);
+                    break;
                 case nameof(IJobStorage.HeartbeatAsync):
                     heartbeats.Enqueue((DateTimeOffset)args[1]!);
                     break;
@@ -187,10 +191,10 @@ public class NodeLifecycleTests
         });
         await using var disposeHost = host;
         var ct = TestContext.Current.CancellationToken;
-        var ghostJob = await SeedGhostAsync(host.Storage, TestHost.Start.AddSeconds(-1), ct); // silent for more than NodeTimeout at 60 s
         try
         {
             await host.Clock.UntilAsync(() => Task.FromResult(Volatile.Read(ref purging) == 1), "the first cycle purges");
+            Volatile.Read(ref checks).ShouldBe(1); // that cycle's own check, at the start
 
             // While the purge holds the cycle, only the timer heartbeats: every 15 seconds, the last one at 60 s.
             for (var quarter = 1; quarter <= 4; quarter++)
@@ -208,8 +212,7 @@ public class NodeLifecycleTests
         // The cycle resumes at 60 s, the instant the timer just wrote: its own heartbeat is a no-op, its dead-node check is not.
         await host.Host.Services.GetRequiredService<CronlynHostedService>().WaitUntilIdleAsync(_ => true, ct);
 
-        (await host.Storage.GetJobAsync(ghostJob, ct))!.State.ShouldBe(JobState.Enqueued);
-        (await host.Storage.GetNodesAsync(ct)).Single(n => n.NodeId == "ghost").Status.ShouldBe(NodeStatus.Dead);
+        Volatile.Read(ref checks).ShouldBe(2);
     }
 
     [Fact]
@@ -220,7 +223,7 @@ public class NodeLifecycleTests
         {
             switch (name)
             {
-                case nameof(IJobStorage.MarkDeadNodesAsync):
+                case nameof(IJobStorage.GetHeartbeatsAsync):
                     Interlocked.Increment(ref checks);
                     break;
                 case nameof(IJobStorage.AcquireBatchAsync):
@@ -233,8 +236,6 @@ public class NodeLifecycleTests
         await using var disposeHost = host;
         var ct = TestContext.Current.CancellationToken;
         var engine = host.Host.Services.GetRequiredService<CronlynHostedService>();
-        await engine.WaitUntilIdleAsync(_ => true, ct);
-        host.Clock.Advance(Poll); // the second heartbeat: from now on the node may judge the others
         await host.Clock.UntilAsync(() => Task.FromResult(Volatile.Read(ref checks) >= 1), "the first dead-node check");
         await engine.WaitUntilIdleAsync(_ => true, ct);
 
@@ -297,7 +298,7 @@ public class NodeLifecycleTests
     public async Task A_node_whose_clock_jumped_past_the_node_timeout_does_not_mark_the_others_dead()
     {
         // A node that was itself silent (a long pause, a clock jump) cannot tell whether the others were: whichever of the cycle and the
-        // timer writes its first heartbeat after the jump, neither judges until the node has been alive for a heartbeat.
+        // timer writes its first heartbeat after the jump, the node observes the others for a whole node timeout again before it judges them.
         var (host, _) = await StartAsync(cronlyn => cronlyn.AddHourlyJob(), (_, _, next) => next());
         await using var disposeHost = host;
         var ct = TestContext.Current.CancellationToken;
@@ -311,8 +312,36 @@ public class NodeLifecycleTests
             "the node heartbeats after the jump");
         await engine.WaitUntilIdleAsync(_ => true, ct);
 
+        for (var second = 1; second <= 60; second++)
+        {
+            host.Clock.Advance(Poll);
+            await engine.WaitUntilIdleAsync(_ => true, ct);
+        }
+
         (await host.Storage.GetJobAsync(peerJob, ct))!.State.ShouldBe(JobState.Running);
         (await host.Storage.GetNodesAsync(ct)).Single(n => n.NodeId == "ghost").Status.ShouldBe(NodeStatus.Active);
+
+        host.Clock.Advance(Poll); // more than a node timeout after the jump, and still nothing from it
+        await host.Clock.UntilAsync(async () => (await host.Storage.GetJobAsync(peerJob, ct))!.State == JobState.Enqueued, "the silent node's job is released");
+        (await host.Storage.GetNodesAsync(ct)).Single(n => n.NodeId == "ghost").Status.ShouldBe(NodeStatus.Dead);
+    }
+
+    [Fact]
+    public async Task A_node_whose_clock_is_set_back_keeps_sending_heartbeats()
+    {
+        var (host, _) = await StartAsync(cronlyn => cronlyn.AddHourlyJob(), (_, _, next) => next());
+        await using var disposeHost = host;
+        var ct = TestContext.Current.CancellationToken;
+        var engine = host.Host.Services.GetRequiredService<CronlynHostedService>();
+        await engine.WaitUntilIdleAsync(_ => true, ct);
+
+        host.Clock.AdjustTime(TestHost.Start.AddMinutes(-5));
+        host.Clock.Advance(Poll);
+
+        // Until its clock caught up it would otherwise stay silent, and the others would run its jobs a second time.
+        await host.Clock.UntilAsync(
+            async () => (await host.Storage.GetNodesAsync(ct)).ShouldHaveSingleItem().LastHeartbeatAt == TestHost.Start.AddMinutes(-5) + Poll,
+            "the node heartbeats at the corrected time");
     }
 
     [Fact]

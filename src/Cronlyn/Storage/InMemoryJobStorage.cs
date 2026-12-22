@@ -368,12 +368,22 @@ internal sealed class InMemoryJobStorage : IJobStorage
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(DateTimeOffset silentSince, DateTimeOffset now, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyDictionary<string, DateTimeOffset>> GetHeartbeatsAsync(CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult<IReadOnlyDictionary<string, DateTimeOffset>>(
+                _nodes.Values.Where(n => n.Status == NodeStatus.Active).ToDictionary(n => n.NodeId, n => n.LastHeartbeatAt, StringComparer.Ordinal));
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(IReadOnlyDictionary<string, DateTimeOffset> silent, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         lock (_lock)
         {
             var released = new List<JobId>();
-            foreach (var node in _nodes.Values.Where(n => n.Status == NodeStatus.Active && n.LastHeartbeatAt < silentSince).ToList())
+            foreach (var node in _nodes.Values.Where(n => n.Status == NodeStatus.Active && silent.TryGetValue(n.NodeId, out var last) && n.LastHeartbeatAt == last).ToList())
             {
                 _nodes[node.NodeId] = node with { Status = NodeStatus.Dead };
                 foreach (var stored in _jobs.Values.Where(s => s.Job.State == JobState.Running && s.Job.NodeId == node.NodeId))

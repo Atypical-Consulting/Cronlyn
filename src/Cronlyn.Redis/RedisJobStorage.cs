@@ -379,8 +379,11 @@ internal sealed class RedisJobStorage : IJobStorage, IDisposable
             node.NodeId, JsonSerializer.Serialize(node.Roles), Ticks(now), node.StartedAt == default ? "" : Ticks(node.StartedAt),
             node.Queues is null ? "" : JsonSerializer.Serialize(node.Queues)]));
 
-    public async Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(DateTimeOffset silentSince, DateTimeOffset now, CancellationToken cancellationToken)
-        => Ids(await EvalAsync(RedisScripts.MarkDead, [Ticks(silentSince), Ticks(now)]));
+    public async Task<IReadOnlyDictionary<string, DateTimeOffset>> GetHeartbeatsAsync(CancellationToken cancellationToken)
+        => ((string[])(await EvalAsync(RedisScripts.Heartbeats, []))!).Chunk(2).ToDictionary(n => n[0], n => Time(n[1]), StringComparer.Ordinal);
+
+    public async Task<IReadOnlyList<JobId>> MarkDeadNodesAsync(IReadOnlyDictionary<string, DateTimeOffset> silent, DateTimeOffset now, CancellationToken cancellationToken)
+        => Ids(await EvalAsync(RedisScripts.MarkDead, [Ticks(now), .. silent.SelectMany(n => (RedisValue[])[n.Key, Ticks(n.Value)])]));
 
     public Task StopNodeAsync(string nodeId, DateTimeOffset now, CancellationToken cancellationToken)
         => EvalAsync(RedisScripts.StopNode, [nodeId]);
