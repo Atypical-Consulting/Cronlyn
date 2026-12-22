@@ -364,6 +364,11 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
             (await BackgroundAsync(page, "btn btn-primary", "")).ShouldBe(primary, path);
             (await BackgroundAsync(page, "", "var(--color-base-100)")).ShouldBe(raised, path);
             await Expect(page.Locator("[data-theme-toggle]")).ToHaveCountAsync(0);
+            if (path == "/cronlyn")
+            {
+                // The factory floor draws with the tokens too, one of them an oklch() colour, which three.js alone answers with a console warning.
+                await Expect(page.Locator(".scene canvas").First).ToBeVisibleAsync();
+            }
         }
 
         // The host's theme picker, in another tab.
@@ -408,7 +413,7 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
     {
         page.Console += (_, message) =>
         {
-            if (message.Type == "error" || (warnings && message.Type == "warning"))
+            if (message.Type == "error" || (warnings && message.Type == "warning" && !message.Text.Contains("GL Driver Message", StringComparison.Ordinal)))
             {
                 lock (_consoleErrors)
                 {

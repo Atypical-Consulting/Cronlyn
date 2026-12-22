@@ -87,7 +87,17 @@ function hasWebgl() {
 const offline = () => (document.documentElement.dataset.cronlynConnection ?? 'live') !== 'live';
 const still = s => s.reduced || s.frame?.still || offline();
 
-const css = (host, name) => getComputedStyle(host).getPropertyValue(name).trim() || '#888';
+// A colour token as three.js reads it. A host's stylesheet may write one in a notation three.js does not know, such as oklch() (daisyUI's):
+// the browser paints a pixel with it, and the pixel is read back.
+const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+const css = (host, name) => {
+  const value = getComputedStyle(host).getPropertyValue(name).trim() || '#888';
+  if (value.startsWith('#')) return value;
+  pixel.fillStyle = '#888';
+  pixel.fillStyle = value;
+  pixel.fillRect(0, 0, 1, 1);
+  return `rgb(${pixel.getImageData(0, 0, 1, 1).data.slice(0, 3).join(', ')})`;
+};
 
 /**
  * Draws the last frame and sends its crates, when someone can see them move; three.js loads on the first draw of a visible host (the

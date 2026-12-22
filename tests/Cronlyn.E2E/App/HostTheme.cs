@@ -18,8 +18,8 @@ public static class HostTheme
 
         app.MapGet("/css/host.css", () => Results.Text(
             """
-            :root[data-theme="light"] { --cr-color-primary: #6D28D9; --cr-color-surface-raised: #FFFBEB; }
-            :root[data-theme="dark"] { --cr-color-primary: #C4B5FD; --cr-color-surface-raised: #2E1065; }
+            :root[data-theme="light"] { --cr-color-primary: #6D28D9; --cr-color-surface-raised: #FFFBEB; --cr-color-border-strong: oklch(0.6 0.2 300); }
+            :root[data-theme="dark"] { --cr-color-primary: #C4B5FD; --cr-color-surface-raised: #2E1065; --cr-color-border-strong: oklch(0.6 0.2 300); }
             """,
             "text/css"));
         app.MapCronlynDashboard(o =>
