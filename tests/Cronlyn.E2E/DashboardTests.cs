@@ -74,8 +74,9 @@ public sealed class DashboardTests(WorkerApp app, Chrome chrome) : IClassFixture
         await page.Keyboard.PressAsync("Enter");
         await Expect(page).ToHaveURLAsync(app.Url + "/cronlyn/jobs/slow-progress");
 
-        await page.Keyboard.PressAsync("Control+K");
-        await Expect(input).ToBeVisibleAsync();
+        await Expect(page.Locator(".palette")).ToHaveCountAsync(0); // the URL changes before the palette closes: the next one would not be told from it
+        await PressUntilAsync(page, "Control+K", async () => await input.CountAsync() == 1); // on the job's page, the circuit may not listen yet
+        await Expect(input).ToBeFocusedAsync(); // once its dialog is open: an Escape before that closes nothing
         await page.Keyboard.PressAsync("Escape");
         await Expect(page.Locator(".palette")).ToHaveCountAsync(0);
         await Expect(page.Locator("button[data-command-palette]")).ToBeFocusedAsync();
