@@ -54,8 +54,8 @@
   </ItemGroup>
   <ItemGroup Label="Dashboard">
     <!-- Cronlyn.Dashboard only, never src/Cronlyn: the components and their daisyUI theme, and the metric form of counts (490.2k). -->
-    <PackageVersion Include="DaisyBlazor.Components" Version="0.12.1" />
-    <PackageVersion Include="DaisyBlazor.Charts" Version="0.12.1" />
+    <PackageVersion Include="DaisyBlazor.Components" Version="0.13.0" />
+    <PackageVersion Include="DaisyBlazor.Charts" Version="0.13.0" />
     <PackageVersion Include="Humanizer.Core" Version="3.0.10" />
   </ItemGroup>
   <ItemGroup Label="Scheduling">
@@ -75,11 +75,11 @@
     <PackageVersion Include="Aspire.Hosting" Version="17.0.2" />
   </ItemGroup>
   <ItemGroup Label="Build (build.cs)">
-    <PackageVersion Include="Isotope" Version="0.5.0" />
-    <PackageVersion Include="Isotope.DotNet" Version="0.5.0" />
+    <PackageVersion Include="Isotope" Version="0.6.0" />
+    <PackageVersion Include="Isotope.DotNet" Version="0.6.0" />
   </ItemGroup>
   <ItemGroup Label="Analyzers (every project, see Directory.Build.props)">
-    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.359" />
+    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.362" />
     <PackageVersion Include="Microsoft.VisualStudio.Threading.Analyzers" Version="18.13.4" />
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
   </ItemGroup>
